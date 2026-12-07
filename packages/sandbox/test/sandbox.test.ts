@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { startSandbox, type Sandbox } from "../src/sandbox.ts";
 
@@ -79,7 +79,8 @@ describe("a session outside a repository", () => {
     assert.equal(init.status, 200);
     const { status } = (await init.json()) as { status: { root: string } | null };
     assert.ok(status, "the action reports the repository it just made");
-    assert.ok(status!.root.startsWith(sandbox.dir), "and only inside the sandbox");
+    // git resolves symlinks, and macOS keeps temp directories behind one.
+    assert.ok(status!.root.startsWith(realpathSync(sandbox.dir)), "and only inside the sandbox");
   });
 });
 

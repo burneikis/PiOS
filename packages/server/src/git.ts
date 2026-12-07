@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import type {
   GitAction,
@@ -169,18 +170,21 @@ async function readStatus(cwd: string): Promise<GitStatus | null> {
   const root = await repoRoot(cwd);
   if (!root) return null;
 
-  const [out, operation, stashes, remotes] = await Promise.all([
+  const [out, operation, stashes, remotes, here] = await Promise.all([
     git(cwd, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z"]),
     readOperation(root),
     countStashes(root),
     listRemotes(root),
+    // git reports the root with symlinks resolved, so the cwd must be too, or
+    // a project under one (macOS's /var, /tmp) gets a prefix of `../..`.
+    realpath(cwd).catch(() => resolve(cwd)),
   ]);
 
   const status = parsePorcelainV2(out);
   return {
     ...status,
     root,
-    prefix: relative(root, resolve(cwd)),
+    prefix: relative(root, here),
     operation,
     stashes,
     remotes,
