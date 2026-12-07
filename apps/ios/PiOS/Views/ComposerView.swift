@@ -83,6 +83,11 @@ struct ComposerView: View {
             if let value { text = value }
         }
         .onChange(of: picked) { _, items in Task { await attach(items) } }
+        // Asked again on every opening: a reload or a newly trusted project
+        // changes what pi offers, and an answer from attach would be stale.
+        .onChange(of: slashQuery != nil) { _, open in
+            if open, !isDraft { model.client.listCommands(sessionId) }
+        }
         .photosPicker(isPresented: $showLibrary, selection: $picked, maxSelectionCount: 6, matching: .images)
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { data in
@@ -107,17 +112,7 @@ struct ComposerView: View {
     private func actions(typing: Bool) -> some View {
         HStack(spacing: 4) {
             if !typing {
-                Menu {
-                    Button { showLibrary = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button { showCamera = true } label: { Label("Take Photo", systemImage: "camera") }
-                    }
-                    Button { pasteImage() } label: { Label("Paste Image", systemImage: "doc.on.clipboard") }
-                        .disabled(!UIPasteboard.general.hasImages)
-                } label: {
-                    Image(systemName: "plus").font(.system(size: 17)).frame(width: 36, height: 36)
-                }
-                .foregroundStyle(Theme.muted)
+                attachMenu
                 modelMenu
                 thinkingMenu
                 Spacer(minLength: 4)
@@ -133,6 +128,20 @@ struct ComposerView: View {
             }
             sendButton
         }
+    }
+
+    private var attachMenu: some View {
+        Menu {
+            Button { showLibrary = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { showCamera = true } label: { Label("Take Photo", systemImage: "camera") }
+            }
+            Button { pasteImage() } label: { Label("Paste Image", systemImage: "doc.on.clipboard") }
+                .disabled(!UIPasteboard.general.hasImages)
+        } label: {
+            Image(systemName: "plus").font(.system(size: 17)).frame(width: 36, height: 36)
+        }
+        .foregroundStyle(Theme.muted)
     }
 
     /// Tap sends; while the agent works, a long press picks steer or follow-up
@@ -274,15 +283,13 @@ struct ComposerView: View {
     @ViewBuilder
     private var suggestions: some View {
         if let query = slashQuery {
-            let native = nativeCommands.filter { query.isEmpty || $0.name.hasPrefix(query) }
-            let session = model.commandsFor(sessionId).filter { query.isEmpty || $0.name.lowercased().contains(query) }
-            if !native.isEmpty || !session.isEmpty {
+            let entries = commandEntries(query)
+            if !entries.isEmpty {
                 SuggestionList {
-                    ForEach(native, id: \.name) { command in
-                        SuggestionRow(title: "/\(command.name)", detail: command.hint) { text = "/\(command.name) " }
-                    }
-                    ForEach(session.prefix(30)) { command in
-                        SuggestionRow(title: "/\(command.name)", detail: command.description) { text = "/\(command.name) " }
+                    ForEach(entries, id: \.self) { entry in
+                        SuggestionRow(title: "/\(entry.name)", detail: entry.detail, badge: entry.badge) {
+                            text = "/\(entry.name) "
+                        }
                     }
                 }
             }
@@ -293,6 +300,25 @@ struct ComposerView: View {
                 }
             }
         }
+    }
+
+    private struct CommandEntry: Hashable {
+        var name: String
+        var detail: String?
+        var badge: String
+    }
+
+    /// pi's commands ahead of the app's: they are the ones only this machine
+    /// knows, and a long native list would push them out of view. Prefix
+    /// matches first, so `re` means `/review` before `/pre-commit`.
+    private func commandEntries(_ query: String) -> [CommandEntry] {
+        let pi = model.commandsFor(sessionId).map {
+            CommandEntry(name: $0.name, detail: $0.description, badge: $0.source ?? "pi")
+        }
+        let native = nativeCommands.map { CommandEntry(name: $0.name, detail: $0.hint, badge: "app") }
+        let matches = (pi + native).filter { query.isEmpty || $0.name.lowercased().contains(query) }
+        let prefixed = matches.filter { $0.name.lowercased().hasPrefix(query) }
+        return Array((prefixed + matches.filter { !$0.name.lowercased().hasPrefix(query) }).prefix(40))
     }
 
     private func completeMention(_ path: String) {
@@ -434,17 +460,23 @@ struct SuggestionList<Content: View>: View {
 struct SuggestionRow: View {
     let title: String
     let detail: String?
+    var badge: String?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.mono(13)).foregroundStyle(Theme.text).lineLimit(1)
-                if let detail {
-                    Text(detail).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Theme.mono(13)).foregroundStyle(Theme.text).lineLimit(1)
+                    if let detail {
+                        Text(detail).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let badge {
+                    Text(badge).font(.system(size: 11)).foregroundStyle(Theme.muted)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
