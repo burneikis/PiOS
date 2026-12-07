@@ -10,7 +10,6 @@ struct Sidebar: View {
     @State private var query = ""
     @State private var renaming: SessionSummary?
     @State private var newName = ""
-    @State private var width: CGFloat = 320
 
     private static let page = 50
 
@@ -89,7 +88,6 @@ struct Sidebar: View {
             .navigationTitle("Sessions")
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search sessions")
             .refreshable { model.client.refreshSessions() }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .task(id: query) {
                 // Debounced: a keystroke per round trip over a relay is wasteful.
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -98,7 +96,10 @@ struct Sidebar: View {
             }
             .toolbar {
                 // Machine and link state are one subject, so one control.
-                ToolbarItem(placement: .topBarLeading) {
+                // The title slot, not a leading item: the bar shrinks its
+                // title to fit, but moves an item that does not fit into an
+                // overflow menu.
+                ToolbarItem(placement: .principal) {
                     Button { model.showSettings = true } label: {
                         HStack(spacing: 8) {
                             Circle().fill(dotColor).frame(width: 9, height: 9)
@@ -107,11 +108,13 @@ struct Sidebar: View {
                                 .foregroundStyle(Theme.text)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                // A label wider than the bar sends the item
-                                // to the overflow menu; truncate it instead.
-                                .frame(maxWidth: max(width - 146, 80), alignment: .leading)
                         }
+                        .padding(.vertical, 5)
                     }
+                    .glassButton()
+                    // Asks for more than any bar has, so the bar gives it all
+                    // the room it has and the button sits at the leading edge.
+                    .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: newSession) { Image(systemName: "square.and.pencil") }
