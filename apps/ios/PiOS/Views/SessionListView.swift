@@ -109,7 +109,7 @@ struct Sidebar: View {
                                 .truncationMode(.middle)
                                 // A label wider than the bar sends the item
                                 // to the overflow menu; truncate it instead.
-                                .frame(maxWidth: max(width - 122, 80), alignment: .leading)
+                                .frame(maxWidth: max(width - 146, 80), alignment: .leading)
                         }
                     }
                 }
