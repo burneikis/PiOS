@@ -10,10 +10,18 @@ const NAMES = [
   "spike",
   "hotfix",
   "release",
+  "auth",
+  "billing",
+  "search",
+  "mobile",
+  "metrics",
+  "queue",
+  "cache",
+  "deploy",
 ];
 
 export default scenario("many-sessions", {
-  description: "Eight sessions, for list layout, truncation and unread marks.",
+  description: "Sixteen sessions, for list layout, scrolling, truncation and unread marks.",
   sessions: NAMES.map((name, i) => ({
     id: `sbx-many-${i + 1}`,
     name,
