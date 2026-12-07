@@ -15,8 +15,22 @@ struct PiOSApp: App {
                 .tint(Theme.accent)
                 .onChange(of: scenePhase) { _, phase in model.setScenePhase(phase) }
                 .onOpenURL { url in openPairingLink(url) }
+                #if DEBUG
+                .task { await pairFromEnvironment() }
+                #endif
         }
     }
+
+    #if DEBUG
+    /// `SIMCTL_CHILD_PIOS_PAIR_LINK=<link> xcrun simctl launch ...` pairs a
+    /// simulator with a sandbox, whose links are plain http and so cannot
+    /// travel as a `pios://` URL.
+    private func pairFromEnvironment() async {
+        guard !model.isPaired, let link = ProcessInfo.processInfo.environment["PIOS_PAIR_LINK"],
+              let parsed = MachineAPI.parsePairingLink(link) else { return }
+        try? await model.pair(url: parsed.origin, pairingToken: parsed.token, label: "simulator")
+    }
+    #endif
 
     /// `pios://host/#pt=...` is the printed link with its scheme swapped, so
     /// a QR code or a tapped link lands straight in the pairing sheet.
