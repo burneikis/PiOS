@@ -216,7 +216,7 @@ async function runTurn(text: string) {
     for (let n = 0; n < 6; n++) {
       const toolCallId = `${sessionId}-img-${Date.now()}-${n}`;
       const call = { type: "toolCall", id: toolCallId, name: "read", arguments: { path: `/tmp/shot${n}.png` } };
-      const assistant = { role: "assistant", content: [call], stopReason: "toolUse" };
+      const assistant = { role: "assistant", content: [call], stopReason: "toolUse", timestamp: Date.now() };
       write({ type: "message_start", message: { role: "assistant", content: [] } });
       write({ type: "message_end", message: assistant });
       addEntry(assistant);
@@ -268,7 +268,8 @@ async function runTurn(text: string) {
     assistantMessageEvent: { type: "text_end", contentIndex: 0, content: reply },
   });
 
-  const assistant = { role: "assistant", content: [{ type: "text", text: reply }] };
+  // Stamped like pi's own: clients tell two identical answers apart by it.
+  const assistant = { role: "assistant", content: [{ type: "text", text: reply }], timestamp: Date.now() };
   write({ type: "message_end", message: assistant });
   if (retriedAttempts > 0) write({ type: "auto_retry_end", success: true, attempt: retriedAttempts });
   addEntry(assistant);
