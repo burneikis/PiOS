@@ -346,18 +346,19 @@ function FileEditor({ access, path, onBrowse, onClose }: {
 
       {editing && file?.editable ? (
         // Above the keyboard: the keys a code editor needs that a phone
-        // keyboard does not have.
+        // keyboard does not have. They keep focus, and so the keyboard, on
+        // the editor.
         <div className="file-keys row">
-          <button type="button" onClick={() => handle.current?.outdent()} aria-label="outdent">
+          <button type="button" onMouseDown={keepFocus} onClick={() => handle.current?.outdent()} aria-label="outdent">
             ⇤
           </button>
-          <button type="button" onClick={() => handle.current?.indent()} aria-label="indent">
+          <button type="button" onMouseDown={keepFocus} onClick={() => handle.current?.indent()} aria-label="indent">
             ⇥
           </button>
-          <button type="button" onClick={() => handle.current?.undo()} aria-label="undo">
+          <button type="button" onMouseDown={keepFocus} onClick={() => handle.current?.undo()} aria-label="undo">
             <UndoIcon />
           </button>
-          <button type="button" onClick={() => handle.current?.redo()} aria-label="redo">
+          <button type="button" onMouseDown={keepFocus} onClick={() => handle.current?.redo()} aria-label="redo">
             <RedoIcon />
           </button>
           <button
@@ -373,6 +374,8 @@ function FileEditor({ access, path, onBrowse, onClose }: {
     </section>
   );
 }
+
+const keepFocus = (event: React.MouseEvent) => event.preventDefault();
 
 /** Paths are shown, stored and sent relative to the session directory. */
 function relativeTo(root: string, path: string): string {
