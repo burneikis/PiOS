@@ -11,11 +11,41 @@
  */
 const CACHE = "pios-shell-v1";
 
+/**
+ * Stores a document only once the bundles it names are stored too. A cached
+ * document whose bundles are gone, after an update deleted them, is a blank
+ * launch: the page cannot load the code it asks for.
+ */
+async function storeShell(response) {
+  const assets = await assetsOf(response);
+  const cache = await caches.open(CACHE);
+  await Promise.all(assets.map(async (asset) => (await cache.match(asset)) ?? cache.add(asset)));
+  await cache.put("/", response);
+}
+
+async function assetsOf(response) {
+  const html = await response.clone().text();
+  return [...new Set(html.match(/\/assets\/[\w.-]+/g) ?? [])];
+}
+
+/** The cached document, if everything it needs to start is cached with it. */
+async function cachedShell() {
+  const cached = await caches.match("/");
+  if (!cached) return undefined;
+  const assets = await assetsOf(cached);
+  const present = await Promise.all(assets.map((asset) => caches.match(asset)));
+  return present.every(Boolean) ? cached : undefined;
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(["/", "/manifest.webmanifest"])).then(
-      () => self.skipWaiting(),
-    ),
+    Promise.all([
+      fetch("/").then((response) => (response.ok ? storeShell(response) : undefined)),
+      caches.open(CACHE).then((cache) => cache.add("/manifest.webmanifest")),
+    ])
+      // Uncached still works; it only loses the fast relaunch.
+      .catch(() => {})
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -42,17 +72,19 @@ self.addEventListener("fetch", (event) => {
 
   // Navigations: cache first so a relaunch paints immediately, with a
   // background refresh so a new build is picked up on the next launch.
+  // Responses are cloned the moment they arrive: once one is handed to the
+  // page its body is being read, and a later clone throws.
   if (request.mode === "navigate") {
+    let stored = Promise.resolve();
+    const fresh = fetch(request).then((response) => {
+      if (response.ok) stored = storeShell(response.clone()).catch(() => {});
+      return response;
+    });
+    event.waitUntil(fresh.then(() => stored, () => {}));
     event.respondWith(
-      caches.match("/").then((cached) => {
-        const fresh = fetch(request)
-          .then((response) => {
-            if (response.ok) caches.open(CACHE).then((c) => c.put("/", response.clone()));
-            return response;
-          })
-          .catch(() => cached);
-        return cached ?? fresh;
-      }),
+      cachedShell()
+        .catch(() => undefined)
+        .then((cached) => cached ?? fresh.catch(() => Response.error())),
     );
     return;
   }
@@ -64,7 +96,10 @@ self.addEventListener("fetch", (event) => {
         (cached) =>
           cached ??
           fetch(request).then((response) => {
-            if (response.ok) caches.open(CACHE).then((c) => c.put(request, response.clone()));
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE).then((c) => c.put(request, copy));
+            }
             return response;
           }),
       ),

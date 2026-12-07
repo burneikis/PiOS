@@ -51,6 +51,14 @@ test("hashed assets are immutable, the worker is not", async () => {
   assert.equal(worker.headers.get("cache-control"), "no-cache");
 });
 
+test("a bundle that no longer exists is missing, not the shell", async () => {
+  // An installed app with an older document asks for these after an update;
+  // the shell in their place would be run as a script.
+  const res = await fetch(`${baseUrl}/assets/old-123.js`);
+  assert.equal(res.status, 404);
+  assert.doesNotMatch(res.headers.get("content-type") ?? "", /text\/html/);
+});
+
 test("the API still wins over the app", async () => {
   const res = await fetch(`${baseUrl}/sessions`);
   assert.equal(res.status, 401);

@@ -184,10 +184,11 @@ export async function handleRequest(
 function serveApp(webDir: string, url: URL, res: ServerResponse): void {
   const requested = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
   const candidate = containedPath(webDir, requested);
-  const path =
-    candidate && statSync(candidate, { throwIfNoEntry: false })?.isFile()
-      ? candidate
-      : join(webDir, "index.html");
+  const found = candidate && statSync(candidate, { throwIfNoEntry: false })?.isFile();
+  // A bundle an older build asked for is gone, not a deep link. Answered with
+  // the document, the browser runs HTML as a script and the app is blank.
+  if (!found && requested.startsWith("assets/")) return json(res, 404, { error: "not_found" });
+  const path = found ? candidate : join(webDir, "index.html");
 
   let stat;
   try {
