@@ -10,6 +10,7 @@ struct Sidebar: View {
     @State private var query = ""
     @State private var renaming: SessionSummary?
     @State private var newName = ""
+    @State private var width: CGFloat = 320
 
     private static let page = 50
 
@@ -88,6 +89,7 @@ struct Sidebar: View {
             .navigationTitle("Sessions")
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search sessions")
             .refreshable { model.client.refreshSessions() }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .task(id: query) {
                 // Debounced: a keystroke per round trip over a relay is wasteful.
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -104,6 +106,10 @@ struct Sidebar: View {
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(Theme.text)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
+                                // A label wider than the bar sends the item
+                                // to the overflow menu; truncate it instead.
+                                .frame(maxWidth: max(width - 170, 80), alignment: .leading)
                         }
                     }
                 }
