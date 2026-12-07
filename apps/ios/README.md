@@ -44,8 +44,14 @@ The device token goes to the Keychain (this device only, never synced).
 Caches and the outbox live in Application Support, excluded from backup.
 
 For local development against `pnpm sandbox --no-web`, use the printed
-daemon URL (`http://<mac-ip>:4311`) and a link minted by the sandbox's own
-`pios-server pair`; ATS allows local-network HTTP only.
+daemon URL (`http://<mac-ip>:4311`) and the `native` link the sandbox
+prints; ATS allows local-network HTTP only. A debug build in the simulator
+pairs itself from that link:
+
+```sh
+SIMCTL_CHILD_PIOS_PAIR_LINK='http://127.0.0.1:4311/#pt=...' \
+  xcrun simctl launch booted dev.pios.app
+```
 
 ## Tests
 
