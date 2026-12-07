@@ -216,8 +216,9 @@ async function runTurn(text: string) {
     for (let n = 0; n < 6; n++) {
       const toolCallId = `${sessionId}-img-${Date.now()}-${n}`;
       const call = { type: "toolCall", id: toolCallId, name: "read", arguments: { path: `/tmp/shot${n}.png` } };
-      const assistant = { role: "assistant", content: [call], stopReason: "toolUse" };
-      write({ type: "message_start", message: { role: "assistant", content: [] } });
+      const stamp = Date.now();
+      const assistant = { role: "assistant", content: [call], stopReason: "toolUse", timestamp: stamp };
+      write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
       write({ type: "message_end", message: assistant });
       addEntry(assistant);
       write({ type: "tool_execution_start", toolCallId, toolName: "read", args: call.arguments });
@@ -248,7 +249,10 @@ async function runTurn(text: string) {
 
   const answer = text.includes("ASK_DIALOG") ? await askDialog(`${sessionId}-dialog`) : null;
   const reply = answer ? `dialog: ${JSON.stringify(answer)}` : `echo: ${text}`;
-  write({ type: "message_start", message: { role: "assistant", content: [] } });
+  // Stamped once at the start and kept to the end, as pi does: clients tell
+  // two identical answers apart by it.
+  const stamp = Date.now();
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
   write({
     type: "message_update",
     assistantMessageEvent: { type: "text_start", contentIndex: 0 },
@@ -268,7 +272,7 @@ async function runTurn(text: string) {
     assistantMessageEvent: { type: "text_end", contentIndex: 0, content: reply },
   });
 
-  const assistant = { role: "assistant", content: [{ type: "text", text: reply }] };
+  const assistant = { role: "assistant", content: [{ type: "text", text: reply }], timestamp: stamp };
   write({ type: "message_end", message: assistant });
   if (retriedAttempts > 0) write({ type: "auto_retry_end", success: true, attempt: retriedAttempts });
   addEntry(assistant);
