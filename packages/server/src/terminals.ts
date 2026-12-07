@@ -1,8 +1,41 @@
 import { randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
+import { accessSync, chmodSync, constants, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { userInfo } from "node:os";
-import { isAbsolute } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { spawn, type IPty } from "node-pty";
+
+let helperChecked = false;
+
+/**
+ * node-pty 1.1.0 publishes its macOS `spawn-helper` without the execute bit,
+ * and every shell then fails with "posix_spawnp failed". Repaired in place
+ * before the first spawn, since no installer can be relied on to do it.
+ */
+function repairSpawnHelper(): void {
+  if (helperChecked || process.platform !== "darwin") return;
+  helperChecked = true;
+  let root: string;
+  try {
+    root = dirname(createRequire(import.meta.url).resolve("node-pty/package.json"));
+  } catch {
+    return;
+  }
+  for (const helper of [
+    join(root, "prebuilds", `${process.platform}-${process.arch}`, "spawn-helper"),
+    join(root, "build", "Release", "spawn-helper"),
+  ]) {
+    try {
+      accessSync(helper, constants.X_OK);
+    } catch {
+      try {
+        chmodSync(helper, 0o755);
+      } catch {
+        // Missing, or not ours to change: the spawn reports it.
+      }
+    }
+  }
+}
 
 export interface TerminalExit {
   exitCode: number;
@@ -81,6 +114,7 @@ export class Terminal {
     this.cols = options.cols;
     this.rows = options.rows;
     this.scrollback = options.scrollback;
+    repairSpawnHelper();
     this.pty = spawn(options.shell, options.args, {
       name: "xterm-256color",
       cols: options.cols,
