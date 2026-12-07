@@ -2,7 +2,9 @@ import PiOSCore
 import SwiftUI
 import UIKit
 
-/// Assistant markdown, block by block.
+/// Assistant markdown as one selectable text, so a selection can run from
+/// a paragraph through a heading into a code block. Only tables stand apart:
+/// they scroll sideways, which a wrapping text view cannot.
 ///
 /// Foundation's parser handles inline syntax well and block syntax not at
 /// all, so blocks (fences, headings, quotes, tables) are split here and each
@@ -11,82 +13,188 @@ struct MarkdownText: View {
     let text: String
 
     var body: some View {
-        let blocks = markdownBlocks(text)
+        let segments = markdownSegments(markdownBlocks(text))
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
-                case let .code(code, language):
-                    CodeBlock(code: code, language: language)
-                case let .heading(_, content):
-                    // Sized off the body: a heading marks a section of one
-                    // answer, not a level of the page.
-                    SelectableText(text: inline(content, font: .systemFont(ofSize: 15, weight: .semibold)))
-                        .padding(.top, 4)
-                case let .quote(content):
-                    SelectableText(text: inline(content, color: UIColor(Theme.muted)))
-                        .padding(.leading, 12)
-                        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.15)).frame(width: 2) }
+            ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                switch segment {
+                case let .prose(blocks):
+                    SelectableText(text: renderMarkdown(blocks))
                 case let .table(content):
                     ScrollView(.horizontal, showsIndicators: false) {
-                        Text(content).font(Theme.mono(12.5)).lineSpacing(3)
+                        Text(content)
+                            .font(Theme.mono(12.5))
+                            .lineSpacing(3)
+                            .foregroundStyle(Theme.text)
+                            .textSelection(.enabled)
                     }
-                case .rule:
-                    Rectangle().fill(Color.white.opacity(0.15)).frame(height: 1).padding(.vertical, 4)
-                case let .paragraph(content):
-                    SelectableText(text: inline(content))
                 }
             }
         }
-        .font(Theme.body)
-        .lineSpacing(Theme.bodySpacing)
-        .foregroundStyle(Theme.text)
-        .tint(Theme.text)
-        .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    /// Inline markdown in UIKit attributes, with code spans drawn as in the
-    /// PWA: monospaced on a dark well. Links take the text colour and an
-    /// underline from `SelectableText`.
-    private func inline(
-        _ content: String,
-        font: UIFont = .systemFont(ofSize: 15),
-        color: UIColor = UIColor(Theme.text)
-    ) -> NSAttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible
-        )
-        let parsed = (try? AttributedString(markdown: content, options: options)) ?? AttributedString(content)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = Theme.bodySpacing
-        let result = NSMutableAttributedString()
-        for run in parsed.runs {
-            let intent = run.inlinePresentationIntent ?? []
-            var attributes: [NSAttributedString.Key: Any] = [
-                .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
-            ]
-            if intent.contains(.code) {
-                attributes[.font] = UIFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
-                attributes[.backgroundColor] = UIColor(Theme.well)
-            } else {
-                var traits: UIFontDescriptor.SymbolicTraits = []
-                if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
-                if intent.contains(.emphasized) { traits.insert(.traitItalic) }
-                if !traits.isEmpty,
-                   let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(traits)) {
-                    attributes[.font] = UIFont(descriptor: descriptor, size: font.pointSize)
-                }
-            }
-            if intent.contains(.strikethrough) {
-                attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
-            }
-            if let link = run.link {
-                attributes[.link] = link
-            }
-            result.append(NSAttributedString(string: String(parsed[run.range].characters), attributes: attributes))
+enum MarkdownSegment {
+    case prose([MarkdownBlock])
+    case table(String)
+}
+
+func markdownSegments(_ blocks: [MarkdownBlock]) -> [MarkdownSegment] {
+    var segments: [MarkdownSegment] = []
+    var prose: [MarkdownBlock] = []
+    for block in blocks {
+        if case let .table(content) = block {
+            if !prose.isEmpty { segments.append(.prose(prose)) }
+            prose = []
+            segments.append(.table(content))
+        } else {
+            prose.append(block)
         }
-        return result
     }
+    if !prose.isEmpty { segments.append(.prose(prose)) }
+    return segments
+}
+
+/// Blocks in UIKit attributes. Gaps between blocks are paragraph spacing,
+/// and wells, bars and rules are drawn by `DecorationLayoutManager` from
+/// the `.piosBlock` ranges.
+func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
+    let gap: CGFloat = 12
+    let pad = DecorationLayoutManager.codePadding
+    let result = NSMutableAttributedString()
+    for (index, block) in blocks.enumerated() {
+        let last = index == blocks.count - 1
+        let part: NSMutableAttributedString
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = Theme.bodySpacing
+        var first = style.mutableCopy() as! NSMutableParagraphStyle
+        var final = style.mutableCopy() as! NSMutableParagraphStyle
+        switch block {
+        case let .code(code, _):
+            part = NSMutableAttributedString(string: code.isEmpty ? " " : code, attributes: [
+                .font: UIFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
+                .foregroundColor: UIColor(Theme.text),
+                .piosBlock: MarkdownDecoration.code.rawValue,
+                .piosCode: code,
+            ])
+            style.lineSpacing = 4
+            style.firstLineHeadIndent = 12
+            style.headIndent = 12
+            style.tailIndent = -12
+            first = style.mutableCopy() as! NSMutableParagraphStyle
+            final = style.mutableCopy() as! NSMutableParagraphStyle
+            first.paragraphSpacingBefore = pad
+            // Room for the copy button beside the first line.
+            first.tailIndent = -36
+            final.paragraphSpacing = pad + (last ? 0 : gap)
+        case let .heading(_, content):
+            part = inlineMarkdown(content, font: .systemFont(ofSize: 15, weight: .semibold))
+            first.paragraphSpacingBefore = 4
+        case let .quote(content):
+            part = inlineMarkdown(content, color: UIColor(Theme.muted))
+            part.addAttribute(.piosBlock, value: MarkdownDecoration.quote.rawValue, range: NSRange(location: 0, length: part.length))
+            style.firstLineHeadIndent = 12
+            style.headIndent = 12
+            first = style.mutableCopy() as! NSMutableParagraphStyle
+            final = style.mutableCopy() as! NSMutableParagraphStyle
+        case .rule:
+            part = NSMutableAttributedString(string: " ", attributes: [
+                .font: UIFont.systemFont(ofSize: 9),
+                .piosBlock: MarkdownDecoration.rule.rawValue,
+            ])
+            first.paragraphSpacingBefore = 4
+        case let .paragraph(content):
+            part = inlineMarkdown(content)
+        case let .table(content):
+            part = NSMutableAttributedString(string: content, attributes: [
+                .font: UIFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
+                .foregroundColor: UIColor(Theme.text),
+            ])
+        }
+        if case .code = block {} else if !last {
+            final.paragraphSpacing = gap
+        }
+        if !last {
+            // The separator ends this block's last paragraph, so it takes
+            // this block's attributes, not the next one's.
+            let attributes = part.length > 0 ? part.attributes(at: part.length - 1, effectiveRange: nil) : [:]
+            part.append(NSAttributedString(string: "\n", attributes: attributes))
+        }
+        applyParagraphStyles(part, base: style, first: first, last: final)
+        result.append(part)
+    }
+    return result
+}
+
+/// One style for the inner lines of a block, others for its first and last,
+/// which carry the spacing around it.
+private func applyParagraphStyles(
+    _ text: NSMutableAttributedString, base: NSParagraphStyle, first: NSParagraphStyle, last: NSParagraphStyle
+) {
+    var ranges: [NSRange] = []
+    let string = text.string as NSString
+    string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byParagraphs, .substringNotRequired]) {
+        _, _, enclosing, _ in ranges.append(enclosing)
+    }
+    if ranges.isEmpty { ranges = [NSRange(location: 0, length: string.length)] }
+    for (index, range) in ranges.enumerated() {
+        let style: NSParagraphStyle
+        if ranges.count == 1 {
+            let merged = last.mutableCopy() as! NSMutableParagraphStyle
+            merged.paragraphSpacingBefore = first.paragraphSpacingBefore
+            merged.tailIndent = first.tailIndent
+            style = merged
+        } else if index == 0 {
+            style = first
+        } else if index == ranges.count - 1 {
+            style = last
+        } else {
+            style = base
+        }
+        text.addAttribute(.paragraphStyle, value: style, range: range)
+    }
+}
+
+/// Inline markdown in UIKit attributes, with code spans drawn as in the
+/// PWA: monospaced on a dark well. Links take the text colour and an
+/// underline from `SelectableText`.
+private func inlineMarkdown(
+    _ content: String,
+    font: UIFont = .systemFont(ofSize: 15),
+    color: UIColor = UIColor(Theme.text)
+) -> NSMutableAttributedString {
+    let options = AttributedString.MarkdownParsingOptions(
+        interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible
+    )
+    let parsed = (try? AttributedString(markdown: content, options: options)) ?? AttributedString(content)
+    let result = NSMutableAttributedString()
+    for run in parsed.runs {
+        let intent = run.inlinePresentationIntent ?? []
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        if intent.contains(.code) {
+            attributes[.font] = UIFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
+            attributes[.backgroundColor] = UIColor(Theme.well)
+        } else {
+            var traits: UIFontDescriptor.SymbolicTraits = []
+            if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
+            if intent.contains(.emphasized) { traits.insert(.traitItalic) }
+            if !traits.isEmpty,
+               let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(traits)) {
+                attributes[.font] = UIFont(descriptor: descriptor, size: font.pointSize)
+            }
+        }
+        if intent.contains(.strikethrough) {
+            attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        }
+        if let link = run.link {
+            attributes[.link] = link
+        }
+        result.append(NSAttributedString(string: String(parsed[run.range].characters), attributes: attributes))
+    }
+    if result.length == 0 {
+        result.append(NSAttributedString(string: " ", attributes: [.font: font, .foregroundColor: color]))
+    }
+    return result
 }
 
 enum MarkdownBlock: Hashable {
@@ -183,36 +291,4 @@ private func listMarker(_ line: String) -> String {
         return String(indent) + "\u{2022} " + String(rest.dropFirst(2))
     }
     return line
-}
-
-/// Code scrolls sideways rather than wrapping into a different program.
-/// The copy button sits outside the scroller so it never moves.
-struct CodeBlock: View {
-    let code: String
-    let language: String?
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(code)
-                .font(Theme.mono(12.5))
-                .lineSpacing(4)
-                .foregroundStyle(Theme.text)
-                .textSelection(.enabled)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .padding(.trailing, 28)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.well))
-        .overlay(alignment: .topTrailing) {
-            Button {
-                UIPasteboard.general.string = code
-            } label: {
-                Image(systemName: "doc.on.doc").font(.system(size: 12)).frame(width: 26, height: 26)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.muted)
-            .padding(4)
-        }
-    }
 }
