@@ -110,5 +110,7 @@ function report(sandbox: Sandbox, url: string): void {
   for (const session of sandbox.sessions) {
     console.log(`  session    ${session.name.padEnd(16)} ${session.cwd}`);
   }
-  console.log(`\n  open       ${url}\n`);
+  console.log(`\n  open       ${url}`);
+  // The iOS app pairs from a link rather than taking a device token.
+  console.log(`  native     ${sandbox.baseUrl}/#pt=${sandbox.server.auth.createPairing().token}\n`);
 }
