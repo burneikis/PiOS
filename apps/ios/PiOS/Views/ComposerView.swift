@@ -62,6 +62,8 @@ struct ComposerView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if !images.isEmpty { attachments }
                 layout {
+                    // Attaching is part of writing, so it stays while typing.
+                    if typing { attachMenu }
                     TextField("Message pi", text: $text, axis: .vertical)
                         .lineLimit(1 ... 10)
                         .font(isShell ? Theme.mono(14) : Theme.body)
