@@ -995,6 +995,9 @@ button.scroll-bottom {
   /* Reserve the floating dock's height, measured at runtime, plus room to
      scroll the last line clear of it. */
   padding: 8px 0 calc(var(--dock-height, 120px) + 16px);
+  /* The reader's place is held in script, for WebKit's sake; a browser's own
+     anchoring on top of that would correct the same shift twice. */
+  overflow-anchor: none;
 }
 
 /*

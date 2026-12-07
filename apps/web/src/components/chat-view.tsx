@@ -114,7 +114,7 @@ export function ChatView({
   const settings = useSettings();
   const pane = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
-  const transcript = useStickToBottom(view);
+  const transcript = useStickToBottom(view, sessionId);
   // Stable, so a finished bubble is not redrawn for a closure it already had.
   const rewind = useCallback(
     (entryId: string) => client.rewind(sessionId, entryId),
@@ -400,13 +400,21 @@ export function ChatView({
         <Menu label="session menu" items={menuItems} disabled={composing} />
       </header>
 
-      <div className="transcript scroll-y" ref={transcript.ref} onScroll={transcript.onScroll}>
+      <div
+        className="transcript scroll-y"
+        ref={transcript.ref}
+        onScroll={transcript.onScroll}
+        onMouseDown={composing ? keepComposerFocus : undefined}
+      >
         {/* The tail is loaded first, because a chat is read from the bottom;
             the rest is fetched only if someone goes looking for it. */}
         {view?.hasOlder ? (
           <button
             type="button"
             className="ghost older"
+            // Stays on top while entries arrive under it, so it is the one
+            // line that cannot hold the reader's place.
+            data-no-anchor
             onClick={() => client.loadOlderEntries(sessionId)}
           >
             Load earlier messages
@@ -499,6 +507,7 @@ export function ChatView({
         <button
           type="button"
           className="scroll-bottom icon"
+          onMouseDown={(event) => event.preventDefault()}
           onClick={transcript.scrollToBottom}
           aria-label="scroll to latest"
         >
@@ -589,6 +598,18 @@ export function ChatView({
     </section>
     </FileAccessContext.Provider>
   );
+}
+
+/**
+ * Keeps the keyboard up when a control in the transcript is pressed. On iOS the
+ * blur re-lays out the page between the press and the click, and WebKit then
+ * delivers the click to the transcript instead: the first tap would only
+ * dismiss the keyboard. A press on plain text still dismisses it.
+ */
+function keepComposerFocus(event: React.MouseEvent) {
+  if (event.target instanceof Element && event.target.closest("button, a, summary, [role=button]")) {
+    event.preventDefault();
+  }
 }
 
 interface LocalQuestion {
