@@ -1,0 +1,94 @@
+import { z } from "zod";
+
+/**
+ * A mode is only a set of pi flags at spawn; nothing else differs between
+ * sessions. Fixed for the life of the session, because pi reads them once.
+ */
+export const SessionModeSchema = z.enum(["full", "plain", "bare"]);
+export type SessionMode = z.infer<typeof SessionModeSchema>;
+
+/** Who started the session. Sessions found only in pi's store are `tui`. */
+export const SessionOriginSchema = z.enum(["alex", "tui", "subagent", "schedule", "hook"]);
+export type SessionOrigin = z.infer<typeof SessionOriginSchema>;
+
+/** In sort order: what needs Alex first. Archived is a flag, not a state. */
+export const InboxStateSchema = z.enum(["needs_you", "done_unread", "running", "idle"]);
+export type InboxState = z.infer<typeof InboxStateSchema>;
+
+export const NeedsReasonSchema = z.enum(["ask", "dialog", "error"]);
+export type NeedsReason = z.infer<typeof NeedsReasonSchema>;
+
+export const LAST_LINE_MAX = 120;
+
+/** One inbox row: everything a list needs without opening the session. */
+export const SessionRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  cwd: z.string(),
+  branch: z.string().optional(),
+  /** The worktree path, when the session runs in one picode made. */
+  worktree: z.string().optional(),
+  mode: SessionModeSchema,
+  origin: SessionOriginSchema,
+  state: InboxStateSchema,
+  archived: z.boolean(),
+  unread: z.boolean(),
+  needsReason: NeedsReasonSchema.optional(),
+  lastLine: z.string().max(LAST_LINE_MAX),
+  parentId: z.string().optional(),
+  /** Daemon epoch ms. */
+  updatedAt: z.number(),
+});
+export type SessionRow = z.infer<typeof SessionRowSchema>;
+
+/**
+ * One tab in a session's side panel. `state` is the tab's own memory, such
+ * as the browser's URL, kept opaque so new tab types need no schema change.
+ */
+export const PanelTabSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  state: z.record(z.string(), z.unknown()).optional(),
+});
+export type PanelTab = z.infer<typeof PanelTabSchema>;
+
+export const PanelLayoutSchema = z.object({
+  tabs: z.array(PanelTabSchema),
+  /** Id of the active tab, null when the panel has none. */
+  active: z.string().nullable(),
+  maximized: z.boolean(),
+});
+export type PanelLayout = z.infer<typeof PanelLayoutSchema>;
+
+/** What a fresh session's panel looks like before anyone changes it. */
+export const DEFAULT_PANEL_LAYOUT: PanelLayout = {
+  tabs: [
+    { id: "terminal", kind: "terminal" },
+    { id: "git", kind: "git" },
+    { id: "browser", kind: "browser" },
+  ],
+  active: "git",
+  maximized: false,
+};
+
+/**
+ * An HTTP route carried as a frame, for transports that only carry frames.
+ * The local socket has no HTTP beside it, so git and files ride here; the
+ * daemon answers it from the same routes a browser calls.
+ */
+export const HttpRequestSchema = z.object({
+  method: z.enum(["GET", "POST"]),
+  /** Path and query, e.g. `/git/status?session=...`. */
+  path: z.string().startsWith("/"),
+  body: z.string().optional(),
+});
+export type HttpRequest = z.infer<typeof HttpRequestSchema>;
+
+/** Identifies the daemon's machine, for a host list that names it. */
+export const HostInfoSchema = z.object({
+  name: z.string(),
+  platform: z.string(),
+  /** True on a connection over the local socket. */
+  local: z.boolean(),
+});
+export type HostInfo = z.infer<typeof HostInfoSchema>;

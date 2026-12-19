@@ -1,0 +1,22 @@
+{"dir":"client","frame":{"v":2,"type":"hello","commandId":"c1","deviceToken":"","clientVersion":"picode-gtk/0.1.0"}}
+{"dir":"client","frame":{"v":2,"type":"inbox_subscribe","commandId":"c2","includeArchived":false}}
+{"dir":"client","frame":{"v":2,"type":"session_create","commandId":"c3","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","cwd":"/home/sponge/Code/picode","branch":"picode/0d7a1e9c","worktree":true,"mode":"full","prompt":"Sort the inbox by what needs me","messageId":"m1"}}
+{"dir":"client","frame":{"v":2,"type":"session_open","commandId":"c4","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
+{"dir":"client","frame":{"v":2,"type":"prompt","commandId":"c5","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","messageId":"m2","text":"also keep TUI sessions","images":[],"streamingBehavior":"followUp"}}
+{"dir":"client","frame":{"v":2,"type":"extension_ui_response","commandId":"c6","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","requestId":"r1","value":"Last activity"}}
+{"dir":"client","frame":{"v":2,"type":"session_resolve","commandId":"c7","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
+{"dir":"client","frame":{"v":2,"type":"session_mark_unread","commandId":"c8","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
+{"dir":"client","frame":{"v":2,"type":"panel_set_layout","commandId":"c9","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","layout":{"tabs":[{"id":"terminal","kind":"terminal"},{"id":"browser","kind":"browser","state":{"url":"http://localhost:5173/"}}],"active":"browser","maximized":true}}}
+{"dir":"client","frame":{"v":2,"type":"http_request","commandId":"c10","request":{"method":"GET","path":"/git/status?session=0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}}
+{"dir":"client","frame":{"v":2,"type":"session_close","commandId":"c11","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
+{"dir":"server","frame":{"v":2,"type":"welcome","commandId":"c1","serverVersion":"0.0.0","piVersion":"1.10.0","sessions":[],"host":{"name":"sponge-pc","platform":"linux","local":true}}}
+{"dir":"server","frame":{"v":2,"type":"inbox_snapshot","commandId":"c2","rows":[{"id":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","title":"Sort the inbox by what needs me","cwd":"/home/sponge/.picode/worktrees/picode/0d7a1e9c","branch":"picode/0d7a1e9c","worktree":"/home/sponge/.picode/worktrees/picode/0d7a1e9c","mode":"full","origin":"alex","state":"needs_you","archived":false,"unread":false,"needsReason":"ask","lastLine":"Idle sessions: sort by last activity, or by when they started?","updatedAt":1766110000000},{"id":"tui-1","title":"fix flaky test","cwd":"/home/sponge/Code/PiOS","mode":"plain","origin":"tui","state":"idle","archived":false,"unread":false,"lastLine":"","updatedAt":1766100000000}]}}
+{"dir":"server","frame":{"v":2,"type":"inbox_upsert","row":{"id":"tui-1","title":"fix flaky test","cwd":"/home/sponge/Code/PiOS","mode":"plain","origin":"tui","state":"running","archived":false,"unread":false,"lastLine":"Running the suite","updatedAt":1766100001000}}}
+{"dir":"server","frame":{"v":2,"type":"inbox_remove","sessionId":"tui-1"}}
+{"dir":"server","frame":{"v":2,"type":"session_created","commandId":"c3","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","cwd":"/home/sponge/.picode/worktrees/picode/0d7a1e9c"}}
+{"dir":"server","frame":{"v":2,"type":"panel_layout","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","layout":{"tabs":[{"id":"terminal","kind":"terminal"},{"id":"git","kind":"git"},{"id":"browser","kind":"browser"}],"active":"git","maximized":false}}}
+{"dir":"server","frame":{"v":2,"type":"extension_ui_request","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","request":{"type":"extension_ui_request","id":"r1","method":"select","title":"Idle sessions: sort by last activity, or by when they started?","options":["Last activity","When they started","Ask me per folder"],"timeout":86400000}}}
+{"dir":"server","frame":{"v":2,"type":"extension_ui_closed","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","requestId":"r1"}}
+{"dir":"server","frame":{"v":2,"type":"http_response","commandId":"c10","status":200,"contentType":"application/json","body":"{\"status\":null}","base64":false}}
+{"dir":"server","frame":{"v":2,"type":"ack","commandId":"c5","duplicate":false}}
+{"dir":"server","frame":{"v":2,"type":"error","commandId":"c7","code":"unknown_session","message":"no session x"}}

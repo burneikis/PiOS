@@ -14,7 +14,9 @@
     "spike:rpc": "tsx spikes/rpc-probe.ts",
     "spike:gotchas": "tsx spikes/gotcha-probe.ts",
     "spike:inproc": "tsx spikes/inproc-probe.ts",
-    "spike:retry": "tsx spikes/retry-probe.ts"
+    "spike:retry": "tsx spikes/retry-probe.ts",
+    "schema": "node packages/protocol/scripts/schema.ts && cargo run -q -p picode-protocol-gen",
+    "schema:check": "node packages/protocol/scripts/schema.ts --check && cargo run -q -p picode-protocol-gen -- --check"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

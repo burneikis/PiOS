@@ -1,0 +1,55 @@
+# picode: the daemon and TS packages, the generated wire schema, and the Rust
+# core. GUI apps are checked by hand (docs/picode/m1-checklist.md).
+name: picode
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GHOSTTY_VT_DIR: ${{ github.workspace }}/.ghostty-vt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Wire schema is up to date
+        run: pnpm schema:check
+      - uses: actions/cache@v4
+        id: ghostty
+        with:
+          path: .ghostty-vt
+          key: libghostty-vt-1.1.0-zig-0.17.1
+      - name: Build libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz | tar -xJ -C /tmp
+          cd /tmp
+          curl -sSfLO https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0.tar.gz
+          curl -sSfLO https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0-deps.tar.gz
+          tar xzf libghostty-vt-1.1.0.tar.gz && mkdir deps && tar -C deps -xzf libghostty-vt-1.1.0-deps.tar.gz
+          cd libghostty-vt-1.1.0
+          /tmp/zig-x86_64-linux-0.17.1/zig build --system ../deps/libghostty-vt-1.1.0-deps -Doptimize=ReleaseFast --prefix "$GHOSTTY_VT_DIR"
+      - name: Core tests
+        run: cargo test -p picode-protocol -p ghostty-vt-sys

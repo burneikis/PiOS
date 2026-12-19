@@ -3,6 +3,13 @@ import { AgentEventSchema, ExtensionUiRequestSchema } from "./events.ts";
 import { SessionPresentationSchema } from "./presentation.ts";
 import { ImageContentSchema, SessionEntrySchema } from "./messages.ts";
 import {
+  HostInfoSchema,
+  HttpRequestSchema,
+  PanelLayoutSchema,
+  SessionModeSchema,
+  SessionRowSchema,
+} from "./picode.ts";
+import {
   BashResultSchema,
   SessionStateSchema,
   SessionStatsSchema,
@@ -278,6 +285,53 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     appState: z.enum(["active", "inactive", "background"]),
     sessionIds: z.array(z.string()).default([]),
   }),
+  /**
+   * Answered with `inbox_snapshot`, then `inbox_upsert` and `inbox_remove`
+   * as rows change, until the socket closes.
+   */
+  Envelope({
+    type: z.literal("inbox_subscribe"),
+    /** Archived rows are hidden unless asked for. */
+    includeArchived: z.boolean().default(false),
+  }),
+  /**
+   * Spawns pi with the mode's flags and sends the first prompt. The id is the
+   * client's, so a create replayed from an outbox finds the session it made
+   * the first time instead of making a second one.
+   */
+  Envelope({
+    type: z.literal("session_create"),
+    sessionId: z.string().min(8).max(128),
+    cwd: z.string(),
+    /** A branch other than the folder's checkout always means a worktree. */
+    branch: z.string().optional(),
+    worktree: z.boolean().default(false),
+    mode: SessionModeSchema,
+    prompt: z.string(),
+    messageId: z.string().optional(),
+    title: z.string().optional(),
+  }),
+  /**
+   * Subscribes like `subscribe`, marks the session seen and answers with its
+   * `panel_layout`.
+   */
+  Envelope({
+    type: z.literal("session_open"),
+    sessionId: z.string(),
+    sinceSeq: z.number().optional(),
+  }),
+  /** Unsubscribes. pi keeps running. */
+  Envelope({ type: z.literal("session_close"), sessionId: z.string() }),
+  /** Archives. A later prompt brings it back. */
+  Envelope({ type: z.literal("session_resolve"), sessionId: z.string() }),
+  Envelope({ type: z.literal("session_mark_unread"), sessionId: z.string() }),
+  Envelope({
+    type: z.literal("panel_set_layout"),
+    sessionId: z.string(),
+    layout: PanelLayoutSchema,
+  }),
+  /** An HTTP route over the frame transport. Answered with `http_response`. */
+  Envelope({ type: z.literal("http_request"), request: HttpRequestSchema }),
 ]);
 export type ClientFrame = z.infer<typeof ClientFrameSchema>;
 
@@ -377,6 +431,8 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     serverVersion: z.string(),
     piVersion: z.string(),
     sessions: z.array(SessionSummarySchema),
+    /** Absent from a daemon older than picode. */
+    host: HostInfoSchema.optional(),
   }),
 
   ServerEnvelope({
@@ -582,6 +638,30 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     sessionId: z.string(),
     leafId: z.string().nullable(),
     reason: z.string(),
+  }),
+  /** Every row, in no particular order: clients sort. */
+  ServerEnvelope({ type: z.literal("inbox_snapshot"), rows: z.array(SessionRowSchema) }),
+  ServerEnvelope({ type: z.literal("inbox_upsert"), row: SessionRowSchema }),
+  ServerEnvelope({ type: z.literal("inbox_remove"), sessionId: z.string() }),
+  /** Reply to `session_create`. `cwd` is the worktree when one was made. */
+  ServerEnvelope({
+    type: z.literal("session_created"),
+    sessionId: z.string(),
+    cwd: z.string(),
+  }),
+  /** The saved layout, sent when a session opens. */
+  ServerEnvelope({
+    type: z.literal("panel_layout"),
+    sessionId: z.string(),
+    layout: PanelLayoutSchema,
+  }),
+  ServerEnvelope({
+    type: z.literal("http_response"),
+    status: z.number(),
+    contentType: z.string().optional(),
+    body: z.string(),
+    /** Set when `body` is base64 because the route answered with bytes. */
+    base64: z.boolean().default(false),
   }),
 ]);
 export type ServerFrame = z.infer<typeof ServerFrameSchema>;

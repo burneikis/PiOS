@@ -1,0 +1,1381 @@
+{
+  "title": "ClientFrame",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "hello"
+        },
+        "deviceToken": {
+          "type": "string"
+        },
+        "clientVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "deviceToken",
+        "clientVersion"
+      ],
+      "title": "ClientFrameHello"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "list_sessions"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "offset": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type"
+      ],
+      "title": "ClientFrameListSessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "set_session_trust"
+        },
+        "trustProject": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "trustProject"
+      ],
+      "title": "ClientFrameSetSessionTrust"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "subscribe"
+        },
+        "sinceSeq": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameSubscribe"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "unsubscribe"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameUnsubscribe"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "list_models"
+        },
+        "all": {
+          "default": false,
+          "type": "boolean"
+        },
+        "create": {
+          "type": "object",
+          "properties": {
+            "cwd": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "trustProject": {
+              "default": false,
+              "type": "boolean"
+            },
+            "model": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cwd"
+          ],
+          "title": "ClientFrameListModelsCreate"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameListModels"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "list_commands"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameListCommands"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "get_stats"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameGetStats"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "set_model"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "modelId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "provider",
+        "modelId"
+      ],
+      "title": "ClientFrameSetModel"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "set_thinking_level"
+        },
+        "level": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "level"
+      ],
+      "title": "ClientFrameSetThinkingLevel"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "set_session_name"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "title": "ClientFrameSetSessionNameName"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "name"
+      ],
+      "title": "ClientFrameSetSessionName"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "compact"
+        },
+        "customInstructions": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameCompact"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "set_auto_compaction"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "enabled"
+      ],
+      "title": "ClientFrameSetAutoCompaction"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "reload_session"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameReloadSession"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "export_session"
+        },
+        "outputPath": {
+          "type": "string",
+          "minLength": 1,
+          "title": "ClientFrameExportSessionOutputPath"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameExportSession"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "get_entries"
+        },
+        "since": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "before": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameGetEntries"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "prompt"
+        },
+        "create": {
+          "type": "object",
+          "properties": {
+            "cwd": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "trustProject": {
+              "default": false,
+              "type": "boolean"
+            },
+            "model": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cwd"
+          ],
+          "title": "ClientFramePromptCreate"
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "images": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ImageContent"
+          }
+        },
+        "streamingBehavior": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/StreamingBehavior",
+              "title": "ClientFramePromptStreamingBehavior0"
+            }
+          ]
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "messageId",
+        "text"
+      ],
+      "title": "ClientFramePrompt"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "interrupt"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameInterrupt"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "run_bash"
+        },
+        "command": {
+          "type": "string"
+        },
+        "excludeFromContext": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "command"
+      ],
+      "title": "ClientFrameRunBash"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "abort_bash"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameAbortBash"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "rewind"
+        },
+        "entryId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "entryId"
+      ],
+      "title": "ClientFrameRewind"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "extension_ui_response"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "confirmed": {
+          "type": "boolean"
+        },
+        "cancelled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "requestId"
+      ],
+      "title": "ClientFrameExtensionUiResponse"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "terminal_open"
+        },
+        "terminalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "title": "ClientFrameTerminalOpenTerminalId"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "since": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TerminalCursor",
+              "title": "ClientFrameTerminalOpenSince0"
+            }
+          ]
+        },
+        "restart": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "terminalId",
+        "cwd",
+        "cols",
+        "rows"
+      ],
+      "title": "ClientFrameTerminalOpen"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "terminal_input"
+        },
+        "terminalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "title": "ClientFrameTerminalInputTerminalId"
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 262144,
+          "title": "ClientFrameTerminalInputData"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "terminalId",
+        "data"
+      ],
+      "title": "ClientFrameTerminalInput"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "terminal_resize"
+        },
+        "terminalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "title": "ClientFrameTerminalResizeTerminalId"
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "terminalId",
+        "cols",
+        "rows"
+      ],
+      "title": "ClientFrameTerminalResize"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "terminal_detach"
+        },
+        "terminalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "title": "ClientFrameTerminalDetachTerminalId"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "terminalId"
+      ],
+      "title": "ClientFrameTerminalDetach"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "terminal_close"
+        },
+        "terminalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "title": "ClientFrameTerminalCloseTerminalId"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "terminalId"
+      ],
+      "title": "ClientFrameTerminalClose"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "activity"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "focused": {
+          "type": "boolean"
+        },
+        "appState": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive",
+            "background"
+          ],
+          "title": "ClientFrameActivityAppState"
+        },
+        "sessionIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "visible",
+        "focused",
+        "appState"
+      ],
+      "title": "ClientFrameActivity"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "inbox_subscribe"
+        },
+        "includeArchived": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type"
+      ],
+      "title": "ClientFrameInboxSubscribe"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128,
+          "title": "ClientFrameSessionCreateSessionId"
+        },
+        "type": {
+          "type": "string",
+          "const": "session_create"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "worktree": {
+          "default": false,
+          "type": "boolean"
+        },
+        "mode": {
+          "$ref": "#/definitions/SessionMode"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "cwd",
+        "mode",
+        "prompt"
+      ],
+      "title": "ClientFrameSessionCreate"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session_open"
+        },
+        "sinceSeq": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameSessionOpen"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session_close"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameSessionClose"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session_resolve"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameSessionResolve"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session_mark_unread"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameSessionMarkUnread"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "panel_set_layout"
+        },
+        "layout": {
+          "$ref": "#/definitions/PanelLayout"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "layout"
+      ],
+      "title": "ClientFramePanelSetLayout"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "http_request"
+        },
+        "request": {
+          "$ref": "#/definitions/HttpRequest"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "request"
+      ],
+      "title": "ClientFrameHttpRequest"
+    }
+  ],
+  "definitions": {
+    "ImageContent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "image"
+        },
+        "data": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "data",
+        "mimeType"
+      ],
+      "additionalProperties": {}
+    },
+    "StreamingBehavior": {
+      "type": "string",
+      "enum": [
+        "steer",
+        "followUp"
+      ]
+    },
+    "TerminalCursor": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "instance",
+        "offset"
+      ]
+    },
+    "SessionMode": {
+      "type": "string",
+      "enum": [
+        "full",
+        "plain",
+        "bare"
+      ]
+    },
+    "PanelLayout": {
+      "type": "object",
+      "properties": {
+        "tabs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PanelTab"
+          }
+        },
+        "active": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maximized": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tabs",
+        "active",
+        "maximized"
+      ]
+    },
+    "PanelTab": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "HttpRequest": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^\\/.*"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "path"
+      ]
+    }
+  }
+}

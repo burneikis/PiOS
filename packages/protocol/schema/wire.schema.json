@@ -1,0 +1,4281 @@
+{
+  "title": "Wire",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "client": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "deviceToken": {
+              "type": "string"
+            },
+            "clientVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "deviceToken",
+            "clientVersion"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientHello"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "list_sessions"
+            },
+            "cwd": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "offset": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientListSessions"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_session_trust"
+            },
+            "trustProject": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "trustProject"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSetSessionTrust"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "subscribe"
+            },
+            "sinceSeq": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSubscribe"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "unsubscribe"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientUnsubscribe"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "list_models"
+            },
+            "all": {
+              "default": false,
+              "type": "boolean"
+            },
+            "create": {
+              "type": "object",
+              "properties": {
+                "cwd": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "trustProject": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "model": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "cwd",
+                "trustProject"
+              ],
+              "additionalProperties": false,
+              "title": "WireClientListModelsCreate"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "all"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientListModels"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "list_commands"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientListCommands"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "get_stats"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientGetStats"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_model"
+            },
+            "provider": {
+              "type": "string"
+            },
+            "modelId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "provider",
+            "modelId"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSetModel"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_thinking_level"
+            },
+            "level": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "level"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSetThinkingLevel"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_session_name"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "title": "WireClientSetSessionNameName"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "name"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSetSessionName"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "compact"
+            },
+            "customInstructions": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientCompact"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_auto_compaction"
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "enabled"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSetAutoCompaction"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "reload_session"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientReloadSession"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "export_session"
+            },
+            "outputPath": {
+              "type": "string",
+              "minLength": 1,
+              "title": "WireClientExportSessionOutputPath"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientExportSession"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "get_entries"
+            },
+            "since": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "before": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientGetEntries"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "prompt"
+            },
+            "create": {
+              "type": "object",
+              "properties": {
+                "cwd": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "trustProject": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "model": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "cwd",
+                "trustProject"
+              ],
+              "additionalProperties": false,
+              "title": "WireClientPromptCreate"
+            },
+            "messageId": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "images": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ImageContent"
+              }
+            },
+            "streamingBehavior": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/StreamingBehavior",
+                  "title": "WireClientPromptStreamingBehavior0"
+                }
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "messageId",
+            "text",
+            "images"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientPrompt"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interrupt"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientInterrupt"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "run_bash"
+            },
+            "command": {
+              "type": "string"
+            },
+            "excludeFromContext": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "command",
+            "excludeFromContext"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientRunBash"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "abort_bash"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientAbortBash"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "rewind"
+            },
+            "entryId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "entryId"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientRewind"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "extension_ui_response"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "confirmed": {
+              "type": "boolean"
+            },
+            "cancelled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "requestId"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientExtensionUiResponse"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_open"
+            },
+            "terminalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "WireClientTerminalOpenTerminalId"
+            },
+            "cwd": {
+              "type": "string"
+            },
+            "cols": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "rows": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "since": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/TerminalCursor",
+                  "title": "WireClientTerminalOpenSince0"
+                }
+              ]
+            },
+            "restart": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "terminalId",
+            "cwd",
+            "cols",
+            "rows",
+            "restart"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientTerminalOpen"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_input"
+            },
+            "terminalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "WireClientTerminalInputTerminalId"
+            },
+            "data": {
+              "type": "string",
+              "maxLength": 262144,
+              "title": "WireClientTerminalInputData"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "terminalId",
+            "data"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientTerminalInput"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_resize"
+            },
+            "terminalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "WireClientTerminalResizeTerminalId"
+            },
+            "cols": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "rows": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "terminalId",
+            "cols",
+            "rows"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientTerminalResize"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_detach"
+            },
+            "terminalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "WireClientTerminalDetachTerminalId"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "terminalId"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientTerminalDetach"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_close"
+            },
+            "terminalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "WireClientTerminalCloseTerminalId"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "terminalId"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientTerminalClose"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "activity"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "focused": {
+              "type": "boolean"
+            },
+            "appState": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive",
+                "background"
+              ],
+              "title": "WireClientActivityAppState"
+            },
+            "sessionIds": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "visible",
+            "focused",
+            "appState",
+            "sessionIds"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientActivity"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "inbox_subscribe"
+            },
+            "includeArchived": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "includeArchived"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientInboxSubscribe"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "title": "WireClientSessionCreateSessionId"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_create"
+            },
+            "cwd": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "worktree": {
+              "default": false,
+              "type": "boolean"
+            },
+            "mode": {
+              "$ref": "#/definitions/SessionMode"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "messageId": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "cwd",
+            "worktree",
+            "mode",
+            "prompt"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSessionCreate"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_open"
+            },
+            "sinceSeq": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSessionOpen"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_close"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSessionClose"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_resolve"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSessionResolve"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_mark_unread"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSessionMarkUnread"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "panel_set_layout"
+            },
+            "layout": {
+              "$ref": "#/definitions/PanelLayout"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type",
+            "layout"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientPanelSetLayout"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "http_request"
+            },
+            "request": {
+              "$ref": "#/definitions/HttpRequest"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "request"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientHttpRequest"
+        }
+      ],
+      "title": "WireClient"
+    },
+    "server": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "welcome"
+            },
+            "serverVersion": {
+              "type": "string"
+            },
+            "piVersion": {
+              "type": "string"
+            },
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SessionSummary"
+              }
+            },
+            "host": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/HostInfo",
+                  "title": "WireServerWelcomeHost0"
+                }
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "serverVersion",
+            "piVersion",
+            "sessions"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerWelcome"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "ack"
+            },
+            "duplicate": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "duplicate"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerAck"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "subscribed"
+            },
+            "seq": {
+              "type": "number"
+            },
+            "gap": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "seq",
+            "gap"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerSubscribed"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "error"
+            },
+            "code": {
+              "type": "string",
+              "enum": [
+                "unauthorized",
+                "unknown_session",
+                "unknown_cursor",
+                "bad_request",
+                "agent_busy",
+                "internal"
+              ],
+              "title": "WireServerErrorCode"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "code",
+            "message"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerError"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "sessions"
+            },
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SessionSummary"
+              }
+            },
+            "offset": {
+              "default": 0,
+              "type": "number"
+            },
+            "total": {
+              "default": 0,
+              "type": "number"
+            },
+            "hasMore": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "sessions",
+            "offset",
+            "total",
+            "hasMore"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerSessions"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "sessions_changed"
+            }
+          },
+          "required": [
+            "v",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerSessionsChanged"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "models"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ModelOption"
+              }
+            },
+            "all": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "models",
+            "all"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerModels"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "commands"
+            },
+            "commands": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/CommandOption"
+              }
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "commands"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerCommands"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_stats"
+            },
+            "stats": {
+              "$ref": "#/definitions/SessionStats"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "stats"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerSessionStats"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "exported"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "path"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerExported"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_state"
+            },
+            "summary": {
+              "$ref": "#/definitions/SessionSummary"
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/SessionState",
+                  "title": "WireServerSessionStateState0"
+                }
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "summary"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerSessionState"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "entries"
+            },
+            "entries": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SessionEntry"
+              }
+            },
+            "leafId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "title": "WireServerEntriesLeafId0"
+                },
+                {
+                  "type": "null",
+                  "title": "WireServerEntriesLeafId1"
+                }
+              ],
+              "title": "WireServerEntriesLeafId"
+            },
+            "reset": {
+              "default": false,
+              "type": "boolean"
+            },
+            "offset": {
+              "default": 0,
+              "type": "number"
+            },
+            "total": {
+              "default": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "entries",
+            "leafId",
+            "reset",
+            "offset",
+            "total"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerEntries"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "agent_event"
+            },
+            "seq": {
+              "type": "number"
+            },
+            "at": {
+              "type": "number"
+            },
+            "event": {
+              "$ref": "#/definitions/AgentEvent"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "seq",
+            "event"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerAgentEvent"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "extension_ui_request"
+            },
+            "request": {
+              "$ref": "#/definitions/ExtensionUiRequest"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "request"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerExtensionUiRequest"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "extension_ui_closed"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "requestId"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerExtensionUiClosed"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "extension_ui_state"
+            },
+            "presentation": {
+              "$ref": "#/definitions/SessionPresentation"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "presentation"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerExtensionUiState"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "bash_state"
+            },
+            "command": {
+              "type": "string"
+            },
+            "excludeFromContext": {
+              "default": false,
+              "type": "boolean"
+            },
+            "running": {
+              "type": "boolean"
+            },
+            "result": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/BashResult",
+                  "title": "WireServerBashStateResult0"
+                }
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "command",
+            "excludeFromContext",
+            "running"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerBashState"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_attached"
+            },
+            "terminalId": {
+              "type": "string"
+            },
+            "instance": {
+              "type": "string"
+            },
+            "offset": {
+              "type": "number"
+            },
+            "reset": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "terminalId",
+            "instance",
+            "offset",
+            "reset"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerTerminalAttached"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_output"
+            },
+            "terminalId": {
+              "type": "string"
+            },
+            "offset": {
+              "type": "number"
+            },
+            "data": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "terminalId",
+            "offset",
+            "data"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerTerminalOutput"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminals"
+            },
+            "terminals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "terminalId": {
+                    "type": "string"
+                  },
+                  "cwd": {
+                    "type": "string"
+                  },
+                  "startedAt": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "terminalId",
+                  "cwd",
+                  "startedAt"
+                ],
+                "additionalProperties": false,
+                "title": "WireServerTerminalsTerminalsItem"
+              }
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "terminals"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerTerminals"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "terminal_exit"
+            },
+            "terminalId": {
+              "type": "string"
+            },
+            "exitCode": {
+              "type": "number"
+            },
+            "signal": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "terminalId",
+            "exitCode"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerTerminalExit"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "rewound"
+            },
+            "branchSessionId": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "branchSessionId"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerRewound"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_recovered"
+            },
+            "leafId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "title": "WireServerSessionRecoveredLeafId0"
+                },
+                {
+                  "type": "null",
+                  "title": "WireServerSessionRecoveredLeafId1"
+                }
+              ],
+              "title": "WireServerSessionRecoveredLeafId"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "leafId",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerSessionRecovered"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "inbox_snapshot"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SessionRow"
+              }
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "rows"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerInboxSnapshot"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "inbox_upsert"
+            },
+            "row": {
+              "$ref": "#/definitions/SessionRow"
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "row"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerInboxUpsert"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "inbox_remove"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerInboxRemove"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session_created"
+            },
+            "cwd": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "cwd"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerSessionCreated"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "panel_layout"
+            },
+            "layout": {
+              "$ref": "#/definitions/PanelLayout"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "layout"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerPanelLayout"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "http_response"
+            },
+            "status": {
+              "type": "number"
+            },
+            "contentType": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "base64": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "type",
+            "status",
+            "body",
+            "base64"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerHttpResponse"
+        }
+      ],
+      "title": "WireServer"
+    }
+  },
+  "required": [
+    "client",
+    "server"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "ImageContent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "image"
+        },
+        "data": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "data",
+        "mimeType"
+      ],
+      "additionalProperties": {}
+    },
+    "StreamingBehavior": {
+      "type": "string",
+      "enum": [
+        "steer",
+        "followUp"
+      ]
+    },
+    "TerminalCursor": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "instance",
+        "offset"
+      ],
+      "additionalProperties": false
+    },
+    "SessionMode": {
+      "type": "string",
+      "enum": [
+        "full",
+        "plain",
+        "bare"
+      ]
+    },
+    "PanelLayout": {
+      "type": "object",
+      "properties": {
+        "tabs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PanelTab"
+          }
+        },
+        "active": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maximized": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tabs",
+        "active",
+        "maximized"
+      ],
+      "additionalProperties": false
+    },
+    "PanelTab": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRequest": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^\\/.*"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "SessionSummary": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "cold",
+            "idle",
+            "running",
+            "crashed"
+          ]
+        },
+        "awaitingInput": {
+          "default": false,
+          "type": "boolean"
+        },
+        "trusted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "leafId": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastSeq": {
+          "default": 0,
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        },
+        "activeAt": {
+          "type": "number"
+        },
+        "messageCount": {
+          "type": "number"
+        },
+        "preview": {
+          "type": "string"
+        },
+        "model": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelOption"
+            }
+          ]
+        },
+        "thinkingLevel": {
+          "type": "string"
+        },
+        "thinkingLevels": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "autoCompaction": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sessionId",
+        "cwd",
+        "status",
+        "awaitingInput",
+        "trusted",
+        "leafId",
+        "lastSeq",
+        "updatedAt",
+        "thinkingLevels"
+      ],
+      "additionalProperties": false
+    },
+    "ModelOption": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "modelId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scoped": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "provider",
+        "modelId",
+        "name",
+        "scoped"
+      ],
+      "additionalProperties": false
+    },
+    "HostInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "local": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "platform",
+        "local"
+      ],
+      "additionalProperties": false
+    },
+    "CommandOption": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "extension",
+            "prompt",
+            "skill"
+          ]
+        },
+        "scope": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": {}
+    },
+    "SessionStats": {
+      "type": "object",
+      "properties": {
+        "sessionFile": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "userMessages": {
+          "type": "number"
+        },
+        "assistantMessages": {
+          "type": "number"
+        },
+        "toolCalls": {
+          "type": "number"
+        },
+        "toolResults": {
+          "type": "number"
+        },
+        "totalMessages": {
+          "type": "number"
+        },
+        "tokens": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "number"
+            },
+            "output": {
+              "type": "number"
+            },
+            "cacheRead": {
+              "type": "number"
+            },
+            "cacheWrite": {
+              "type": "number"
+            },
+            "total": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": {}
+        },
+        "cost": {
+          "type": "number"
+        },
+        "contextUsage": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "contextWindow": {
+              "type": "number"
+            },
+            "percent": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": {}
+        }
+      },
+      "additionalProperties": {}
+    },
+    "SessionState": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thinkingLevel": {
+          "type": "string"
+        },
+        "isStreaming": {
+          "type": "boolean"
+        },
+        "isCompacting": {
+          "type": "boolean"
+        },
+        "steeringMode": {
+          "type": "string"
+        },
+        "followUpMode": {
+          "type": "string"
+        },
+        "sessionFile": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "sessionName": {
+          "type": "string"
+        },
+        "autoCompactionEnabled": {
+          "type": "boolean"
+        },
+        "messageCount": {
+          "type": "number"
+        },
+        "pendingMessageCount": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "isStreaming"
+      ],
+      "additionalProperties": {}
+    },
+    "SessionEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "type": "string"
+        },
+        "timestamp": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "message": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/AgentMessage"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": {}
+    },
+    "AgentMessage": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/SystemMessage"
+        },
+        {
+          "$ref": "#/definitions/UserMessage"
+        },
+        {
+          "$ref": "#/definitions/AssistantMessage"
+        },
+        {
+          "$ref": "#/definitions/ToolResultMessage"
+        },
+        {
+          "$ref": "#/definitions/BashExecutionMessage"
+        }
+      ]
+    },
+    "SystemMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "const": "system"
+        },
+        "content": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "additionalProperties": {}
+    },
+    "UserMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "const": "user"
+        },
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/UserContent"
+              }
+            }
+          ]
+        },
+        "timestamp": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "additionalProperties": {}
+    },
+    "UserContent": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextContent"
+        },
+        {
+          "$ref": "#/definitions/ImageContent"
+        }
+      ]
+    },
+    "TextContent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "text"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "text"
+      ],
+      "additionalProperties": {}
+    },
+    "AssistantMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "const": "assistant"
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AssistantContent"
+          }
+        },
+        "api": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "usage": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Usage"
+            }
+          ]
+        },
+        "stopReason": {
+          "type": "string"
+        },
+        "errorMessage": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "additionalProperties": {}
+    },
+    "AssistantContent": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextContent"
+        },
+        {
+          "$ref": "#/definitions/ThinkingContent"
+        },
+        {
+          "$ref": "#/definitions/ImageContent"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "toolCall"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "arguments": {}
+          },
+          "required": [
+            "type",
+            "id",
+            "name",
+            "arguments"
+          ],
+          "additionalProperties": {}
+        }
+      ]
+    },
+    "ThinkingContent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "thinking"
+        },
+        "thinking": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "thinking"
+      ],
+      "additionalProperties": {}
+    },
+    "Usage": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "number"
+        },
+        "output": {
+          "type": "number"
+        },
+        "cacheRead": {
+          "type": "number"
+        },
+        "cacheWrite": {
+          "type": "number"
+        },
+        "totalTokens": {
+          "type": "number"
+        },
+        "cost": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/UsageCost"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "cacheRead",
+        "cacheWrite"
+      ],
+      "additionalProperties": {}
+    },
+    "UsageCost": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "number"
+        },
+        "output": {
+          "type": "number"
+        },
+        "cacheRead": {
+          "type": "number"
+        },
+        "cacheWrite": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "cacheRead",
+        "cacheWrite",
+        "total"
+      ],
+      "additionalProperties": {}
+    },
+    "ToolResultMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "const": "toolResult"
+        },
+        "toolCallId": {
+          "type": "string"
+        },
+        "toolName": {
+          "type": "string"
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/TextContent"
+              },
+              {
+                "$ref": "#/definitions/ImageContent"
+              }
+            ]
+          }
+        },
+        "isError": {
+          "type": "boolean"
+        },
+        "usage": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Usage"
+            }
+          ]
+        },
+        "timestamp": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "role",
+        "toolCallId",
+        "toolName",
+        "content"
+      ],
+      "additionalProperties": {}
+    },
+    "BashExecutionMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "const": "bashExecution"
+        },
+        "command": {
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        },
+        "exitCode": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "fullOutputPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "excludeFromContext": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "role",
+        "command",
+        "output",
+        "exitCode"
+      ],
+      "additionalProperties": {}
+    },
+    "AgentEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agent_start"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agent_end"
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/AgentMessage"
+              }
+            },
+            "willRetry": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agent_settled"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "turn_start"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "turn_end"
+            },
+            "message": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AgentMessage"
+                }
+              ]
+            },
+            "toolResults": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ToolResultMessage"
+              }
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "message_start"
+            },
+            "message": {
+              "$ref": "#/definitions/AgentMessage"
+            }
+          },
+          "required": [
+            "type",
+            "message"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "message_end"
+            },
+            "message": {
+              "$ref": "#/definitions/AgentMessage"
+            }
+          },
+          "required": [
+            "type",
+            "message"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "message_update"
+            },
+            "usage": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Usage"
+                }
+              ]
+            },
+            "assistantMessageEvent": {
+              "$ref": "#/definitions/AssistantMessageEvent"
+            }
+          },
+          "required": [
+            "type",
+            "assistantMessageEvent"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "bash_execution_update"
+            },
+            "id": {
+              "type": "string"
+            },
+            "delta": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "delta"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "tool_execution_start"
+            },
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "args": {},
+            "startedAt": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "toolCallId",
+            "toolName"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "tool_execution_update"
+            },
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "args": {},
+            "partialResult": {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "details": {}
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "type",
+            "toolCallId",
+            "toolName"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "tool_execution_end"
+            },
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "result": {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "details": {}
+              },
+              "additionalProperties": {}
+            },
+            "isError": {
+              "type": "boolean"
+            },
+            "durationMs": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "toolCallId",
+            "toolName"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "queue_update"
+            },
+            "steering": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "followUp": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "steering",
+            "followUp"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "compaction_start"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "manual",
+                    "threshold",
+                    "overflow"
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "compaction_end"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "result": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "summary": {
+                      "type": "string"
+                    },
+                    "firstKeptEntryId": {
+                      "type": "string"
+                    },
+                    "tokensBefore": {
+                      "type": "number"
+                    },
+                    "estimatedTokensAfter": {
+                      "type": "number"
+                    },
+                    "usage": {
+                      "allOf": [
+                        {
+                          "$ref": "#/definitions/Usage"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "summary"
+                  ],
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "aborted": {
+              "type": "boolean"
+            },
+            "willRetry": {
+              "type": "boolean"
+            },
+            "errorMessage": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "auto_retry_start"
+            },
+            "attempt": {
+              "type": "number"
+            },
+            "maxAttempts": {
+              "type": "number"
+            },
+            "delayMs": {
+              "type": "number"
+            },
+            "errorMessage": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "attempt"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "auto_retry_end"
+            },
+            "success": {
+              "type": "boolean"
+            },
+            "attempt": {
+              "type": "number"
+            },
+            "finalError": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "success"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "summarization_retry_scheduled"
+            },
+            "attempt": {
+              "type": "number"
+            },
+            "maxAttempts": {
+              "type": "number"
+            },
+            "delayMs": {
+              "type": "number"
+            },
+            "errorMessage": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "attempt"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "summarization_retry_attempt_start"
+            },
+            "source": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "summarization_retry_finished"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "extension_error"
+            },
+            "extensionPath": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "error"
+          ],
+          "additionalProperties": {}
+        }
+      ]
+    },
+    "AssistantMessageEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "start"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "text_start"
+            },
+            "contentIndex": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "text_delta"
+            },
+            "contentIndex": {
+              "type": "number"
+            },
+            "delta": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex",
+            "delta"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "text_end"
+            },
+            "contentIndex": {
+              "type": "number"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex",
+            "content"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "thinking_start"
+            },
+            "contentIndex": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "thinking_delta"
+            },
+            "contentIndex": {
+              "type": "number"
+            },
+            "delta": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex",
+            "delta"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "thinking_end"
+            },
+            "contentIndex": {
+              "type": "number"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex",
+            "content"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "toolcall_start"
+            },
+            "contentIndex": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "toolcall_delta"
+            },
+            "contentIndex": {
+              "type": "number"
+            },
+            "delta": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex",
+            "delta"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "toolcall_end"
+            },
+            "contentIndex": {
+              "type": "number"
+            },
+            "toolCall": {
+              "$ref": "#/definitions/ToolCall"
+            }
+          },
+          "required": [
+            "type",
+            "contentIndex",
+            "toolCall"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "done"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "error"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ],
+          "additionalProperties": {}
+        }
+      ]
+    },
+    "ToolCall": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "toolCall"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "arguments": {}
+      },
+      "required": [
+        "id",
+        "name",
+        "arguments"
+      ],
+      "additionalProperties": {}
+    },
+    "ExtensionUiRequest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "extension_ui_request"
+        },
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "select",
+            "confirm",
+            "input",
+            "editor",
+            "notify",
+            "setStatus",
+            "setWidget",
+            "setTitle",
+            "set_editor_text"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "prefill": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "number"
+        },
+        "notifyType": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "statusKey": {
+          "type": "string"
+        },
+        "statusText": {
+          "type": "string"
+        },
+        "widgetKey": {
+          "type": "string"
+        },
+        "widgetLines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "widgetPlacement": {
+          "type": "string",
+          "enum": [
+            "aboveEditor",
+            "belowEditor"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "method"
+      ],
+      "additionalProperties": {}
+    },
+    "SessionPresentation": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StatusItem"
+          }
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WidgetItem"
+          }
+        },
+        "editorText": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "widgets"
+      ],
+      "additionalProperties": false
+    },
+    "StatusItem": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "WidgetItem": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "placement": {
+          "type": "string",
+          "enum": [
+            "aboveEditor",
+            "belowEditor"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "lines"
+      ],
+      "additionalProperties": false
+    },
+    "BashResult": {
+      "type": "object",
+      "properties": {
+        "output": {
+          "default": "",
+          "type": "string"
+        },
+        "exitCode": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancelled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "truncated": {
+          "default": false,
+          "type": "boolean"
+        },
+        "fullOutputPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "output",
+        "cancelled",
+        "truncated"
+      ],
+      "additionalProperties": {}
+    },
+    "SessionRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "worktree": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/definitions/SessionMode"
+        },
+        "origin": {
+          "$ref": "#/definitions/SessionOrigin"
+        },
+        "state": {
+          "$ref": "#/definitions/InboxState"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "unread": {
+          "type": "boolean"
+        },
+        "needsReason": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NeedsReason"
+            }
+          ]
+        },
+        "lastLine": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "parentId": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "cwd",
+        "mode",
+        "origin",
+        "state",
+        "archived",
+        "unread",
+        "lastLine",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "SessionOrigin": {
+      "type": "string",
+      "enum": [
+        "alex",
+        "tui",
+        "subagent",
+        "schedule",
+        "hook"
+      ]
+    },
+    "InboxState": {
+      "type": "string",
+      "enum": [
+        "needs_you",
+        "done_unread",
+        "running",
+        "idle"
+      ]
+    },
+    "NeedsReason": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "dialog",
+        "error"
+      ]
+    }
+  }
+}
