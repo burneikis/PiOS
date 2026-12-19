@@ -27,3 +27,23 @@ each names where it lives.
 | Renaming packages | Not in M1 | |
 
 ## Where the spec met the repo
+| Frame names | snake_case like PiOS's: `inbox_subscribe`, `session_create`, `session_open`, `session_close`, `session_resolve`, `session_mark_unread`, `panel_set_layout`; replies `inbox_snapshot`, `inbox_upsert`, `inbox_remove`, `session_created`, `panel_layout`. The spec's `session.prompt`/`session.abort`/`ui.respond`/`ui.request`/`ui.resolved` are PiOS's existing `prompt`, `interrupt`, `extension_ui_response`, `extension_ui_request`, `extension_ui_closed` | `packages/protocol/src/wire.ts` |
+| `ask_user` schema size | ~60 tokens (58 cl100k, 60 o200k) for name, description and parameters | `packages/picode-harness/index.ts` |
+
+## Where the spec met the repo
+
+- **Schema source.** PiOS's single schema is already Zod, with runtime validation on every frame. Rewriting it as hand-written JSON Schema would have changed behaviour, so Zod stays the authoring format and the JSON Schema in `packages/protocol/schema/` is emitted from it. TS (`json-schema-to-typescript`) and Rust (`typify`, `crates/picode-protocol`) are generated from that JSON and checked in; `pnpm schema:check` fails CI when stale, and a compile-time test proves the generated TS equals the Zod types. The daemon and web app keep importing the Zod-inferred types, which are the same types.
+- **Rust reads one combined document** (`wire.schema.json`) with output shapes, so every shared shape is one Rust type; TS gets one file per direction because optional fields differ between what is sent and what arrives.
+- **Rust frames ignore unknown fields** (`deny_unknown_fields` stripped), so a newer daemon doesn't break an older client.
+- **Git, files over the socket.** PiOS serves git and files as HTTP routes, and the socket carries only frames, so a new `http_request` frame carries a route call and the daemon answers it from the same handler (an in-memory token stands in for the device token). Every transport reaches git the same way.
+- **Session ids are the client's.** `session_create` carries a client-made id, as PiOS drafts already do, so an outbox replay after a daemon restart finds the session instead of making a second one.
+- **Metadata store columns.** Added `cwd`, `branch` and `trusted` beside the spec's list: a worktree's folder and trust are picode's doing, and pi has never been asked to trust `~/.picode/worktrees/...`. Still no conversation content. SQLite is Node's built-in `node:sqlite`, so no native module.
+- **Which pi-store sessions show.** All sessions with a picode row, every live one, and pi-store sessions active in the last 14 days (max 300). Alex's store has thousands; the inbox is for work in flight.
+- **Needs you (error)** counts only once a run settles: a failed attempt pi is still retrying is `running`.
+- **Needs you (ask vs dialog).** The harness sets the extension status `picode-ask` while it waits; a pending dialog with that status is `ask`, any other is `dialog`.
+- **Unread rule.** "Open and focused" uses PiOS's `activity` frames (foreground + session ids), the same signal PiOS uses to skip pushes.
+- **Bare sessions** never sleep (nothing on disk to wake from) and their rows go when the process does.
+- **`ask_user` with `multi`.** pi's `select` returns one string, so a multi question appends " (pick any)" to the title; picode's cards let you pick several and send them joined with ", ". Other clients see a single-choice list.
+- **`ask_user` timeout.** pi-host cancelled every dialog after 10 minutes; a dialog that carries its own `timeout` now keeps it (pi enforces it), with pi-host's cancel only as a backstop past it.
+- **Daemon beside PiOS.** `picode-daemon` is today's server with picode switched on, rooted at `~/.picode` (auth, push, db, socket), port 4141, and it never inherits `PIOS_RELAY_URL`: two daemons enrolled at one relay take it from each other. Moving Alex's phone to it means pairing it with this daemon (or later pointing `PICODE_HOME` at `~/.pios`).
+- **S1 frame budget.** Failed as specified at extreme scroll speeds, passed at normal ones; continued on GTK4 with block rows instead of switching to GPUI (see `spikes/RESULTS.md`). GPUI remains Alex's call.
