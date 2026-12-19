@@ -1,0 +1,16 @@
+total rows 126, scrollback rows 114 (alacritty reported history 114)
+row 0 (oldest): "line 000: the quick brown fox (jumps) ov"
+row 124 : "line 099 red needle-99 end"
+after TOP: scrollbar offset=0 len=12 total=126
+after ROW 50: offset=50
+after DELTA -6: offset=44
+simple: "\n    inde"
+block: "\nnde"
+line: r=0 "line 092: the quick brown fox (jumps) over"
+word (semantic): r=-4 "line 092: the quick brown fox (jumps) over"
+adjust R R D EOL: "\n    indented_93  foo.bar-baz  qux\n\nline 095 red needle-95 end"
+search 'needle-9': 3 matches
+  select_next: r=0 text="needle-9" viewport offset=114
+  select_next: r=0 text="needle-9" viewport offset=114
+  select_prev: r=0 text="needle-9" viewport offset=114
+(selection is terminal-owned tracked state; survives 20 new lines)

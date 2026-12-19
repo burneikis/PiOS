@@ -1,0 +1,37 @@
+grid: 40 cols x 12 rows, history 114 lines, display_offset 0
+enter vi                     cursor=(line   11, col  0) display_offset=0   row=""
+k                            cursor=(line   10, col  0) display_offset=0   row="line 099 red needle-99 end"
+k                            cursor=(line    9, col  0) display_offset=0   row=""
+k                            cursor=(line    8, col  0) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+0                            cursor=(line    8, col  0) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+^                            cursor=(line    8, col  4) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+$                            cursor=(line    8, col 32) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+0                            cursor=(line    8, col  0) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+w (semantic)                 cursor=(line    8, col  4) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+w                            cursor=(line    8, col 17) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+e (semantic)                 cursor=(line    8, col 27) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+b (semantic)                 cursor=(line    8, col 17) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+W                            cursor=(line    8, col 30) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+E                            cursor=(line    8, col 32) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+B                            cursor=(line    8, col 30) display_offset=0   row="    indented_97  foo.bar-baz  qux"
+% (bracket from col 30)      cursor=(line    6, col 36) display_offset=0   row="line 096: the quick brown fox (jumps) ov"
+H                            cursor=(line    0, col  0) display_offset=0   row="line 091 red needle-91 end"
+M                            cursor=(line    5, col  0) display_offset=0   row="line 095 red needle-95 end"
+L                            cursor=(line   11, col  0) display_offset=0   row=""
+{                            cursor=(line    9, col  0) display_offset=0   row=""
+}                            cursor=(line   11, col  0) display_offset=0   row=""
+gg (goto topmost)            cursor=(line -114, col  0) display_offset=114 row="line 000: the quick brown fox (jumps) ov"
+G (goto bottommost)          cursor=(line   11, col  0) display_offset=0   row=""
+Ctrl-u                       cursor=(line   -1, col  0) display_offset=6   row=""
+Ctrl-d                       cursor=(line    6, col  0) display_offset=0   row="line 096: the quick brown fox (jumps) ov"
+/needle-N  n                 cursor=(line   10, col 13) display_offset=0   row="line 099 red needle-99 end"
+   match (10, 13)..(10, 21)
+N (backwards)                cursor=(line    5, col 13) display_offset=0   row="line 095 red needle-95 end"
+goto (2,5)                   cursor=(line    2, col  5) display_offset=0   row="er"
+v  simple: Some("\n    inde")
+V  lines: Some("line 092: the quick brown fox (jumps) over\n    indented_93  foo.bar-baz  qux\n")
+^v block: Some("\nnde")
+Alt-v semantic: Some("\n    indented_93")
+after output while in vi     cursor=(line  -33, col  0) display_offset=33  row="line 067 red needle-67 end"
+   before offset/row: (30, "line 067 red needle-67 end")
+leave vi: display_offset=0

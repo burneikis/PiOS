@@ -1,0 +1,66 @@
+# Generated project is not committed: xcodegen generate
+name: S2Shell
+options:
+  bundleIdPrefix: dev.picode
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    # UniFFI C module (gen/) and the per-slice Rust static libs (lib/).
+    # Absolute-ish paths via SRCROOT; the slices are separate libs, not an xcframework,
+    # to keep the spike's moving parts few.
+    OTHER_SWIFT_FLAGS: "-Xcc -fmodule-map-file=$(SRCROOT)/gen/picode_coreFFI.modulemap"
+    HEADER_SEARCH_PATHS: "$(SRCROOT)/gen"
+    "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/lib/ios-sim"
+    "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/lib/ios"
+    "LIBRARY_SEARCH_PATHS[sdk=macosx*]": "$(SRCROOT)/lib/macos"
+    OTHER_LDFLAGS: "-lpicode_core"
+targets:
+  S2Shell-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: gen
+        includes: ["*.swift"]
+    settings:
+      base:
+        PRODUCT_NAME: S2Shell
+        PRODUCT_BUNDLE_IDENTIFIER: dev.picode.s2shell
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+    info:
+      path: App/Info-iOS.plist
+      properties:
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoadsInWebContent: true
+  S2Shell-macOS:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: ["Info-iOS.plist"]
+      - path: gen
+        includes: ["*.swift"]
+    settings:
+      base:
+        PRODUCT_NAME: S2Shell
+        PRODUCT_BUNDLE_IDENTIFIER: dev.picode.s2shell
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        CODE_SIGN_IDENTITY: "-"
+schemes:
+  S2Shell-iOS:
+    build: { targets: { S2Shell-iOS: all } }
+  S2Shell-macOS:
+    build: { targets: { S2Shell-macOS: all } }

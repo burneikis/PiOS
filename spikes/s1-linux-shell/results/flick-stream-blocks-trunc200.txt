@@ -1,0 +1,6 @@
+OPEN build+splice 2000 msgs: 8.8 ms (app start to now 223 ms)
+OPEN first paint after transcript populated: 141.8 ms
+MODE flick duration 20s upper=132625 page=900
+STATS frame_cost_ms: n=1151 p50=5.76 p95=13.29 p99=22.55 max=124.51 over16.7=30
+STATS frame_interval_ms: n=1150 p50=16.94 p95=18.22 p99=24.14 max=125.93 over16.7=1017
+BIND count=11588 total_ms=101.7

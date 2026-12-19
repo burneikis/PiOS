@@ -1,0 +1,14 @@
+[package]
+name = "ghostty-vt-sys"
+description = "Raw FFI bindings for libghostty-vt"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+links = "ghostty-vt"
+build = "build.rs"
+
+[lib]
+doctest = false
+
+[build-dependencies]
+bindgen = "0.72"

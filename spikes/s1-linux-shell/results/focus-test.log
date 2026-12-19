@@ -1,0 +1,365 @@
+
+(s1-linux-shell:3336432): Gdk-WARNING **: 14:00:35.066: Cannot get portal org.freedesktop.portal.Inhibit version: GDBus.Error:org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Inhibit”
+
+(s1-linux-shell:3336432): Gtk-WARNING **: 14:00:35.086: Use GtkSettings:gtk-interface-color-scheme instead
+sessions: 30
+OPEN build+splice 2000 msgs: 8.9 ms (app start to now 196 ms)
+OPEN first paint after transcript populated: 268.6 ms
+WEB load Started
+WEB load Committed
+WEB load Finished
+INITIAL grabbed=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-h pre_webview_focused=true
+AFTER ctrl-h webview_focused=false
+REFOCUS grabbed=true in_webview=true
+PAGEKEY a
+PAGEKEY ctrl-x
+PAGEKEY a
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+KEY ctrl-backslash pre_webview_focused=true
+KEY ctrl-n(seq) pre_webview_focused=true
+AFTER ctrl-\ ctrl-n webview_focused=false
+REFOCUS grabbed=true in_webview=true
+PAGEKEY ctrl-x

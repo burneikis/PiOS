@@ -1,0 +1,6 @@
+OPEN build+splice 2000 msgs: 9.1 ms (app start to now 242 ms)
+OPEN first paint after transcript populated: 269.2 ms
+MODE idle duration 20s upper=170814 page=900
+STATS frame_cost_ms: n=1244 p50=0.73 p95=1.43 p99=1.67 max=2.23 over16.7=0
+STATS frame_interval_ms: n=1243 p50=16.67 p95=16.68 p99=16.89 max=17.63 over16.7=32
+BIND count=439 total_ms=3.3

@@ -1,0 +1,27 @@
+[package]
+name = "s3-terminal"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+name = "s3"
+path = "src/lib.rs"
+
+[[bin]]
+name = "s3-terminal"
+path = "src/main.rs"
+
+[dependencies]
+ghostty-vt-sys = { path = "../../crates/ghostty-vt-sys" }
+gtk4 = "0.10"
+gl = "0.14"
+libloading = "0.8"
+fontdue = "0.9"
+portable-pty = "0.9"
+alacritty_terminal = "0.26"
+
+[profile.release]
+debug = 1
