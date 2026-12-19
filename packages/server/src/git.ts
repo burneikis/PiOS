@@ -347,12 +347,32 @@ export function checkStash(name: string): string {
 /** Unified diff for one file, or for the whole tree when `path` is omitted. */
 export async function gitDiff(
   cwd: string,
-  options: { path?: string; staged?: boolean; context?: number; commit?: string; stash?: string } = {},
-): Promise<{ root: string; diff: string; untracked: boolean } | null> {
+  options: {
+    path?: string;
+    staged?: boolean;
+    context?: number;
+    commit?: string;
+    stash?: string;
+    /** Everything the branch changed since it left its base: lazygit-style `gm`. */
+    mergeBase?: boolean;
+  } = {},
+): Promise<{ root: string; diff: string; untracked: boolean; base?: string } | null> {
   const root = await repoRoot(cwd);
   if (!root) return null;
 
   const context = `--unified=${clampContext(options.context)}`;
+
+  if (options.mergeBase) {
+    const base = await mergeBase(root);
+    if (!base) return { root, diff: "", untracked: false };
+    const args = ["diff", "--no-color", context, base.sha];
+    if (options.path) {
+      const path = repoPath(root, options.path);
+      if (!path) throw new GitError("path outside repository");
+      args.push("--", path);
+    }
+    return { root, diff: await git(root, args), untracked: false, base: base.ref };
+  }
 
   // A stash is a merge commit whose second and third parents are the index and
   // the untracked files; `git show` on it prints a combined diff that hides
@@ -394,6 +414,22 @@ export async function gitDiff(
   }
 
   return { root, diff: await git(root, [...args, "--", path]), untracked: false };
+}
+
+/**
+ * Where this branch forked from its base: the upstream's default branch when
+ * there is one, else a local main or master. Null on the base itself.
+ */
+async function mergeBase(root: string): Promise<{ ref: string; sha: string } | null> {
+  const candidates: string[] = [];
+  const originHead = await git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).catch(() => "");
+  if (originHead.trim()) candidates.push(originHead.trim());
+  candidates.push("origin/main", "origin/master", "main", "master");
+  for (const ref of candidates) {
+    const sha = await git(root, ["merge-base", "HEAD", ref]).catch(() => "");
+    if (sha.trim()) return { ref, sha: sha.trim() };
+  }
+  return null;
 }
 
 function clampContext(value: number | undefined): number {

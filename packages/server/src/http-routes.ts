@@ -392,6 +392,7 @@ async function gitRoute(
         staged: url.searchParams.get("staged") === "1",
         commit: url.searchParams.get("commit") ?? undefined,
         stash: url.searchParams.get("stash") ?? undefined,
+        mergeBase: url.searchParams.get("mergeBase") === "1",
       });
       return json(res, 200, result ?? { diff: null });
     }

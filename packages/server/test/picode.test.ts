@@ -352,3 +352,25 @@ test("a scripted client creates, opens, prompts and resolves over the socket", a
   await client.waitFor((f) => f.type === "inbox_remove" && f.sessionId === sessionId);
   client.close();
 });
+
+test("gm: the diff against the merge base shows the whole branch, not just the worktree", async () => {
+  const repo = makeRepo(h.dir, "mb");
+  const run = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "pipe" });
+  run("checkout", "-qb", "feature");
+  writeFileSync(join(repo, "a.txt"), "committed on feature\n");
+  run("add", "-A");
+  run("commit", "-qm", "feature work");
+  writeFileSync(join(repo, "b.txt"), "uncommitted\n");
+  run("add", "b.txt");
+  const client = await h.connect();
+  await client.hello();
+  const sessionId = newId();
+  await client.reply(client.send({ type: "session_create", sessionId, cwd: repo, mode: "plain", prompt: "", worktree: false }));
+  const reply = await client.reply(client.send({ type: "http_request", request: { method: "GET", path: `/git/diff?session=${sessionId}&mergeBase=1` } }));
+  assert.ok(reply.type === "http_response" && reply.status === 200);
+  const body = JSON.parse(reply.type === "http_response" ? reply.body : "{}");
+  assert.equal(body.base, "main");
+  assert.match(body.diff, /committed on feature/);
+  assert.match(body.diff, /uncommitted/);
+  client.close();
+});
