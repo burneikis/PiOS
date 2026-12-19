@@ -11,10 +11,13 @@ Paths: `Paths::from_env()` roots everything at `$PICODE_HOME`, default
 
 ## config (`src/config.rs`)
 
-`Config::load(&Paths) -> Config` reads `config.toml` (missing file = defaults):
+`Config::load(&Paths) -> Config` reads `config.toml` (missing file or parse error
+= defaults, error logged; `Config::load_checked` also returns the error text):
 `theme = "minimal"`, `ask_user_timeout_hours = 24`. `ConfigWatcher::spawn(paths,
 callback)` watches the file (`notify`) and calls back with the new `Config` on
-change (debounced ~100 ms), so a theme switch applies live.
+change (debounced ~100 ms, only when the parsed value differs; a file that fails
+to parse keeps the last good config), so a theme switch applies live. It watches
+the parent directory and stops when the `ConfigWatcher` is dropped.
 
 ## theme (`src/theme.rs`)
 
@@ -25,10 +28,14 @@ change (debounced ~100 ms), so a theme switch applies live.
   visual cursorline accent-soft needs-soft needs-line add-bg del-bg kw type num
   comment`, and terminal `ansi0..ansi15 term-fg term-cursor term-sel`
   (`term-bg` is the terminal background).
+- `Theme::colors` holds the interface tokens (`UI_TOKENS`, including `comment`
+  and `term-bg`); the terminal ones live in `terminal`. Built-ins are TOML files
+  in `crates/picode-core/themes/` in the same flat format as user themes.
 - Built-ins `minimal` (default), `nord`, `tokyo-storm`, values from the mockups'
   `THEMES`, `COMMENT` and `ANSI` maps; brights from nordtheme/alacritty and
   tokyonight.nvim's kitty extra (Storm); Minimal uses low-saturation tints.
-- `ThemeSet::load(&Paths) -> ThemeSet` = built-ins + `themes/*.toml`. A user file:
+- `ThemeSet::load(&Paths) -> ThemeSet` = built-ins + `themes/*.toml`; per-file
+  problems are in `ThemeSet::errors`, `ids()` lists the usable themes. A user file:
   `id`? (default: file stem), `name`?, `inherits = "<id>"`, then tokens as
   `accent = "#88C0D0"` (terminal tokens use the same flat names). Inheritance
   chains resolve; cycles and unknown parents are errors reported per file, and
@@ -54,9 +61,11 @@ change (debounced ~100 ms), so a theme switch applies live.
   not fatal. The value `"none"` unbinds.
 - Contexts: `global hosts inbox chat composer new ask panel panel.git
   panel.terminal panel.browser`. `keymap.toml` sections use the same names.
-- `Keymap::load(&Paths) -> (Keymap, Vec<Warning>)`: defaults, then overrides.
+- `Keymap::load(&Paths) -> (Keymap, Vec<Warning>)`: defaults, then overrides
+  (`Keymap::defaults()`, `with_overrides(text)` for tests). `[panel.git]` is read
+  as the nested table `panel` -> `git`. `Warning { message }`.
 - `Keymap::binds_for(context) -> Vec<(seq, action)>` for help screens.
-- `KeyState` is the resolver: `feed(&mut self, key, &Focus) -> Outcome`.
+- `KeyState::new(Arc<Keymap>)` is the resolver: `feed(&mut self, key, &Focus) -> Outcome`.
   `Focus { contexts: Vec<Context> (most specific first, global last),
   mode: Normal | Insert | Passthrough }`.
   - `Outcome::Action(action_id)`, `Outcome::Pending { prefix: Vec<Key>, next:
@@ -78,6 +87,8 @@ change (debounced ~100 ms), so a theme switch applies live.
 
 ## inbox (`src/inbox.rs`)
 
+- `InboxModel::apply(&WireServer) -> bool` (true if changed) plus `replace`,
+  `upsert`, `remove`, `set_show_archived`.
 - `InboxModel` holds `SessionRow`s (from `picode_protocol`) keyed by id and
   applies `inbox_snapshot` (replace), `inbox_upsert`, `inbox_remove`.
 - `rows() -> Vec<&SessionRow>` in display order: needs_you, done_unread,
@@ -87,33 +98,76 @@ change (debounced ~100 ms), so a theme switch applies live.
   "Done, unread", "Running", "Idle"; empty groups omitted.
 - `counts() -> Counts { needs_you, running, done_unread, idle }` (host list).
 - Navigation helpers over display order: `next(id)`, `prev(id)`,
-  `next_needs_you(after)` / `prev_needs_you(before)` (wrapping), so J/K and ]/[
+  `next_needs_you(after: Option<&str>)` / `prev_needs_you(before: Option<&str>)` (wrapping), so J/K and ]/[
   behave the same in every client.
 
 ## terminal (`src/terminal/`)
 
 - `Terminal::new(cols, rows, &TerminalPalette)` wraps a libghostty-vt terminal
-  (`ghostty-vt-sys`). `feed(&[u8])`, `resize(cols, rows)`, `set_palette(&TerminalPalette)`.
-- `snapshot() -> Grid { cols, rows, cells: Vec<Cell>, cursor: Option<Cursor>,
-  scrollback: Scrollbar, generation: u64 }`. `Cell { text: String (grapheme,
-  empty for blank, wide spacer = ""), width: u8, fg: Rgb, bg: Rgb, bold,
-  italic, faint, underline, strike, inverse_applied, selected, search_match }`.
-  Colours are resolved (palette, defaults, inverse) so clients just paint.
+  (`ghostty-vt-sys`); it is `Send`, not `Sync`. `feed(&[u8])`, `resize(cols, rows)`,
+  `set_palette(&TerminalPalette)` (applies the 16 ANSI colours and default
+  fg/bg/cursor to the library, so programs that query colours see them, and
+  snapshots resolve against them). `TerminalPalette { ansi: [Rgb; 16], fg, bg,
+  cursor, selection }` and `Rgb` are defined in the module until unified with
+  `theme.rs`.
+- `snapshot(&mut self) -> Grid { cols, rows, cells: Vec<Cell>, cursor: Option<Cursor>,
+  scrollback: Scrollbar, generation: u64 }` (row-major, `grid.cell(col, row)`,
+  `grid.text()` for tests). `Cell { text: String (grapheme, empty for blank and
+  for a wide-char tail), width: u8 (1, 2, or 0 for the tail), fg: Rgb, bg: Rgb,
+  bold, italic, faint, underline, strike, inverse_applied, selected,
+  search_match, vi_cursor }`. Colours are resolved (palette, defaults, inverse
+  already swapped; faint is only a flag), so clients just paint. `Cursor { col,
+  row, visible, style: Block | Bar | Underline | BlockHollow }`, `None` when
+  the program's cursor is outside the viewport. `Scrollbar { total, offset, len,
+  from_bottom }` (`offset` = screen row at the top of the viewport, 0 = oldest;
+  `from_bottom` = 0 when following output). `generation` changes on feed, resize,
+  palette, scroll and any vi state change; two snapshots with the same value are
+  identical.
 - `encode_key(&TermKey) -> Vec<u8>` through libghostty-vt's key encoder, following
-  the terminal's modes; `TermKey` carries a key name, the text it produced and
-  modifiers. `paste(&str) -> Vec<u8>` (bracketed paste when enabled).
-- `scroll_viewport(delta_rows)`, `scroll_to_bottom()`.
-- Replies the terminal wants to send to the PTY (DA, DSR) come out of
-  `take_pty_replies() -> Vec<u8>`.
-- Vi mode (`src/terminal/vi.rs`), Alacritty's default keys:
-  `toggle_vi()`; while on, output keeps arriving but the view stays frozen
-  where it was; `vi_key(&Key) -> ViOutcome { None, Copy(String), Exit }`.
-  Motions `h j k l w b e W B E 0 ^ $ gg G H M L Ctrl-u Ctrl-d`, search
-  `/ ? n N` (substring), selections `v V Ctrl-v Alt-v`, `y` copies (and leaves
-  the selection), `Escape` clears a selection, `Ctrl-Shift-Space` or `i`
-  leaves. Leaving scrolls back to the bottom. `vi_state() -> Option<ViView {
-  cursor, mode label ("VI", "VISUAL", "VISUAL LINE", "VISUAL BLOCK"), search }>`
-  for the status line.
+  the terminal's modes. `TermKey { name, text: Option<String>, ctrl, alt, shift,
+  super_ }` uses the keymap's key names (single chars as typed, `Enter Escape
+  Space Tab Backspace Up Down Left Right Home End PageUp PageDown Insert Delete
+  F1..F12`); shift is implied by uppercase and shifted symbols. Builders:
+  `TermKey::new(name).ctrl().alt().shift().with_text(t)`.
+  `paste(&str) -> Vec<u8>` (bracketed when the program enabled mode 2004;
+  `bracketed_paste()`). Also `alt_screen()`, `mouse_tracking()`.
+- `scroll_viewport(delta_rows: i32)` (negative = toward older output),
+  `scroll_to_bottom()`.
+- Replies the terminal wants to send to the PTY (DA, DSR, colour queries) come out
+  of `take_pty_replies() -> Vec<u8>`.
+- Vi mode (`src/terminal/vi.rs`), Alacritty's default keys. State is `Terminal`
+  methods: `toggle_vi() -> bool`, `is_vi()`, `vi_key(&TermKey) -> ViOutcome`
+  (`None | Copy(String) | Exit`), `vi_state() -> Option<ViView { cursor:
+  Option<(col, row)> in the viewport, screen_row, col, mode, search:
+  Option<ViSearch { input, query, forward, total, current (1-based) }> }>`.
+  `mode` is `VI`, `VISUAL`, `VISUAL LINE` or `VISUAL BLOCK`. The snapshot marks
+  the vi cursor (`vi_cursor`), selection and visible search matches.
+  - Entering starts at the program's cursor. The viewport top is pinned while
+    output keeps arriving (the vi cursor and selection are in absolute screen rows,
+    so they stay on their content); blank rows of the active area at the bottom
+    of the pinned view fill in when new output lands there. `scroll_viewport`
+    still works; the next motion scrolls back to the cursor.
+  - Motions `h j k l` (arrows too), `w b e` (Alacritty semantic words: only
+    `,|:"' ()[]{}<>` and tab and blank separate, so `a.b-c` is one word),
+    `W B E` (blank separated), `0 ^ $` (`$` goes to the last occupied cell, then
+    along a soft-wrapped line, then the last column), `gg G` (keep the column),
+    `H M L` (first occupied column of the top, middle, bottom viewport row),
+    `Ctrl-u Ctrl-d` (half a page; viewport and cursor move together, land on the
+    first occupied column). Words and `Alt-v` follow soft wraps.
+  - Search: `/` and `?` read a query (printable keys, Backspace, Enter commits,
+    Escape cancels), `n` repeats in that direction, `N` reverses; wraps around.
+    Plain substring over the whole scrollback and soft-wrapped lines, smart case
+    (case-insensitive unless the query has an ASCII uppercase letter). The
+    cursor moves to the match start and the viewport scrolls just enough.
+  - Selections `v` char, `V` line, `Ctrl-v` block, `Alt-v` word, extended by
+    motions; the same key again clears, another kind switches keeping the anchor.
+    `y` returns `Copy(text)` and keeps the selection; soft-wrapped rows are
+    joined, trailing blanks trimmed per row, a line selection ends with `\n`.
+    `Escape` clears the selection (vi mode stays). `Ctrl-Shift-Space` or `i` leaves
+    (`Exit`) and scrolls to the bottom.
+  - Selection and search are implemented in the crate over screen rows, not through
+    libghostty-vt's selection/search objects, so highlight, cursor and copied text
+    share one coordinate system.
 
 ## client (`src/client/`) and `crates/picode-core-cli`
 

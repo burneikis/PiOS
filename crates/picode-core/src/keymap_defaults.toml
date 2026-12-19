@@ -1,0 +1,136 @@
+# Default binds. Sections are contexts; "Space n" style sequences map to action ids.
+
+[global]
+"Ctrl-h" = "focus.left"
+"Ctrl-j" = "focus.down"
+"Ctrl-k" = "focus.up"
+"Ctrl-l" = "focus.right"
+"J" = "session.next"
+"K" = "session.prev"
+"H" = "tab.prev"
+"L" = "tab.next"
+"Space n" = "session.new"
+"Space m" = "session.mode"
+"Space h" = "hosts.show"
+"Space g" = "panel.git"
+"Space t" = "panel.terminal"
+"Space b" = "panel.browser"
+"Space z" = "panel.maximize"
+"q" = "view.close"
+"?" = "keys.show"
+
+[hosts]
+"j" = "list.down"
+"k" = "list.up"
+"gg" = "list.top"
+"G" = "list.bottom"
+"Enter" = "hosts.open"
+"1" = "hosts.pick_1"
+"2" = "hosts.pick_2"
+"3" = "hosts.pick_3"
+"4" = "hosts.pick_4"
+"5" = "hosts.pick_5"
+"6" = "hosts.pick_6"
+"7" = "hosts.pick_7"
+"8" = "hosts.pick_8"
+"9" = "hosts.pick_9"
+
+[inbox]
+"j" = "list.down"
+"k" = "list.up"
+"gg" = "list.top"
+"G" = "list.bottom"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"
+"Enter" = "inbox.open"
+"Escape" = "view.back"
+"]" = "inbox.next_needs_you"
+"[" = "inbox.prev_needs_you"
+"r" = "session.resolve"
+"u" = "session.mark_unread"
+
+# j k gg G Ctrl-d Ctrl-u scroll the transcript.
+[chat]
+"j" = "list.down"
+"k" = "list.up"
+"gg" = "list.top"
+"G" = "list.bottom"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"
+"i" = "composer.focus"
+"a" = "composer.focus"
+"r" = "session.resolve"
+# The client asks to confirm before aborting.
+"Escape" = "chat.abort"
+
+[composer]
+"Escape" = "mode.normal"
+
+# New-session prompt with the pills focused.
+[new]
+"1" = "mode.full"
+"2" = "mode.plain"
+"3" = "mode.bare"
+"Enter" = "pill.open"
+"Escape" = "view.back"
+
+[ask]
+"y" = "ask.yes"
+"n" = "ask.no"
+"1" = "ask.pick_1"
+"2" = "ask.pick_2"
+"3" = "ask.pick_3"
+"4" = "ask.pick_4"
+"5" = "ask.pick_5"
+"6" = "ask.pick_6"
+"7" = "ask.pick_7"
+"8" = "ask.pick_8"
+"9" = "ask.pick_9"
+"i" = "ask.type"
+"Escape" = "ask.later"
+
+[panel]
+"1" = "panel.tab_1"
+"2" = "panel.tab_2"
+"3" = "panel.tab_3"
+"4" = "panel.tab_4"
+"5" = "panel.tab_5"
+"6" = "panel.tab_6"
+"7" = "panel.tab_7"
+"8" = "panel.tab_8"
+"9" = "panel.tab_9"
+
+# A pane bind beats the global Space leader, as in lazygit.
+[panel.git]
+"1" = "git.status"
+"2" = "git.files"
+"3" = "git.branches"
+"4" = "git.commits"
+"5" = "git.stash"
+"j" = "list.down"
+"k" = "list.up"
+"gg" = "list.top"
+"G" = "list.bottom"
+"Enter" = "git.open"
+"Space" = "git.stage"
+"a" = "git.stage_all"
+"c" = "git.commit"
+"p" = "git.pull"
+"P" = "git.push"
+"d" = "git.discard"
+"]g" = "git.next_hunk"
+"[g" = "git.prev_hunk"
+"gm" = "git.merge_base"
+
+[panel.terminal]
+"Ctrl-\\ Ctrl-n" = "keys.release"
+"Ctrl-Shift-Space" = "terminal.vi_toggle"
+# After the keys were released.
+"i" = "terminal.focus"
+
+[panel.browser]
+"Ctrl-\\ Ctrl-n" = "keys.release"
+"i" = "browser.focus"
+"o" = "browser.address"
+"r" = "browser.reload"
+"Ctrl-o" = "browser.back"
