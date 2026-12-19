@@ -16,3 +16,6 @@ apps/ios/PiOSCore/.build/
 apps/ios/PiOSCore/.swiftpm/
 apps/ios/build/
 apps/ios/e2e/.build/
+
+# Rust
+target/
