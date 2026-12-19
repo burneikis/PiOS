@@ -14,3 +14,8 @@ export * from "./relay-connector.ts";
 export * from "./relay-key.ts";
 export * from "./trust.ts";
 export * from "./terminals.ts";
+export * from "./inbox.ts";
+export * from "./metadata.ts";
+export * from "./modes.ts";
+export * from "./unix-socket.ts";
+export * from "./worktrees.ts";

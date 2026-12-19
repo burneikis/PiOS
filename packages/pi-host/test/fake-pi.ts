@@ -28,12 +28,21 @@ const requestedId = sessionPath
 const trusted = argv.includes("--approve");
 // Mimics pi whose runtime dispose never settles: SIGTERM and EOF are ignored.
 const hangOnExit = argv.includes("--hang-on-exit");
-mkdirSync(sessionDir, { recursive: true });
+// pi's --no-session: nothing is written anywhere.
+const noSession = argv.includes("--no-session");
+// Stands in for picode-harness loaded with `-e`: the stub then "has" ask_user.
+const extensions = argv.flatMap((a, i) => (a === "-e" || a === "--extension" ? [argv[i + 1] ?? ""] : []));
+const hasAskUser = extensions.some((path) => path.includes("picode-harness"));
+if (!noSession) mkdirSync(sessionDir, { recursive: true });
 const statePath = sessionPath ?? `${sessionDir}/${requestedId}.jsonl`;
-const stored = existsSync(statePath) ? readStubSession(statePath) : null;
+const stored = !noSession && existsSync(statePath) ? readStubSession(statePath) : null;
 const sessionId = stored?.header?.id ?? requestedId;
 // So tests can assert how the host launched pi, including on a relaunch.
-appendFileSync(`${sessionDir}/argv.log`, `${argv.join(" ")}\n`);
+if (!noSession) appendFileSync(`${sessionDir}/argv.log`, `${argv.join(" ")}\n`);
+// One JSON line per launch, with the folder pi ran in, for daemon tests.
+if (process.env.FAKE_PI_ARGV_LOG) {
+  appendFileSync(process.env.FAKE_PI_ARGV_LOG, `${JSON.stringify({ cwd: process.cwd(), argv })}\n`);
+}
 
 type Entry = StubEntry;
 
@@ -46,7 +55,9 @@ let aborted = false;
 let bashAborted = false;
 
 const write = (value: unknown) => process.stdout.write(encodeJsonl(value));
-const persist = () => writeStubSession(statePath, header, entries);
+const persist = () => {
+  if (!noSession) writeStubSession(statePath, header, entries);
+};
 const leafId = () => entries.at(-1)?.id ?? null;
 
 function addEntry(message: unknown): Entry {
@@ -101,8 +112,8 @@ const COMPACT_MS = 800;
 // Mirrors pi: a dialog blocks the turn until the host answers by id, and no
 // timer is armed unless the extension asked for one.
 let answerDialog: ((response: Record<string, unknown>) => void) | null = null;
-function askDialog(id: string): Promise<Record<string, unknown>> {
-  write({ type: "extension_ui_request", id, method: "confirm", title: "Apply edit?" });
+function askDialog(id: string, request: Record<string, unknown> = { method: "confirm", title: "Apply edit?" }): Promise<Record<string, unknown>> {
+  write({ type: "extension_ui_request", id, ...request });
   return new Promise((resolve) => {
     answerDialog = resolve;
   });
@@ -249,7 +260,19 @@ async function runTurn(text: string) {
     }
   }
 
-  const answer = text.includes("ASK_DIALOG") ? await askDialog(`${sessionId}-dialog`) : null;
+  if (text.includes("ASK_USER")) await askUser(text);
+
+  const kinds: Record<string, Record<string, unknown>> = {
+    ASK_SELECT: { method: "select", title: "Which branch?", options: ["main", "dev", "release"] },
+    ASK_INPUT: { method: "input", title: "Commit message?", placeholder: "fix: ..." },
+    ASK_EDITOR: { method: "editor", title: "Edit the plan", prefill: "1. read\n2. write" },
+  };
+  const kind = Object.keys(kinds).find((k) => text.includes(k));
+  const answer = text.includes("ASK_DIALOG")
+    ? await askDialog(`${sessionId}-dialog`)
+    : kind
+      ? await askDialog(`${sessionId}-${kind.toLowerCase()}-${Date.now()}`, kinds[kind])
+      : null;
   const reply = answer ? `dialog: ${JSON.stringify(answer)}` : `echo: ${text}`;
   // Stamped once at the start and kept to the end, as pi does: clients tell
   // two identical answers apart by it.
@@ -283,6 +306,45 @@ async function runTurn(text: string) {
   write({ type: "agent_end", messages: [], willRetry: false });
   streaming = false;
   write({ type: "agent_settled" });
+}
+
+/**
+ * What picode-harness's ask_user does in a real pi: a tool call whose
+ * execution sets the ask status, raises a select (or input), and returns
+ * the answer as the tool result. Without the harness there is no such tool.
+ */
+async function askUser(text: string) {
+  const free = text.includes("ASK_USER_FREE");
+  const question = free ? "What should the new command be called?" : "Idle sessions: sort by last activity, or by when they started?";
+  const options = free ? [] : ["Last activity", "When they started", "Ask me per folder"];
+  const toolCallId = `${sessionId}-ask-${Date.now()}`;
+  const args = free ? { question } : { question, options };
+  const call = { type: "toolCall", id: toolCallId, name: "ask_user", arguments: args };
+  const stamp = Date.now();
+  const assistant = { role: "assistant", content: [{ type: "text", text: "I need one answer first." }, call], stopReason: "toolUse", timestamp: stamp };
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
+  write({ type: "message_end", message: assistant });
+  addEntry(assistant);
+  write({ type: "tool_execution_start", toolCallId, toolName: "ask_user", args });
+  let result: string;
+  let isError = false;
+  if (!hasAskUser) {
+    result = "Tool ask_user not found";
+    isError = true;
+  } else {
+    write({ type: "extension_ui_request", id: `${toolCallId}-status`, method: "setStatus", statusKey: "picode-ask", statusText: question });
+    const response = await askDialog(`${toolCallId}-dialog`, free
+      ? { method: "input", title: question, timeout: 86_400_000 }
+      : { method: "select", title: question, options, timeout: 86_400_000 });
+    write({ type: "extension_ui_request", id: `${toolCallId}-clear`, method: "setStatus", statusKey: "picode-ask" });
+    result = typeof response.value === "string" && response.value.trim() ? response.value : "no answer";
+  }
+  const content = [{ type: "text", text: result }];
+  write({ type: "tool_execution_end", toolCallId, toolName: "ask_user", result: { content }, isError });
+  const toolResult = { role: "toolResult", toolCallId, toolName: "ask_user", content, isError };
+  write({ type: "message_start", message: toolResult });
+  write({ type: "message_end", message: toolResult });
+  addEntry(toolResult);
 }
 
 /**

@@ -1,0 +1,235 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import {
+  DEFAULT_PANEL_LAYOUT,
+  PanelLayoutSchema,
+  type PanelLayout,
+  type SessionMode,
+  type SessionOrigin,
+} from "@pios/protocol";
+
+/**
+ * picode's own facts about a session, keyed by pi's session id.
+ *
+ * Never conversation content: pi's JSONL is the transcript, and anything
+ * here can be lost without losing a word of it. `cwd` and `branch` are kept
+ * because a worktree session's folder is picode's doing, not pi's.
+ */
+export interface SessionMeta {
+  id: string;
+  origin: SessionOrigin;
+  parentId: string | null;
+  mode: SessionMode;
+  cwd: string | null;
+  branch: string | null;
+  worktreePath: string | null;
+  /**
+   * Project trust decided when picode started it. A worktree is a folder pi
+   * has never been asked about, so it inherits its repository's answer.
+   */
+  trusted: boolean | null;
+  unread: boolean;
+  archived: boolean;
+  lastSettledAt: number | null;
+  lastSeenAt: number | null;
+  panelLayout: PanelLayout | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Each entry moves the schema one version forward; never edit a shipped one. */
+const MIGRATIONS: string[] = [
+  `CREATE TABLE sessions (
+     id TEXT PRIMARY KEY,
+     origin TEXT NOT NULL,
+     parent_id TEXT,
+     mode TEXT NOT NULL,
+     worktree_path TEXT,
+     unread INTEGER NOT NULL DEFAULT 0,
+     archived INTEGER NOT NULL DEFAULT 0,
+     last_settled_at INTEGER,
+     last_seen_at INTEGER,
+     panel_layout TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  `ALTER TABLE sessions ADD COLUMN cwd TEXT;
+   ALTER TABLE sessions ADD COLUMN branch TEXT;
+   ALTER TABLE sessions ADD COLUMN trusted INTEGER`,
+];
+
+interface Row {
+  id: string;
+  origin: string;
+  parent_id: string | null;
+  mode: string;
+  cwd: string | null;
+  branch: string | null;
+  worktree_path: string | null;
+  trusted: number | null;
+  unread: number;
+  archived: number;
+  last_settled_at: number | null;
+  last_seen_at: number | null;
+  panel_layout: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export class MetadataStore {
+  private readonly db: DatabaseSync;
+  private readonly now: () => number;
+
+  constructor(path: string, options: { now?: () => number } = {}) {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    this.db = new DatabaseSync(path);
+    this.now = options.now ?? Date.now;
+    // A second daemon on the same file, briefly during a restart, waits
+    // rather than failing a write.
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
+    this.migrate();
+  }
+
+  get version(): number {
+    return (this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  }
+
+  private migrate(): void {
+    const from = this.version;
+    if (from > MIGRATIONS.length) {
+      throw new Error(`picode.db is schema v${from}, newer than this daemon (v${MIGRATIONS.length})`);
+    }
+    for (let v = from; v < MIGRATIONS.length; v++) {
+      this.db.exec("BEGIN");
+      try {
+        this.db.exec(MIGRATIONS[v]!);
+        this.db.exec(`PRAGMA user_version = ${v + 1}`);
+        this.db.exec("COMMIT");
+      } catch (error) {
+        this.db.exec("ROLLBACK");
+        throw error;
+      }
+    }
+  }
+
+  get(id: string): SessionMeta | undefined {
+    const row = this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as Row | undefined;
+    return row ? fromRow(row) : undefined;
+  }
+
+  all(): SessionMeta[] {
+    return (this.db.prepare("SELECT * FROM sessions").all() as unknown as Row[]).map(fromRow);
+  }
+
+  /** Inserts the row a new session starts with; an existing one is kept. */
+  create(meta: {
+    id: string;
+    origin: SessionOrigin;
+    mode: SessionMode;
+    cwd: string;
+    branch?: string | null;
+    worktreePath?: string | null;
+    parentId?: string | null;
+    trusted?: boolean | null;
+  }): SessionMeta {
+    const now = this.now();
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO sessions
+           (id, origin, parent_id, mode, cwd, branch, worktree_path, trusted, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        meta.id,
+        meta.origin,
+        meta.parentId ?? null,
+        meta.mode,
+        meta.cwd,
+        meta.branch ?? null,
+        meta.worktreePath ?? null,
+        meta.trusted === undefined || meta.trusted === null ? null : meta.trusted ? 1 : 0,
+        now,
+        now,
+      );
+    return this.get(meta.id)!;
+  }
+
+  /**
+   * A session first seen running here (e.g. a TUI session prompted from
+   * picode) gets a row so its unread and archive state can be kept.
+   */
+  ensure(id: string, defaults: { origin: SessionOrigin; mode: SessionMode; cwd: string }): SessionMeta {
+    return this.get(id) ?? this.create({ id, ...defaults });
+  }
+
+  setArchived(id: string, archived: boolean): void {
+    this.update(id, "archived = ?", archived ? 1 : 0);
+  }
+
+  setUnread(id: string, unread: boolean): void {
+    this.update(id, "unread = ?", unread ? 1 : 0);
+  }
+
+  settled(id: string, at = this.now()): void {
+    this.update(id, "last_settled_at = ?", at);
+  }
+
+  /** Opening a session reads it: the explicit unread mark goes too. */
+  seen(id: string, at = this.now()): void {
+    this.update(id, "last_seen_at = ?, unread = 0", at);
+  }
+
+  setPanelLayout(id: string, layout: PanelLayout): void {
+    this.update(id, "panel_layout = ?", JSON.stringify(layout));
+  }
+
+  remove(id: string): void {
+    this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  private update(id: string, assignments: string, ...values: (string | number | null)[]): void {
+    this.db
+      .prepare(`UPDATE sessions SET ${assignments}, updated_at = ? WHERE id = ?`)
+      .run(...values, this.now(), id);
+  }
+}
+
+function fromRow(row: Row): SessionMeta {
+  return {
+    id: row.id,
+    origin: row.origin as SessionOrigin,
+    parentId: row.parent_id,
+    mode: row.mode as SessionMode,
+    cwd: row.cwd,
+    branch: row.branch,
+    worktreePath: row.worktree_path,
+    trusted: row.trusted === null ? null : row.trusted === 1,
+    unread: row.unread === 1,
+    archived: row.archived === 1,
+    lastSettledAt: row.last_settled_at,
+    lastSeenAt: row.last_seen_at,
+    panelLayout: parseLayout(row.panel_layout),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** A layout written by an older or newer client degrades to the default. */
+function parseLayout(raw: string | null): PanelLayout | null {
+  if (!raw) return null;
+  try {
+    const parsed = PanelLayoutSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function layoutOrDefault(meta: SessionMeta | undefined): PanelLayout {
+  return meta?.panelLayout ?? DEFAULT_PANEL_LAYOUT;
+}

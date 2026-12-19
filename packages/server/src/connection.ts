@@ -1,4 +1,3 @@
-import type { WebSocket } from "ws";
 import type {
   BufferedEvent,
   EntriesWindow,
@@ -12,8 +11,13 @@ import {
   ClientFrameSchema,
   WIRE_VERSION,
   type ClientFrame,
+  type HostInfo,
   type ServerFrame,
 } from "@pios/protocol";
+import type { Inbox, InboxChange } from "./inbox.ts";
+import { layoutOrDefault, type MetadataStore } from "./metadata.ts";
+import type { Modes } from "./modes.ts";
+import { prepareWorkspace } from "./worktrees.ts";
 import type { AuthStore, DeviceRecord } from "./auth.ts";
 import type { CommandLedger } from "./dedupe.ts";
 import type { ImageStore } from "./image-store.ts";
@@ -31,6 +35,29 @@ const TERMINAL_REPLAY_CHARS = 64 * 1024;
 /** Unsent bytes past which a shell stops being read for this socket. */
 const TERMINAL_BACKLOG_BYTES = 1024 * 1024;
 
+/**
+ * What a connection needs of its transport. A `ws` WebSocket is one; the
+ * local socket's line framing is another.
+ */
+export interface FrameSocket {
+  readonly readyState: number;
+  readonly OPEN: number;
+  readonly bufferedAmount: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  on(event: "message", listener: (data: unknown) => void): unknown;
+  on(event: "close" | "error", listener: () => void): unknown;
+}
+
+/** picode's additions: the inbox, modes and the metadata store. */
+export interface PicodeDeps {
+  inbox: Inbox;
+  metadata: MetadataStore;
+  modes(): Modes;
+  /** `~/.picode/worktrees`. */
+  worktreesRoot: string;
+}
+
 export interface ConnectionDeps {
   auth: AuthStore;
   registry: SessionRegistry;
@@ -47,6 +74,16 @@ export interface ConnectionDeps {
   images?: ImageStore;
   /** Interactive shells. Absent means this daemon offers none. */
   terminals?: TerminalHost;
+  picode?: PicodeDeps;
+  /**
+   * Set on the local socket: `hello` needs no token, because the socket's
+   * file mode already decided who may connect.
+   */
+  local?: { device: DeviceRecord; httpToken: string };
+  /** Named in `welcome` so a host list can show which machine this is. */
+  host?: Omit<HostInfo, "local">;
+  /** The daemon's own HTTP origin, for `http_request` frames. */
+  httpBase?: () => string;
 }
 
 /**
@@ -57,7 +94,7 @@ export interface ConnectionDeps {
  * close frame, so an unauthorised client cannot even enumerate sessions.
  */
 export class Connection {
-  private readonly socket: WebSocket;
+  private readonly socket: FrameSocket;
   private readonly deps: ConnectionDeps;
   private device: DeviceRecord | null = null;
   private readonly subscriptions = new Map<string, () => void>();
@@ -68,7 +105,11 @@ export class Connection {
   /** Shells streaming to this socket, with what detaches each. */
   private readonly terminals = new Map<string, { terminal: Terminal; listener: TerminalListener }>();
 
-  constructor(socket: WebSocket, deps: ConnectionDeps) {
+  /** Bearer for `http_request`: this device's own token, or the local one. */
+  private httpToken: string | null = null;
+  private inboxOff: (() => void) | null = null;
+
+  constructor(socket: FrameSocket, deps: ConnectionDeps) {
     this.socket = socket;
     this.deps = deps;
 
@@ -112,8 +153,10 @@ export class Connection {
   }
 
   private onHello(frame: FrameOf<"hello">): void {
-    const device = this.deps.auth.verify(frame.deviceToken);
+    const local = this.deps.local;
+    const device = local ? local.device : this.deps.auth.verify(frame.deviceToken);
     if (!device) return this.close(4401, "unauthorized");
+    this.httpToken = local ? local.httpToken : frame.deviceToken;
 
     this.device = device;
     if (this.helloTimer) clearTimeout(this.helloTimer);
@@ -128,6 +171,7 @@ export class Connection {
       // The list itself is a disk read, so it is asked for rather than paid
       // for on every handshake; this is only what is running right now.
       sessions: this.deps.registry.list().map((info) => liveSummary(info)),
+      ...(this.deps.host ? { host: { ...this.deps.host, local: Boolean(this.deps.local) } } : {}),
     });
     this.sendTerminals();
   }
@@ -191,7 +235,206 @@ export class Connection {
       case "terminal_close":
         this.deps.terminals?.close(frame.terminalId);
         return this.ack(frame.commandId);
+      case "inbox_subscribe":
+        return this.subscribeInbox(frame);
+      case "session_create":
+        return this.createSession(frame);
+      case "session_open":
+        return this.openSession(frame);
+      case "session_close":
+        this.unsubscribe(frame.sessionId);
+        return this.ack(frame.commandId);
+      case "session_resolve":
+        return this.markSession(frame, (meta, id) => meta.setArchived(id, true));
+      case "session_mark_unread":
+        return this.markSession(frame, (meta, id) => meta.setUnread(id, true));
+      case "panel_set_layout":
+        return this.markSession(frame, (meta, id) => meta.setPanelLayout(id, frame.layout));
+      case "http_request":
+        return this.httpRequest(frame);
     }
+  }
+
+  private picode(commandId: string): PicodeDeps | undefined {
+    if (!this.deps.picode) this.fail(commandId, "bad_request", "this daemon has no picode inbox");
+    return this.deps.picode;
+  }
+
+  /** A snapshot, then every change, for as long as this socket lives. */
+  private async subscribeInbox(frame: FrameOf<"inbox_subscribe">): Promise<void> {
+    const picode = this.picode(frame.commandId);
+    if (!picode) return;
+    this.inboxOff?.();
+    // Subscribed before the snapshot is read, so nothing between the two is lost;
+    // a change that lands in both is an idempotent upsert.
+    const includeArchived = frame.includeArchived;
+    // Rows this client has been told are gone, so an archived row that keeps
+    // changing is announced as removed once rather than on every change.
+    const hidden = new Set<string>();
+    this.inboxOff = picode.inbox.subscribe((change: InboxChange) => {
+      if (change.type === "remove" || (change.row.archived && !includeArchived)) {
+        const id = change.type === "remove" ? change.id : change.row.id;
+        if (hidden.has(id)) return;
+        hidden.add(id);
+        this.send({ v: WIRE_VERSION, type: "inbox_remove", sessionId: id });
+      } else {
+        hidden.delete(change.row.id);
+        this.send({ v: WIRE_VERSION, type: "inbox_upsert", row: change.row });
+      }
+    });
+    const rows = await picode.inbox.rows(includeArchived);
+    this.send({ v: WIRE_VERSION, type: "inbox_snapshot", commandId: frame.commandId, rows });
+  }
+
+  /**
+   * Spawns pi with the mode's flags in the folder, or a worktree of it, and
+   * sends the first prompt. The id is the client's, so a create replayed
+   * from an outbox answers with the session it already made.
+   */
+  private async createSession(frame: FrameOf<"session_create">): Promise<void> {
+    const picode = this.picode(frame.commandId);
+    if (!picode) return;
+    const existing = picode.metadata.get(frame.sessionId);
+    if (existing || this.deps.registry.get(frame.sessionId)) {
+      return this.send({
+        v: WIRE_VERSION,
+        type: "session_created",
+        commandId: frame.commandId,
+        sessionId: frame.sessionId,
+        cwd: existing?.cwd ?? this.deps.registry.get(frame.sessionId)!.info.cwd,
+      });
+    }
+    let workspace;
+    try {
+      workspace = await prepareWorkspace({
+        cwd: frame.cwd,
+        branch: frame.branch,
+        worktree: frame.worktree,
+        shortId: frame.sessionId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8),
+        worktreesRoot: picode.worktreesRoot,
+      });
+    } catch (error) {
+      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+    }
+    const mode = picode.modes()[frame.mode];
+    const trusted = this.deps.trust.isTrusted(frame.cwd);
+    // Bare sessions are kept in the store too, as rows that disappear with
+    // their process: nothing about them outlives it.
+    picode.metadata.create({
+      id: frame.sessionId,
+      origin: "alex",
+      mode: frame.mode,
+      cwd: workspace.cwd,
+      branch: workspace.branch,
+      worktreePath: workspace.worktreePath,
+      trusted,
+    });
+    let session: PiSession;
+    try {
+      session = await this.deps.registry.create({
+        id: frame.sessionId,
+        cwd: workspace.cwd,
+        name: frame.title,
+        trustProject: trusted,
+        extraArgs: mode.args,
+        ephemeral: mode.ephemeral,
+      });
+    } catch (error) {
+      picode.metadata.remove(frame.sessionId);
+      return this.fail(frame.commandId, "internal", errorMessage(error));
+    }
+    this.deps.announceSessions?.();
+    this.send({
+      v: WIRE_VERSION,
+      type: "session_created",
+      commandId: frame.commandId,
+      sessionId: frame.sessionId,
+      cwd: workspace.cwd,
+    });
+    if (frame.prompt.trim() && this.deps.ledger.claim(`${frame.commandId}:prompt`)) {
+      const result = await session.prompt(frame.prompt);
+      if (!result.accepted) return this.fail(frame.commandId, "agent_busy", result.error ?? "prompt rejected");
+    }
+    await picode.inbox.refresh(frame.sessionId);
+  }
+
+  /** `subscribe`, plus: the session counts as read, and its panel comes back. */
+  private async openSession(frame: FrameOf<"session_open">): Promise<void> {
+    const picode = this.picode(frame.commandId);
+    if (!picode) return;
+    const cwd =
+      this.deps.registry.get(frame.sessionId)?.info.cwd ??
+      (await this.deps.index.find(frame.sessionId))?.cwd ??
+      picode.metadata.get(frame.sessionId)?.cwd;
+    if (!cwd) return this.fail(frame.commandId, "unknown_session", `no session ${frame.sessionId}`);
+    const meta = picode.metadata.ensure(frame.sessionId, { origin: "tui", mode: "plain", cwd });
+    picode.metadata.seen(frame.sessionId);
+    this.send({
+      v: WIRE_VERSION,
+      type: "panel_layout",
+      sessionId: frame.sessionId,
+      layout: layoutOrDefault(meta),
+    });
+    await this.subscribe({
+      v: WIRE_VERSION,
+      type: "subscribe",
+      commandId: frame.commandId,
+      sessionId: frame.sessionId,
+      sinceSeq: frame.sinceSeq,
+    });
+    await picode.inbox.refresh(frame.sessionId);
+  }
+
+  /** A change to picode's own facts about a session, which TUI sessions get on demand. */
+  private async markSession(
+    frame: { commandId: string; sessionId: string },
+    apply: (metadata: MetadataStore, id: string) => void,
+  ): Promise<void> {
+    const picode = this.picode(frame.commandId);
+    if (!picode) return;
+    const cwd =
+      picode.metadata.get(frame.sessionId)?.cwd ??
+      this.deps.registry.get(frame.sessionId)?.info.cwd ??
+      (await this.deps.index.find(frame.sessionId))?.cwd;
+    if (!cwd) return this.fail(frame.commandId, "unknown_session", `no session ${frame.sessionId}`);
+    picode.metadata.ensure(frame.sessionId, { origin: "tui", mode: "plain", cwd });
+    apply(picode.metadata, frame.sessionId);
+    this.ack(frame.commandId);
+    await picode.inbox.refresh(frame.sessionId);
+  }
+
+  /**
+   * An HTTP route over the frame transport, answered by the same handler a
+   * browser reaches, so git and files behave identically on every path.
+   */
+  private async httpRequest(frame: FrameOf<"http_request">): Promise<void> {
+    const base = this.deps.httpBase?.();
+    if (!base || !this.httpToken) return this.fail(frame.commandId, "bad_request", "no HTTP routes here");
+    let response: Response;
+    try {
+      response = await fetch(`${base}${frame.request.path}`, {
+        method: frame.request.method,
+        headers: {
+          authorization: `Bearer ${this.httpToken}`,
+          ...(frame.request.body !== undefined ? { "content-type": "application/json" } : {}),
+        },
+        body: frame.request.body,
+      });
+    } catch (error) {
+      return this.fail(frame.commandId, "internal", errorMessage(error));
+    }
+    const contentType = response.headers.get("content-type") ?? undefined;
+    const textual = !contentType || /json|text|javascript|xml|svg/.test(contentType);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    this.send({
+      v: WIRE_VERSION,
+      type: "http_response",
+      commandId: frame.commandId,
+      status: response.status,
+      contentType,
+      body: textual ? bytes.toString("utf8") : bytes.toString("base64"),
+      base64: !textual,
+    });
   }
 
   /**
@@ -464,6 +707,12 @@ export class Connection {
       return this.fail(frame.commandId, "agent_busy", result.error ?? "prompt rejected");
     }
     this.ack(frame.commandId);
+    // A new prompt brings an archived session back to the inbox.
+    const picode = this.deps.picode;
+    if (picode?.metadata.get(frame.sessionId)?.archived) {
+      picode.metadata.setArchived(frame.sessionId, false);
+      await picode.inbox.refresh(frame.sessionId);
+    }
   }
 
   private async interrupt(frame: FrameOf<"interrupt">): Promise<void> {
@@ -675,6 +924,9 @@ export class Connection {
       return undefined;
     }
 
+    // A picode session wakes with the flags its mode started it with.
+    const meta = this.deps.picode?.metadata.get(sessionId);
+    const mode = meta ? this.deps.picode!.modes()[meta.mode] : undefined;
     try {
       const session = await this.deps.registry.create({
         id: sessionId,
@@ -682,9 +934,12 @@ export class Connection {
         name: record?.name ?? create?.name,
         // The directory's answer, not this request's: trust outlives the
         // session that first granted it.
-        trustProject: this.deps.trust.isTrusted(cwd) || (create?.trustProject ?? false),
+        trustProject:
+          this.deps.trust.isTrusted(cwd) || (meta?.trusted ?? false) || (create?.trustProject ?? false),
         model: create?.model,
         resumeFrom: record?.path,
+        extraArgs: mode?.args,
+        ephemeral: mode?.ephemeral,
       });
       if (create?.trustProject) this.deps.trust.set(cwd, true);
       this.deps.announceSessions?.();
@@ -806,6 +1061,8 @@ export class Connection {
   }
 
   private cleanup(): void {
+    this.inboxOff?.();
+    this.inboxOff = null;
     if (this.helloTimer) clearTimeout(this.helloTimer);
     this.helloTimer = null;
     for (const off of this.subscriptions.values()) off();

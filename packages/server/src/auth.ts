@@ -39,6 +39,8 @@ export class AuthStore {
   private readonly path: string;
   private data: StoreFile;
   private mtimeMs = 0;
+  /** Process-lifetime tokens for the daemon's own callers; never written out. */
+  private readonly local = new Map<string, DeviceRecord>();
 
   constructor(path: string) {
     this.path = path;
@@ -108,13 +110,27 @@ export class AuthStore {
   /** Returns the device a token belongs to, or null. Never throws on garbage. */
   verify(token: string | undefined, now = Date.now()): DeviceRecord | null {
     if (!token) return null;
-    this.refresh();
     const tokenHash = hash(token);
+    const local = this.local.get(tokenHash);
+    if (local) return local;
+    this.refresh();
     const device = this.data.devices.find((d) => constantTimeEqual(d.tokenHash, tokenHash));
     if (!device) return null;
     device.lastSeenAt = now;
     this.persist();
     return device;
+  }
+
+  /**
+   * A token that lives only as long as this process, for a caller that is
+   * already trusted some other way: the local socket, whose file mode is
+   * its access check, reaching the HTTP routes on its client's behalf.
+   */
+  issueLocal(label: string, now = Date.now()): { token: string; device: DeviceRecord } {
+    const token = randomBytes(DEVICE_TOKEN_BYTES).toString("base64url");
+    const device: DeviceRecord = { id: `local-${label}`, label, tokenHash: hash(token), createdAt: now, lastSeenAt: now };
+    this.local.set(device.tokenHash, device);
+    return { token, device };
   }
 
   revoke(deviceId: string): boolean {

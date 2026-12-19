@@ -63,6 +63,8 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
 const DEFAULT_KILL_GRACE_MS = 5_000;
 const DEFAULT_BASH_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_DIALOG_TIMEOUT_MS = 10 * 60_000;
+/** setTimeout clamps anything longer to 1 ms. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 /** A summary of a long session is a model call over all of it. */
 const COMPACT_TIMEOUT_MS = 30 * 60_000;
 
@@ -134,12 +136,15 @@ export class SubprocessSession extends BaseSession implements PiSession {
     // was never persisted or the directory resolves differently, and a miss
     // silently starts an empty session under the same id.
     const resumeFrom = this.sessionFile ?? this.createOptions.resumeFrom;
-    const args = resumeFrom
-      ? ["--mode", "rpc", "--session", resumeFrom]
-      : ["--mode", "rpc", "--session-id", this.id];
+    const ephemeral = this.createOptions.ephemeral === true;
+    const args = ephemeral
+      ? ["--mode", "rpc"]
+      : resumeFrom
+        ? ["--mode", "rpc", "--session", resumeFrom]
+        : ["--mode", "rpc", "--session-id", this.id];
     // pi wants the project's own directory here, not the root above it:
     // passing the root writes sessions flat, where `/resume` never looks.
-    if (this.options.sessionDir) {
+    if (this.options.sessionDir && !ephemeral) {
       args.push(
         "--session-dir",
         projectSessionDir(this.createOptions.cwd, this.options.sessionDir),
@@ -156,7 +161,12 @@ export class SubprocessSession extends BaseSession implements PiSession {
       if (this.createOptions.model) args.push("--model", this.createOptions.model);
       if (this.createOptions.name) args.push("--name", this.createOptions.name);
     }
-    return [...(this.options.argsPrefix ?? []), ...args, ...(this.options.extraArgs ?? [])];
+    return [
+      ...(this.options.argsPrefix ?? []),
+      ...args,
+      ...(this.options.extraArgs ?? []),
+      ...(this.createOptions.extraArgs ?? []),
+    ];
   }
 
   private async spawnChild(): Promise<void> {
@@ -251,7 +261,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     if (uiRequest.success) {
       if (isDialogRequest(uiRequest.data)) {
         this.trackDialog(uiRequest.data);
-        this.armDialogTimeout(uiRequest.data.id);
+        this.armDialogTimeout(uiRequest.data.id, uiRequest.data.timeout);
       } else {
         this.recordPresentation(uiRequest.data);
       }
@@ -310,13 +320,17 @@ export class SubprocessSession extends BaseSession implements PiSession {
     });
   }
 
-  private armDialogTimeout(id: string): void {
+  private armDialogTimeout(id: string, requested?: number): void {
     this.clearDialogTimeout(id);
+    // A dialog that names its own deadline (a question meant to wait for a
+    // day) keeps it; pi enforces that one itself, so this is only a backstop.
+    const fallback = this.options.dialogTimeoutMs ?? DEFAULT_DIALOG_TIMEOUT_MS;
+    const deadline = requested && requested > 0 ? Math.max(fallback, requested + 60_000) : fallback;
     const timer = setTimeout(() => {
       this.dialogTimers.delete(id);
       console.warn(`[pi-host] session ${this.id} cancelled unanswered dialog ${id}`);
       this.answerDialog({ type: "extension_ui_response", id, cancelled: true });
-    }, this.options.dialogTimeoutMs ?? DEFAULT_DIALOG_TIMEOUT_MS);
+    }, Math.min(deadline, MAX_TIMER_MS));
     timer.unref?.();
     this.dialogTimers.set(id, timer);
   }
@@ -582,6 +596,8 @@ export class SubprocessSession extends BaseSession implements PiSession {
   async sleep(): Promise<void> {
     const proc = this.proc;
     if (this.disposed || !proc) return;
+    // Nothing on disk to wake from: stopping it would end the conversation.
+    if (this.createOptions.ephemeral) return;
     this.proc = null;
     this.setStatus("cold");
     await this.stopChild(proc);

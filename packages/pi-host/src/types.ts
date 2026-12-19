@@ -223,4 +223,14 @@ export interface CreateSessionOptions {
   model?: string;
   /** Resume an existing session file instead of starting a new one. */
   resumeFrom?: string;
+  /**
+   * Flags added to pi's own for this session, e.g. a mode's. Kept for every
+   * relaunch, because pi reads them only at startup.
+   */
+  extraArgs?: string[];
+  /**
+   * pi's `--no-session`: nothing is written, so the session cannot be put to
+   * sleep or resumed; its process is the only copy of the conversation.
+   */
+  ephemeral?: boolean;
 }

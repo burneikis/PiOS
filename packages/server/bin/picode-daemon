@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Runs the picode daemon from this checkout. Symlink into ~/.local/bin to put
+# it on PATH; the native clients start it when the socket is missing.
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+exec "${PICODE_NODE:-node}" "$here/../src/picode-daemon.ts" "$@"

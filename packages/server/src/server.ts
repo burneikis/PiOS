@@ -1,5 +1,7 @@
 import { createServer, type Server } from "node:http";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+import type { Server as NetServer } from "node:net";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
 import { SessionIndex, SessionRegistry, type SessionHost } from "@pios/pi-host";
@@ -18,6 +20,11 @@ import { PushStore } from "./push.ts";
 import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
+import { Inbox } from "./inbox.ts";
+import { MetadataStore } from "./metadata.ts";
+import { loadModes } from "./modes.ts";
+import { listenUnix, type NdjsonSocket } from "./unix-socket.ts";
+import type { FrameSocket, PicodeDeps } from "./connection.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
   authStorePath,
@@ -36,6 +43,19 @@ export interface PiosServerOptions extends Partial<ServerConfig> {
   index?: SessionIndex;
   /** Overridable so tests and the sandbox get a predictable shell. */
   terminals?: TerminalHostOptions;
+  /** picode's additions. Absent keeps the daemon exactly as PiOS was. */
+  picode?: PicodeOptions;
+}
+
+export interface PicodeOptions {
+  /** Local socket; absent means none. */
+  socketPath?: string;
+  /** SQLite metadata store, or `:memory:`. */
+  dbPath: string;
+  modesPath: string;
+  worktreesRoot: string;
+  /** Overridable so tests can point Full mode at a stand-in. */
+  harnessPath?: string;
 }
 
 export class PiosServer {
@@ -57,6 +77,12 @@ export class PiosServer {
   private readonly notifier: SettleNotifier;
   private readonly externalTurns: ExternalTurnNotifier;
   private relayConnector: RelayConnector | null = null;
+  private readonly picodeOptions: PicodeOptions | undefined;
+  private picodeDeps: PicodeDeps | undefined;
+  private unixServer: NetServer | null = null;
+  private readonly unixSockets = new Set<NdjsonSocket>();
+  readonly metadata: MetadataStore | undefined;
+  readonly inbox: Inbox | undefined;
 
   constructor(options: PiosServerOptions = {}) {
     this.config = defaultConfig(options);
@@ -78,6 +104,7 @@ export class PiosServer {
     this.watcher = new SessionStoreWatcher(this.config.sessionDir, (files) => {
       this.announceSessions();
       this.externalTurns.changed(files);
+      void this.inbox?.filesChanged(files);
     });
     this.push = new PushStore(pushStorePath(this.config), this.config.pushSubject);
     this.images = new ImageStore(join(this.config.dataDir, "images"));
@@ -110,11 +137,39 @@ export class PiosServer {
         idleMs: this.config.sessionIdleMs,
         onCreate: (session) => {
           this.notifier.attach(session);
+          this.inbox?.attach(session);
           for (const connection of this.connections) connection.attachPending(session);
         },
-        onDispose: (id) => this.notifier.release(id),
+        onDispose: (id) => {
+          this.notifier.release(id);
+          this.inbox?.release(id);
+        },
       },
     );
+
+    this.picodeOptions = options.picode;
+    if (options.picode) {
+      const picode = options.picode;
+      this.metadata = new MetadataStore(picode.dbPath);
+      this.inbox = new Inbox({
+        registry: this.registry,
+        index: this.index,
+        metadata: this.metadata,
+        watchers: (sessionId) => this.watchers(sessionId),
+        push: (message, skip) =>
+          void this.sendPush({ sessionId: "", message, skipDeviceIds: skip }),
+      });
+      this.picodeDeps = {
+        inbox: this.inbox,
+        metadata: this.metadata,
+        modes: () => {
+          const { modes, warning } = loadModes(picode.modesPath, picode.harnessPath);
+          if (warning) console.warn(`[picode] ${warning}`);
+          return modes;
+        },
+        worktreesRoot: picode.worktreesRoot,
+      };
+    }
 
     this.http = createServer((req, res) =>
       void handleRequest(
@@ -135,22 +190,33 @@ export class PiosServer {
     // No automatic upgrade handling: every socket must reach `hello` before
     // it can do anything, and that check lives in Connection.
     this.wss = new WebSocketServer({ server: this.http, path: "/ws" });
-    this.wss.on("connection", (socket) => {
-      const connection = new Connection(socket, {
-        auth: this.auth,
-        registry: this.registry,
-        ledger: this.ledger,
-        piVersion: options.piVersion ?? "unknown",
-        helloTimeoutMs: this.config.helloTimeoutMs,
-        index: this.index,
-        trust: this.trust,
-        announceSessions: () => this.announceSessions(),
-        images: this.images,
-        terminals: this.terminals,
-      });
-      this.connections.add(connection);
-      socket.on("close", () => this.connections.delete(connection));
+    this.piVersion = options.piVersion ?? "unknown";
+    this.wss.on("connection", (socket) => this.accept(socket as unknown as FrameSocket));
+  }
+
+  private readonly piVersion: string;
+  private localAuth: { device: import("./auth.ts").DeviceRecord; httpToken: string } | undefined;
+
+  /** One client, on either transport. */
+  private accept(socket: FrameSocket, local = false): void {
+    const connection = new Connection(socket, {
+      auth: this.auth,
+      registry: this.registry,
+      ledger: this.ledger,
+      piVersion: this.piVersion,
+      helloTimeoutMs: this.config.helloTimeoutMs,
+      index: this.index,
+      trust: this.trust,
+      announceSessions: () => this.announceSessions(),
+      images: this.images,
+      terminals: this.terminals,
+      picode: this.picodeDeps,
+      local: local ? this.localAuth : undefined,
+      host: { name: hostname(), platform: process.platform },
+      httpBase: () => `http://127.0.0.1:${this.port}`,
     });
+    this.connections.add(connection);
+    socket.on("close", () => this.connections.delete(connection));
   }
 
   async listen(): Promise<number> {
@@ -160,6 +226,16 @@ export class PiosServer {
     void this.index.warm();
     await this.watcher.start();
     this.startRelay();
+    const socketPath = this.picodeOptions?.socketPath;
+    if (socketPath) {
+      const { token, device } = this.auth.issueLocal("local socket");
+      this.localAuth = { device, httpToken: token };
+      this.unixServer = await listenUnix(socketPath, (socket: NdjsonSocket) => {
+        this.unixSockets.add(socket);
+        socket.on("close", () => this.unixSockets.delete(socket));
+        this.accept(socket, true);
+      });
+    }
     return this.port;
   }
 
@@ -220,6 +296,14 @@ export class PiosServer {
   }
 
   async close(): Promise<void> {
+    if (this.unixServer) {
+      const server = this.unixServer;
+      this.unixServer = null;
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      for (const socket of this.unixSockets) socket.destroy();
+      await closed;
+      if (this.picodeOptions?.socketPath) rmSync(this.picodeOptions.socketPath, { force: true });
+    }
     await this.relayConnector?.stop();
     this.watcher.stop();
     this.externalTurns.stop();
@@ -229,5 +313,6 @@ export class PiosServer {
     for (const client of this.wss.clients) client.terminate();
     await new Promise<void>((resolve) => this.wss.close(() => resolve()));
     await new Promise<void>((resolve) => this.http.close(() => resolve()));
+    this.metadata?.close();
   }
 }
