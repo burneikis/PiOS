@@ -11,6 +11,7 @@ import images from "./images.ts";
 import manySessions from "./many-sessions.ts";
 import long from "./long.ts";
 import markdown from "./markdown.ts";
+import picode from "./picode.ts";
 
 export const scenarios: Scenario[] = [
   empty,
@@ -25,6 +26,7 @@ export const scenarios: Scenario[] = [
   images,
   long,
   markdown,
+  picode,
 ];
 
 export function findScenario(name: string): Scenario {

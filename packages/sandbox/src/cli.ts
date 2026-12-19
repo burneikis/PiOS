@@ -39,7 +39,12 @@ switch (command) {
 
 /** Boots the stack and a dev server, then leaves them running. */
 async function up(): Promise<void> {
-  const sandbox = await startSandbox({ scenario: flag("scenario", "chat"), port: API_PORT });
+  const picode = has("picode") ? (flag("home") ?? true) : undefined;
+  const sandbox = await startSandbox({
+    scenario: flag("scenario", picode ? "picode" : "chat"),
+    port: Number(flag("port", String(API_PORT))),
+    picode,
+  });
   const vite = has("no-web") ? null : startWeb(sandbox.baseUrl, "inherit");
 
   report(sandbox, appUrl(sandbox));
@@ -109,6 +114,10 @@ function report(sandbox: Sandbox, url: string): void {
   console.log(`  workdir    ${sandbox.dir}`);
   for (const session of sandbox.sessions) {
     console.log(`  session    ${session.name.padEnd(16)} ${session.cwd}`);
+  }
+  if (sandbox.picodeHome) {
+    console.log(`\n  picode     picode --home ${sandbox.picodeHome}`);
+    console.log(`  socket     ${sandbox.picodeHome}/run/picode.sock`);
   }
   console.log(`\n  open       ${url}`);
   // The iOS app pairs from a link rather than taking a device token.

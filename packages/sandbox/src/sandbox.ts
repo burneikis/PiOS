@@ -22,6 +22,11 @@ export interface SandboxOptions {
   port?: number;
   /** Built PWA to serve from the daemon itself. Null means API only. */
   webDir?: string | null;
+  /**
+   * picode's additions on, rooted at this directory (socket in `run/`).
+   * `true` uses `<workdir>/home`.
+   */
+  picode?: string | true;
 }
 
 export interface SandboxSession {
@@ -39,6 +44,8 @@ export interface Sandbox {
   deviceToken: string;
   dir: string;
   sessions: SandboxSession[];
+  /** picode's home, when picode is on: `picode --home <this>`. */
+  picodeHome?: string;
   close(): Promise<void>;
 }
 
@@ -65,7 +72,16 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
   const trust = new TrustStore(join(dir, "agent"));
   for (const session of sessions) trust.set(session.cwd, session.trusted);
 
+  const picodeHome = options.picode === true ? join(dir, "home") : options.picode;
   const server = new PiosServer({
+    picode: picodeHome
+      ? {
+          socketPath: join(picodeHome, "run", "picode.sock"),
+          dbPath: join(picodeHome, "picode.db"),
+          modesPath: join(picodeHome, "modes.toml"),
+          worktreesRoot: join(picodeHome, "worktrees"),
+        }
+      : undefined,
     host: options.host ?? "127.0.0.1",
     port: options.port ?? 0,
     dataDir: join(dir, "data"),
@@ -76,6 +92,8 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
     sessionIdleMs: scenario.sessionIdleMs ?? 30 * 60_000,
     piVersion: "sandbox",
     webDir: options.webDir === undefined ? null : options.webDir,
+    // Never the user's relay: a sandbox daemon has no business near it.
+    ...(picodeHome ? { relayUrl: null, publicUrl: null } : {}),
     // A real shell, but not the developer's: no rc files, and a home that is
     // deleted with everything else.
     terminals: {
@@ -110,6 +128,53 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
   // nobody watching a screenshot is going to sit through.
   if (scenario.sessionIdleMs !== undefined) await server.registry.sweep();
 
+  if (server.metadata) {
+    for (const [i, spec] of scenario.sessions.entries()) {
+      if (!spec.picode) continue;
+      const session = sessions[i]!;
+      server.metadata.create({ id: spec.id, origin: spec.picode.origin ?? "alex", mode: spec.picode.mode, cwd: session.cwd, trusted: true });
+      if (spec.picode.archived) server.metadata.setArchived(spec.id, true);
+      if (spec.picode.unread) {
+        server.metadata.settled(spec.id);
+        server.metadata.setUnread(spec.id, true);
+      } else {
+        server.metadata.seen(spec.id);
+      }
+    }
+    const projectDir = sessions[0]?.cwd ?? projects;
+    for (const bare of scenario.bare ?? []) {
+      server.metadata.create({ id: bare.id, origin: "alex", mode: "bare", cwd: projectDir });
+      const session = await server.registry.create({
+        id: bare.id,
+        cwd: projectDir,
+        extraArgs: ["--no-tools", "--no-skills", "--no-extensions", "--no-context-files", "--no-session"],
+        ephemeral: true,
+      });
+      await session.prompt(bare.prompt);
+    }
+  }
+  for (const spec of scenario.sessions) {
+    if (!spec.prompt) continue;
+    const mode = spec.picode?.mode;
+    const live = server.registry.get(spec.id);
+    if (!live) continue;
+    // The live session has to carry its mode's flags, as the daemon would give it.
+    if (mode === "full") {
+      await server.registry.dispose(spec.id);
+      const { HARNESS_PATH } = await import("@pios/server");
+      const relaunched = await server.registry.create({
+        id: spec.id,
+        cwd: live.info.cwd,
+        name: spec.name,
+        trustProject: true,
+        extraArgs: ["-e", HARNESS_PATH],
+      });
+      await relaunched.prompt(spec.prompt);
+    } else {
+      await live.prompt(spec.prompt);
+    }
+  }
+
   return {
     server,
     scenario,
@@ -117,6 +182,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
     deviceToken,
     dir,
     sessions,
+    picodeHome,
     close: async () => {
       await server.close();
       rmSync(dir, { recursive: true, force: true });

@@ -23,6 +23,13 @@ export interface SessionSpec {
    * untrusted banner would otherwise sit in every screenshot.
    */
   trusted?: boolean;
+  /**
+   * picode's own facts, written to the metadata store when the sandbox runs
+   * with picode on. Without them a seeded session is a TUI session.
+   */
+  picode?: { mode: "full" | "plain" | "bare"; origin?: "alex" | "tui" | "subagent" | "schedule" | "hook"; unread?: boolean; archived?: boolean };
+  /** Sent once the daemon is up, to put the session in a live state (running, asking). */
+  prompt?: string;
 }
 
 export interface Scenario {
@@ -36,6 +43,8 @@ export interface Scenario {
    * path, which is the normal resting state, reachable in a screenshot.
    */
   sessionIdleMs?: number;
+  /** Bare sessions to start live (they have no file to seed). */
+  bare?: { id: string; prompt: string }[];
 }
 
 export function scenario(name: string, spec: Omit<Scenario, "name">): Scenario {

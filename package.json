@@ -16,7 +16,8 @@
     "spike:inproc": "tsx spikes/inproc-probe.ts",
     "spike:retry": "tsx spikes/retry-probe.ts",
     "schema": "node packages/protocol/scripts/schema.ts && cargo run -q -p picode-protocol-gen",
-    "schema:check": "node packages/protocol/scripts/schema.ts --check && cargo run -q -p picode-protocol-gen -- --check"
+    "schema:check": "node packages/protocol/scripts/schema.ts --check && cargo run -q -p picode-protocol-gen -- --check",
+    "picode:sandbox": "tsx packages/sandbox/src/cli.ts up --picode --no-web"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
