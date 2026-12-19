@@ -1,5 +1,6 @@
 //! Everything below the screen for picode clients. See docs/picode/core-api.md.
 
+pub mod client;
 pub mod config;
 pub mod inbox;
 pub mod keymap;

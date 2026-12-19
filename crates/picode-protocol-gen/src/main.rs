@@ -14,6 +14,7 @@ fn main() {
 
     let mut settings = TypeSpaceSettings::default();
     settings.with_struct_builder(false);
+    settings.with_derive("PartialEq".to_string());
     let mut space = TypeSpace::new(&settings);
     for name in ["wire"] {
         let path = schema_dir.join(format!("{name}.schema.json"));

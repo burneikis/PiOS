@@ -575,7 +575,7 @@ pub mod error {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum AgentEvent {
     Variant0 {
@@ -888,7 +888,7 @@ impl ::std::convert::From<&Self> for AgentEvent {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AgentEventVariant10PartialResult {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub content: ::std::vec::Vec<AgentEventVariant10PartialResultContentItem>,
@@ -922,7 +922,7 @@ for AgentEventVariant10PartialResult {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AgentEventVariant10PartialResultContentItem {
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
@@ -964,7 +964,7 @@ for AgentEventVariant10PartialResultContentItem {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AgentEventVariant11Result {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub content: ::std::vec::Vec<AgentEventVariant11ResultContentItem>,
@@ -997,7 +997,7 @@ impl ::std::convert::From<&AgentEventVariant11Result> for AgentEventVariant11Res
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AgentEventVariant11ResultContentItem {
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
@@ -1032,7 +1032,7 @@ for AgentEventVariant11ResultContentItem {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AgentEventVariant13Reason {
     #[serde(flatten, default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subtype_0: ::std::option::Option<AgentEventVariant13ReasonSubtype0>,
@@ -1175,7 +1175,7 @@ for AgentEventVariant13ReasonSubtype0 {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AgentEventVariant14Result {
     #[serde(
         rename = "estimatedTokensAfter",
@@ -1232,7 +1232,7 @@ impl ::std::convert::From<&AgentEventVariant14Result> for AgentEventVariant14Res
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum AgentMessage {
     SystemMessage(SystemMessage),
@@ -1314,7 +1314,7 @@ impl ::std::convert::From<BashExecutionMessage> for AgentMessage {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum AssistantContent {
     Variant0(TextContent),
@@ -1402,7 +1402,7 @@ impl ::std::convert::From<ImageContent> for AssistantContent {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AssistantMessage {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub api: ::std::option::Option<::std::string::String>,
@@ -1671,7 +1671,7 @@ impl ::std::convert::From<&AssistantMessage> for AssistantMessage {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum AssistantMessageEvent {
     Variant0 {
@@ -1840,7 +1840,7 @@ impl ::std::convert::From<&Self> for AssistantMessageEvent {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct BashExecutionMessage {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cancelled: ::std::option::Option<bool>,
@@ -1923,7 +1923,7 @@ impl ::std::convert::From<&BashExecutionMessage> for BashExecutionMessage {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct BashResult {
     pub cancelled: bool,
     #[serde(
@@ -1984,7 +1984,7 @@ impl ::std::convert::From<&BashResult> for BashResult {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct CommandOption {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
@@ -2182,7 +2182,7 @@ impl ::std::convert::TryFrom<::std::string::String> for CommandOptionSource {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ExtensionUiRequest {
     pub id: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2558,7 +2558,7 @@ for ExtensionUiRequestWidgetPlacement {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct HostInfo {
     pub local: bool,
     pub name: ::std::string::String,
@@ -2600,7 +2600,7 @@ impl ::std::convert::From<&HostInfo> for HostInfo {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct HttpRequest {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub body: ::std::option::Option<::std::string::String>,
@@ -2809,7 +2809,7 @@ impl<'de> ::serde::Deserialize<'de> for HttpRequestPath {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ImageContent {
     pub data: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2957,7 +2957,7 @@ impl ::std::convert::TryFrom<::std::string::String> for InboxState {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ModelOption {
     #[serde(rename = "modelId")]
     pub model_id: ::std::string::String,
@@ -3093,7 +3093,7 @@ impl ::std::convert::TryFrom<::std::string::String> for NeedsReason {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct PanelLayout {
     pub active: ::std::option::Option<::std::string::String>,
     pub maximized: bool,
@@ -3134,7 +3134,7 @@ impl ::std::convert::From<&PanelLayout> for PanelLayout {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct PanelTab {
     pub id: ::std::string::String,
     pub kind: ::std::string::String,
@@ -3196,7 +3196,7 @@ impl ::std::convert::From<&PanelTab> for PanelTab {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionEntry {
     pub id: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -3236,7 +3236,7 @@ impl ::std::convert::From<&SessionEntry> for SessionEntry {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum SessionEntryTimestamp {
     Variant0(::std::string::String),
@@ -3477,7 +3477,7 @@ impl ::std::convert::TryFrom<::std::string::String> for SessionOrigin {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionPresentation {
     #[serde(
         rename = "editorText",
@@ -3567,7 +3567,7 @@ impl ::std::convert::From<&SessionPresentation> for SessionPresentation {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionRow {
     pub archived: bool,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -3737,7 +3737,7 @@ impl<'de> ::serde::Deserialize<'de> for SessionRowLastLine {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionState {
     #[serde(
         rename = "autoCompactionEnabled",
@@ -3898,7 +3898,7 @@ impl ::std::convert::From<&SessionState> for SessionState {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionStats {
     #[serde(
         rename = "assistantMessages",
@@ -3996,7 +3996,7 @@ impl ::std::convert::From<&SessionStats> for SessionStats {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionStatsContextUsage {
     #[serde(
         rename = "contextWindow",
@@ -4044,7 +4044,7 @@ impl ::std::convert::From<&SessionStatsContextUsage> for SessionStatsContextUsag
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionStatsTokens {
     #[serde(
         rename = "cacheRead",
@@ -4169,7 +4169,7 @@ impl ::std::convert::From<&SessionStatsTokens> for SessionStatsTokens {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SessionSummary {
     #[serde(
         rename = "activeAt",
@@ -4336,7 +4336,7 @@ impl ::std::convert::TryFrom<::std::string::String> for SessionSummaryStatus {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct StatusItem {
     pub key: ::std::string::String,
     pub text: ::std::string::String,
@@ -4454,7 +4454,7 @@ impl ::std::convert::TryFrom<::std::string::String> for StreamingBehavior {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SystemMessage {
     pub content: ::std::string::String,
     pub role: ::std::string::String,
@@ -4493,7 +4493,7 @@ impl ::std::convert::From<&SystemMessage> for SystemMessage {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct TerminalCursor {
     pub instance: ::std::string::String,
     pub offset: i64,
@@ -4527,7 +4527,7 @@ impl ::std::convert::From<&TerminalCursor> for TerminalCursor {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct TextContent {
     pub text: ::std::string::String,
     #[serde(rename = "type")]
@@ -4564,7 +4564,7 @@ impl ::std::convert::From<&TextContent> for TextContent {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ThinkingContent {
     pub thinking: ::std::string::String,
     #[serde(rename = "type")]
@@ -4606,7 +4606,7 @@ impl ::std::convert::From<&ThinkingContent> for ThinkingContent {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ToolCall {
     pub arguments: ::serde_json::Value,
     pub id: ::std::string::String,
@@ -4680,7 +4680,7 @@ impl ::std::convert::From<&ToolCall> for ToolCall {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ToolResultMessage {
     pub content: ::std::vec::Vec<ToolResultMessageContentItem>,
     #[serde(
@@ -4723,7 +4723,7 @@ impl ::std::convert::From<&ToolResultMessage> for ToolResultMessage {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum ToolResultMessageContentItem {
     TextContent(TextContent),
@@ -4785,7 +4785,7 @@ impl ::std::convert::From<ImageContent> for ToolResultMessageContentItem {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct Usage {
     #[serde(rename = "cacheRead")]
     pub cache_read: f64,
@@ -4844,7 +4844,7 @@ impl ::std::convert::From<&Usage> for Usage {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct UsageCost {
     #[serde(rename = "cacheRead")]
     pub cache_read: f64,
@@ -4878,7 +4878,7 @@ impl ::std::convert::From<&UsageCost> for UsageCost {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum UserContent {
     TextContent(TextContent),
@@ -4936,7 +4936,7 @@ impl ::std::convert::From<ImageContent> for UserContent {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct UserMessage {
     pub content: UserMessageContent,
     pub role: ::std::string::String,
@@ -4970,7 +4970,7 @@ impl ::std::convert::From<&UserMessage> for UserMessage {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum UserMessageContent {
     Variant0(::std::string::String),
@@ -5019,7 +5019,7 @@ impl ::std::convert::From<::std::vec::Vec<UserContent>> for UserMessageContent {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct WidgetItem {
     pub key: ::std::string::String,
     pub lines: ::std::vec::Vec<::std::string::String>,
@@ -7486,7 +7486,7 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct Wire {
     pub client: WireClient,
     pub server: WireServer,
@@ -8792,7 +8792,7 @@ impl ::std::convert::From<&Wire> for Wire {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type")]
 pub enum WireClient {
     ///WireClientHello
@@ -9485,7 +9485,7 @@ impl<'de> ::serde::Deserialize<'de> for WireClientExportSessionOutputPath {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct WireClientListModelsCreate {
     pub cwd: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -9531,7 +9531,7 @@ impl ::std::convert::From<&WireClientListModelsCreate> for WireClientListModelsC
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct WireClientPromptCreate {
     pub cwd: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -11287,7 +11287,7 @@ impl<'de> ::serde::Deserialize<'de> for WireClientTerminalResizeTerminalId {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type")]
 pub enum WireServer {
     ///WireServerWelcome
@@ -11928,7 +11928,7 @@ impl ::std::convert::TryFrom<::std::string::String> for WireServerErrorCode {
 ///}
 /// ```
 /// </details>
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct WireServerTerminalsTerminalsItem {
     pub cwd: ::std::string::String,
     #[serde(rename = "startedAt")]

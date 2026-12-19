@@ -169,7 +169,67 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
     libghostty-vt's selection/search objects, so highlight, cursor and copied text
     share one coordinate system.
 
-## client (`src/client/`) and `crates/picode-core-cli`
+## client (`src/client/`)
 
-Specified separately once the daemon socket exists (transports, outbox,
-transcript model, hosts).
+The public signatures in `src/client/mod.rs`, `blocks.rs` and `hosts.rs` are
+frozen: add methods if needed, don't change existing ones (both apps and the
+FFI compile against them).
+
+- **Threading.** `Client::connect` spawns one runtime thread per host (tokio
+  current-thread is enough). Every method is non-blocking: it posts to that
+  thread. `ClientListener::on_event` is called on that thread; apps hop to
+  their UI thread. Models (`inbox()`, `blocks()`, `pending_ui()`) are read
+  under a lock and returned as copies.
+- **Transports** (`transport.rs`): `Local { socket }` = unix socket, one JSON
+  object per LF-terminated line (split on LF only, never on U+2028/9);
+  `Direct { url, token }` = WebSocket text frames (tokio-tungstenite, plain
+  `ws://`, which is fine over Tailscale's WireGuard); `Relay` is never dialled
+  (`ConnectionState::Unsupported { reason: "relay: use the web app for now" }`).
+  Both send `hello` first (empty token locally) and wait for `welcome`.
+- **Reconnect.** On any drop: `Offline`, backoff 250 ms doubling to 5 s, then
+  reconnect, re-`hello`, re-`inbox_subscribe`, re-`session_open` every open
+  session (with `sinceSeq` of the last event seen) and `get_entries --since`
+  the last entry id to resync, then replay the outbox. Local hosts run
+  `daemon::ensure_running` before each attempt.
+- **Outbox** (`outbox.rs`): `~/.picode/client/<host-id>/outbox.json`,
+  `{ "version": 1, "entries": [ <client frame JSON>, ... ] }`, written before
+  sending. Holds `session_create`, `prompt`, `interrupt`, `session_resolve`,
+  `session_mark_unread`, `panel_set_layout`. An entry leaves when a reply with
+  its `commandId` arrives (`ack`, `session_created`, or `error` other than
+  `internal`). Replayed in order after every (re)connect; the daemon dedupes
+  by `commandId` and by the client-made session id. `prompt` carries
+  `messageId` + `commandId`, and `streamingBehavior: "followUp"` when the
+  session is running. Dialog answers, terminal input and `http_request` are
+  never queued: stale ones are wrong.
+- **Daemon start** (`daemon.rs`): `ensure_running(&Paths) -> Result<(), String>`:
+  connect to the socket; if missing or refused, spawn the daemon detached
+  (`setsid`), stdout+stderr appended to `~/.picode/logs/daemon.log`, then retry
+  for 5 s. Command: `$PICODE_DAEMON`, else `picode-daemon` on `PATH`. The
+  spawned daemon gets `PICODE_HOME` = the client's `Paths.root`.
+- **Hosts** (`hosts.rs`): `HostList::load(&Paths)` = "This machine" (`id
+  "local"`, group "Personal", `Local { socket: paths.socket() }`) + `hosts.toml`:
+  `[[host]] id, name, group, url, token` (Direct) or `relay = "https://..."`
+  (Relay). Bad entries become warnings.
+- **Blocks** (`blocks.rs`): `get_entries` (tail first: `limit: 400`, then pages
+  further back with `before` in the background, announced as `Insert { index: 0 }`)
+  plus live `agent_event`s become blocks. User prompt = one `User` block.
+  Assistant text splits on blank lines outside fences; fenced code becomes a
+  `Code` block; thinking one `Thinking` block; each tool call one `Tool` block
+  (summary from the args: `read <path>`, `bash <command first line>`, `edit
+  <path>`, else the tool name + compact args; status from
+  `tool_execution_*`; `detail` is the result text, capped at 64 KB). Retries,
+  compaction and errors are `Notice` blocks. Streaming only touches the tail:
+  the last block updates (`Update`) and new ones append (`Insert`). A
+  `session_recovered` or a moved `leafId` refetches (`Reset`). Block ids are
+  stable (`<entry id>:<n>`, live ones `live:<n>` until their entry lands, then
+  replaced in place).
+- **Dialogs.** `extension_ui_request` with a dialog method becomes a
+  `UiRequest` (`is_ask` when the session's presentation has status key
+  `picode-ask`; `multi` when the title ends with " (pick any)", which is then
+  stripped). `extension_ui_closed` removes it and emits `UiClosed`.
+- **CLI** (`crates/picode-core-cli`, binary `picode-core-cli`): `inbox`
+  (grouped rows), `watch` (inbox changes as they come), `create --cwd DIR
+  --mode full|plain|bare [--branch B] [--worktree] PROMPT`, `prompt ID TEXT`,
+  `asks` (pending dialogs across open sessions), `answer ID VALUE` (answers the
+  session's pending dialog: option text, or `y`/`n` for confirm), `resolve ID`.
+  `--home DIR` overrides `PICODE_HOME`; `--url URL --token T` uses a Direct host.
