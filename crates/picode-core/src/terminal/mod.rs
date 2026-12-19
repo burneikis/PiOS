@@ -16,34 +16,16 @@ use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Rgb {
-    pub r: u8,
-    pub g: u8,
-    pub b: u8,
-}
-
-impl Rgb {
-    pub const fn new(r: u8, g: u8, b: u8) -> Self {
-        Self { r, g, b }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TerminalPalette {
-    pub ansi: [Rgb; 16],
-    pub fg: Rgb,
-    pub bg: Rgb,
-    pub cursor: Rgb,
-    pub selection: Rgb,
-}
+// One colour type for the whole crate: a theme's terminal palette is what
+// the terminal paints with.
+pub use crate::theme::{Rgb, TerminalPalette};
 
 impl Default for TerminalPalette {
     fn default() -> Self {
         let a = |v: u32| Rgb::new((v >> 16) as u8, (v >> 8) as u8, v as u8);
         let base = [0x1E1E1E, 0xC98B8B, 0x9DB59D, 0xC9B98B, 0x8FA3B8, 0xB39BB3, 0x8FB3B3, 0xD4D4D4];
         let bright = [0x5A5A5A, 0xDDB0B0, 0xBBD0BB, 0xDDD0B0, 0xB0C2D3, 0xCDB9CD, 0xB0CFCF, 0xF2F2F2];
-        let mut ansi = [Rgb::default(); 16];
+        let mut ansi = [Rgb::new(0, 0, 0); 16];
         for i in 0..8 {
             ansi[i] = a(base[i]);
             ansi[i + 8] = a(bright[i]);

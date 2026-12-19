@@ -1,0 +1,113 @@
+# picode for Linux (apps/linux): structure and contracts
+
+GTK4 via gtk4-rs 0.11, WebKitGTK 6 via webkit6 0.6 (feature `browser`, on by
+default). Binary `picode`. Build: `source ~/.wk6/env.sh && cargo build -p picode-linux`
+(the env file only while webkitgtk-6.0 is a local copy; see dev-env.md).
+
+Everything below the screen comes from `picode-core` (docs/picode/core-api.md):
+the client, inbox model, keymap resolver, themes, terminal state and vi mode.
+The app draws and maps GTK events; it never hard-codes a key.
+
+## Look
+
+Match the rendered mockups in `docs/picode/mockups/` (`hosts.png`,
+`session-git.png`, `new.png`, `ask.png`, `terminal.png`, `browser.png`,
+`whichkey.png`, `nord.png`, `tokyo.png`). Top bar 44 px (logo, host pill
+"dev-box Personal [Space h]", right side "local socket"); left inbox column
+~296 px; chat in the middle; panel on the right (~580 px, resizable with a
+GtkPaned); status bar 26 px at the bottom with a mode badge (NORMAL / INSERT /
+ASK / SPACE / VI), the focused pane ("panel · git"), key hints, and on the
+right "<host> · N running · N need you". Fonts: Inter (UI, 13 px) and
+JetBrains Mono (code, 12-12.5 px) when installed, else the system sans/mono.
+Colours only through the theme's named colours (`@bg`, `@surface`, `@line`,
+`@text`, `@muted`, `@accent`, `@needs`, `@sel`, `@add_bg`, ...), so a theme
+switch is one CSS provider swap. State dots: needs you = filled dot in
+`@needs`, done unread = filled dot in `@text`, running = ring in `@accent`,
+idle = faint hollow ring in `@gutter`; never colour alone.
+
+## Modules and owners
+
+| Path | Owner | What |
+|---|---|---|
+| `src/main.rs`, `src/app.rs` | shell | startup (`--home DIR` overrides `PICODE_HOME`), `Paths`, `Config` + `ConfigWatcher`, `ThemeSet`, `Keymap`, `HostList`, one `Client` per host, event pump to the main loop |
+| `src/theme.rs`, `src/style.css` | shell | CSS provider from `Theme::gtk_css()` + the app stylesheet; swapped live on config change; `fn current_theme() -> Theme` for others |
+| `src/keys.rs` | shell | window capture-phase key controller: GDK event -> `picode_core::keymap::Key`, `Focus` from the focused pane, `KeyState::feed`, dispatch of actions, which-key timer (300 ms) |
+| `src/ui/*.rs` | shell | host list, inbox, chat (transcript `GtkListView` of blocks), composer with pills, new-session prompt + fuzzy picker, ask card, which-key popup, status bar, confirm dialog |
+| `src/panel/*.rs` | panel | `Panel` (tab strip + stack), `terminal.rs` (GtkGLArea renderer + vi mode UI), `git.rs` (lazygit-style tab), `browser.rs` (webview tab), `panel.css` |
+
+## Contract between the shell and the panel
+
+```rust
+// src/panel/mod.rs
+pub struct PanelCtx {
+    pub client: std::sync::Arc<picode_core::client::Client>,
+    pub session_id: String,
+    pub cwd: String,
+    /// The host is this machine: the browser loads localhost directly.
+    pub local: bool,
+}
+
+impl Panel {
+    pub fn new() -> Panel;                         // empty: "Open a session"
+    pub fn widget(&self) -> gtk4::Widget;
+    /// A session was opened (or None: closed). Restores `layout`.
+    pub fn set_session(&self, ctx: Option<PanelCtx>, layout: PanelLayout);
+    /// Called whenever tabs/active/maximized change, to persist through
+    /// `Client::set_panel_layout`.
+    pub fn connect_layout_changed(&self, f: impl Fn(PanelLayout) + 'static);
+    pub fn layout(&self) -> PanelLayout;
+    /// Every ClientEvent of the panel's host, on the main thread (terminal
+    /// output, http replies are callbacks instead).
+    pub fn on_client_event(&self, event: &picode_core::client::ClientEvent);
+    pub fn set_theme(&self, theme: &picode_core::theme::Theme);
+    /// Keymap contexts for the focused tab, most specific first, without
+    /// global (the shell appends it): e.g. [Context::PanelGit, Context::Panel].
+    pub fn contexts(&self) -> Vec<picode_core::keymap::Context>;
+    /// Passthrough while the terminal or the webview owns the keyboard
+    /// (including vi mode); Normal otherwise.
+    pub fn mode(&self) -> picode_core::keymap::Mode;
+    /// Runs an action the shell resolved while the panel had focus:
+    /// `panel.tab_N`, `tab.next/prev`, `git.*`, `list.*` (in git),
+    /// `keys.release`, `terminal.vi_toggle`, `terminal.focus`, `browser.*`.
+    /// Returns false when the action isn't the panel's.
+    pub fn handle_action(&self, action: &str) -> bool;
+    /// `panel.git` / `panel.terminal` / `panel.browser` from anywhere:
+    /// show (adding the tab if missing) and focus it.
+    pub fn show_tab(&self, kind: &str);
+    pub fn toggle_maximized(&self);
+    pub fn is_maximized(&self) -> bool;
+    pub fn grab_focus(&self);
+    /// Text for the status bar while the panel has focus, e.g. "-- VISUAL LINE --  3 lines".
+    pub fn status_text(&self) -> Option<String>;
+    /// Asks the user to confirm (push, discard). The shell supplies the dialog.
+    pub fn set_confirm(&self, f: impl Fn(&str, Box<dyn FnOnce(bool)>) + 'static);
+}
+```
+
+- **Terminal tab.** Terminal id `<session_id>:term:<n>`, opened with
+  `Client::terminal_open(id, cwd, cols, rows)`; output arrives as
+  `ClientEvent::TerminalOutput` and is fed to `picode_core::terminal::Terminal`;
+  keys from the GLArea's own key controller go through `Terminal::encode_key`
+  to `Client::terminal_input`. The shell lets keys through to the focused
+  GLArea whenever `KeyState` answers `Unhandled` in Passthrough. Escape keys
+  the shell handles first: Ctrl-h/j/k/l, Ctrl-\ Ctrl-n (keys back to picode:
+  terminal stays visible, mode becomes Normal; `i` gives keys back to the
+  shell), Ctrl-Shift-Space (vi mode). In vi mode keys go to `Terminal::vi_key`,
+  `ViOutcome::Copy` puts the text on the GDK clipboard. The PTY lives on the
+  daemon: closing the app leaves the shell running; reopening attaches to it.
+- **Git tab.** Through `Client::http` on the daemon's git routes
+  (`/git/status`, `/git/diff` incl. `mergeBase=1`, `/git/log`,
+  `/git/branches`, `/git/stashes`, `POST /git/action` with the JSON in
+  `packages/protocol/src/http.ts`), always with `?session=<id>`. lazygit
+  keys: 1-5 sections (status, files, branches, commits, stash), j k, Enter
+  opens a file's diff or a commit's diff, Space stages/unstages the file,
+  `a` stages all, `c` commit (a small message entry), `p` pull, `P` push and
+  `d` discard after a confirm, `]g` `[g` next/previous hunk in the diff view,
+  `gm` toggles the diff against the merge base. Diff lines use `@add_bg`,
+  `@del_bg`, `@kw`, `@type`, `@num`, `@comment`.
+- **Browser tab.** Address bar (default `http://localhost:5173`, remembered in
+  the tab's `state.url`), back, reload, devtools (WebKit inspector). Loads
+  only when `local`; otherwise one line: "Remote browsing comes later: the
+  browser loads localhost on this machine only." Built without the `browser`
+  feature it says so. The shell's capture-phase controller takes Ctrl-h/l and
+  Ctrl-\ Ctrl-n before the page sees them (spike S1 proved this).

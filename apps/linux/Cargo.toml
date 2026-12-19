@@ -1,0 +1,30 @@
+[package]
+name = "picode-linux"
+description = "picode for Linux: GTK4 over picode-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+default-run = "picode"
+
+[[bin]]
+name = "picode"
+path = "src/main.rs"
+
+[features]
+default = ["browser"]
+# WebKitGTK 6 for the browser tab; without it the tab says it isn't built in.
+browser = ["dep:webkit6"]
+
+[dependencies]
+picode-core = { path = "../../crates/picode-core" }
+picode-protocol = { path = "../../crates/picode-protocol" }
+gtk4 = { version = "0.11", features = ["v4_12"] }
+webkit6 = { version = "0.6", optional = true }
+async-channel = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+gl = "0.14"
+libloading = "0.8"
+fontdue = "0.9"
+uuid = { version = "1", features = ["v4"] }
+log = "0.4"
