@@ -1,0 +1,28 @@
+[package]
+name = "picode-core"
+description = "Everything below the screen for picode clients: wire, sync, inbox, keymap, themes, terminal"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = ["terminal"]
+# libghostty-vt is a C library; a client that draws no terminal can skip it.
+terminal = ["dep:ghostty-vt-sys"]
+
+[dependencies]
+picode-protocol = { path = "../picode-protocol" }
+ghostty-vt-sys = { path = "../ghostty-vt-sys", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+thiserror = "2"
+notify = "8"
+dirs = "6"
+uuid = { version = "1", features = ["v4"] }
+log = "0.4"
+unicode-width = "0.2"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+tempfile = "3"

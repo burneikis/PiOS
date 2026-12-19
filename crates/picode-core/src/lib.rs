@@ -1,0 +1,9 @@
+//! Everything below the screen for picode clients. See docs/picode/core-api.md.
+
+pub mod config;
+pub mod inbox;
+pub mod keymap;
+pub mod paths;
+pub mod theme;
+#[cfg(feature = "terminal")]
+pub mod terminal;
