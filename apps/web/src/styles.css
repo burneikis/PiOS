@@ -398,6 +398,11 @@ button.link {
   font-size: 17px;
 }
 
+.picker-head h2.wrap {
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
 /* The glyph sits inside the control, so it must not be tappable itself. */
 .field {
   position: relative;
