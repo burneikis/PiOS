@@ -847,6 +847,12 @@ pub fn tool_summary(name: &str, args: Option<&Value>) -> String {
                 return format!("bash {}", first_line(&cmd));
             }
         }
+        // The question is the point; its options show on the card.
+        "ask_user" => {
+            if let Some(question) = field(&["question"]) {
+                return format!("ask_user {}", first_line(&question));
+            }
+        }
         _ => {}
     }
     let compact = match args {
@@ -1256,5 +1262,14 @@ mod tests {
         }
         t.replace_entries(&[json!({ "nope": 1 }), json!({ "id": "x", "type": "message", "message": { "role": "assistant", "content": "str" } })], 0, 2);
         assert!(t.blocks().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod ask_summary_tests {
+    #[test]
+    fn ask_user_shows_its_question() {
+        let args = serde_json::json!({"question": "Which order?\nmore", "options": ["a", "b"]});
+        assert_eq!(super::tool_summary("ask_user", Some(&args)), "ask_user Which order?");
     }
 }

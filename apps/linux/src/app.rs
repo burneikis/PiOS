@@ -174,7 +174,9 @@ impl App {
         paned.set_end_child(Some(&panel.widget()));
         paned.set_resize_start_child(true);
         paned.set_resize_end_child(false);
-        paned.set_shrink_start_child(true);
+        // The chat keeps its minimum: shrunk below it, GTK clips it from the left.
+        chat_col.set_size_request(380, -1);
+        paned.set_shrink_start_child(false);
         paned.set_shrink_end_child(true);
         paned.set_wide_handle(false);
         let newv = NewView::new();

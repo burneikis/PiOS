@@ -37,9 +37,9 @@ pub struct NewView {
 }
 
 pub const MODES: [(SessionMode, &str, &str, &str); 3] = [
-    (SessionMode::Full, "Full", "Your pi setup: extensions, skills, AGENTS.md and picode's harness tools.", "pi --mode rpc"),
-    (SessionMode::Plain, "Plain", "Your tools and skills, without AGENTS.md or the harness.", "--no-context-files --no-extensions"),
-    (SessionMode::Bare, "Bare", "A quick question. No tools, skills or context.", "--no-tools --no-skills --no-context-files"),
+    (SessionMode::Full, "Full", "Your pi setup: extensions, skills, AGENTS.md and picode's harness tools.", "-e picode-harness"),
+    (SessionMode::Plain, "Plain", "Exactly what the pi TUI does: your setup, without picode's harness.", "pi --mode rpc"),
+    (SessionMode::Bare, "Bare", "A quick question. No tools, skills, extensions or context, not saved.", "--no-tools --no-skills --no-extensions --no-context-files --no-session"),
 ];
 
 pub fn mode_index(m: &SessionMode) -> usize {
@@ -71,7 +71,10 @@ impl NewView {
             d.set_wrap(true);
             d.set_xalign(0.0);
             c.append(&d);
-            c.append(&label(flags, &["mono", "card-flags"]));
+            let f = label(flags, &["mono", "card-flags"]);
+            f.set_wrap(true);
+            f.set_xalign(0.0);
+            c.append(&f);
             row.append(&c);
             cards.push(c);
         }
