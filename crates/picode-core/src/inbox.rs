@@ -28,7 +28,7 @@ fn rank(s: &InboxState) -> usize {
     ORDER.iter().position(|(o, _)| o == s).unwrap_or(ORDER.len())
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct InboxModel {
     rows: HashMap<String, SessionRow>,
     pub show_archived: bool,

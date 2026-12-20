@@ -233,3 +233,12 @@ FFI compile against them).
   `asks` (pending dialogs across open sessions), `answer ID VALUE` (answers the
   session's pending dialog: option text, or `y`/`n` for confirm), `resolve ID`.
   `--home DIR` overrides `PICODE_HOME`; `--url URL --token T` uses a Direct host.
+  `watch [SECONDS]` runs until Ctrl-C, or that long.
+- **Initial state events.** `connect` stores `Connecting` (or `Unsupported` for
+  a relay host) before the thread starts, and the actor still announces it as
+  the first `Connection` event, so a listener always sees the full sequence.
+- **Replaying prompts.** A prompt queued offline can't know whether the agent
+  will be running on arrival. At send time the outbox adds
+  `streamingBehavior: "followUp"` (on the wire only, the stored entry is
+  unchanged) to a prompt that sits behind another prompt for the same session
+  or whose session is running, so a replayed batch is never refused.

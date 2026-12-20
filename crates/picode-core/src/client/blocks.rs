@@ -48,3 +48,1213 @@ pub enum SessionChange {
     /// `count` blocks were removed at `index`.
     Remove { index: usize, count: usize },
 }
+
+// ---------------------------------------------------------------------------
+// The builder: entries and live events in, blocks and changes out.
+// ---------------------------------------------------------------------------
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde_json::Value;
+
+/// Tool output beyond this is cut: one runaway `cat` must not cost a phone its memory.
+pub const DETAIL_CAP: usize = 64 * 1024;
+
+#[derive(Clone, Debug)]
+struct ToolInfo {
+    status: ToolStatus,
+    detail: Option<String>,
+}
+
+struct EntryRec {
+    id: String,
+    value: Value,
+    blocks: Vec<Block>,
+    tool_ids: Vec<String>,
+}
+
+enum Part {
+    Text { text: String, done: bool },
+    Thinking { text: String, done: bool },
+    Tool { id: Option<String>, name: Option<String>, args: Value, done: bool },
+}
+
+/// An assistant message still arriving, assembled from `contentIndex` deltas.
+struct Stream {
+    seq: u64,
+    timestamp: Option<Value>,
+    parts: BTreeMap<u64, Part>,
+}
+
+struct LiveMessage {
+    seq: u64,
+    value: Value,
+}
+
+struct LiveNotice {
+    key: String,
+    text: String,
+    error: bool,
+}
+
+/// One session's transcript: persisted entries (durable, from `get_entries`)
+/// followed by what only live events know yet. Entries win: a live message
+/// that also arrived as an entry is dropped from the live part.
+#[derive(Default)]
+pub struct Transcript {
+    entries: Vec<EntryRec>,
+    entry_keys: HashSet<String>,
+    /// Index of the first held entry within the whole transcript.
+    offset: usize,
+    total: usize,
+    live_msgs: Vec<LiveMessage>,
+    stream: Option<Stream>,
+    tools: HashMap<String, ToolInfo>,
+    notices: Vec<LiveNotice>,
+    running: bool,
+    next_seq: u64,
+    notice_seq: u64,
+    base: Vec<Block>,
+    live: Vec<Block>,
+}
+
+impl Transcript {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn blocks(&self) -> Vec<Block> {
+        let mut v = Vec::with_capacity(self.base.len() + self.live.len());
+        v.extend(self.base.iter().cloned());
+        v.extend(self.live.iter().cloned());
+        v
+    }
+
+    pub fn len(&self) -> usize {
+        self.base.len() + self.live.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn last_entry_id(&self) -> Option<&str> {
+        self.entries.last().map(|e| e.id.as_str())
+    }
+
+    pub fn has_entry(&self, id: &str) -> bool {
+        self.entries.iter().any(|e| e.id == id)
+    }
+
+    pub fn entry_count(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Where the held entries start in the whole transcript (the next page's `before`).
+    pub fn offset(&self) -> usize {
+        self.offset
+    }
+
+    pub fn total(&self) -> usize {
+        self.total
+    }
+
+    pub fn has_older(&self) -> bool {
+        self.offset > 0
+    }
+
+    pub fn running(&self) -> bool {
+        self.running
+    }
+
+    /// Replaces every entry (open, resync, recovery).
+    pub fn replace_entries(&mut self, entries: &[Value], offset: usize, total: usize) -> Vec<SessionChange> {
+        self.entries.clear();
+        self.entry_keys.clear();
+        self.offset = offset;
+        self.total = total.max(offset + entries.len());
+        let mut changed = HashSet::new();
+        for e in entries {
+            self.note_tool_result(e, &mut changed);
+        }
+        let recs: Vec<EntryRec> = entries.iter().filter_map(|e| self.make_rec(e)).collect();
+        for r in &recs {
+            self.index(r);
+        }
+        self.entries = recs;
+        self.rebuild();
+        vec![SessionChange::Reset]
+    }
+
+    /// Entries after the last one held (`get_entries since`).
+    pub fn append_entries(&mut self, entries: &[Value], total: usize) -> Vec<SessionChange> {
+        let known: HashSet<&str> = self.entries.iter().map(|e| e.id.as_str()).collect();
+        let fresh: Vec<&Value> =
+            entries.iter().filter(|e| e.get("id").and_then(Value::as_str).is_some_and(|id| !known.contains(id))).collect();
+        self.total = self.total.max(total).max(self.offset + self.entries.len() + fresh.len());
+        if fresh.is_empty() {
+            return Vec::new();
+        }
+        let mut changed = HashSet::new();
+        for e in &fresh {
+            self.note_tool_result(e, &mut changed);
+        }
+        let recs: Vec<EntryRec> = fresh.iter().filter_map(|e| self.make_rec(e)).collect();
+        for r in &recs {
+            self.index(r);
+        }
+        self.entries.extend(recs);
+        self.rerender_tools(&changed);
+        self.refresh_all()
+    }
+
+    /// A page of older entries, whose first index in the transcript is `offset`.
+    pub fn prepend_entries(&mut self, entries: &[Value], offset: usize) -> Vec<SessionChange> {
+        let known: HashSet<String> = self.entries.iter().map(|e| e.id.clone()).collect();
+        let fresh: Vec<&Value> = entries
+            .iter()
+            .filter(|e| e.get("id").and_then(Value::as_str).is_some_and(|id| !known.contains(id)))
+            .collect();
+        self.offset = offset;
+        if fresh.is_empty() {
+            return Vec::new();
+        }
+        let mut changed = HashSet::new();
+        for e in &fresh {
+            self.note_tool_result(e, &mut changed);
+        }
+        let mut recs: Vec<EntryRec> = fresh.iter().filter_map(|e| self.make_rec(e)).collect();
+        for r in &recs {
+            self.index(r);
+        }
+        recs.append(&mut self.entries);
+        self.entries = recs;
+        self.rerender_tools(&changed);
+        self.refresh_all()
+    }
+
+    /// The live part is stale (a gap in the event stream, or a new process).
+    pub fn clear_live(&mut self) -> Vec<SessionChange> {
+        self.live_msgs.clear();
+        self.stream = None;
+        self.notices.clear();
+        self.abandon_tools();
+        self.refresh_all()
+    }
+
+    pub fn set_running(&mut self, running: bool) -> Vec<SessionChange> {
+        if self.running == running {
+            return Vec::new();
+        }
+        self.running = running;
+        if !running {
+            self.stream = None;
+            self.abandon_tools();
+        }
+        let all: HashSet<String> = self.entries.iter().flat_map(|e| e.tool_ids.iter().cloned()).collect();
+        self.rerender_tools(&all);
+        self.refresh_all()
+    }
+
+    pub fn apply_event(&mut self, event: &Value) -> Vec<SessionChange> {
+        let kind = event.get("type").and_then(Value::as_str).unwrap_or("");
+        match kind {
+            "agent_start" => return self.set_running(true),
+            "agent_settled" => {
+                self.remove_notice("retry");
+                self.remove_notice("summarize");
+                self.remove_notice("compaction");
+                return self.set_running(false);
+            }
+            "message_start" => {
+                let msg = &event["message"];
+                if msg.get("role").and_then(Value::as_str) == Some("assistant") {
+                    let seq = self.bump();
+                    self.stream = Some(Stream { seq, timestamp: msg.get("timestamp").cloned(), parts: BTreeMap::new() });
+                    return self.refresh_live();
+                }
+            }
+            "message_update" => {
+                self.stream_update(&event["assistantMessageEvent"]);
+                return self.refresh_live();
+            }
+            "message_end" => return self.message_end(&event["message"]),
+            "tool_execution_start" => {
+                let Some(id) = event.get("toolCallId").and_then(Value::as_str) else { return Vec::new() };
+                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail: None });
+                return self.tool_changed(id);
+            }
+            "tool_execution_update" => {
+                let Some(id) = event.get("toolCallId").and_then(Value::as_str) else { return Vec::new() };
+                let detail = result_text(event.get("partialResult"));
+                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail });
+                return self.tool_changed(id);
+            }
+            "tool_execution_end" => {
+                let Some(id) = event.get("toolCallId").and_then(Value::as_str) else { return Vec::new() };
+                let error = event.get("isError").and_then(Value::as_bool).unwrap_or(false);
+                let detail = result_text(event.get("result"));
+                let status = if error { ToolStatus::Error } else { ToolStatus::Ok };
+                self.tools.insert(id.to_string(), ToolInfo { status, detail });
+                return self.tool_changed(id);
+            }
+            "compaction_start" => {
+                let reason = event.get("reason").and_then(Value::as_str).unwrap_or("");
+                self.upsert_notice("compaction", format!("Compacting context ({reason})"), false);
+                return self.refresh_live();
+            }
+            "compaction_end" => {
+                self.remove_notice("compaction");
+                if let Some(err) = event.get("errorMessage").and_then(Value::as_str) {
+                    self.push_error_notice(format!("Compaction failed: {err}"));
+                }
+                return self.refresh_live();
+            }
+            "auto_retry_start" => {
+                let attempt = event.get("attempt").and_then(Value::as_u64).unwrap_or(1);
+                let of = event.get("maxAttempts").and_then(Value::as_u64).map(|m| format!("/{m}")).unwrap_or_default();
+                let err = event.get("errorMessage").and_then(Value::as_str).unwrap_or("request failed");
+                self.upsert_notice("retry", format!("Retrying (attempt {attempt}{of}): {err}"), false);
+                return self.refresh_live();
+            }
+            "auto_retry_end" => {
+                self.remove_notice("retry");
+                if event.get("success").and_then(Value::as_bool) == Some(false) {
+                    let err = event.get("finalError").and_then(Value::as_str).unwrap_or("gave up");
+                    self.push_error_notice(format!("Retry failed: {err}"));
+                }
+                return self.refresh_live();
+            }
+            "summarization_retry_scheduled" => {
+                let err = event.get("errorMessage").and_then(Value::as_str).unwrap_or("request failed");
+                self.upsert_notice("summarize", format!("Retrying summary: {err}"), false);
+                return self.refresh_live();
+            }
+            "summarization_retry_finished" => {
+                self.remove_notice("summarize");
+                return self.refresh_live();
+            }
+            "extension_error" => {
+                let err = event.get("error").and_then(Value::as_str).unwrap_or("extension error");
+                self.push_error_notice(format!("Extension error: {err}"));
+                return self.refresh_live();
+            }
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    // -- internals ---------------------------------------------------------
+
+    fn bump(&mut self) -> u64 {
+        self.next_seq += 1;
+        self.next_seq
+    }
+
+    fn index(&mut self, rec: &EntryRec) {
+        if let Some(k) = rec.value.get("message").and_then(msg_key) {
+            self.entry_keys.insert(k);
+        }
+    }
+
+    fn make_rec(&self, entry: &Value) -> Option<EntryRec> {
+        let id = entry.get("id")?.as_str()?.to_string();
+        let mut rec = EntryRec { id, value: entry.clone(), blocks: Vec::new(), tool_ids: Vec::new() };
+        rec.tool_ids = tool_ids_of(entry.get("message"));
+        rec.blocks = self.render_entry(&rec);
+        Some(rec)
+    }
+
+    /// A persisted tool result settles its call.
+    fn note_tool_result(&mut self, entry: &Value, changed: &mut HashSet<String>) {
+        let Some(msg) = entry.get("message") else { return };
+        if msg.get("role").and_then(Value::as_str) != Some("toolResult") {
+            return;
+        }
+        let Some(id) = msg.get("toolCallId").and_then(Value::as_str) else { return };
+        let error = msg.get("isError").and_then(Value::as_bool).unwrap_or(false);
+        let info = ToolInfo {
+            status: if error { ToolStatus::Error } else { ToolStatus::Ok },
+            detail: result_text(Some(msg)),
+        };
+        let same = self.tools.get(id).is_some_and(|t| t.status == info.status && t.detail == info.detail);
+        if !same {
+            self.tools.insert(id.to_string(), info);
+            changed.insert(id.to_string());
+        }
+    }
+
+    fn render_entry(&self, rec: &EntryRec) -> Vec<Block> {
+        let ctx = Ctx { tools: &self.tools, running: self.running };
+        match rec.value.get("type").and_then(Value::as_str) {
+            Some("compaction") => {
+                let tokens = rec.value.get("tokensBefore").and_then(Value::as_u64);
+                let text = match tokens {
+                    Some(t) => format!("Context compacted ({t} tokens before)"),
+                    None => "Context compacted".to_string(),
+                };
+                vec![Block { id: format!("{}:0", rec.id), kind: BlockKind::Notice { error: false }, text, live: false }]
+            }
+            _ => match rec.value.get("message") {
+                Some(m) => render_message(m, &rec.id, &ctx),
+                None => Vec::new(),
+            },
+        }
+    }
+
+    fn rerender_tools(&mut self, ids: &HashSet<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        for i in 0..self.entries.len() {
+            if self.entries[i].tool_ids.iter().any(|t| ids.contains(t)) {
+                let blocks = self.render_entry(&self.entries[i]);
+                self.entries[i].blocks = blocks;
+            }
+        }
+    }
+
+    fn tool_changed(&mut self, id: &str) -> Vec<SessionChange> {
+        let ids: HashSet<String> = std::iter::once(id.to_string()).collect();
+        self.rerender_tools(&ids);
+        self.refresh_all()
+    }
+
+    fn abandon_tools(&mut self) {
+        let mut ids = HashSet::new();
+        for (id, t) in self.tools.iter_mut() {
+            if t.status == ToolStatus::Running {
+                t.status = ToolStatus::Error;
+                t.detail.get_or_insert_with(|| "no result (interrupted)".into());
+                ids.insert(id.clone());
+            }
+        }
+        self.rerender_tools(&ids);
+    }
+
+    fn stream_update(&mut self, ev: &Value) {
+        if self.stream.is_none() {
+            let seq = self.bump();
+            self.stream = Some(Stream { seq, timestamp: None, parts: BTreeMap::new() });
+        }
+        let Some(stream) = self.stream.as_mut() else { return };
+        let Some(ix) = ev.get("contentIndex").and_then(Value::as_u64) else { return };
+        let delta = ev.get("delta").and_then(Value::as_str).unwrap_or("");
+        let content = ev.get("content").and_then(Value::as_str);
+        match ev.get("type").and_then(Value::as_str).unwrap_or("") {
+            "text_start" => {
+                stream.parts.insert(ix, Part::Text { text: String::new(), done: false });
+            }
+            "text_delta" => {
+                if let Part::Text { text, .. } = stream.parts.entry(ix).or_insert(Part::Text { text: String::new(), done: false }) {
+                    text.push_str(delta);
+                }
+            }
+            "text_end" => {
+                let p = stream.parts.entry(ix).or_insert(Part::Text { text: String::new(), done: false });
+                if let Part::Text { text, done } = p {
+                    if let Some(c) = content {
+                        *text = c.to_string();
+                    }
+                    *done = true;
+                }
+            }
+            "thinking_start" => {
+                stream.parts.insert(ix, Part::Thinking { text: String::new(), done: false });
+            }
+            "thinking_delta" => {
+                if let Part::Thinking { text, .. } = stream.parts.entry(ix).or_insert(Part::Thinking { text: String::new(), done: false }) {
+                    text.push_str(delta);
+                }
+            }
+            "thinking_end" => {
+                let p = stream.parts.entry(ix).or_insert(Part::Thinking { text: String::new(), done: false });
+                if let Part::Thinking { text, done } = p {
+                    if let Some(c) = content {
+                        *text = c.to_string();
+                    }
+                    *done = true;
+                }
+            }
+            "toolcall_start" => {
+                stream.parts.insert(ix, Part::Tool { id: None, name: None, args: Value::Null, done: false });
+            }
+            "toolcall_end" => {
+                let call = &ev["toolCall"];
+                stream.parts.insert(
+                    ix,
+                    Part::Tool {
+                        id: call.get("id").and_then(Value::as_str).map(str::to_string),
+                        name: call.get("name").and_then(Value::as_str).map(str::to_string),
+                        args: call.get("arguments").cloned().unwrap_or(Value::Null),
+                        done: true,
+                    },
+                );
+            }
+            // `toolcall_delta` is partial JSON: nothing to show until the end.
+            _ => {}
+        }
+    }
+
+    fn message_end(&mut self, msg: &Value) -> Vec<SessionChange> {
+        let role = msg.get("role").and_then(Value::as_str).unwrap_or("");
+        if role == "system" || role.is_empty() {
+            return Vec::new();
+        }
+        let seq = if role == "assistant" {
+            match self.stream.take() {
+                Some(s) => s.seq,
+                None => self.bump(),
+            }
+        } else {
+            self.bump()
+        };
+        let mut changed = HashSet::new();
+        if role == "toolResult" {
+            self.note_tool_result(&serde_json::json!({ "message": msg }), &mut changed);
+        }
+        let dup = msg_key(msg).is_some_and(|k| self.live_msgs.iter().any(|m| msg_key(&m.value).as_deref() == Some(&k)));
+        if !dup {
+            self.live_msgs.push(LiveMessage { seq, value: msg.clone() });
+        }
+        self.rerender_tools(&changed);
+        self.refresh_all()
+    }
+
+    fn upsert_notice(&mut self, key: &str, text: String, error: bool) {
+        match self.notices.iter_mut().find(|n| n.key == key) {
+            Some(n) => {
+                n.text = text;
+                n.error = error;
+            }
+            None => self.notices.push(LiveNotice { key: key.to_string(), text, error }),
+        }
+    }
+
+    fn push_error_notice(&mut self, text: String) {
+        self.notice_seq += 1;
+        let key = format!("err{}", self.notice_seq);
+        self.notices.push(LiveNotice { key, text, error: true });
+    }
+
+    fn remove_notice(&mut self, key: &str) {
+        self.notices.retain(|n| n.key != key);
+    }
+
+    fn render_base(&self) -> Vec<Block> {
+        self.entries.iter().flat_map(|e| e.blocks.iter().cloned()).collect()
+    }
+
+    fn render_live(&self) -> Vec<Block> {
+        let ctx = Ctx { tools: &self.tools, running: self.running };
+        let mut out = Vec::new();
+        for m in &self.live_msgs {
+            if msg_key(&m.value).is_some_and(|k| self.entry_keys.contains(&k)) {
+                continue;
+            }
+            out.extend(render_message(&m.value, &format!("live:{}", m.seq), &ctx));
+        }
+        if let Some(s) = &self.stream {
+            let landed = s.timestamp.as_ref().is_some_and(|t| {
+                let head = format!("assistant:{t}:");
+                self.entry_keys.iter().any(|k| k.starts_with(&head))
+            });
+            if !landed {
+                out.extend(render_stream(s, &ctx));
+            }
+        }
+        for n in &self.notices {
+            out.push(Block {
+                id: format!("live:notice:{}", n.key),
+                kind: BlockKind::Notice { error: n.error },
+                text: n.text.clone(),
+                live: false,
+            });
+        }
+        out
+    }
+
+    /// Re-renders from scratch after a bulk change (entries landed).
+    fn rebuild(&mut self) {
+        let keys = &self.entry_keys;
+        self.live_msgs.retain(|m| !msg_key(&m.value).is_some_and(|k| keys.contains(&k)));
+        self.base = self.render_base();
+        self.live = self.render_live();
+    }
+
+    fn refresh_all(&mut self) -> Vec<SessionChange> {
+        let keys = &self.entry_keys;
+        self.live_msgs.retain(|m| !msg_key(&m.value).is_some_and(|k| keys.contains(&k)));
+        let mut old = std::mem::take(&mut self.base);
+        old.extend(std::mem::take(&mut self.live));
+        self.base = self.render_base();
+        self.live = self.render_live();
+        let mut new = Vec::with_capacity(self.base.len() + self.live.len());
+        new.extend(self.base.iter().cloned());
+        new.extend(self.live.iter().cloned());
+        diff(&old, &new)
+    }
+
+    /// Text deltas only touch the live part, so only that is compared.
+    fn refresh_live(&mut self) -> Vec<SessionChange> {
+        let old = std::mem::take(&mut self.live);
+        self.live = self.render_live();
+        let base = self.base.len();
+        diff(&old, &self.live)
+            .into_iter()
+            .map(|c| match c {
+                SessionChange::Insert { index, count } => SessionChange::Insert { index: index + base, count },
+                SessionChange::Update { index } => SessionChange::Update { index: index + base },
+                SessionChange::Remove { index, count } => SessionChange::Remove { index: index + base, count },
+                SessionChange::Reset => SessionChange::Reset,
+            })
+            .collect()
+    }
+}
+
+/// The smallest edit list between two block lists that a list view can apply
+/// in order: common head and tail are untouched, the middle is updated in
+/// place and then grown or shrunk.
+pub fn diff(old: &[Block], new: &[Block]) -> Vec<SessionChange> {
+    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let max_suffix = old.len().min(new.len()) - prefix;
+    let suffix = old.iter().rev().zip(new.iter().rev()).take(max_suffix).take_while(|(a, b)| a == b).count();
+    let old_mid = old.len() - prefix - suffix;
+    let new_mid = new.len() - prefix - suffix;
+    let shared = old_mid.min(new_mid);
+    let mut out: Vec<SessionChange> = (0..shared).map(|i| SessionChange::Update { index: prefix + i }).collect();
+    if new_mid > shared {
+        out.push(SessionChange::Insert { index: prefix + shared, count: new_mid - shared });
+    } else if old_mid > shared {
+        out.push(SessionChange::Remove { index: prefix + shared, count: old_mid - shared });
+    }
+    out
+}
+
+struct Ctx<'a> {
+    tools: &'a HashMap<String, ToolInfo>,
+    running: bool,
+}
+
+/// Identity of a message that has no id of its own: events carry none, so
+/// role, timestamp and content are what a live copy shares with its entry.
+fn msg_key(msg: &Value) -> Option<String> {
+    let role = msg.get("role").and_then(Value::as_str)?;
+    let ts = msg.get("timestamp").map(|t| t.to_string()).unwrap_or_default();
+    let tail = if role == "toolResult" {
+        msg.get("toolCallId").and_then(Value::as_str).unwrap_or("").to_string()
+    } else {
+        message_text(msg)
+    };
+    Some(format!("{role}:{ts}:{tail}"))
+}
+
+fn message_text(msg: &Value) -> String {
+    match msg.get("content") {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|p| p.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => msg.get("output").and_then(Value::as_str).unwrap_or("").to_string(),
+    }
+}
+
+fn tool_ids_of(msg: Option<&Value>) -> Vec<String> {
+    let Some(msg) = msg else { return Vec::new() };
+    let Some(parts) = msg.get("content").and_then(Value::as_array) else { return Vec::new() };
+    parts
+        .iter()
+        .filter(|p| p.get("type").and_then(Value::as_str) == Some("toolCall"))
+        .filter_map(|p| p.get("id").and_then(Value::as_str).map(str::to_string))
+        .collect()
+}
+
+/// Text of a tool result (`{ content: [{type: "text", text}] }`), capped.
+fn result_text(result: Option<&Value>) -> Option<String> {
+    let parts = result?.get("content")?.as_array()?;
+    let text: Vec<String> = parts
+        .iter()
+        .filter_map(|p| match p.get("type").and_then(Value::as_str) {
+            Some("text") => p.get("text").and_then(Value::as_str).map(str::to_string),
+            Some("image") => Some("[image]".to_string()),
+            _ => None,
+        })
+        .collect();
+    if text.is_empty() {
+        return None;
+    }
+    Some(cap(text.join("\n")))
+}
+
+fn cap(mut s: String) -> String {
+    if s.len() > DETAIL_CAP {
+        let mut end = DETAIL_CAP;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s.truncate(end);
+        s.push_str("\n... (truncated)");
+    }
+    s
+}
+
+fn render_message(msg: &Value, prefix: &str, ctx: &Ctx) -> Vec<Block> {
+    let role = msg.get("role").and_then(Value::as_str).unwrap_or("");
+    let mut out = Vec::new();
+    let push = |kind: BlockKind, text: String, out: &mut Vec<Block>| {
+        let id = format!("{prefix}:{}", out.len());
+        out.push(Block { id, kind, text, live: false });
+    };
+    match role {
+        "user" => {
+            let mut text = message_text(msg);
+            if let Some(parts) = msg.get("content").and_then(Value::as_array) {
+                for _ in parts.iter().filter(|p| p.get("type").and_then(Value::as_str) == Some("image")) {
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    text.push_str("[image]");
+                }
+            }
+            if !text.trim().is_empty() {
+                push(BlockKind::User, text, &mut out);
+            }
+        }
+        "assistant" => {
+            for part in msg.get("content").and_then(Value::as_array).into_iter().flatten() {
+                match part.get("type").and_then(Value::as_str) {
+                    Some("text") => {
+                        for p in split_text(part.get("text").and_then(Value::as_str).unwrap_or("")) {
+                            push(p.kind, p.text, &mut out);
+                        }
+                    }
+                    Some("thinking") => {
+                        let t = part.get("thinking").and_then(Value::as_str).unwrap_or("");
+                        if !t.trim().is_empty() {
+                            push(BlockKind::Thinking, t.to_string(), &mut out);
+                        }
+                    }
+                    Some("toolCall") => {
+                        let id = part.get("id").and_then(Value::as_str).unwrap_or("");
+                        let name = part.get("name").and_then(Value::as_str).unwrap_or("tool");
+                        let (kind, text) = tool_block(id, name, part.get("arguments"), ctx);
+                        push(kind, text, &mut out);
+                    }
+                    _ => {}
+                }
+            }
+            match msg.get("stopReason").and_then(Value::as_str) {
+                Some("error") => {
+                    let raw = msg.get("errorMessage").and_then(Value::as_str).unwrap_or("");
+                    let text = if raw.trim().is_empty() { "The model request failed.".to_string() } else { readable_error(raw) };
+                    push(BlockKind::Notice { error: true }, text, &mut out);
+                }
+                Some("aborted") => push(BlockKind::Notice { error: false }, "Interrupted".into(), &mut out),
+                _ => {}
+            }
+        }
+        "bashExecution" => {
+            let command = msg.get("command").and_then(Value::as_str).unwrap_or("");
+            let output = cap(msg.get("output").and_then(Value::as_str).unwrap_or("").to_string());
+            let code = msg.get("exitCode").and_then(Value::as_i64);
+            let status = if code.unwrap_or(1) == 0 { ToolStatus::Ok } else { ToolStatus::Error };
+            let kind = BlockKind::Tool {
+                name: "bash".into(),
+                summary: format!("$ {}", first_line(command)),
+                status,
+                detail: Some(output.clone()).filter(|o| !o.is_empty()),
+            };
+            push(kind, output, &mut out);
+        }
+        _ => {}
+    }
+    out
+}
+
+fn tool_block(id: &str, name: &str, args: Option<&Value>, ctx: &Ctx) -> (BlockKind, String) {
+    let info = ctx.tools.get(id);
+    let status = match info {
+        Some(i) => i.status,
+        None if ctx.running => ToolStatus::Running,
+        None => ToolStatus::Error,
+    };
+    let detail = info.and_then(|i| i.detail.clone());
+    let text = detail.clone().unwrap_or_default();
+    (BlockKind::Tool { name: name.to_string(), summary: tool_summary(name, args), status, detail }, text)
+}
+
+fn render_stream(s: &Stream, ctx: &Ctx) -> Vec<Block> {
+    let prefix = format!("live:{}", s.seq);
+    let mut out: Vec<Block> = Vec::new();
+    let last = s.parts.len().saturating_sub(1);
+    for (n, part) in s.parts.values().enumerate() {
+        let is_last = n == last;
+        let start = out.len();
+        match part {
+            Part::Text { text, done } => {
+                for p in split_text(text) {
+                    let id = format!("{prefix}:{}", out.len());
+                    out.push(Block { id, kind: p.kind, text: p.text, live: false });
+                }
+                if is_last && !done {
+                    if let Some(b) = out[start..].last_mut() {
+                        b.live = true;
+                    }
+                }
+            }
+            Part::Thinking { text, done } => {
+                if !text.trim().is_empty() {
+                    let id = format!("{prefix}:{}", out.len());
+                    out.push(Block { id, kind: BlockKind::Thinking, text: text.clone(), live: is_last && !done });
+                }
+            }
+            Part::Tool { id, name, args, done } => {
+                // The name is only known at `toolcall_end`.
+                if let (true, Some(name)) = (*done, name) {
+                    let (kind, text) = tool_block(id.as_deref().unwrap_or(""), name, Some(args), ctx);
+                    let bid = format!("{prefix}:{}", out.len());
+                    out.push(Block { id: bid, kind, text, live: false });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The one-line form of a tool call: what it did, to what.
+pub fn tool_summary(name: &str, args: Option<&Value>) -> String {
+    let parsed;
+    let args = match args {
+        Some(Value::String(s)) => {
+            parsed = serde_json::from_str::<Value>(s).unwrap_or(Value::Null);
+            &parsed
+        }
+        Some(v) => v,
+        None => &Value::Null,
+    };
+    let field = |keys: &[&str]| keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str)).map(str::to_string);
+    match name {
+        "read" | "edit" | "write" => {
+            if let Some(path) = field(&["path", "file_path", "filePath"]) {
+                return format!("{name} {path}");
+            }
+        }
+        "bash" => {
+            if let Some(cmd) = field(&["command", "cmd"]) {
+                return format!("bash {}", first_line(&cmd));
+            }
+        }
+        _ => {}
+    }
+    let compact = match args {
+        Value::Null => String::new(),
+        Value::Object(o) if o.is_empty() => String::new(),
+        v => v.to_string(),
+    };
+    if compact.is_empty() {
+        return name.to_string();
+    }
+    let mut s = format!("{name} {compact}");
+    if s.chars().count() > 100 {
+        s = s.chars().take(99).collect::<String>() + "…";
+    }
+    s
+}
+
+fn first_line(s: &str) -> &str {
+    s.lines().next().unwrap_or("").trim()
+}
+
+/// pi reports HTTP failures as `<status>: <json body>`; the body's message is the sentence a person needs.
+fn readable_error(raw: &str) -> String {
+    let t = raw.trim();
+    let digits = t.chars().take_while(char::is_ascii_digit).count();
+    if digits == 3 {
+        let rest = t[3..].trim_start_matches(':').trim();
+        if let Ok(v) = serde_json::from_str::<Value>(rest) {
+            let msg = v.pointer("/error/message").or_else(|| v.get("message")).and_then(Value::as_str);
+            if let Some(m) = msg.filter(|m| !m.trim().is_empty()) {
+                return format!("{}: {}", &t[..3], m.trim());
+            }
+        }
+    }
+    t.to_string()
+}
+
+struct Piece {
+    kind: BlockKind,
+    text: String,
+}
+
+/// Assistant prose into paragraphs and fenced code, splitting on blank lines
+/// outside fences. An unclosed fence (a streaming reply) is a code block so far.
+fn split_text(text: &str) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut para: Vec<&str> = Vec::new();
+    let mut fence: Option<(char, usize, Option<String>, Vec<&str>)> = None;
+
+    fn flush(para: &mut Vec<&str>, pieces: &mut Vec<Piece>) {
+        if !para.is_empty() {
+            pieces.push(Piece { kind: BlockKind::Assistant, text: para.join("\n") });
+            para.clear();
+        }
+    }
+
+    for line in text.split('\n') {
+        let trimmed = line.trim_start();
+        if let Some((ch, len, _, body)) = fence.as_mut() {
+            let run = trimmed.chars().take_while(|c| c == ch).count();
+            if run >= *len && trimmed[run * ch.len_utf8()..].trim().is_empty() {
+                let (_, _, lang, body) = fence.take().unwrap();
+                pieces.push(Piece { kind: BlockKind::Code { lang }, text: body.join("\n") });
+            } else {
+                body.push(line);
+            }
+            continue;
+        }
+        let marker = trimmed.chars().next().filter(|c| *c == '`' || *c == '~');
+        if let Some(ch) = marker {
+            let run = trimmed.chars().take_while(|c| *c == ch).count();
+            if run >= 3 {
+                flush(&mut para, &mut pieces);
+                let info = trimmed[run * ch.len_utf8()..].trim();
+                let lang = info.split_whitespace().next().map(str::to_string);
+                fence = Some((ch, run, lang, Vec::new()));
+                continue;
+            }
+        }
+        if line.trim().is_empty() {
+            flush(&mut para, &mut pieces);
+        } else {
+            para.push(line);
+        }
+    }
+    flush(&mut para, &mut pieces);
+    if let Some((_, _, lang, body)) = fence {
+        pieces.push(Piece { kind: BlockKind::Code { lang }, text: body.join("\n") });
+    }
+    pieces
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn user(id: &str, text: &str, ts: u64) -> Value {
+        json!({ "id": id, "type": "message", "message": { "role": "user", "content": [{ "type": "text", "text": text }], "timestamp": ts } })
+    }
+
+    fn assistant(id: &str, content: Value, ts: u64) -> Value {
+        json!({ "id": id, "type": "message", "message": { "role": "assistant", "content": content, "timestamp": ts } })
+    }
+
+    fn texts(t: &Transcript) -> Vec<String> {
+        t.blocks().iter().map(|b| b.text.clone()).collect()
+    }
+
+    #[test]
+    fn prose_splits_on_blank_lines_and_fences() {
+        let body = "First para\nstill first\n\nSecond\n\n```rust\nfn main() {\n\n    println!();\n}\n```\n\nAfter";
+        let mut t = Transcript::new();
+        t.replace_entries(&[assistant("e1", json!([{ "type": "text", "text": body }]), 1)], 0, 1);
+        let b = t.blocks();
+        assert_eq!(b.len(), 4);
+        assert_eq!(b[0].text, "First para\nstill first");
+        assert_eq!(b[1].text, "Second");
+        assert_eq!(b[2].kind, BlockKind::Code { lang: Some("rust".into()) });
+        assert_eq!(b[2].text, "fn main() {\n\n    println!();\n}");
+        assert_eq!(b[3].kind, BlockKind::Assistant);
+        let ids: Vec<_> = b.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, ["e1:0", "e1:1", "e1:2", "e1:3"]);
+    }
+
+    #[test]
+    fn thinking_and_error_turns() {
+        let mut t = Transcript::new();
+        let mut failed = assistant("e2", json!([]), 2);
+        failed["message"]["stopReason"] = json!("error");
+        failed["message"]["errorMessage"] = json!("429: {\"error\":{\"message\":\"slow down\"}}");
+        t.replace_entries(
+            &[
+                user("e0", "hi", 0),
+                assistant("e1", json!([{ "type": "thinking", "thinking": "hmm" }, { "type": "text", "text": "yo" }]), 1),
+                failed,
+            ],
+            0,
+            3,
+        );
+        let b = t.blocks();
+        assert_eq!(b[0].kind, BlockKind::User);
+        assert_eq!(b[1].kind, BlockKind::Thinking);
+        assert_eq!(b[2].kind, BlockKind::Assistant);
+        assert_eq!(b[3].kind, BlockKind::Notice { error: true });
+        assert_eq!(b[3].text, "429: slow down");
+    }
+
+    #[test]
+    fn tool_calls_summarise_and_take_status_from_results() {
+        let calls = json!([
+            { "type": "toolCall", "id": "t1", "name": "read", "arguments": { "path": "src/inbox.rs" } },
+            { "type": "toolCall", "id": "t2", "name": "bash", "arguments": { "command": "ls -la\necho hi" } },
+            { "type": "toolCall", "id": "t3", "name": "edit", "arguments": { "path": "a.rs", "edits": [] } },
+            { "type": "toolCall", "id": "t4", "name": "grep", "arguments": { "pattern": "x" } },
+        ]);
+        let result = |id: &str, call: &str, text: &str, err: bool| {
+            json!({ "id": id, "type": "message", "message": { "role": "toolResult", "toolCallId": call, "toolName": "x",
+                "content": [{ "type": "text", "text": text }], "isError": err } })
+        };
+        let mut t = Transcript::new();
+        t.replace_entries(
+            &[
+                assistant("e1", calls, 1),
+                result("e2", "t1", "file body", false),
+                result("e3", "t2", "boom", true),
+                result("e4", "t3", "ok", false),
+            ],
+            0,
+            4,
+        );
+        let tools: Vec<_> = t
+            .blocks()
+            .into_iter()
+            .filter_map(|b| match b.kind {
+                BlockKind::Tool { summary, status, detail, .. } => Some((summary, status, detail)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(tools[0], ("read src/inbox.rs".into(), ToolStatus::Ok, Some("file body".into())));
+        assert_eq!(tools[1], ("bash ls -la".into(), ToolStatus::Error, Some("boom".into())));
+        assert_eq!(tools[2].0, "edit a.rs");
+        // No result and the agent idle: it can never finish.
+        assert_eq!(tools[3].0, "grep {\"pattern\":\"x\"}");
+        assert_eq!(tools[3].1, ToolStatus::Error);
+        // Results are not blocks of their own.
+        assert_eq!(t.blocks().len(), 4);
+    }
+
+    fn live_turn(t: &mut Transcript) -> Vec<Vec<SessionChange>> {
+        let mut out = Vec::new();
+        let mut ev = |t: &mut Transcript, v: Value| out.push(t.apply_event(&v));
+        ev(t, json!({ "type": "agent_start" }));
+        ev(t, json!({ "type": "message_start", "message": { "role": "user", "content": [{ "type": "text", "text": "go" }], "timestamp": 10 } }));
+        ev(t, json!({ "type": "message_end", "message": { "role": "user", "content": [{ "type": "text", "text": "go" }], "timestamp": 10 } }));
+        ev(t, json!({ "type": "message_start", "message": { "role": "assistant", "content": [], "timestamp": 11 } }));
+        ev(t, json!({ "type": "message_update", "assistantMessageEvent": { "type": "text_start", "contentIndex": 0 } }));
+        for d in ["Hello ", "world\n\n", "second ", "para"] {
+            ev(t, json!({ "type": "message_update", "assistantMessageEvent": { "type": "text_delta", "contentIndex": 0, "delta": d } }));
+        }
+        out
+    }
+
+    #[test]
+    fn streaming_touches_only_the_tail_and_ids_stay_put() {
+        let mut t = Transcript::new();
+        t.replace_entries(&[user("e0", "earlier", 1), assistant("e1", json!([{ "type": "text", "text": "ok" }]), 2)], 0, 2);
+        let changes = live_turn(&mut t);
+        let b = t.blocks();
+        assert_eq!(texts(&t), ["earlier", "ok", "go", "Hello world", "second para"]);
+        assert!(b[4].live && !b[3].live);
+        assert_eq!(b[3].id, b[3].id.clone());
+        assert!(b[2].id.starts_with("live:") && b[3].id.starts_with("live:"));
+        // Every change after the first two blocks is at index >= 2.
+        for c in changes.iter().flatten() {
+            match c {
+                SessionChange::Insert { index, .. } | SessionChange::Update { index } | SessionChange::Remove { index, .. } => {
+                    assert!(*index >= 2, "{c:?} touched settled history")
+                }
+                SessionChange::Reset => panic!("live events never reset"),
+            }
+        }
+        // One more delta changes exactly the last block.
+        let ids_before: Vec<_> = t.blocks().iter().map(|b| b.id.clone()).collect();
+        let c = t.apply_event(&json!({ "type": "message_update", "assistantMessageEvent": { "type": "text_delta", "contentIndex": 0, "delta": "!" } }));
+        assert_eq!(c, vec![SessionChange::Update { index: 4 }]);
+        let ids_after: Vec<_> = t.blocks().iter().map(|b| b.id.clone()).collect();
+        assert_eq!(ids_before, ids_after);
+    }
+
+    #[test]
+    fn a_new_paragraph_appends_an_insert() {
+        let mut t = Transcript::new();
+        live_turn(&mut t);
+        let c = t.apply_event(&json!({ "type": "message_update", "assistantMessageEvent": { "type": "text_delta", "contentIndex": 0, "delta": "\n\nthird" } }));
+        assert!(c.contains(&SessionChange::Insert { index: 3, count: 1 }), "{c:?}");
+    }
+
+    #[test]
+    fn unclosed_fence_streams_as_code_then_closes() {
+        let mut t = Transcript::new();
+        t.apply_event(&json!({ "type": "message_start", "message": { "role": "assistant", "content": [], "timestamp": 1 } }));
+        let delta = |t: &mut Transcript, d: &str| {
+            t.apply_event(&json!({ "type": "message_update", "assistantMessageEvent": { "type": "text_delta", "contentIndex": 0, "delta": d } }))
+        };
+        delta(&mut t, "Look:\n```py\nprint(1)");
+        let b = t.blocks();
+        assert_eq!(b[1].kind, BlockKind::Code { lang: Some("py".into()) });
+        assert_eq!(b[1].text, "print(1)");
+        delta(&mut t, "\n```\ndone");
+        let b = t.blocks();
+        assert_eq!(b.len(), 3);
+        assert_eq!(b[2].text, "done");
+    }
+
+    #[test]
+    fn landed_entries_replace_live_blocks_in_place() {
+        let mut t = Transcript::new();
+        t.replace_entries(&[user("e0", "earlier", 1)], 0, 1);
+        live_turn(&mut t);
+        t.apply_event(&json!({ "type": "message_update", "assistantMessageEvent": { "type": "text_end", "contentIndex": 0, "content": "Hello world\n\nsecond para" } }));
+        t.apply_event(&json!({ "type": "message_end", "message": { "role": "assistant", "content": [{ "type": "text", "text": "Hello world\n\nsecond para" }], "timestamp": 11 } }));
+        let live_ids: Vec<_> = t.blocks().iter().map(|b| b.id.clone()).collect();
+        assert!(live_ids[1].starts_with("live:"), "{live_ids:?}");
+        t.apply_event(&json!({ "type": "agent_settled" }));
+
+        let changes = t.append_entries(
+            &[
+                user("e1", "go", 10),
+                assistant("e2", json!([{ "type": "text", "text": "Hello world\n\nsecond para" }]), 11),
+            ],
+            3,
+        );
+        let ids: Vec<_> = t.blocks().iter().map(|b| b.id.clone()).collect();
+        assert_eq!(ids, ["e0:0", "e1:0", "e2:0", "e2:1"]);
+        assert_eq!(texts(&t), ["earlier", "go", "Hello world", "second para"]);
+        assert!(changes.iter().all(|c| !matches!(c, SessionChange::Reset)));
+        assert!(t.blocks().iter().all(|b| !b.live));
+        // Applying the same delta again changes nothing.
+        assert!(t.append_entries(&[user("e1", "go", 10)], 3).is_empty());
+    }
+
+    #[test]
+    fn live_tool_call_runs_then_ends() {
+        let mut t = Transcript::new();
+        t.apply_event(&json!({ "type": "agent_start" }));
+        t.apply_event(&json!({ "type": "message_start", "message": { "role": "assistant", "content": [], "timestamp": 5 } }));
+        t.apply_event(&json!({ "type": "message_update", "assistantMessageEvent": { "type": "toolcall_start", "contentIndex": 0 } }));
+        t.apply_event(&json!({ "type": "message_update", "assistantMessageEvent": { "type": "toolcall_delta", "contentIndex": 0, "delta": "{\"pa" } }));
+        assert!(t.blocks().is_empty(), "no name yet, nothing to show");
+        t.apply_event(&json!({ "type": "message_update", "assistantMessageEvent": { "type": "toolcall_end", "contentIndex": 0,
+            "toolCall": { "id": "c1", "name": "read", "arguments": { "path": "x.txt" } } } }));
+        let status = |t: &Transcript| match &t.blocks()[0].kind {
+            BlockKind::Tool { status, summary, .. } => (*status, summary.clone()),
+            k => panic!("{k:?}"),
+        };
+        assert_eq!(status(&t), (ToolStatus::Running, "read x.txt".into()));
+        t.apply_event(&json!({ "type": "message_end", "message": { "role": "assistant", "content": [
+            { "type": "toolCall", "id": "c1", "name": "read", "arguments": { "path": "x.txt" } }], "timestamp": 5 } }));
+        t.apply_event(&json!({ "type": "tool_execution_start", "toolCallId": "c1", "toolName": "read" }));
+        let id_before = t.blocks()[0].id.clone();
+        let c = t.apply_event(&json!({ "type": "tool_execution_end", "toolCallId": "c1", "toolName": "read",
+            "result": { "content": [{ "type": "text", "text": "contents" }] } }));
+        assert_eq!(c, vec![SessionChange::Update { index: 0 }]);
+        assert_eq!(status(&t).0, ToolStatus::Ok);
+        assert_eq!(t.blocks()[0].id, id_before);
+    }
+
+    #[test]
+    fn a_tool_in_persisted_history_updates_when_its_live_result_lands() {
+        let mut t = Transcript::new();
+        t.set_running(true);
+        t.replace_entries(
+            &[assistant("e1", json!([{ "type": "toolCall", "id": "c9", "name": "bash", "arguments": { "command": "sleep 5" } }]), 1)],
+            0,
+            1,
+        );
+        let kind = |t: &Transcript| match &t.blocks()[0].kind {
+            BlockKind::Tool { status, .. } => *status,
+            _ => panic!(),
+        };
+        assert_eq!(kind(&t), ToolStatus::Running);
+        let c = t.apply_event(&json!({ "type": "tool_execution_end", "toolCallId": "c9", "toolName": "bash", "isError": true,
+            "result": { "content": [{ "type": "text", "text": "nope" }] } }));
+        assert_eq!(c, vec![SessionChange::Update { index: 0 }]);
+        assert_eq!(kind(&t), ToolStatus::Error);
+    }
+
+    #[test]
+    fn long_tool_output_is_capped() {
+        let big = "x".repeat(DETAIL_CAP + 500);
+        let mut t = Transcript::new();
+        t.apply_event(&json!({ "type": "tool_execution_end", "toolCallId": "c", "toolName": "bash",
+            "result": { "content": [{ "type": "text", "text": big }] } }));
+        t.replace_entries(&[assistant("e", json!([{ "type": "toolCall", "id": "c", "name": "bash", "arguments": {} }]), 1)], 0, 1);
+        match &t.blocks()[0].kind {
+            BlockKind::Tool { detail: Some(d), .. } => assert!(d.len() < DETAIL_CAP + 40 && d.ends_with("(truncated)")),
+            k => panic!("{k:?}"),
+        }
+    }
+
+    #[test]
+    fn retries_and_compaction_are_notices() {
+        let mut t = Transcript::new();
+        t.apply_event(&json!({ "type": "auto_retry_start", "attempt": 1, "maxAttempts": 3, "errorMessage": "overloaded" }));
+        assert_eq!(t.blocks()[0].kind, BlockKind::Notice { error: false });
+        assert!(t.blocks()[0].text.contains("attempt 1/3"));
+        t.apply_event(&json!({ "type": "auto_retry_end", "success": false, "finalError": "gave up" }));
+        assert_eq!(t.blocks().len(), 1);
+        assert_eq!(t.blocks()[0].kind, BlockKind::Notice { error: true });
+        t.apply_event(&json!({ "type": "compaction_start", "reason": "threshold" }));
+        assert_eq!(t.blocks().len(), 2);
+        t.apply_event(&json!({ "type": "compaction_end" }));
+        assert_eq!(t.blocks().len(), 1);
+        let entry = json!({ "id": "c1", "type": "compaction", "tokensBefore": 9000, "summary": "s" });
+        t.replace_entries(&[entry], 0, 1);
+        assert_eq!(t.blocks()[0].kind, BlockKind::Notice { error: false });
+        assert!(t.blocks()[0].text.contains("compacted"));
+    }
+
+    #[test]
+    fn older_pages_prepend_without_moving_ids() {
+        let mut t = Transcript::new();
+        t.replace_entries(&[user("e5", "five", 5), user("e6", "six", 6)], 5, 7);
+        assert!(t.has_older());
+        let before: Vec<_> = t.blocks().iter().map(|b| b.id.clone()).collect();
+        let c = t.prepend_entries(&[user("e3", "three", 3), user("e4", "four", 4)], 3);
+        assert_eq!(c, vec![SessionChange::Insert { index: 0, count: 2 }]);
+        let after: Vec<_> = t.blocks().iter().map(|b| b.id.clone()).collect();
+        assert_eq!(&after[2..], &before[..]);
+        assert_eq!(t.offset(), 3);
+        t.prepend_entries(&[user("e0", "z", 0), user("e1", "o", 1), user("e2", "t", 2)], 0);
+        assert!(!t.has_older());
+        assert_eq!(t.blocks().len(), 7);
+    }
+
+    #[test]
+    fn replacing_entries_is_a_reset_and_dedupes_live_copies() {
+        let mut t = Transcript::new();
+        t.apply_event(&json!({ "type": "message_end", "message": { "role": "user", "content": "go", "timestamp": 7 } }));
+        assert_eq!(t.blocks().len(), 1);
+        let c = t.replace_entries(&[user("e1", "go", 7)], 0, 1);
+        assert_eq!(c, vec![SessionChange::Reset]);
+        assert_eq!(t.blocks().len(), 1);
+        assert_eq!(t.blocks()[0].id, "e1:0");
+    }
+
+    #[test]
+    fn diff_cases() {
+        let b = |id: &str, text: &str| Block { id: id.into(), kind: BlockKind::User, text: text.into(), live: false };
+        let a = vec![b("1", "a"), b("2", "b"), b("3", "c")];
+        assert!(diff(&a, &a).is_empty());
+        let mut c = a.clone();
+        c[1].text = "B".into();
+        assert_eq!(diff(&a, &c), vec![SessionChange::Update { index: 1 }]);
+        assert_eq!(diff(&a, &a[..1]), vec![SessionChange::Remove { index: 1, count: 2 }]);
+        assert_eq!(diff(&a[..2], &a), vec![SessionChange::Insert { index: 2, count: 1 }]);
+        assert_eq!(diff(&[], &a), vec![SessionChange::Insert { index: 0, count: 3 }]);
+    }
+
+    #[test]
+    fn bad_events_do_not_panic() {
+        let mut t = Transcript::new();
+        for v in [json!({}), json!({ "type": "message_update" }), json!({ "type": "tool_execution_end" }), json!(null), json!({ "type": 5 }),
+            json!({ "type": "message_end", "message": 3 })] {
+            t.apply_event(&v);
+        }
+        t.replace_entries(&[json!({ "nope": 1 }), json!({ "id": "x", "type": "message", "message": { "role": "assistant", "content": "str" } })], 0, 2);
+        assert!(t.blocks().is_empty());
+    }
+}

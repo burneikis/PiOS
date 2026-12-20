@@ -1,0 +1,15 @@
+[package]
+name = "picode-core-cli"
+description = "Headless picode client: inbox, watch, create, prompt, asks, answer, resolve"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "picode-core-cli"
+path = "src/main.rs"
+
+[dependencies]
+# No terminal feature: this binary draws nothing, so it needn't link libghostty-vt.
+picode-core = { path = "../picode-core", default-features = false }
+picode-protocol = { path = "../picode-protocol" }
