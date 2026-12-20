@@ -1,0 +1,461 @@
+//! Window-level key handling: GDK event -> picode_core Key -> KeyState ->
+//! actions. A capture-phase controller returning Stop takes the key before
+//! any widget (text view, terminal, webview) sees it; Unhandled lets it through.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use gtk4 as gtk;
+use gtk::gdk;
+use gtk::glib;
+use gtk::glib::Propagation;
+use gtk::prelude::*;
+use picode_core::keymap::{seq_label, Context, Focus, Key, Mode, Outcome, WHICH_KEY_DELAY_MS};
+use picode_protocol::SessionMode;
+
+use crate::app::{App, Pane, View};
+
+pub fn install(app: &Rc<App>) {
+    let c = gtk::EventControllerKey::new();
+    c.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = Rc::downgrade(app);
+    c.connect_key_pressed(move |_, keyval, _, state| match weak.upgrade() {
+        Some(app) => on_key(&app, keyval, state),
+        None => Propagation::Proceed,
+    });
+    app.window.add_controller(c);
+}
+
+pub fn key_from_gdk(keyval: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
+    use gdk::Key as K;
+    let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
+    let alt = state.contains(gdk::ModifierType::ALT_MASK);
+    let super_ = state.contains(gdk::ModifierType::SUPER_MASK);
+    let mut shift = state.contains(gdk::ModifierType::SHIFT_MASK);
+    let named: Option<&str> = match keyval {
+        K::Shift_L | K::Shift_R | K::Control_L | K::Control_R | K::Alt_L | K::Alt_R | K::Super_L | K::Super_R
+        | K::Meta_L | K::Meta_R | K::Caps_Lock | K::Num_Lock | K::ISO_Level3_Shift => return None,
+        K::space => Some("Space"),
+        K::Return | K::KP_Enter | K::ISO_Enter => Some("Enter"),
+        K::Escape => Some("Escape"),
+        K::Tab => Some("Tab"),
+        K::ISO_Left_Tab => {
+            shift = true;
+            Some("Tab")
+        }
+        K::BackSpace => Some("Backspace"),
+        K::Delete => Some("Delete"),
+        K::Up => Some("Up"),
+        K::Down => Some("Down"),
+        K::Left => Some("Left"),
+        K::Right => Some("Right"),
+        K::Home => Some("Home"),
+        K::End => Some("End"),
+        K::Page_Up => Some("PageUp"),
+        K::Page_Down => Some("PageDown"),
+        K::Insert => Some("Insert"),
+        _ => None,
+    };
+    if let Some(n) = named {
+        return Some(Key { name: n.into(), ctrl, alt, shift, super_ });
+    }
+    if let Some(name) = keyval.name() {
+        let n = name.as_str();
+        if let Some(num) = n.strip_prefix('F').and_then(|d| d.parse::<u8>().ok()) {
+            if (1..=12).contains(&num) {
+                return Some(Key { name: n.into(), ctrl, alt, shift, super_ });
+            }
+        }
+    }
+    let c = keyval.to_unicode().filter(|c| !c.is_control())?;
+    // Shift is implied by the character itself.
+    Some(Key { name: c.to_string(), ctrl, alt, shift: false, super_ })
+}
+
+fn focus_for(app: &App, pane: Pane) -> Focus {
+    let global = Context::Global;
+    let ask = app.ask_active();
+    match pane {
+        Pane::Hosts => Focus { contexts: vec![Context::Hosts, global], mode: Mode::Normal },
+        Pane::Inbox => {
+            let mut c = vec![];
+            if ask {
+                c.push(Context::Ask);
+            }
+            c.extend([Context::Inbox, global]);
+            Focus { contexts: c, mode: Mode::Normal }
+        }
+        Pane::Chat => {
+            let mut c = vec![];
+            if ask {
+                c.push(Context::Ask);
+            }
+            c.extend([Context::Chat, global]);
+            Focus { contexts: c, mode: Mode::Normal }
+        }
+        Pane::Composer | Pane::AskInput | Pane::NewComposer | Pane::Picker => {
+            Focus { contexts: vec![Context::Composer, global], mode: Mode::Insert }
+        }
+        Pane::NewPills => Focus { contexts: vec![Context::New, global], mode: Mode::Normal },
+        Pane::Panel => {
+            let mut c = app.panel.contexts();
+            c.push(global);
+            Focus { contexts: c, mode: app.panel.mode() }
+        }
+    }
+}
+
+fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagation {
+    // Modal overlays own the keyboard.
+    if app.confirm.is_open() {
+        match key_from_gdk(keyval, state).map(|k| k.name) .as_deref() {
+            Some("y") | Some("Enter") => app.confirm.answer(true),
+            Some("n") | Some("Escape") | Some("q") => app.confirm.answer(false),
+            _ => {}
+        }
+        return Propagation::Stop;
+    }
+    if app.help.is_open() {
+        if let Some(k) = key_from_gdk(keyval, state) {
+            if matches!(k.name.as_str(), "Escape" | "q" | "?") {
+                app.help.hide();
+            }
+        }
+        return Propagation::Stop;
+    }
+    let Some(key) = key_from_gdk(keyval, state) else { return Propagation::Proceed };
+    let pane = app.pane();
+    let focus = focus_for(app, pane);
+    let outcome = app.keystate.borrow_mut().feed(key.clone(), &focus);
+    let result = match outcome {
+        Outcome::Action(a) => {
+            cancel_which_key(app);
+            if app.run_action(&a, pane) {
+                Propagation::Stop
+            } else {
+                Propagation::Proceed
+            }
+        }
+        Outcome::Pending { prefix, next } => {
+            let label = seq_label(&prefix);
+            *app.pending_keys.borrow_mut() = Some((prefix, next));
+            schedule_which_key(app, label);
+            Propagation::Stop
+        }
+        Outcome::Unhandled => {
+            cancel_which_key(app);
+            if app.unhandled_key(&key, pane) { Propagation::Stop } else { Propagation::Proceed }
+        }
+        Outcome::Cancelled => {
+            cancel_which_key(app);
+            Propagation::Stop
+        }
+    };
+    // Status reads focus and key state after the key has been applied.
+    let weak = Rc::downgrade(app);
+    glib::idle_add_local_once(move || {
+        if let Some(a) = weak.upgrade() {
+            a.update_status();
+        }
+    });
+    result
+}
+
+fn cancel_which_key(app: &App) {
+    app.which_gen.set(app.which_gen.get() + 1);
+    *app.pending_keys.borrow_mut() = None;
+    app.whichkey.hide();
+}
+
+fn schedule_which_key(app: &Rc<App>, label: String) {
+    let gen = app.which_gen.get() + 1;
+    app.which_gen.set(gen);
+    app.whichkey.hide();
+    let weak = Rc::downgrade(app);
+    glib::timeout_add_local_once(Duration::from_millis(WHICH_KEY_DELAY_MS as u64), move || {
+        let Some(app) = weak.upgrade() else { return };
+        if app.which_gen.get() != gen {
+            return;
+        }
+        let next = app.pending_keys.borrow().as_ref().map(|(_, n)| n.clone());
+        if let Some(next) = next {
+            app.whichkey.show(&label, &next);
+        }
+    });
+}
+
+impl App {
+    /// Keys the keymap has no bind for but a pane still wants: the composer's
+    /// neighbours (Enter on a transcript row, Tab between pills).
+    fn unhandled_key(self: &Rc<Self>, key: &Key, pane: Pane) -> bool {
+        let plain = !key.ctrl && !key.alt && !key.super_;
+        match (pane, key.name.as_str()) {
+            (Pane::Chat | Pane::Inbox, "Enter") if plain && self.ask_active() && self.chat.ask.is_multi() => {
+                self.chat.ask.submit()
+            }
+            (Pane::Chat, "Enter") if plain => self.chat.transcript.toggle_visible(),
+            (Pane::NewPills, "Tab") if plain => {
+                self.new_pill_move(if key.shift { -1 } else { 1 });
+                true
+            }
+            (Pane::NewPills, "Right") if plain => {
+                self.new_pill_move(1);
+                true
+            }
+            (Pane::NewPills, "Left") if plain => {
+                self.new_pill_move(-1);
+                true
+            }
+            (Pane::AskInput, _) | (Pane::Composer, _) | (Pane::NewComposer, _) | (Pane::Picker, _) => false,
+            _ => false,
+        }
+    }
+
+    pub fn run_action(self: &Rc<Self>, action: &str, pane: Pane) -> bool {
+        if pane == Pane::Panel && self.panel.handle_action(action) {
+            return true;
+        }
+        let view = self.view();
+        match action {
+            "focus.left" | "focus.right" | "focus.up" | "focus.down" => {
+                self.move_focus(&action["focus.".len()..], pane);
+                true
+            }
+            "session.next" => {
+                if view == View::Session {
+                    self.step_session(true);
+                }
+                true
+            }
+            "session.prev" => {
+                if view == View::Session {
+                    self.step_session(false);
+                }
+                true
+            }
+            "session.new" => {
+                self.open_new();
+                true
+            }
+            "session.mode" => {
+                if view == View::New {
+                    self.new_cycle_mode();
+                } else {
+                    self.flash("Mode is fixed once the session has started");
+                }
+                true
+            }
+            "hosts.show" => {
+                self.show_hosts();
+                true
+            }
+            "panel.git" | "panel.terminal" | "panel.browser" => {
+                if view == View::Session && self.cur_session().is_some() {
+                    self.panel.show_tab(&action["panel.".len()..]);
+                    self.focus_pane(Pane::Panel);
+                    self.apply_maximized();
+                }
+                true
+            }
+            "panel.maximize" => {
+                if view == View::Session && self.cur_session().is_some() {
+                    self.panel.toggle_maximized();
+                    self.apply_maximized();
+                    // The focused pane may just have been hidden.
+                    let max = self.panel.is_maximized();
+                    self.focus_pane(if max { Pane::Panel } else { Pane::Chat });
+                }
+                true
+            }
+            "tab.next" | "tab.prev" => self.panel.handle_action(action),
+            "view.close" => {
+                self.close_view();
+                true
+            }
+            "view.back" => {
+                if pane == Pane::NewPills {
+                    self.new_focus_pills(None);
+                } else {
+                    self.close_view();
+                }
+                true
+            }
+            "keys.show" => {
+                self.help.toggle();
+                true
+            }
+            "list.down" | "list.up" | "list.top" | "list.bottom" | "list.half_down" | "list.half_up" => {
+                self.list_action(action, pane);
+                true
+            }
+            "hosts.open" => {
+                if let Some(h) = self.hosts_view.cursor_host() {
+                    self.open_host(h);
+                }
+                true
+            }
+            a if a.starts_with("hosts.pick_") => {
+                if let Ok(n) = a["hosts.pick_".len()..].parse::<usize>() {
+                    if let Some(h) = self.hosts_view.pick_number(n) {
+                        self.open_host(h);
+                    }
+                }
+                true
+            }
+            "inbox.open" => {
+                if let Some(id) = self.inbox.cursor_id() {
+                    self.open_session(&id);
+                    self.focus_pane(Pane::Chat);
+                }
+                true
+            }
+            "inbox.next_needs_you" => {
+                self.needs_you_jump(true);
+                true
+            }
+            "inbox.prev_needs_you" => {
+                self.needs_you_jump(false);
+                true
+            }
+            "session.resolve" | "session.mark_unread" => {
+                if let (Some(c), Some(id)) = (self.cur_client(), self.resolve_target(pane == Pane::Inbox)) {
+                    if action == "session.resolve" {
+                        c.resolve(&id);
+                    } else {
+                        c.mark_unread(&id);
+                    }
+                }
+                true
+            }
+            "composer.focus" => {
+                if self.cur_session().is_some() {
+                    self.focus_pane(Pane::Composer);
+                }
+                true
+            }
+            "chat.abort" => {
+                self.abort_run();
+                true
+            }
+            "mode.normal" => {
+                match pane {
+                    Pane::Picker => self.close_picker(),
+                    Pane::NewComposer => self.new_focus_pills(Some(0)),
+                    Pane::AskInput => self.focus_pane(Pane::Chat),
+                    Pane::Composer => self.focus_pane(Pane::Chat),
+                    _ => return false,
+                }
+                true
+            }
+            "mode.full" | "mode.plain" | "mode.bare" => {
+                if view == View::New {
+                    self.new_set_mode(match action {
+                        "mode.full" => SessionMode::Full,
+                        "mode.plain" => SessionMode::Plain,
+                        _ => SessionMode::Bare,
+                    });
+                }
+                true
+            }
+            "pill.open" => {
+                self.open_pill();
+                true
+            }
+            "ask.yes" => self.chat.ask.yes(),
+            "ask.no" => self.chat.ask.no(),
+            "ask.type" => {
+                if self.chat.ask.type_answer().is_some() {
+                    self.focus_pane(Pane::AskInput);
+                }
+                true
+            }
+            "ask.later" => {
+                self.ask_later();
+                true
+            }
+            a if a.starts_with("ask.pick_") => {
+                let n = a["ask.pick_".len()..].parse::<usize>().unwrap_or(0);
+                self.chat.ask.pick(n)
+            }
+            _ => false,
+        }
+    }
+
+    fn close_view(self: &Rc<Self>) {
+        match self.view() {
+            View::New => self.leave_new(),
+            View::Session => {
+                if self.cur_session().is_some() {
+                    self.close_session();
+                } else {
+                    self.show_hosts();
+                }
+            }
+            View::Hosts => {}
+        }
+    }
+
+    fn list_action(&self, action: &str, pane: Pane) {
+        let step = match action {
+            "list.down" => 1,
+            "list.up" => -1,
+            _ => 0,
+        };
+        match pane {
+            Pane::Hosts => match action {
+                "list.top" => self.hosts_view.jump(false),
+                "list.bottom" => self.hosts_view.jump(true),
+                _ => self.hosts_view.move_cursor(if step != 0 { step } else if action == "list.half_down" { 5 } else { -5 }),
+            },
+            Pane::Inbox => match action {
+                "list.top" => self.inbox.jump(false),
+                "list.bottom" => self.inbox.jump(true),
+                "list.half_down" => self.inbox.half_page(true),
+                "list.half_up" => self.inbox.half_page(false),
+                _ => self.inbox.move_by(step),
+            },
+            Pane::Chat => {
+                let t = &self.chat.transcript;
+                match action {
+                    "list.down" => t.scroll_by(56.0),
+                    "list.up" => t.scroll_by(-56.0),
+                    "list.top" => t.top(),
+                    "list.bottom" => t.bottom(),
+                    "list.half_down" => t.half_page(true),
+                    _ => t.half_page(false),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Ctrl-h/j/k/l: inbox | (chat over composer) | panel.
+    fn move_focus(self: &Rc<Self>, dir: &str, pane: Pane) {
+        let view = self.view();
+        let has_session = view == View::Session && self.cur_session().is_some();
+        let target = match (dir, pane) {
+            ("left", Pane::Panel) => Some(Pane::Chat),
+            ("left", Pane::Chat | Pane::Composer | Pane::AskInput | Pane::NewPills | Pane::NewComposer | Pane::Picker) => Some(Pane::Inbox),
+            ("right", Pane::Inbox) => Some(match view {
+                View::New => Pane::NewComposer,
+                _ if has_session => Pane::Chat,
+                _ => Pane::Inbox,
+            }),
+            ("right", Pane::Chat | Pane::Composer | Pane::AskInput) if has_session => Some(Pane::Panel),
+            ("down", Pane::Chat) => Some(Pane::Composer),
+            ("down", Pane::NewPills) => Some(Pane::NewComposer),
+            ("up", Pane::Composer | Pane::AskInput) => Some(Pane::Chat),
+            ("up", Pane::NewComposer) => Some(Pane::NewPills),
+            _ => None,
+        };
+        match target {
+            Some(Pane::NewPills) => self.new_focus_pills(Some(0)),
+            Some(Pane::NewComposer) => self.new_focus_pills(None),
+            Some(p) => self.focus_pane(p),
+            None => {}
+        }
+        if view == View::New {
+            self.newv.refresh();
+        }
+    }
+}

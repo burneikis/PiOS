@@ -1,0 +1,163 @@
+/* Colours come from the theme's @define-color lines; nothing here is a literal colour. */
+
+* {
+  font-family: "Inter", "Cantarell", sans-serif;
+  font-size: 13px;
+  -gtk-icon-style: symbolic;
+}
+window, .background { background-color: @bg; color: @text; }
+label { color: @text; }
+.mono, .code, .tool-name, .tool-summary, .tool-detail, .kbd, .hint-key, .wk-key, .mode-badge, .card-flags, .code-lang {
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+}
+.muted { color: @muted; }
+.strong { font-weight: 600; color: @text; }
+.center { margin-left: 0; }
+label.muted, .muted label { color: @muted; }
+
+scrollbar { background: transparent; }
+scrollbar slider { min-width: 5px; min-height: 30px; border-radius: 3px; background-color: @line2; border: 0; }
+scrollbar slider:hover { background-color: @gutter; }
+scrolledwindow, scrolledwindow viewport, listview, listview > row { background: transparent; }
+listview > row { padding: 0; margin: 0; }
+listview > row:hover, listview > row:selected, listview > row:focus { background: transparent; outline: none; }
+*:focus { outline: none; }
+
+/* top bar and status bar */
+.topbar { background-color: @bg; border-bottom: 1px solid @line; min-height: 43px; padding: 0 14px; }
+.logo { font-weight: 600; }
+.host-pill { border: 1px solid @line2; border-radius: 6px; padding: 5px 10px; background-color: @surface; }
+.kbd { border: 1px solid @line2; border-radius: 4px; padding: 1px 6px; color: @muted; background-color: @bg; font-size: 11px; }
+
+.statusbar { background-color: @bg; border-top: 1px solid @line; min-height: 25px; padding: 0 12px; }
+.mode-badge { background-color: @text; color: @bg; border-radius: 3px; padding: 1px 7px; font-weight: 700; font-size: 11px; }
+.mode-badge.m-insert, .mode-badge.m-vi, .mode-badge.m-ask { background-color: @accent; color: @bg; }
+.mode-badge.m-space { background-color: @text; color: @bg; }
+.mode-badge.m-light { background-color: @text; color: @bg; }
+.status-pane { color: @text2; }
+.hint-key { color: @text2; }
+.hint-text, .status-extra, .status-right { color: @muted; }
+
+/* dots */
+.dot { border-radius: 50%; }
+.dot-needs { background-color: @needs; }
+.dot-unread { background-color: @text; }
+.dot-running { border: 2px solid @accent; background: transparent; }
+.dot-idle { border: 1.5px solid @gutter; background: transparent; }
+.dot-online { background-color: @text2; }
+.dot-offline { background-color: @line2; }
+
+/* host list */
+.hosts-page { padding: 64px 0 32px 0; }
+.page-title { font-size: 26px; font-weight: 600; }
+.page-sub { color: @muted; margin: 10px 0 26px 0; }
+.group-head { color: @text2; font-size: 11px; font-weight: 700; letter-spacing: 1px; margin: 4px 0 8px 0; }
+.host-card { border: 1px solid @line; border-radius: 8px; background-color: @cursorline; margin-bottom: 22px; }
+.host-row { padding: 14px 16px; border-bottom: 1px solid @line; }
+.host-card > .host-row:last-child { border-bottom: 0; }
+.host-row.cursor { background-color: @sel; }
+.host-row.dim { opacity: 0.45; }
+.host-num { color: @muted; }
+.host-name { font-size: 14px; font-weight: 600; }
+.host-where { color: @muted; font-size: 12px; }
+.host-count { color: @muted; }
+.host-count.strong { color: @text; }
+.host-seen { color: @muted; }
+
+/* inbox */
+.inbox { background-color: @bg; border-right: 1px solid @line; }
+.pane-head { padding: 12px 16px; }
+.pane-title { font-weight: 600; font-size: 14px; }
+.group-head-row { padding: 16px 16px 6px 16px; }
+.group-count { color: @muted; font-size: 11px; }
+.inbox-row { padding: 9px 12px 9px 16px; margin: 1px 8px 1px 8px; border-radius: 6px; }
+.inbox-row.open { background-color: @sel; }
+.inbox-row.cursor { background-color: @raised; }
+.row-title { font-size: 13px; }
+.row-age { color: @muted; font-size: 11px; }
+.row-sub { color: @muted; font-size: 12px; }
+.badge { color: @text2; font-size: 10px; border: 1px solid @line2; border-radius: 3px; padding: 0 4px; }
+.empty-note { padding: 16px; }
+
+/* chat */
+.chat-head { padding: 16px 20px 12px 20px; border-bottom: 1px solid @line; }
+.chat-title { font-size: 16px; font-weight: 600; }
+.transcript { padding: 6px 20px; }
+.blockrow { padding: 5px 0; }
+.bubble { background-color: @raised; border-radius: 8px; padding: 10px 14px; }
+.assistant { line-height: 1.45; color: @text; }
+.codeblock { background-color: @surface; border-radius: 6px; padding: 8px 12px; }
+.code { color: @code; }
+.code-lang { color: @muted; font-size: 10px; }
+.thinking-head { font-style: italic; }
+.thinking-line { font-style: italic; }
+.thinking-body { margin-left: 14px; font-style: italic; }
+.expandable:hover .tool-summary, .expandable:hover .thinking-head { color: @text; }
+.toolrow { background-color: @surface; border-radius: 4px; padding: 5px 10px; }
+.tool-name { font-weight: 700; color: @text; }
+.tool-summary { color: @text2; }
+.tool-ok { color: @muted; }
+.tool-running { color: @accent; }
+.tool-error { color: @danger; }
+.tool-detail { color: @muted; margin-top: 6px; padding-top: 6px; border-top: 1px solid @line; }
+.notice { color: @muted; font-size: 12px; font-style: italic; }
+.notice-error { color: @danger; }
+
+/* composer + pills */
+.composer { margin: 8px 20px 16px 20px; padding: 10px 12px 8px 12px; background-color: @surface; border: 1px solid @line2; border-radius: 8px; }
+.composer-text, .composer-text text { background: transparent; color: @text; caret-color: @text; }
+.composer-hint { font-size: 12px; }
+.pill { border: 1px solid @line2; border-radius: 5px; padding: 3px 9px; background-color: @bg; color: @text; }
+.pill label { font-size: 12px; }
+.pill.locked label, .pill.locked { color: @muted; }
+.pill.focused { border-color: @text; background-color: @raised; }
+.pill .lock { color: @muted; }
+
+/* ask card */
+.ask-card { margin: 10px 20px 8px 20px; padding: 14px 16px; border: 1px solid @needs_line; border-radius: 8px; background-color: @needs_soft; }
+.ask-head { font-weight: 600; font-size: 12px; }
+.ask-title { font-size: 14px; font-weight: 500; margin: 2px 0 4px 0; }
+.ask-option { padding: 10px 12px; border: 1px solid @line2; border-radius: 6px; background-color: @surface; }
+.ask-option:hover { border-color: @gutter; }
+.ask-option.picked { border-color: @accent; background-color: @accent_soft; }
+.ask-key { color: @muted; min-width: 14px; }
+.ask-hint { font-size: 12px; margin-top: 2px; }
+.ask-entry, .ask-text-wrap { background-color: @surface; border: 1px solid @line2; border-radius: 6px; color: @text; padding: 6px 8px; min-height: 22px; }
+.ask-text, .ask-text text { background: transparent; color: @text; caret-color: @text; }
+
+/* overlays */
+.whichkey, .confirm, .help, .picker { background-color: @surface; border: 1px solid @line2; border-radius: 8px; box-shadow: 0 8px 30px alpha(black, 0.5); }
+.whichkey { padding: 16px 22px 18px 22px; }
+.wk-key { color: @text; font-weight: 600; }
+.wk-desc { color: @text2; }
+.wk-group { color: @text; font-weight: 600; }
+.confirm { padding: 18px 22px; }
+.confirm-text { font-size: 14px; }
+.help { padding: 18px 22px; }
+.help-title { font-size: 16px; font-weight: 600; }
+.help-ctx { color: @text2; font-weight: 700; font-size: 11px; letter-spacing: 1px; margin-bottom: 4px; }
+
+.picker { padding: 0; }
+.picker-head { padding: 10px 14px; border-bottom: 1px solid @line; }
+.picker-entry, .picker-entry text { background: transparent; border: 0; box-shadow: none; color: @text; caret-color: @text; padding: 0; min-height: 18px; }
+.picker-row { padding: 7px 14px; }
+.picker-row.cursor { background-color: @sel; }
+.picker-label { color: @text; }
+
+/* new session */
+.new-view { padding: 44px 36px 20px 36px; }
+.mode-card { border: 1px solid @line2; border-radius: 8px; padding: 14px 16px; background-color: @cursorline; }
+.mode-card.selected { border-color: @text; background-color: @surface; }
+.card-title { font-size: 15px; font-weight: 600; }
+.card-flags { color: @muted; font-size: 11px; margin-top: 4px; }
+.new-view .composer { margin: 12px 0 0 0; border-color: @text2; }
+
+/* GTK's dashed scroll-edge hints look like stray borders. */
+scrolledwindow undershoot.top,
+scrolledwindow undershoot.bottom,
+scrolledwindow overshoot.top,
+scrolledwindow overshoot.bottom {
+  background: none;
+  border: none;
+}

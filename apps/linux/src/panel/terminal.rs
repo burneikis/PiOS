@@ -1,0 +1,637 @@
+//! Terminal tab: a GtkGLArea drawing picode_core's Terminal grid. The PTY lives
+//! on the daemon; output arrives through `on_output`, keys go out through the client.
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gtk::gdk;
+use gtk::glib;
+use gtk::prelude::*;
+use gtk4 as gtk;
+use picode_core::client::Client;
+use picode_core::terminal::{Grid, TermKey, Terminal, TerminalPalette, ViOutcome};
+use picode_core::theme::Theme;
+
+use super::term_gl::{load_gl, Renderer};
+use super::ui::hint_line;
+
+/// Font size in logical px; the renderer scales it by the widget's scale factor.
+const FONT_PX: f32 = 13.0;
+
+struct Session {
+    client: Arc<Client>,
+    id: String,
+    cwd: String,
+}
+
+struct Inner {
+    root: gtk::Box,
+    area: gtk::GLArea,
+    title: gtk::Label,
+    vi_badge: gtk::Label,
+    vi_note: gtk::Label,
+    vi_bar: gtk::Box,
+    vi_left: gtk::Label,
+    term: RefCell<Terminal>,
+    palette: RefCell<TerminalPalette>,
+    renderer: RefCell<Option<Renderer>>,
+    grid: RefCell<Option<Grid>>,
+    session: RefCell<Option<Session>>,
+    size: Cell<(u16, u16)>,
+    px: Cell<(i32, i32)>,
+    opened: Cell<bool>,
+    exited: Cell<bool>,
+    mute_until: Cell<Option<std::time::Instant>>,
+    dirty: Cell<bool>,
+    focused: Cell<bool>,
+    released: Cell<bool>,
+    /// Shown in the vi bar after a copy, until the next key.
+    flash: RefCell<Option<String>>,
+}
+
+#[derive(Clone)]
+pub struct TerminalTab {
+    inner: Rc<Inner>,
+}
+
+impl TerminalTab {
+    pub fn new() -> Self {
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.add_css_class("term-tab");
+
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        head.add_css_class("tab-head");
+        let title = gtk::Label::new(Some("terminal"));
+        title.add_css_class("mono");
+        title.set_xalign(0.0);
+        title.set_hexpand(true);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+        let vi_note = gtk::Label::new(Some("output keeps arriving below"));
+        vi_note.add_css_class("muted");
+        vi_note.set_visible(false);
+        let vi_badge = gtk::Label::new(Some("VI"));
+        vi_badge.add_css_class("badge");
+        vi_badge.set_visible(false);
+        head.append(&title);
+        head.append(&vi_badge);
+        head.append(&vi_note);
+
+        let area = gtk::GLArea::new();
+        area.set_required_version(3, 3);
+        area.set_has_depth_buffer(false);
+        area.set_auto_render(false);
+        area.set_focusable(true);
+        area.set_can_focus(true);
+        area.set_vexpand(true);
+        area.set_hexpand(true);
+        area.add_css_class("term-area");
+
+        let vi_bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        vi_bar.add_css_class("vi-bar");
+        let vi_left = gtk::Label::new(None);
+        vi_left.set_xalign(0.0);
+        vi_left.set_hexpand(true);
+        vi_left.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        vi_left.set_width_chars(18);
+        vi_left.add_css_class("mono");
+        vi_bar.append(&vi_left);
+        vi_bar.append(&hint_line(&[("y", "copy"), ("/", "search"), ("Ctrl-Shift-Space", "leave")]));
+        vi_bar.set_visible(false);
+
+        root.append(&head);
+        root.append(&area);
+        root.append(&vi_bar);
+
+        let palette = TerminalPalette::default();
+        let inner = Rc::new(Inner {
+            root,
+            area,
+            title,
+            vi_badge,
+            vi_note,
+            vi_bar,
+            vi_left,
+            term: RefCell::new(Terminal::new(80, 24, &palette)),
+            palette: RefCell::new(palette),
+            renderer: RefCell::new(None),
+            grid: RefCell::new(None),
+            session: RefCell::new(None),
+            size: Cell::new((0, 0)),
+            px: Cell::new((1, 1)),
+            opened: Cell::new(false),
+            exited: Cell::new(false),
+            mute_until: Cell::new(None),
+            dirty: Cell::new(true),
+            focused: Cell::new(false),
+            released: Cell::new(false),
+            flash: RefCell::new(None),
+        });
+        let tab = TerminalTab { inner };
+        tab.wire();
+        tab
+    }
+
+    pub fn widget(&self) -> gtk::Widget {
+        self.inner.root.clone().upcast()
+    }
+
+    fn wire(&self) {
+        let i = &self.inner;
+        let area = &i.area;
+        {
+            let t = self.clone();
+            area.connect_realize(move |a| {
+                a.make_current();
+                if let Some(e) = a.error() {
+                    log::error!("terminal GL context: {e}");
+                    return;
+                }
+                load_gl();
+                let scale = a.scale_factor().max(1) as f32;
+                *t.inner.renderer.borrow_mut() = Some(unsafe { Renderer::new(FONT_PX * scale) });
+            });
+        }
+        {
+            let t = self.clone();
+            area.connect_unrealize(move |a| {
+                a.make_current();
+                *t.inner.renderer.borrow_mut() = None;
+            });
+        }
+        {
+            let t = self.clone();
+            area.connect_resize(move |_, w, h| t.on_resize(w, h));
+        }
+        {
+            let t = self.clone();
+            area.connect_map(move |_| t.maybe_open());
+        }
+        {
+            let t = self.clone();
+            area.connect_render(move |_, _| {
+                t.render();
+                glib::Propagation::Stop
+            });
+        }
+        {
+            let t = self.clone();
+            area.add_tick_callback(move |a, _| {
+                if t.inner.dirty.replace(false) {
+                    a.queue_render();
+                }
+                glib::ControlFlow::Continue
+            });
+        }
+        {
+            let fc = gtk::EventControllerFocus::new();
+            let (t1, t2) = (self.clone(), self.clone());
+            fc.connect_enter(move |_| {
+                t1.inner.focused.set(true);
+                t1.inner.dirty.set(true);
+            });
+            fc.connect_leave(move |_| {
+                t2.inner.focused.set(false);
+                t2.inner.dirty.set(true);
+            });
+            area.add_controller(fc);
+        }
+        {
+            let kc = gtk::EventControllerKey::new();
+            let t = self.clone();
+            kc.connect_key_pressed(move |_, key, _, state| {
+                if t.key_pressed(key, state) {
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            });
+            area.add_controller(kc);
+        }
+        {
+            let sc = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+            let t = self.clone();
+            sc.connect_scroll(move |_, _, dy| {
+                t.inner.term.borrow_mut().scroll_viewport((dy * 3.0).round() as i32);
+                t.inner.dirty.set(true);
+                glib::Propagation::Stop
+            });
+            area.add_controller(sc);
+        }
+        {
+            let click = gtk::GestureClick::new();
+            let t = self.clone();
+            click.connect_pressed(move |_, _, _, _| {
+                t.inner.released.set(false);
+                t.inner.area.grab_focus();
+            });
+            area.add_controller(click);
+        }
+    }
+
+    // ---- session and output ----
+
+    pub fn set_session(&self, s: Option<(Arc<Client>, String, String)>) {
+        let i = &self.inner;
+        if let Some(old) = i.session.borrow_mut().take() {
+            if i.opened.get() {
+                old.client.terminal_detach(&format!("{}:term:1", old.id));
+            }
+        }
+        i.opened.set(false);
+        i.exited.set(false);
+        self.reset_screen();
+        match s {
+            Some((client, id, cwd)) => {
+                i.title.set_text(&format!("terminal · {}", tilde(&cwd)));
+                *i.session.borrow_mut() = Some(Session { client, id, cwd });
+                self.maybe_open();
+            }
+            None => i.title.set_text("terminal"),
+        }
+    }
+
+    fn terminal_id(&self) -> Option<String> {
+        self.inner.session.borrow().as_ref().map(|s| format!("{}:term:1", s.id))
+    }
+
+    /// Opens (attaches to) the daemon's PTY once the size is known and the tab is visible.
+    pub fn maybe_open(&self) {
+        let i = &self.inner;
+        let (cols, rows) = i.size.get();
+        if i.opened.get() || cols == 0 || !i.area.is_mapped() {
+            return;
+        }
+        if let (Some(id), Some(s)) = (self.terminal_id(), i.session.borrow().as_ref()) {
+            s.client.terminal_open(&id, &s.cwd, cols, rows);
+            i.opened.set(true);
+            i.exited.set(false);
+        }
+    }
+
+    fn reset_screen(&self) {
+        let i = &self.inner;
+        let (cols, rows) = i.size.get();
+        let (cols, rows) = if cols == 0 { (80, 24) } else { (cols, rows) };
+        *i.term.borrow_mut() = Terminal::new(cols, rows, &i.palette.borrow());
+        i.dirty.set(true);
+        self.refresh_vi_ui();
+    }
+
+    /// Output of the daemon's PTY for this session's terminal.
+    pub fn on_output(&self, terminal_id: &str, data: &[u8], reset: bool) {
+        if self.terminal_id().as_deref() != Some(terminal_id) {
+            return;
+        }
+        if reset {
+            self.reset_screen();
+            // The daemon replays the backlog right after attaching; queries inside it
+            // (DA, XTVERSION) were answered long ago and must not reach the shell now.
+            self.inner.mute_until.set(Some(std::time::Instant::now() + std::time::Duration::from_millis(400)));
+        }
+        let i = &self.inner;
+        let replies = {
+            let mut t = i.term.borrow_mut();
+            t.feed(data);
+            t.take_pty_replies()
+        };
+        let muted = i.mute_until.get().is_some_and(|t| std::time::Instant::now() < t);
+        if !replies.is_empty() && !muted {
+            self.send(&replies);
+        }
+        i.dirty.set(true);
+        if i.term.borrow().is_vi() {
+            self.refresh_vi_ui();
+        }
+    }
+
+    /// Feeds bytes without a session, for harnesses that draw without a daemon.
+    #[doc(hidden)]
+    pub fn feed_raw(&self, data: &[u8]) {
+        self.inner.term.borrow_mut().feed(data);
+        self.inner.dirty.set(true);
+    }
+
+    pub fn on_exit(&self, terminal_id: &str, code: i32) {
+        if self.terminal_id().as_deref() != Some(terminal_id) {
+            return;
+        }
+        self.inner.term.borrow_mut().feed(format!("\r\n[process exited: {code}; press a key to restart]\r\n").as_bytes());
+        self.inner.exited.set(true);
+        self.inner.dirty.set(true);
+    }
+
+    fn send(&self, bytes: &[u8]) {
+        if let (Some(id), Some(s)) = (self.terminal_id(), self.inner.session.borrow().as_ref()) {
+            s.client.terminal_input(&id, bytes);
+        }
+    }
+
+    // ---- size and drawing ----
+
+    fn on_resize(&self, w: i32, h: i32) {
+        let i = &self.inner;
+        i.px.set((w, h));
+        let Some(m) = i.renderer.borrow().as_ref().map(|r| r.fonts.metrics) else { return };
+        let cols = (w as u32 / m.cell_w).clamp(2, 1000) as u16;
+        let rows = (h as u32 / m.cell_h).clamp(2, 1000) as u16;
+        if (cols, rows) != i.size.get() {
+            i.size.set((cols, rows));
+            i.term.borrow_mut().resize(cols, rows);
+            if i.opened.get() {
+                if let (Some(id), Some(s)) = (self.terminal_id(), i.session.borrow().as_ref()) {
+                    s.client.terminal_resize(&id, cols, rows);
+                }
+            }
+            i.dirty.set(true);
+        }
+        self.maybe_open();
+    }
+
+    fn render(&self) {
+        let i = &self.inner;
+        let mut r = i.renderer.borrow_mut();
+        let Some(r) = r.as_mut() else { return };
+        let grid = i.term.borrow_mut().snapshot();
+        let (w, h) = i.px.get();
+        let vi = i.term.borrow().is_vi();
+        let pal = i.palette.borrow();
+        unsafe { r.draw(&grid, &pal, i.focused.get(), !vi, w, h) };
+        *i.grid.borrow_mut() = Some(grid);
+        drop(pal);
+        if vi {
+            self.update_vi_left();
+        }
+    }
+
+    pub fn set_theme(&self, theme: &Theme) {
+        let i = &self.inner;
+        *i.palette.borrow_mut() = theme.terminal.clone();
+        i.term.borrow_mut().set_palette(&theme.terminal);
+        i.dirty.set(true);
+    }
+
+    // ---- keys ----
+
+    pub fn released(&self) -> bool {
+        self.inner.released.get()
+    }
+
+    pub fn set_released(&self, v: bool) {
+        self.inner.released.set(v);
+    }
+
+    pub fn grab_focus(&self) {
+        self.inner.released.set(false);
+        self.inner.area.grab_focus();
+    }
+
+    pub fn has_focus(&self) -> bool {
+        self.inner.area.has_focus()
+    }
+
+    fn key_pressed(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
+        let i = &self.inner;
+        if i.released.get() {
+            return false;
+        }
+        use gdk::ModifierType as M;
+        let ctrl_shift = state.contains(M::CONTROL_MASK | M::SHIFT_MASK);
+        let is_letter = |c: char| key.to_unicode().is_some_and(|k| k.eq_ignore_ascii_case(&c));
+        if ctrl_shift && is_letter('v') {
+            self.paste();
+            return true;
+        }
+        if ctrl_shift && is_letter('c') {
+            return true;
+        }
+        let Some(tk) = term_key(key, state) else { return false };
+        if i.term.borrow().is_vi() {
+            *i.flash.borrow_mut() = None;
+            let outcome = i.term.borrow_mut().vi_key(&tk);
+            match outcome {
+                ViOutcome::Copy(text) => {
+                    let n = text.lines().count().max(1);
+                    i.area.clipboard().set_text(&text);
+                    *i.flash.borrow_mut() = Some(format!("copied {n} line{}", if n == 1 { "" } else { "s" }));
+                }
+                ViOutcome::Exit | ViOutcome::None => {}
+            }
+            i.dirty.set(true);
+            self.refresh_vi_ui();
+            return true;
+        }
+        if i.exited.get() {
+            i.opened.set(false);
+            self.reset_screen();
+            self.maybe_open();
+            return true;
+        }
+        let bytes = {
+            let mut t = i.term.borrow_mut();
+            t.scroll_to_bottom();
+            t.encode_key(&tk)
+        };
+        if !bytes.is_empty() {
+            self.send(&bytes);
+        }
+        i.dirty.set(true);
+        true
+    }
+
+    fn paste(&self) {
+        let t = self.clone();
+        self.inner.area.clipboard().read_text_async(None::<&gtk::gio::Cancellable>, move |r| {
+            if let Ok(Some(text)) = r {
+                let bytes = t.inner.term.borrow_mut().paste(text.as_str());
+                t.send(&bytes);
+            }
+        });
+    }
+
+    // ---- vi mode ----
+
+    pub fn is_vi(&self) -> bool {
+        self.inner.term.borrow().is_vi()
+    }
+
+    pub fn toggle_vi(&self) -> bool {
+        let on = self.inner.term.borrow_mut().toggle_vi();
+        *self.inner.flash.borrow_mut() = None;
+        self.inner.dirty.set(true);
+        self.refresh_vi_ui();
+        on
+    }
+
+    /// Selected rows (or chars on one row) of the last drawn grid.
+    fn selection_summary(&self) -> Option<String> {
+        let g = self.inner.grid.borrow();
+        let g = g.as_ref()?;
+        let cols = g.cols as usize;
+        let mut lines = 0;
+        let mut chars = 0;
+        for row in g.cells.chunks(cols) {
+            let n = row.iter().filter(|c| c.selected && c.width != 0).count();
+            if n > 0 {
+                lines += 1;
+                chars += n;
+            }
+        }
+        match lines {
+            0 => None,
+            1 => Some(format!("{chars} chars")),
+            n => Some(format!("{n} lines")),
+        }
+    }
+
+    pub fn status_text(&self) -> Option<String> {
+        let i = &self.inner;
+        let view = i.term.borrow().vi_state()?;
+        let mut s = format!("-- {} --", view.mode);
+        if let Some(sr) = &view.search {
+            if let Some(input) = &sr.input {
+                s += &format!("  {}{}", if sr.forward { '/' } else { '?' }, input);
+                return Some(s);
+            }
+        }
+        if view.mode != "VI" {
+            if let Some(sel) = self.selection_summary() {
+                s += &format!("  {}", sel);
+            }
+        }
+        if let Some(sr) = view.search.as_ref().filter(|s| !s.query.is_empty()) {
+            let cur = sr.current.map(|c| c.to_string()).unwrap_or_else(|| "-".into());
+            s += &format!("  {}{}  {}/{}", if sr.forward { '/' } else { '?' }, sr.query, cur, sr.total);
+        }
+        if let Some(f) = i.flash.borrow().as_ref() {
+            s += &format!("  {f}");
+        }
+        Some(s)
+    }
+
+    fn refresh_vi_ui(&self) {
+        let i = &self.inner;
+        let on = i.term.borrow().is_vi();
+        i.vi_bar.set_visible(on);
+        i.vi_badge.set_visible(on);
+        i.vi_note.set_visible(on);
+        if on {
+            self.update_vi_left();
+        }
+    }
+
+    fn update_vi_left(&self) {
+        let i = &self.inner;
+        eprintln!("DBG root {} area {} bar {} vis {} mapped {} bar_y {:?}", i.root.height(), i.area.height(), i.vi_bar.height(), i.vi_bar.is_visible(), i.vi_bar.is_mapped(), i.vi_bar.compute_bounds(&i.root));
+        if let Some(s) = self.status_text() {
+            if self.inner.vi_left.text() != s {
+                self.inner.vi_left.set_text(&s);
+            }
+        }
+    }
+}
+
+fn tilde(p: &str) -> String {
+    match std::env::var("HOME") {
+        Ok(h) if !h.is_empty() && p.starts_with(&h) => format!("~{}", &p[h.len()..]),
+        _ => p.to_string(),
+    }
+}
+
+/// GDK key event to the terminal's key description; None for bare modifiers
+/// and keys the terminal has no name for.
+pub fn term_key(key: gdk::Key, state: gdk::ModifierType) -> Option<TermKey> {
+    use gdk::Key as K;
+    use gdk::ModifierType as M;
+    let named = match key {
+        K::Return | K::KP_Enter | K::ISO_Enter => Some("Enter"),
+        K::BackSpace => Some("Backspace"),
+        K::Tab | K::ISO_Left_Tab => Some("Tab"),
+        K::Escape => Some("Escape"),
+        K::Up | K::KP_Up => Some("Up"),
+        K::Down | K::KP_Down => Some("Down"),
+        K::Left | K::KP_Left => Some("Left"),
+        K::Right | K::KP_Right => Some("Right"),
+        K::Home | K::KP_Home => Some("Home"),
+        K::End | K::KP_End => Some("End"),
+        K::Page_Up | K::KP_Page_Up => Some("PageUp"),
+        K::Page_Down | K::KP_Page_Down => Some("PageDown"),
+        K::Insert | K::KP_Insert => Some("Insert"),
+        K::Delete | K::KP_Delete => Some("Delete"),
+        K::space | K::KP_Space => Some("Space"),
+        _ => None,
+    };
+    let fkey = [K::F1, K::F2, K::F3, K::F4, K::F5, K::F6, K::F7, K::F8, K::F9, K::F10, K::F11, K::F12]
+        .iter()
+        .position(|k| *k == key)
+        .map(|n| format!("F{}", n + 1));
+    let ctrl = state.contains(M::CONTROL_MASK);
+    let alt = state.contains(M::ALT_MASK);
+    let shift = state.contains(M::SHIFT_MASK) || key == K::ISO_Left_Tab;
+    let sup = state.contains(M::SUPER_MASK);
+    let mut tk = if let Some(n) = named {
+        let mut t = TermKey::new(n);
+        t.shift = shift;
+        if n == "Space" && !ctrl && !alt {
+            t = t.with_text(" ");
+        }
+        t
+    } else if let Some(n) = fkey {
+        let mut t = TermKey::new(&n);
+        t.shift = shift;
+        t
+    } else {
+        let c = key.to_unicode().filter(|c| !c.is_control())?;
+        let s = c.to_string();
+        let mut t = TermKey::new(&s);
+        if !ctrl && !alt {
+            t = t.with_text(&s);
+        }
+        t
+    };
+    tk.ctrl = ctrl;
+    tk.alt = alt;
+    tk.super_ = sup;
+    Some(tk)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gdk::ModifierType as M;
+
+    #[test]
+    fn plain_char_carries_text() {
+        let k = term_key(gdk::Key::a, M::empty()).unwrap();
+        assert_eq!((k.name.as_str(), k.text.as_deref(), k.ctrl, k.shift), ("a", Some("a"), false, false));
+    }
+
+    #[test]
+    fn shifted_char_is_as_typed() {
+        let k = term_key(gdk::Key::A, M::SHIFT_MASK).unwrap();
+        assert_eq!(k.name, "A");
+        assert!(!k.shift);
+    }
+
+    #[test]
+    fn ctrl_letter_has_no_text() {
+        let k = term_key(gdk::Key::c, M::CONTROL_MASK).unwrap();
+        assert_eq!((k.name.as_str(), k.text, k.ctrl), ("c", None, true));
+    }
+
+    #[test]
+    fn named_keys() {
+        assert_eq!(term_key(gdk::Key::Return, M::empty()).unwrap().name, "Enter");
+        assert_eq!(term_key(gdk::Key::Page_Up, M::empty()).unwrap().name, "PageUp");
+        let t = term_key(gdk::Key::ISO_Left_Tab, M::SHIFT_MASK).unwrap();
+        assert_eq!((t.name.as_str(), t.shift), ("Tab", true));
+        let s = term_key(gdk::Key::space, M::empty()).unwrap();
+        assert_eq!((s.name.as_str(), s.text.as_deref()), ("Space", Some(" ")));
+        assert_eq!(term_key(gdk::Key::F5, M::empty()).unwrap().name, "F5");
+    }
+
+    #[test]
+    fn modifiers_alone_are_ignored() {
+        assert!(term_key(gdk::Key::Shift_L, M::SHIFT_MASK).is_none());
+        assert!(term_key(gdk::Key::Control_L, M::CONTROL_MASK).is_none());
+    }
+}

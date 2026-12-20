@@ -1,0 +1,1469 @@
+//! Application state: hosts and their clients, the screens, and the event pump.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+use gtk4 as gtk;
+use gtk::glib;
+use gtk::prelude::*;
+use picode_core::client::{
+    Client, ClientEvent, ClientListener, ConnectionState, CreateSession, HostKind, HostList, UiRequest,
+    UiResponse,
+};
+use picode_core::config::{Config, ConfigWatcher};
+use picode_core::inbox::InboxModel;
+use picode_core::keymap::{Key, KeyState, Keymap, WhichKeyEntry};
+use picode_core::paths::Paths;
+use picode_core::theme::ThemeSet;
+use picode_protocol::{PanelLayout, SessionMode};
+
+use crate::panel::{Panel, PanelCtx};
+use crate::theme;
+use crate::ui::{
+    self, chat::ChatView, composer::PillSpec, confirm::Confirm, help::Help, hosts::HostRowData,
+    hosts::HostsView, inbox::mode_name, inbox::InboxView, newsession::BranchChoice, newsession::NewView,
+    picker::Item, statusbar::StatusBar, whichkey::WhichKey,
+};
+
+pub enum Msg {
+    Client(usize, ClientEvent),
+    Config(Config),
+    Branches { folder: String, current: Option<String>, branches: Vec<String> },
+}
+
+struct Pump {
+    idx: usize,
+    tx: async_channel::Sender<Msg>,
+}
+
+impl ClientListener for Pump {
+    fn on_event(&self, event: ClientEvent) {
+        let _ = self.tx.send_blocking(Msg::Client(self.idx, event));
+    }
+}
+
+pub struct HostEntry {
+    pub client: Arc<Client>,
+    pub name: String,
+    pub group: String,
+    pub kind: HostKind,
+    pub conn: RefCell<ConnectionState>,
+    pub platform: RefCell<Option<String>>,
+    pub host_name: RefCell<Option<String>>,
+    pub last_seen: Cell<Option<SystemTime>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum View {
+    Hosts,
+    Session,
+    New,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pane {
+    Hosts,
+    Inbox,
+    Chat,
+    Composer,
+    AskInput,
+    NewPills,
+    NewComposer,
+    Picker,
+    Panel,
+}
+
+pub struct State {
+    pub view: View,
+    pub host: Option<usize>,
+    pub session: Option<String>,
+    pub pending_create: Option<String>,
+    pub dismissed: HashSet<String>,
+    pub layout_ready: bool,
+    pub opened_at: Option<Instant>,
+    pub trace_blocks: Option<Instant>,
+    pub flash: Option<(String, Instant)>,
+    pub layout_applying: bool,
+}
+
+pub struct App {
+    pub window: gtk::ApplicationWindow,
+    pub paths: Paths,
+    pub keymap: Arc<Keymap>,
+    pub keystate: RefCell<KeyState>,
+    pub pending_keys: RefCell<Option<(Vec<Key>, Vec<WhichKeyEntry>)>>,
+    pub which_gen: Cell<u64>,
+    pub themes: RefCell<ThemeSet>,
+    pub hosts: Vec<HostEntry>,
+    pub tx: async_channel::Sender<Msg>,
+    pub st: RefCell<State>,
+    pub model: RefCell<InboxModel>,
+
+    main_stack: gtk::Stack,
+    right_stack: gtk::Stack,
+    pub hosts_view: HostsView,
+    pub inbox: InboxView,
+    pub chat: ChatView,
+    pub newv: NewView,
+    pub panel: Panel,
+    pub paned: gtk::Paned,
+    chat_col: gtk::Box,
+    host_pill: gtk::Box,
+    pill_name: gtk::Label,
+    pill_group: gtk::Label,
+    top_right: gtk::Label,
+    pub status: StatusBar,
+    pub whichkey: WhichKey,
+    pub confirm: Confirm,
+    pub help: Help,
+    watcher: RefCell<Option<ConfigWatcher>>,
+}
+
+fn trace(msg: &str) {
+    if std::env::var_os("PICODE_TRACE").is_some() {
+        eprintln!("[picode] {msg}");
+    }
+}
+
+impl App {
+    pub fn start(application: &gtk::Application, paths: Paths) {
+        theme::init();
+        let config = Config::load(&paths);
+        let themes = ThemeSet::load(&paths);
+        let th = themes.resolve(&config.theme);
+        theme::apply(&th);
+
+        let (keymap, warnings) = Keymap::load(&paths);
+        let keymap = Arc::new(keymap);
+        let (tx, rx) = async_channel::unbounded::<Msg>();
+
+        let list = HostList::load(&paths);
+        let mut hosts = vec![];
+        for (idx, cfg) in list.hosts.iter().enumerate() {
+            let client = Arc::new(Client::connect(cfg.clone(), &paths, Arc::new(Pump { idx, tx: tx.clone() })));
+            hosts.push(HostEntry {
+                client,
+                name: cfg.name.clone(),
+                group: cfg.group.clone(),
+                kind: cfg.kind.clone(),
+                conn: RefCell::new(ConnectionState::Connecting),
+                platform: RefCell::new(None),
+                host_name: RefCell::new(None),
+                last_seen: Cell::new(None),
+            });
+        }
+
+        // Widgets.
+        let window = gtk::ApplicationWindow::builder()
+            .application(application)
+            .title("picode")
+            .default_width(1440)
+            .default_height(900)
+            .build();
+        let panel = Panel::new();
+        panel.set_theme(&th);
+        let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
+        let chat = ChatView::new();
+        let chat_col = ui::vbox(0);
+        chat_col.set_hexpand(true);
+        chat_col.append(&chat.root);
+        paned.set_start_child(Some(&chat_col));
+        paned.set_end_child(Some(&panel.widget()));
+        paned.set_resize_start_child(true);
+        paned.set_resize_end_child(false);
+        paned.set_shrink_start_child(true);
+        paned.set_shrink_end_child(true);
+        paned.set_wide_handle(false);
+        let newv = NewView::new();
+        let right_stack = gtk::Stack::new();
+        right_stack.set_hexpand(true);
+        right_stack.add_named(&paned, Some("chat"));
+        right_stack.add_named(&newv.root, Some("new"));
+        let inbox = InboxView::new();
+        let session_page = ui::hbox(0);
+        session_page.append(&inbox.root);
+        session_page.append(&right_stack);
+        let hosts_view = HostsView::new();
+        let main_stack = gtk::Stack::new();
+        main_stack.set_vexpand(true);
+        main_stack.add_named(&hosts_view.root, Some("hosts"));
+        main_stack.add_named(&session_page, Some("session"));
+
+        let top = ui::hbox(14);
+        top.add_css_class("topbar");
+        top.append(&ui::label("\u{25a3}  picode", &["logo"]));
+        let host_pill = ui::hbox(8);
+        host_pill.add_css_class("host-pill");
+        let pill_dot = ui::dot(None, false);
+        pill_dot.remove_css_class("dot-idle");
+        pill_dot.add_css_class("dot-online");
+        let pill_name = ui::label("", &["strong"]);
+        let pill_group = ui::label("", &["muted"]);
+        host_pill.append(&pill_dot);
+        host_pill.append(&pill_name);
+        host_pill.append(&pill_group);
+        host_pill.append(&ui::kbd("Space h"));
+        host_pill.set_visible(false);
+        top.append(&host_pill);
+        top.append(&ui::spacer());
+        let top_right = ui::label("", &["muted"]);
+        top.append(&top_right);
+
+        let status = StatusBar::new();
+        let whichkey = WhichKey::new();
+        let confirm = Confirm::new();
+        let help = Help::new();
+        help.fill(&keymap);
+
+        let body = ui::vbox(0);
+        body.append(&top);
+        body.append(&main_stack);
+        body.append(&status.root);
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&body));
+        overlay.add_overlay(&whichkey.root);
+        overlay.add_overlay(&confirm.root);
+        overlay.add_overlay(&help.root);
+        window.set_child(Some(&overlay));
+
+        let app = Rc::new(App {
+            window,
+            paths: paths.clone(),
+            keystate: RefCell::new(KeyState::new(keymap.clone())),
+            keymap,
+            pending_keys: RefCell::new(None),
+            which_gen: Cell::new(0),
+            themes: RefCell::new(themes),
+            hosts,
+            tx: tx.clone(),
+            st: RefCell::new(State {
+                view: View::Hosts,
+                host: None,
+                session: None,
+                pending_create: None,
+                dismissed: HashSet::new(),
+                layout_ready: false,
+                opened_at: None,
+                trace_blocks: None,
+                flash: None,
+                layout_applying: false,
+            }),
+            model: RefCell::new(InboxModel::new()),
+            main_stack,
+            right_stack,
+            hosts_view,
+            inbox,
+            chat,
+            newv,
+            panel,
+            paned,
+            chat_col,
+            host_pill,
+            pill_name,
+            pill_group,
+            top_right,
+            status,
+            whichkey,
+            confirm,
+            help,
+            watcher: RefCell::new(None),
+        });
+        app.wire();
+        crate::keys::install(&app);
+
+        // Event pump: one batch per wake-up, so a burst of stream events costs one resync.
+        {
+            let app = app.clone();
+            glib::spawn_future_local(async move {
+                while let Ok(first) = rx.recv().await {
+                    let mut batch = vec![first];
+                    while let Ok(m) = rx.try_recv() {
+                        batch.push(m);
+                    }
+                    app.on_batch(batch);
+                }
+            });
+        }
+        {
+            let tx = tx.clone();
+            let paths = paths.clone();
+            *app.watcher.borrow_mut() = Some(ConfigWatcher::spawn(paths, move |c| {
+                let _ = tx.send_blocking(Msg::Config(c));
+            }));
+        }
+        for w in warnings {
+            log::warn!("keymap: {w}");
+            app.flash(&format!("keymap: {w}"));
+        }
+        for w in list.warnings {
+            log::warn!("hosts: {w}");
+        }
+
+        app.show_hosts();
+        app.window.present();
+        // Park the panel divider at ~580 px once the window has a size.
+        {
+            let done = Cell::new(false);
+            let app2 = app.clone();
+            app.paned.add_tick_callback(move |p, _| {
+                if !done.get() && p.width() > 300 {
+                    done.set(true);
+                    p.set_position((p.width() - 580).max(p.width() / 2));
+                    let _ = &app2;
+                    return glib::ControlFlow::Break;
+                }
+                glib::ControlFlow::Continue
+            });
+        }
+        {
+            let weak = Rc::downgrade(&app);
+            glib::timeout_add_local(Duration::from_secs(1), move || {
+                let Some(app) = weak.upgrade() else { return glib::ControlFlow::Break };
+                if app.st.borrow().flash.is_some() {
+                    app.update_status();
+                }
+                glib::ControlFlow::Continue
+            });
+        }
+        // Age text and "seen" times move on their own.
+        {
+            let weak = Rc::downgrade(&app);
+            glib::timeout_add_local(Duration::from_secs(30), move || {
+                let Some(app) = weak.upgrade() else { return glib::ControlFlow::Break };
+                app.refresh_hosts();
+                app.refresh_inbox();
+                glib::ControlFlow::Continue
+            });
+        }
+    }
+
+    fn weak(self: &Rc<Self>) -> Weak<App> {
+        Rc::downgrade(self)
+    }
+
+    fn wire(self: &Rc<Self>) {
+        let w = self.weak();
+        self.hosts_view.connect_activate({
+            let w = w.clone();
+            move |i| {
+                if let Some(a) = w.upgrade() {
+                    a.open_host(i);
+                }
+            }
+        });
+        self.inbox.connect_click({
+            let w = w.clone();
+            move |id| {
+                if let Some(a) = w.upgrade() {
+                    a.inbox.set_cursor(&id);
+                    a.open_session(&id);
+                }
+            }
+        });
+        self.chat.composer.connect_send({
+            let w = w.clone();
+            move |text| {
+                if let Some(a) = w.upgrade() {
+                    a.send_prompt(&text);
+                }
+            }
+        });
+        self.chat.ask.connect_answer({
+            let w = w.clone();
+            move |req, resp| {
+                if let Some(a) = w.upgrade() {
+                    a.answer_ask(req, resp);
+                }
+            }
+        });
+        self.newv.composer.connect_send({
+            let w = w.clone();
+            move |text| {
+                if let Some(a) = w.upgrade() {
+                    a.start_session(&text);
+                }
+            }
+        });
+        self.newv.composer.connect_tab_start({
+            let w = w.clone();
+            move || {
+                if let Some(a) = w.upgrade() {
+                    a.new_focus_pills(Some(0));
+                }
+            }
+        });
+        // Panel: confirm dialogs, layout persistence.
+        self.panel.set_confirm({
+            let w = w.clone();
+            move |msg, cb| {
+                if let Some(a) = w.upgrade() {
+                    a.confirm.ask(msg, cb);
+                } else {
+                    cb(false);
+                }
+            }
+        });
+        self.panel.connect_layout_changed({
+            let w = w.clone();
+            move |layout| {
+                if let Some(a) = w.upgrade() {
+                    a.layout_changed(layout);
+                }
+            }
+        });
+        // Pane focus by click.
+        for (root, target) in [
+            (self.inbox.root.clone().upcast::<gtk::Widget>(), self.inbox.focus.clone().upcast::<gtk::Widget>()),
+            (self.chat.focus.clone().upcast(), self.chat.focus.clone().upcast()),
+        ] {
+            let g = gtk::GestureClick::new();
+            g.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let w = w.clone();
+            g.connect_pressed(move |_, _, _, _| {
+                target.grab_focus();
+                if let Some(a) = w.upgrade() {
+                    a.update_status();
+                }
+            });
+            root.add_controller(g);
+        }
+        self.window.connect_focus_widget_notify({
+            let w = w.clone();
+            move |_| {
+                if let Some(a) = w.upgrade() {
+                    a.update_status();
+                }
+            }
+        });
+        self.window.connect_is_active_notify({
+            let w = w.clone();
+            move |_| {
+                if let Some(a) = w.upgrade() {
+                    a.report_activity();
+                }
+            }
+        });
+    }
+
+    // ----- small accessors -----
+
+    pub fn cur_client(&self) -> Option<Arc<Client>> {
+        let h = self.st.borrow().host?;
+        Some(self.hosts[h].client.clone())
+    }
+
+    pub fn cur_session(&self) -> Option<String> {
+        self.st.borrow().session.clone()
+    }
+
+    pub fn view(&self) -> View {
+        self.st.borrow().view
+    }
+
+    pub fn flash(&self, msg: &str) {
+        self.st.borrow_mut().flash = Some((msg.to_string(), Instant::now()));
+        self.update_status();
+    }
+
+    // ----- hosts -----
+
+    pub fn refresh_hosts(&self) {
+        let mut rows = vec![];
+        for (i, h) in self.hosts.iter().enumerate() {
+            let conn = h.conn.borrow().clone();
+            let (online, note) = match &conn {
+                ConnectionState::Connected => (true, None),
+                ConnectionState::Unsupported { reason } => (false, Some(reason.clone())),
+                _ => (false, None),
+            };
+            let counts = if online { h.client.inbox().counts() } else { Default::default() };
+            let platform = h.platform.borrow().clone().map(|p| pretty_platform(&p));
+            let transport = match &h.kind {
+                HostKind::Local { .. } => "unix socket",
+                HostKind::Direct { .. } => "direct",
+                HostKind::Relay { .. } => "relay",
+            };
+            let mut parts: Vec<String> = vec![];
+            if matches!(h.kind, HostKind::Local { .. }) {
+                parts.push("This machine".into());
+            }
+            if let Some(p) = platform {
+                parts.push(p);
+            }
+            parts.push(transport.into());
+            if !online && note.is_none() {
+                parts.push("offline".into());
+            }
+            let seen = match (&conn, h.last_seen.get()) {
+                (ConnectionState::Connected, _) => "now".to_string(),
+                (_, Some(t)) => format!(
+                    "seen {} ago",
+                    ui::ago(SystemTime::now().duration_since(t).map(|d| d.as_secs_f64()).unwrap_or(0.0))
+                ),
+                (ConnectionState::Connecting, None) => "connecting".into(),
+                _ => String::new(),
+            };
+            rows.push(HostRowData {
+                index: i,
+                name: h.name.clone(),
+                group: h.group.clone(),
+                where_text: parts.join(" \u{b7} "),
+                online,
+                need: counts.needs_you,
+                running: counts.running,
+                seen,
+                note,
+            });
+        }
+        self.hosts_view.set(rows);
+        self.update_top();
+        self.update_status();
+    }
+
+    pub fn show_hosts(self: &Rc<Self>) {
+        self.leave_session_view();
+        self.st.borrow_mut().view = View::Hosts;
+        self.main_stack.set_visible_child_name("hosts");
+        self.refresh_hosts();
+        if let Some(h) = self.st.borrow().host {
+            self.hosts_view.select_host(h);
+        }
+        self.hosts_view.root.grab_focus();
+        self.report_activity();
+        self.update_top();
+        self.update_status();
+    }
+
+    pub fn open_host(self: &Rc<Self>, idx: usize) {
+        let Some(h) = self.hosts.get(idx) else { return };
+        if let ConnectionState::Unsupported { reason } = &*h.conn.borrow() {
+            self.flash(&reason.clone());
+            return;
+        }
+        if self.st.borrow().host != Some(idx) {
+            self.leave_session_view();
+            self.st.borrow_mut().host = Some(idx);
+            self.inbox.clear();
+            *self.model.borrow_mut() = InboxModel::new();
+        }
+        {
+            let mut s = self.st.borrow_mut();
+            s.view = View::Session;
+        }
+        self.main_stack.set_visible_child_name("session");
+        self.refresh_inbox();
+        if self.st.borrow().session.is_none() {
+            self.chat.show_session(false);
+        }
+        self.right_stack.set_visible_child_name("chat");
+        self.inbox.focus.grab_focus();
+        self.report_activity();
+        self.update_top();
+        self.update_status();
+    }
+
+    fn leave_session_view(&self) {
+        let (host, session) = {
+            let mut s = self.st.borrow_mut();
+            (s.host, s.session.take())
+        };
+        if let (Some(h), Some(id)) = (host, session) {
+            self.hosts[h].client.close_session(&id);
+            self.panel.set_session(None, empty_layout());
+            self.chat.transcript.reset();
+            self.chat.ask.set_request(None);
+            self.chat.show_session(false);
+            self.inbox.set_opened(None);
+        }
+        if let Some(h) = host {
+            self.hosts[h].client.set_activity(false, vec![]);
+        }
+    }
+
+    pub fn report_activity(&self) {
+        let Some(c) = self.cur_client() else { return };
+        let ids: Vec<String> = if self.view() == View::Session { self.cur_session().into_iter().collect() } else { vec![] };
+        c.set_activity(self.window.is_active(), ids);
+    }
+
+    // ----- inbox -----
+
+    pub fn refresh_inbox(&self) {
+        let Some(c) = self.cur_client() else { return };
+        let m = c.inbox();
+        self.inbox.set_model(&m);
+        *self.model.borrow_mut() = m;
+        self.update_header();
+        self.update_top();
+        self.update_status();
+    }
+
+    pub fn step_session(self: &Rc<Self>, forward: bool) {
+        let cur = self.cur_session().or_else(|| self.inbox.cursor_id());
+        let next = {
+            let m = self.model.borrow();
+            match &cur {
+                Some(id) => if forward { m.next(id) } else { m.prev(id) }.map(|r| r.id.clone()),
+                None => m.rows().first().map(|r| r.id.clone()),
+            }
+        };
+        if let Some(id) = next {
+            self.inbox.set_cursor(&id);
+            self.open_session(&id);
+        }
+    }
+
+    pub fn needs_you_jump(&self, forward: bool) {
+        let cur = self.inbox.cursor_id();
+        let id = {
+            let m = self.model.borrow();
+            if forward { m.next_needs_you(cur.as_deref()) } else { m.prev_needs_you(cur.as_deref()) }
+                .map(|r| r.id.clone())
+        };
+        if let Some(id) = id {
+            self.inbox.set_cursor(&id);
+        }
+    }
+
+    // ----- sessions -----
+
+    pub fn open_session(self: &Rc<Self>, id: &str) {
+        let Some(client) = self.cur_client() else { return };
+        let t0 = Instant::now();
+        let (prev, was_new) = {
+            let s = self.st.borrow();
+            (s.session.clone(), s.view == View::New)
+        };
+        if prev.as_deref() == Some(id) && !was_new {
+            self.focus_pane(Pane::Chat);
+            return;
+        }
+        if let Some(p) = prev {
+            client.close_session(&p);
+        }
+        {
+            let mut s = self.st.borrow_mut();
+            s.session = Some(id.to_string());
+            s.view = View::Session;
+            s.layout_ready = false;
+            s.opened_at = Some(t0);
+            s.trace_blocks = Some(t0);
+            s.pending_create = None;
+        }
+        self.inbox.set_draft(None);
+        client.open_session(id);
+        client.set_activity(self.window.is_active(), vec![id.to_string()]);
+        self.right_stack.set_visible_child_name("chat");
+        self.chat.transcript.reset();
+        self.chat.show_session(true);
+        self.chat.transcript.sync(&client.blocks(id));
+        self.chat.transcript.bottom();
+        self.inbox.set_opened(Some(id));
+        self.refresh_inbox();
+        self.refresh_composer_pills();
+        self.refresh_ask();
+        let cwd = self.session_cwd(id);
+        let local = matches!(self.hosts[self.st.borrow().host.unwrap_or(0)].kind, HostKind::Local { .. });
+        self.panel.set_session(
+            Some(PanelCtx { client: client.clone(), session_id: id.to_string(), cwd, local }),
+            empty_layout(),
+        );
+        self.measure_open(id, t0);
+        self.apply_maximized();
+        self.update_status();
+    }
+
+    fn measure_open(&self, id: &str, t0: Instant) {
+        if std::env::var_os("PICODE_TRACE").is_none() {
+            return;
+        }
+        trace(&format!("open {id}: {} blocks synced in {:.1} ms", self.chat.transcript.len(), t0.elapsed().as_secs_f64() * 1000.0));
+        let Some(surface) = self.window.surface() else { return };
+        let fc = surface.frame_clock();
+        let n = Rc::new(Cell::new(0));
+        let hid: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
+        let (fc2, hid2) = (fc.clone(), hid.clone());
+        let id = id.to_string();
+        let h = fc.connect_after_paint(move |_| {
+            n.set(n.get() + 1);
+            trace(&format!("open {id}: paint {} at {:.1} ms", n.get(), t0.elapsed().as_secs_f64() * 1000.0));
+            if n.get() >= 4 {
+                if let Some(h) = hid2.borrow_mut().take() {
+                    fc2.disconnect(h);
+                }
+            }
+        });
+        *hid.borrow_mut() = Some(h);
+    }
+
+    fn session_cwd(&self, id: &str) -> String {
+        if let Some(r) = self.model.borrow().get(id) {
+            return r.cwd.clone();
+        }
+        self.cur_client()
+            .and_then(|c| c.session_info(id))
+            .map(|i| i.cwd)
+            .unwrap_or_default()
+    }
+
+    pub fn close_session(self: &Rc<Self>) {
+        let (host, session) = {
+            let mut s = self.st.borrow_mut();
+            (s.host, s.session.take())
+        };
+        if let (Some(h), Some(id)) = (host, session) {
+            self.hosts[h].client.close_session(&id);
+            self.hosts[h].client.set_activity(self.window.is_active(), vec![]);
+        }
+        self.panel.set_session(None, empty_layout());
+        self.chat.transcript.reset();
+        self.chat.ask.set_request(None);
+        self.chat.show_session(false);
+        self.inbox.set_opened(None);
+        self.focus_pane(Pane::Inbox);
+        self.update_status();
+    }
+
+    pub fn update_header(&self) {
+        let Some(id) = self.cur_session() else { return };
+        let m = self.model.borrow();
+        match m.get(&id) {
+            Some(r) => {
+                let mut sub = ui::project_name(&r.cwd);
+                if let Some(b) = &r.branch {
+                    sub.push_str(&format!(" \u{b7} {b}"));
+                }
+                sub.push_str(&format!(" \u{b7} {} \u{b7} updated {} ago", mode_name(&r.mode), ui::age(r.updated_at)));
+                self.chat.set_header(&r.title, &sub);
+            }
+            None => self.chat.set_header("Starting\u{2026}", ""),
+        }
+    }
+
+    pub fn refresh_composer_pills(&self) {
+        let Some(id) = self.cur_session() else { return };
+        let m = self.model.borrow();
+        let model = self.cur_client().and_then(|c| c.session_info(&id)).and_then(|i| i.model);
+        let (cwd, branch, mode) = match m.get(&id) {
+            Some(r) => (r.cwd.clone(), r.branch.clone(), Some(mode_name(&r.mode))),
+            None => (String::new(), None, None),
+        };
+        let mut pills = vec![PillSpec { text: ui::tilde(&cwd), locked: true }];
+        if let Some(b) = branch {
+            pills.push(PillSpec { text: b, locked: false });
+        }
+        if let Some(mo) = mode {
+            pills.push(PillSpec { text: mo.into(), locked: true });
+        }
+        pills.push(PillSpec { text: format!("Model: {}", model.as_deref().unwrap_or("default")), locked: false });
+        self.chat.composer.set_pills(&pills);
+    }
+
+    pub fn sync_blocks(&self) {
+        let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
+        self.chat.transcript.sync(&c.blocks(&id));
+        if self.chat.transcript.len() > 0 {
+            let t0 = self.st.borrow_mut().trace_blocks.take();
+            if let Some(t0) = t0 {
+                self.measure_open(&id, t0);
+            }
+        }
+    }
+
+    pub fn send_prompt(&self, text: &str) {
+        let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
+        c.prompt(&id, text);
+        self.chat.composer.clear();
+        self.chat.transcript.bottom();
+    }
+
+    pub fn session_running(&self) -> bool {
+        let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return false };
+        c.session_info(&id).is_some_and(|i| i.running)
+            || self.model.borrow().get(&id).is_some_and(|r| r.state == picode_protocol::InboxState::Running)
+    }
+
+    pub fn abort_run(self: &Rc<Self>) {
+        if !self.session_running() {
+            return;
+        }
+        let w = self.weak();
+        self.confirm.ask(
+            "Abort the running turn?",
+            Box::new(move |yes| {
+                if let (true, Some(a)) = (yes, w.upgrade()) {
+                    if let (Some(c), Some(id)) = (a.cur_client(), a.cur_session()) {
+                        c.abort(&id);
+                    }
+                }
+            }),
+        );
+    }
+
+    pub fn resolve_target(&self, from_inbox: bool) -> Option<String> {
+        if from_inbox { self.inbox.cursor_id().or_else(|| self.cur_session()) } else { self.cur_session() }
+    }
+
+    // ----- ask -----
+
+    pub fn refresh_ask(&self) {
+        let req = match (self.cur_client(), self.cur_session()) {
+            (Some(c), Some(id)) => {
+                let st = self.st.borrow();
+                c.pending_ui(&id).into_iter().find(|r| !st.dismissed.contains(&r.request_id))
+            }
+            _ => None,
+        };
+        self.chat.ask.set_request(req);
+    }
+
+    pub fn ask_active(&self) -> bool {
+        self.view() == View::Session && self.cur_session().is_some() && self.chat.ask.request().is_some()
+    }
+
+    fn answer_ask(self: &Rc<Self>, req: UiRequest, resp: UiResponse) {
+        if let Some(c) = self.cur_client() {
+            c.respond_ui(&req.session_id, &req.request_id, resp);
+        }
+        self.st.borrow_mut().dismissed.insert(req.request_id);
+        self.refresh_ask();
+        if self.pane() == Pane::AskInput {
+            self.focus_pane(Pane::Chat);
+        }
+        self.update_status();
+    }
+
+    pub fn ask_later(&self) {
+        if let Some(r) = self.chat.ask.request() {
+            self.st.borrow_mut().dismissed.insert(r.request_id);
+            self.refresh_ask();
+        }
+    }
+
+    // ----- new session -----
+
+    pub fn open_new(self: &Rc<Self>) {
+        if self.view() == View::Hosts {
+            match self.hosts_view.cursor_host() {
+                Some(h) => self.open_host(h),
+                None => return,
+            }
+            if self.view() == View::Hosts {
+                return;
+            }
+        }
+        let Some(h) = self.st.borrow().host else { return };
+        let folder = self.default_folder();
+        {
+            let mut s = self.newv.st.borrow_mut();
+            s.folder = folder.clone();
+            s.branch = BranchChoice::Current;
+            s.current_branch = None;
+            s.branches.clear();
+            s.mode = SessionMode::Full;
+            s.pill = None;
+        }
+        self.newv.set_host(&self.hosts[h].name);
+        self.newv.composer.clear();
+        self.newv.refresh();
+        self.st.borrow_mut().view = View::New;
+        self.right_stack.set_visible_child_name("new");
+        self.inbox.set_draft(Some(format!("{} \u{b7} not started", ui::tilde(&folder))));
+        self.refresh_inbox();
+        self.fetch_branches(&folder);
+        self.focus_pane(Pane::NewComposer);
+        self.update_status();
+    }
+
+    fn default_folder(&self) -> String {
+        let m = self.model.borrow();
+        if let Some(r) = m.rows().into_iter().max_by(|a, b| a.updated_at.total_cmp(&b.updated_at)) {
+            return r.cwd.clone();
+        }
+        std::env::var("HOME").unwrap_or_else(|_| "/".into())
+    }
+
+    pub fn fetch_branches(&self, folder: &str) {
+        let Some(c) = self.cur_client() else { return };
+        let tx = self.tx.clone();
+        let f = folder.to_string();
+        let path = format!("/git/branches?cwd={}", urlencode(folder));
+        c.http(
+            "GET",
+            &path,
+            None,
+            Box::new(move |res| {
+                let (mut current, mut branches) = (None, vec![]);
+                if let Ok(r) = res {
+                    if r.status == 200 {
+                        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&r.body) {
+                            let b = &v["branches"];
+                            current = b["current"].as_str().map(String::from);
+                            if let Some(l) = b["local"].as_array() {
+                                branches = l.iter().filter_map(|x| x["name"].as_str().map(String::from)).collect();
+                            }
+                        }
+                    }
+                }
+                let _ = tx.send_blocking(Msg::Branches { folder: f, current, branches });
+            }),
+        );
+    }
+
+    pub fn new_focus_pills(&self, pill: Option<usize>) {
+        self.newv.st.borrow_mut().pill = pill;
+        self.newv.refresh();
+        match pill {
+            Some(_) => {
+                self.newv.focus.grab_focus();
+            }
+            None => self.newv.composer.grab(),
+        }
+        self.update_status();
+    }
+
+    pub fn new_pill_move(&self, d: i32) {
+        let cur = self.newv.st.borrow().pill.unwrap_or(0) as i32;
+        self.new_focus_pills(Some((cur + d).rem_euclid(4) as usize));
+    }
+
+    pub fn new_set_mode(&self, m: SessionMode) {
+        self.newv.st.borrow_mut().mode = m;
+        self.newv.refresh();
+        self.update_status();
+    }
+
+    pub fn new_cycle_mode(&self) {
+        let i = ui::newsession::mode_index(&self.newv.st.borrow().mode);
+        self.new_set_mode(ui::newsession::MODES[(i + 1) % 3].0.clone());
+    }
+
+    fn folder_candidates(&self) -> Vec<Item> {
+        let mut seen = HashSet::new();
+        let mut items = vec![];
+        let mut add = |path: String, detail: String, items: &mut Vec<Item>| {
+            if seen.insert(path.clone()) {
+                items.push(Item { label: ui::tilde(&path), detail, value: path });
+            }
+        };
+        {
+            let m = self.model.borrow();
+            let mut rows = m.rows();
+            rows.sort_by(|a, b| b.updated_at.total_cmp(&a.updated_at));
+            for r in rows {
+                add(r.cwd.clone(), r.branch.clone().unwrap_or_default(), &mut items);
+            }
+        }
+        let local = self.st.borrow().host.is_some_and(|h| matches!(self.hosts[h].kind, HostKind::Local { .. }));
+        if let (true, Ok(home)) = (local, std::env::var("HOME")) {
+            if let Ok(rd) = std::fs::read_dir(format!("{home}/Code")) {
+                let mut dirs: Vec<String> = rd
+                    .flatten()
+                    .filter(|e| e.path().is_dir() && !e.file_name().to_string_lossy().starts_with('.'))
+                    .map(|e| e.path().to_string_lossy().into_owned())
+                    .collect();
+                dirs.sort();
+                for d in dirs {
+                    add(d, String::new(), &mut items);
+                }
+            }
+        }
+        items
+    }
+
+    pub fn open_pill(self: &Rc<Self>) {
+        let Some(pill) = self.newv.st.borrow().pill else { return };
+        let w = self.weak();
+        match pill {
+            0 => {
+                let items = self.folder_candidates();
+                self.newv.picker.open("Folder", items, move |it| {
+                    if let Some(a) = w.upgrade() {
+                        {
+                            let mut s = a.newv.st.borrow_mut();
+                            s.folder = it.value.clone();
+                            s.branch = BranchChoice::Current;
+                            s.current_branch = None;
+                            s.branches.clear();
+                        }
+                        a.inbox.set_draft(Some(format!("{} \u{b7} not started", ui::tilde(&it.value))));
+                        a.refresh_inbox();
+                        a.fetch_branches(&it.value);
+                        a.after_pick();
+                    }
+                });
+            }
+            1 => {
+                let (cur, list) = {
+                    let s = self.newv.st.borrow();
+                    (s.current_branch.clone(), s.branches.clone())
+                };
+                let mut items = vec![Item {
+                    label: format!("new branch from {}", cur.as_deref().unwrap_or("HEAD")),
+                    detail: "worktree".into(),
+                    value: "\u{0}new".into(),
+                }];
+                for b in list {
+                    let is_cur = Some(&b) == cur.as_ref();
+                    items.push(Item { label: b.clone(), detail: if is_cur { "current".into() } else { "worktree".into() }, value: b });
+                }
+                self.newv.picker.open("Branch", items, move |it| {
+                    if let Some(a) = w.upgrade() {
+                        {
+                            let mut s = a.newv.st.borrow_mut();
+                            s.branch = if it.value == "\u{0}new" {
+                                BranchChoice::NewFrom
+                            } else if Some(&it.value) == s.current_branch.as_ref() {
+                                BranchChoice::Current
+                            } else {
+                                BranchChoice::Existing(it.value)
+                            };
+                        }
+                        a.after_pick();
+                    }
+                });
+            }
+            2 => {
+                let items = ui::newsession::MODES
+                    .iter()
+                    .map(|(_, n, _, f)| Item { label: (*n).into(), detail: (*f).into(), value: (*n).into() })
+                    .collect();
+                self.newv.picker.open("Mode", items, move |it| {
+                    if let Some(a) = w.upgrade() {
+                        if let Some((m, ..)) = ui::newsession::MODES.iter().find(|m| m.1 == it.value) {
+                            a.new_set_mode(m.clone());
+                        }
+                        a.after_pick();
+                    }
+                });
+            }
+            _ => self.flash("The model is pi's default for now"),
+        }
+        self.update_status();
+    }
+
+    fn after_pick(&self) {
+        self.newv.picker.close();
+        self.newv.refresh();
+        self.newv.focus.grab_focus();
+        self.update_status();
+    }
+
+    pub fn close_picker(&self) {
+        self.newv.picker.close();
+        self.newv.focus.grab_focus();
+        self.update_status();
+    }
+
+    fn start_session(self: &Rc<Self>, text: &str) {
+        let Some(c) = self.cur_client() else { return };
+        let (cwd, branch, worktree, mode) = {
+            let s = self.newv.st.borrow();
+            let (branch, worktree) = match &s.branch {
+                BranchChoice::Current => (None, false),
+                BranchChoice::Existing(b) => (Some(b.clone()), true),
+                BranchChoice::NewFrom => (Some(new_branch_name(text)), true),
+            };
+            (s.folder.clone(), branch, worktree, s.mode.clone())
+        };
+        let id = c.create_session(CreateSession {
+            cwd,
+            branch,
+            worktree,
+            mode,
+            prompt: text.to_string(),
+            title: None,
+        });
+        trace(&format!("create_session -> {id}"));
+        self.newv.composer.clear();
+        {
+            let mut s = self.st.borrow_mut();
+            s.pending_create = Some(id.clone());
+        }
+        self.flash("Starting session\u{2026}");
+        // The daemon may already list it.
+        self.try_open_pending();
+    }
+
+    fn try_open_pending(self: &Rc<Self>) {
+        let Some(id) = self.st.borrow().pending_create.clone() else { return };
+        let listed = self.model.borrow().get(&id).is_some();
+        if listed {
+            self.open_session(&id);
+            self.focus_pane(Pane::Chat);
+        }
+    }
+
+    pub fn leave_new(self: &Rc<Self>) {
+        self.newv.picker.close();
+        self.inbox.set_draft(None);
+        {
+            let mut s = self.st.borrow_mut();
+            s.view = View::Session;
+        }
+        self.right_stack.set_visible_child_name("chat");
+        self.refresh_inbox();
+        self.focus_pane(Pane::Inbox);
+    }
+
+    // ----- layout -----
+
+    fn layout_changed(&self, layout: PanelLayout) {
+        self.apply_maximized();
+        let s = self.st.borrow();
+        if s.layout_applying {
+            return;
+        }
+        let (Some(h), Some(id)) = (s.host, s.session.clone()) else { return };
+        // Until the stored layout arrived (or a second passed) the panel only
+        // has its empty default; saving that would wipe the real one.
+        let waited = s.opened_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500));
+        if s.layout_ready || waited {
+            self.hosts[h].client.set_panel_layout(&id, layout);
+        }
+    }
+
+    pub fn apply_maximized(&self) {
+        let max = self.panel.is_maximized() && self.view() == View::Session && self.cur_session().is_some();
+        self.chat_col.set_visible(!max);
+        self.inbox.root.set_visible(!max);
+    }
+
+    // ----- events -----
+
+    fn on_batch(self: &Rc<Self>, batch: Vec<Msg>) {
+        let cur = self.st.borrow().host;
+        let (mut resync, mut hosts_dirty, mut inbox_dirty, mut ask_dirty, mut pills_dirty) = (false, false, false, false, false);
+        for m in batch {
+            match m {
+                Msg::Client(i, ev) => {
+                    if Some(i) == cur {
+                        self.panel.on_client_event(&ev);
+                    }
+                    let host = &self.hosts[i];
+                    match ev {
+                        ClientEvent::Connection(s) => {
+                            if s == ConnectionState::Connected {
+                                host.last_seen.set(Some(SystemTime::now()));
+                            }
+                            *host.conn.borrow_mut() = s;
+                            hosts_dirty = true;
+                            if Some(i) == cur {
+                                inbox_dirty = true;
+                            }
+                        }
+                        ClientEvent::Welcome { host_name, platform, .. } => {
+                            *host.platform.borrow_mut() = Some(platform);
+                            *host.host_name.borrow_mut() = Some(host_name);
+                            host.last_seen.set(Some(SystemTime::now()));
+                            hosts_dirty = true;
+                        }
+                        ClientEvent::Inbox => {
+                            hosts_dirty = true;
+                            if Some(i) == cur {
+                                inbox_dirty = true;
+                                ask_dirty = true;
+                            }
+                        }
+                        ClientEvent::Session { session_id, .. } => {
+                            if Some(i) == cur && self.cur_session().as_deref() == Some(session_id.as_str()) {
+                                resync = true;
+                            }
+                        }
+                        ClientEvent::SessionInfo(info) => {
+                            if Some(i) == cur && self.cur_session().as_deref() == Some(info.id.as_str()) {
+                                pills_dirty = true;
+                            }
+                        }
+                        ClientEvent::UiRequest(_) | ClientEvent::UiClosed { .. } => {
+                            if Some(i) == cur {
+                                ask_dirty = true;
+                            }
+                        }
+                        ClientEvent::PanelLayout { session_id, layout } => {
+                            if Some(i) == cur && self.cur_session().as_deref() == Some(session_id.as_str()) {
+                                self.apply_layout(layout);
+                            }
+                        }
+                        ClientEvent::SessionCreated { session_id, .. } => {
+                            if Some(i) == cur && self.st.borrow().pending_create.as_deref() == Some(session_id.as_str()) {
+                                self.refresh_inbox();
+                                self.open_session(&session_id);
+                                self.focus_pane(Pane::Chat);
+                            }
+                        }
+                        ClientEvent::Error { message, .. } => {
+                            if Some(i) == cur {
+                                self.flash(&message);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Msg::Config(c) => self.apply_config(&c),
+                Msg::Branches { folder, current, branches } => {
+                    let same = self.newv.st.borrow().folder == folder;
+                    if same {
+                        {
+                            let mut s = self.newv.st.borrow_mut();
+                            s.current_branch = current;
+                            s.branches = branches;
+                        }
+                        self.newv.refresh();
+                    }
+                }
+            }
+        }
+        if resync {
+            self.sync_blocks();
+        }
+        if hosts_dirty {
+            self.refresh_hosts();
+        }
+        if inbox_dirty {
+            self.refresh_inbox();
+            self.try_open_pending();
+            pills_dirty = true;
+        }
+        if pills_dirty {
+            self.refresh_composer_pills();
+        }
+        if ask_dirty {
+            self.refresh_ask();
+        }
+        self.update_status();
+    }
+
+    fn apply_layout(&self, layout: PanelLayout) {
+        let mut first = false;
+        {
+            let mut s = self.st.borrow_mut();
+            if !s.layout_ready {
+                s.layout_ready = true;
+                s.layout_applying = true;
+                first = true;
+            }
+        }
+        if !first {
+            return;
+        }
+        if let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) {
+            let cwd = self.session_cwd(&id);
+            let local = matches!(self.hosts[self.st.borrow().host.unwrap_or(0)].kind, HostKind::Local { .. });
+            self.panel.set_session(Some(PanelCtx { client: c, session_id: id, cwd, local }), layout);
+        }
+        self.st.borrow_mut().layout_applying = false;
+        self.apply_maximized();
+    }
+
+    fn apply_config(&self, c: &Config) {
+        let set = ThemeSet::load(&self.paths);
+        let th = set.resolve(&c.theme);
+        trace(&format!("theme -> {}", th.id));
+        theme::apply(&th);
+        self.panel.set_theme(&th);
+        *self.themes.borrow_mut() = set;
+    }
+
+    // ----- focus, status -----
+
+    pub fn pane(&self) -> Pane {
+        let focus = gtk::prelude::GtkWindowExt::focus(&self.window);
+        let inside = |root: &gtk::Widget| focus.as_ref().is_some_and(|w| w == root || w.is_ancestor(root));
+        match self.view() {
+            View::Hosts => Pane::Hosts,
+            View::New => {
+                if inside(self.inbox.root.upcast_ref()) {
+                    Pane::Inbox
+                } else if self.newv.picker.is_open() {
+                    Pane::Picker
+                } else if inside(self.newv.composer.view.upcast_ref()) {
+                    Pane::NewComposer
+                } else {
+                    Pane::NewPills
+                }
+            }
+            View::Session => {
+                if inside(&self.panel.widget()) {
+                    Pane::Panel
+                } else if inside(self.chat.composer.view.upcast_ref()) {
+                    Pane::Composer
+                } else if self.chat.ask.text_widget().is_some_and(|t| inside(&t)) {
+                    Pane::AskInput
+                } else if inside(self.chat.root.upcast_ref()) {
+                    Pane::Chat
+                } else {
+                    Pane::Inbox
+                }
+            }
+        }
+    }
+
+    pub fn focus_pane(&self, p: Pane) {
+        match p {
+            Pane::Hosts => self.hosts_view.root.grab_focus(),
+            Pane::Inbox => self.inbox.focus.grab_focus(),
+            Pane::Chat => self.chat.focus.grab_focus(),
+            Pane::Composer => self.chat.composer.view.grab_focus(),
+            Pane::AskInput => match self.chat.ask.text_widget() {
+                Some(w) => w.grab_focus(),
+                None => false,
+            },
+            Pane::NewPills => self.newv.focus.grab_focus(),
+            Pane::NewComposer => self.newv.composer.view.grab_focus(),
+            Pane::Picker => self.newv.picker.entry.grab_focus(),
+            Pane::Panel => {
+                self.panel.grab_focus();
+                true
+            }
+        };
+        self.update_status();
+    }
+
+    fn update_top(&self) {
+        let in_hosts = self.view() == View::Hosts;
+        self.host_pill.set_visible(!in_hosts && self.st.borrow().host.is_some());
+        let Some(h) = self.st.borrow().host.and_then(|i| self.hosts.get(i)) else {
+            self.top_right.set_text(if in_hosts { "online" } else { "" });
+            return;
+        };
+        self.pill_name.set_text(&h.name);
+        self.pill_group.set_text(&h.group);
+        let t = match (&*h.conn.borrow(), &h.kind) {
+            (ConnectionState::Connected, HostKind::Local { .. }) => "local socket",
+            (ConnectionState::Connected, _) => "connected",
+            (ConnectionState::Connecting, _) => "connecting",
+            (ConnectionState::Offline { .. }, _) => "offline",
+            (ConnectionState::Unsupported { .. }, _) => "unsupported",
+        };
+        self.top_right.set_text(if in_hosts { "online" } else { t });
+    }
+
+    pub fn update_status(&self) {
+        let pane = self.pane();
+        let pending = !self.keystate.borrow().pending().is_empty();
+        let status_text = if pane == Pane::Panel { self.panel.status_text() } else { None };
+        let panel_mode = self.panel.mode();
+        let mode = if pending {
+            "SPACE"
+        } else if status_text.as_deref().is_some_and(|t| t.contains("VISUAL") || t.contains("VI")) {
+            "VI"
+        } else if matches!(pane, Pane::Composer | Pane::AskInput | Pane::NewComposer | Pane::Picker)
+            || (pane == Pane::Panel && panel_mode != picode_core::keymap::Mode::Normal)
+        {
+            "INSERT"
+        } else if self.ask_active() && matches!(pane, Pane::Inbox | Pane::Chat) {
+            "ASK"
+        } else {
+            "NORMAL"
+        };
+        let pane_label = match pane {
+            Pane::Hosts => "hosts".to_string(),
+            Pane::Inbox => "inbox".into(),
+            Pane::Chat => "chat".into(),
+            Pane::Composer => "composer".into(),
+            Pane::AskInput => "answer".into(),
+            Pane::NewPills => "new \u{b7} pills".into(),
+            Pane::NewComposer => "new \u{b7} composer".into(),
+            Pane::Picker => "new \u{b7} picker".into(),
+            Pane::Panel => {
+                let l = self.panel.layout();
+                let kind = l
+                    .active
+                    .as_ref()
+                    .and_then(|a| l.tabs.iter().find(|t| &t.id == a))
+                    .map(|t| t.kind.clone());
+                match kind {
+                    Some(k) => format!("panel \u{b7} {k}"),
+                    None => "panel".into(),
+                }
+            }
+        };
+        let hints: &[(&str, &str)] = match pane {
+            Pane::Hosts => &[("j k", "move"), ("Enter", "open"), ("1-9", "pick")],
+            Pane::Inbox if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
+            Pane::Inbox => &[("j k", "move"), ("Enter", "open"), ("] [", "needs you"), ("J K", "session"), ("r", "resolve"), ("u", "unread"), ("Space", "keys")],
+            Pane::Chat if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
+            Pane::Chat => &[("j k", "scroll"), ("Enter", "expand"), ("i", "write"), ("Esc", "abort run"), ("Ctrl-h l", "focus"), ("Space", "keys")],
+            Pane::Composer | Pane::NewComposer => &[("Enter", "send"), ("Shift-Enter", "newline"), ("Esc", "normal")],
+            Pane::AskInput => &[("Enter", "send"), ("Esc", "back")],
+            Pane::NewPills => &[("1-3", "mode"), ("Enter", "open pill"), ("Tab", "next"), ("Esc", "composer")],
+            Pane::Picker => &[("Up Down", "move"), ("Enter", "pick"), ("Esc", "close")],
+            Pane::Panel => &[("J K", "session"), ("H L", "tab"), ("Ctrl-h l", "focus"), ("Space", "keys")],
+        };
+        let right = match self.st.borrow().host.and_then(|i| self.hosts.get(i)) {
+            Some(h) if self.view() != View::Hosts => {
+                let c = self.model.borrow().counts();
+                format!("{} \u{b7} {} running \u{b7} {} need you", h.name, c.running, c.needs_you)
+            }
+            _ => format!("{} hosts", self.hosts.len()),
+        };
+        let flash = {
+            let mut s = self.st.borrow_mut();
+            if s.flash.as_ref().is_some_and(|(_, t)| t.elapsed() > Duration::from_secs(5)) {
+                s.flash = None;
+            }
+            s.flash.as_ref().map(|(m, _)| m.clone())
+        };
+        let extra = flash.or(status_text);
+        self.status.set(mode, &pane_label, if extra.is_some() { &[] } else { hints }, extra.as_deref(), &right);
+    }
+}
+
+fn empty_layout() -> PanelLayout {
+    PanelLayout { tabs: vec![], active: None, maximized: false }
+}
+
+fn pretty_platform(p: &str) -> String {
+    match p {
+        "linux" => "Linux".into(),
+        "darwin" => "macOS".into(),
+        "win32" => "Windows".into(),
+        other => other.to_string(),
+    }
+}
+
+fn urlencode(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'/') {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+fn new_branch_name(prompt: &str) -> String {
+    let slug: String = prompt
+        .split_whitespace()
+        .take(4)
+        .collect::<Vec<_>>()
+        .join("-")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let slug = slug.trim_matches('-');
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    format!("picode/{}-{}", if slug.is_empty() { "session" } else { slug }, &tag[..4])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn branch_names_are_slugs() {
+        let n = new_branch_name("Fix the flaky test!");
+        assert!(n.starts_with("picode/fix-the-flaky-test"));
+    }
+
+    #[test]
+    fn urlencodes_paths() {
+        assert_eq!(urlencode("/home/a b"), "/home/a%20b");
+    }
+}

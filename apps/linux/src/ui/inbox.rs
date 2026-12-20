@@ -1,0 +1,283 @@
+//! The inbox column: groups with counts, one row per session.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use gtk4 as gtk;
+use gtk::prelude::*;
+use picode_core::inbox::InboxModel;
+use picode_protocol::{InboxState, SessionMode, SessionRow};
+
+use super::{age, dot, hbox, kbd, label, project_name, scroll_into_view, spacer, vbox};
+
+pub fn mode_name(m: &SessionMode) -> &'static str {
+    match m {
+        SessionMode::Full => "Full",
+        SessionMode::Plain => "Plain",
+        SessionMode::Bare => "Bare",
+    }
+}
+
+pub struct InboxView {
+    pub root: gtk::Box,
+    pub focus: gtk::ScrolledWindow,
+    body: gtk::Box,
+    rows: RefCell<Vec<(String, gtk::Widget)>>,
+    cursor: RefCell<Option<String>>,
+    opened: RefCell<Option<String>>,
+    draft: RefCell<Option<String>>,
+    on_click: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
+    fingerprint: Cell<u64>,
+}
+
+impl InboxView {
+    pub fn new() -> InboxView {
+        let root = vbox(0);
+        root.add_css_class("inbox");
+        root.set_size_request(296, -1);
+        root.set_hexpand(false);
+        let head = hbox(8);
+        head.add_css_class("pane-head");
+        head.append(&label("Inbox", &["pane-title"]));
+        head.append(&spacer());
+        head.append(&kbd("J K"));
+        head.append(&label("move", &["muted"]));
+        let focus = gtk::ScrolledWindow::new();
+        focus.set_focusable(true);
+        focus.set_vexpand(true);
+        focus.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+        let body = vbox(0);
+        focus.set_child(Some(&body));
+        root.append(&head);
+        root.append(&focus);
+        InboxView {
+            root,
+            focus,
+            body,
+            rows: RefCell::new(vec![]),
+            cursor: RefCell::new(None),
+            opened: RefCell::new(None),
+            draft: RefCell::new(None),
+            on_click: Rc::new(RefCell::new(None)),
+            fingerprint: Cell::new(0),
+        }
+    }
+
+    pub fn connect_click(&self, f: impl Fn(String) + 'static) {
+        *self.on_click.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// A "New session" row shown while the new-session prompt is open.
+    pub fn set_draft(&self, text: Option<String>) {
+        *self.draft.borrow_mut() = text;
+        self.fingerprint.set(0);
+    }
+
+    pub fn set_opened(&self, id: Option<&str>) {
+        *self.opened.borrow_mut() = id.map(String::from);
+        self.mark();
+    }
+
+    pub fn clear(&self) {
+        while let Some(c) = self.body.first_child() {
+            self.body.remove(&c);
+        }
+        self.rows.borrow_mut().clear();
+        *self.cursor.borrow_mut() = None;
+        self.fingerprint.set(0);
+    }
+
+    pub fn set_model(&self, model: &InboxModel) {
+        let groups = model.groups();
+        let draft = self.draft.borrow().clone();
+        // Rebuild only when something drawn changed; age text is refreshed on rebuild.
+        let fp = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            draft.hash(&mut h);
+            for g in &groups {
+                g.label.hash(&mut h);
+                for r in &g.rows {
+                    (&r.id, &r.title, r.unread, &r.branch, &r.last_line.to_string(), &r.cwd).hash(&mut h);
+                    (format!("{:?}{:?}{:?}", r.state, r.mode, r.needs_reason), age(r.updated_at)).hash(&mut h);
+                }
+            }
+            h.finish()
+        };
+        if fp == self.fingerprint.get() && fp != 0 {
+            return;
+        }
+        self.fingerprint.set(fp);
+        while let Some(c) = self.body.first_child() {
+            self.body.remove(&c);
+        }
+        let mut rows = vec![];
+        if let Some(d) = &draft {
+            self.body.append(&group_head("Draft", None));
+            let w = draft_row(d);
+            self.body.append(&w);
+        }
+        for g in &groups {
+            self.body.append(&group_head(g.label, Some(g.rows.len())));
+            for r in &g.rows {
+                let w = self.row(r);
+                self.body.append(&w);
+                rows.push((r.id.clone(), w.upcast::<gtk::Widget>()));
+            }
+        }
+        if groups.is_empty() && draft.is_none() {
+            self.body.append(&label("No sessions yet. Space n starts one.", &["muted", "empty-note"]));
+        }
+        *self.rows.borrow_mut() = rows;
+        let cur_ok = self
+            .cursor
+            .borrow()
+            .as_ref()
+            .is_some_and(|c| self.rows.borrow().iter().any(|r| &r.0 == c));
+        if !cur_ok {
+            let first = self.rows.borrow().first().map(|r| r.0.clone());
+            *self.cursor.borrow_mut() = self.opened.borrow().clone().filter(|o| self.rows.borrow().iter().any(|r| &r.0 == o)).or(first);
+        }
+        self.mark();
+    }
+
+    fn row(&self, r: &SessionRow) -> gtk::Box {
+        let row = hbox(10);
+        row.add_css_class("inbox-row");
+        let d = dot(Some(&r.state), r.unread);
+        d.set_valign(gtk::Align::Start);
+        d.set_margin_top(5);
+        let text = vbox(2);
+        text.set_hexpand(true);
+        let top = hbox(6);
+        let title = label(&r.title, &["row-title"]);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        title.set_hexpand(true);
+        title.set_max_width_chars(24);
+        if r.unread || r.state == InboxState::NeedsYou {
+            title.add_css_class("strong");
+        }
+        top.append(&title);
+        top.append(&label(&age(r.updated_at), &["row-age"]));
+        let sub = hbox(6);
+        let mut where_ = project_name(&r.cwd);
+        if let Some(b) = &r.branch {
+            where_.push_str(&format!(" \u{b7} {b}"));
+        }
+        let w = label(&where_, &["row-sub"]);
+        w.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        w.set_max_width_chars(14);
+        sub.append(&w);
+        sub.append(&label(mode_name(&r.mode), &["badge"]));
+        let last = label(&r.last_line.to_string(), &["row-sub"]);
+        last.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        last.set_hexpand(true);
+        last.set_max_width_chars(16);
+        sub.append(&last);
+        text.append(&top);
+        text.append(&sub);
+        row.append(&d);
+        row.append(&text);
+        let click = gtk::GestureClick::new();
+        let cb = self.on_click.clone();
+        let id = r.id.clone();
+        click.connect_released(move |_, _, _, _| {
+            let f = cb.borrow().clone();
+            if let Some(f) = f {
+                f(id.clone());
+            }
+        });
+        row.add_controller(click);
+        row
+    }
+
+    fn mark(&self) {
+        let cur = self.cursor.borrow().clone();
+        let open = self.opened.borrow().clone();
+        for (id, w) in self.rows.borrow().iter() {
+            if Some(id) == cur.as_ref() {
+                w.add_css_class("cursor");
+                scroll_into_view(&self.focus, w);
+            } else {
+                w.remove_css_class("cursor");
+            }
+            if Some(id) == open.as_ref() {
+                w.add_css_class("open");
+            } else {
+                w.remove_css_class("open");
+            }
+        }
+    }
+
+    pub fn cursor_id(&self) -> Option<String> {
+        self.cursor.borrow().clone()
+    }
+
+    pub fn set_cursor(&self, id: &str) {
+        if self.rows.borrow().iter().any(|r| r.0 == id) {
+            *self.cursor.borrow_mut() = Some(id.to_string());
+            self.mark();
+        }
+    }
+
+    fn pos(&self) -> Option<usize> {
+        let cur = self.cursor.borrow();
+        self.rows.borrow().iter().position(|r| Some(&r.0) == cur.as_ref())
+    }
+
+    pub fn move_by(&self, d: i32) {
+        let n = self.rows.borrow().len() as i32;
+        if n == 0 {
+            return;
+        }
+        let p = self.pos().map_or(0, |p| p as i32);
+        let np = (p + d).clamp(0, n - 1) as usize;
+        let id = self.rows.borrow()[np].0.clone();
+        *self.cursor.borrow_mut() = Some(id);
+        self.mark();
+    }
+
+    pub fn jump(&self, bottom: bool) {
+        let n = self.rows.borrow().len();
+        if n == 0 {
+            return;
+        }
+        let id = self.rows.borrow()[if bottom { n - 1 } else { 0 }].0.clone();
+        *self.cursor.borrow_mut() = Some(id);
+        self.mark();
+    }
+
+    pub fn half_page(&self, down: bool) {
+        let per = (self.focus.vadjustment().page_size() / 56.0 / 2.0).max(1.0) as i32;
+        self.move_by(if down { per } else { -per });
+    }
+}
+
+fn group_head(name: &str, count: Option<usize>) -> gtk::Box {
+    let h = hbox(0);
+    h.add_css_class("group-head-row");
+    h.append(&label(&name.to_uppercase(), &["group-head"]));
+    h.append(&spacer());
+    if let Some(c) = count {
+        h.append(&label(&c.to_string(), &["group-count"]));
+    }
+    h
+}
+
+fn draft_row(text: &str) -> gtk::Box {
+    let row = hbox(10);
+    row.add_css_class("inbox-row");
+    row.add_css_class("open");
+    let d = dot(None, false);
+    d.set_valign(gtk::Align::Start);
+    d.set_margin_top(5);
+    let t = vbox(2);
+    t.append(&label("New session", &["row-title", "strong"]));
+    let sub = label(text, &["row-sub"]);
+    sub.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    sub.set_max_width_chars(30);
+    t.append(&sub);
+    row.append(&d);
+    row.append(&t);
+    row
+}

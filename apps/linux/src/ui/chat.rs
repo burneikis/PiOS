@@ -1,0 +1,488 @@
+//! The chat pane: header, transcript (a GtkListView of small block rows),
+//! ask card slot and composer.
+//!
+//! Rows are one block each (a paragraph, a code block, a tool line) so that
+//! streaming only re-lays-out the last small row (spike S1).
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use gtk4 as gtk;
+use gtk::gio;
+use gtk::glib;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+use picode_core::client::{Block, BlockKind, ToolStatus};
+
+use super::ask::AskCard;
+use super::composer::Composer;
+use super::{hbox, label, spacer, vbox};
+use crate::markdown;
+
+mod obj {
+    use super::*;
+    use glib::Properties;
+
+    mod imp {
+        use super::*;
+
+        #[derive(Properties, Default)]
+        #[properties(wrapper_type = super::BlockObj)]
+        pub struct BlockObj {
+            #[property(get, set)]
+            pub rev: Cell<u32>,
+            pub block: RefCell<Option<Block>>,
+        }
+
+        #[glib::object_subclass]
+        impl ObjectSubclass for BlockObj {
+            const NAME: &'static str = "PicodeBlockObj";
+            type Type = super::BlockObj;
+        }
+
+        #[glib::derived_properties]
+        impl ObjectImpl for BlockObj {}
+    }
+
+    glib::wrapper! { pub struct BlockObj(ObjectSubclass<imp::BlockObj>); }
+
+    impl BlockObj {
+        pub fn new(b: Block) -> Self {
+            let o: Self = glib::Object::new();
+            *o.imp().block.borrow_mut() = Some(b);
+            o
+        }
+        pub fn block(&self) -> Block {
+            self.imp().block.borrow().clone().expect("block set")
+        }
+        pub fn id(&self) -> String {
+            self.imp().block.borrow().as_ref().map(|b| b.id.clone()).unwrap_or_default()
+        }
+        pub fn same_as(&self, b: &Block) -> bool {
+            self.imp().block.borrow().as_ref() == Some(b)
+        }
+        pub fn set_block(&self, b: Block) {
+            *self.imp().block.borrow_mut() = Some(b);
+            self.bump();
+        }
+        pub fn bump(&self) {
+            self.set_rev(self.rev().wrapping_add(1));
+        }
+    }
+}
+pub use obj::BlockObj;
+
+const CODE_LINES: usize = 24;
+const DETAIL_LINES: usize = 60;
+
+fn expandable(b: &Block) -> bool {
+    match &b.kind {
+        BlockKind::Tool { detail, .. } => detail.as_ref().is_some_and(|d| !d.trim().is_empty()),
+        BlockKind::Thinking => true,
+        BlockKind::Code { .. } => b.text.lines().count() > CODE_LINES,
+        _ => false,
+    }
+}
+
+fn capped(text: &str, lines: usize) -> (String, usize) {
+    let total = text.lines().count();
+    if total <= lines {
+        return (text.trim_end().to_string(), 0);
+    }
+    (text.lines().take(lines).collect::<Vec<_>>().join("\n"), total - lines)
+}
+
+fn mono_label(text: &str, classes: &[&str]) -> gtk::Label {
+    let l = label(text, classes);
+    l.add_css_class("mono");
+    l
+}
+
+fn wrapped(text: &str, classes: &[&str]) -> gtk::Label {
+    let l = label(text, classes);
+    l.set_wrap(true);
+    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    l.set_yalign(0.0);
+    l
+}
+
+fn build(b: &Block, expanded: bool) -> gtk::Widget {
+    match &b.kind {
+        BlockKind::User => {
+            let row = hbox(0);
+            row.append(&spacer());
+            let l = wrapped(&b.text, &["bubble"]);
+            l.set_max_width_chars(64);
+            l.set_halign(gtk::Align::End);
+            row.append(&l);
+            row.upcast()
+        }
+        BlockKind::Assistant => {
+            let l = wrapped("", &["assistant"]);
+            l.set_use_markup(true);
+            l.set_markup(&markdown::to_pango(&b.text));
+            l.upcast()
+        }
+        BlockKind::Code { lang } => {
+            let v = vbox(4);
+            v.add_css_class("codeblock");
+            if let Some(lang) = lang.as_ref().filter(|l| !l.is_empty()) {
+                v.append(&mono_label(lang, &["code-lang"]));
+            }
+            let limit = if expanded { usize::MAX } else { CODE_LINES };
+            let (t, more) = capped(&b.text, limit);
+            let l = mono_label(&t, &["code"]);
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk::pango::WrapMode::Char);
+            v.append(&l);
+            if more > 0 {
+                v.append(&mono_label(&format!("\u{2026} {more} more lines (Enter or click)"), &["muted"]));
+            }
+            v.upcast()
+        }
+        BlockKind::Thinking => {
+            let v = vbox(2);
+            v.add_css_class("thinking");
+            let head = hbox(8);
+            head.append(&label(if expanded { "\u{25be} thinking" } else { "\u{25b8} thinking" }, &["muted", "thinking-head"]));
+            if !expanded {
+                let first = b.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+                let l = label(first, &["muted", "thinking-line"]);
+                l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                l.set_hexpand(true);
+                head.append(&l);
+            }
+            v.append(&head);
+            if expanded {
+                v.append(&wrapped(b.text.trim(), &["muted", "thinking-body"]));
+            }
+            v.upcast()
+        }
+        BlockKind::Tool { name, summary, status, detail } => {
+            let v = vbox(0);
+            v.add_css_class("toolrow");
+            let top = hbox(14);
+            let n = mono_label(name, &["tool-name"]);
+            n.set_width_chars(6);
+            top.append(&n);
+            let rest = summary.strip_prefix(name.as_str()).map(str::trim_start).unwrap_or(summary);
+            let s = mono_label(rest, &["tool-summary"]);
+            s.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            s.set_hexpand(true);
+            top.append(&s);
+            let (txt, cls) = match status {
+                ToolStatus::Running => ("running".to_string(), "tool-running"),
+                ToolStatus::Error => ("failed".to_string(), "tool-error"),
+                ToolStatus::Ok => (
+                    detail
+                        .as_ref()
+                        .map(|d| d.lines().count())
+                        .filter(|n| *n > 0)
+                        .map(|n| format!("{n} line{}", if n == 1 { "" } else { "s" }))
+                        .unwrap_or_else(|| "ok".into()),
+                    "tool-ok",
+                ),
+            };
+            top.append(&mono_label(&txt, &[cls]));
+            v.append(&top);
+            if expanded {
+                if let Some(d) = detail.as_ref().filter(|d| !d.trim().is_empty()) {
+                    let (t, more) = capped(d, DETAIL_LINES);
+                    let mut t: String = t.chars().take(12_000).collect();
+                    if more > 0 {
+                        t.push_str(&format!("\n\u{2026} {more} more lines"));
+                    }
+                    let l = mono_label(&t, &["tool-detail"]);
+                    l.set_wrap(true);
+                    l.set_wrap_mode(gtk::pango::WrapMode::Char);
+                    v.append(&l);
+                }
+            }
+            v.upcast()
+        }
+        BlockKind::Notice { error } => {
+            let l = wrapped(&b.text, &["notice"]);
+            if *error {
+                l.add_css_class("notice-error");
+            }
+            l.upcast()
+        }
+    }
+}
+
+pub struct Transcript {
+    pub scroller: gtk::ScrolledWindow,
+    pub list: gtk::ListView,
+    store: gio::ListStore,
+    follow: Rc<Cell<bool>>,
+    programmatic: Rc<Cell<bool>>,
+    expanded: Rc<RefCell<HashSet<String>>>,
+    items: Rc<RefCell<Vec<glib::WeakRef<gtk::ListItem>>>>,
+}
+
+fn toggle_item(expanded: &Rc<RefCell<HashSet<String>>>, li: &gtk::ListItem) {
+    let Some(o) = li.item().and_downcast::<BlockObj>() else { return };
+    if !expandable(&o.block()) {
+        return;
+    }
+    let id = o.id();
+    {
+        let mut e = expanded.borrow_mut();
+        if !e.remove(&id) {
+            e.insert(id);
+        }
+    }
+    o.bump();
+}
+
+impl Transcript {
+    pub fn new() -> Transcript {
+        let store = gio::ListStore::new::<BlockObj>();
+        let expanded: Rc<RefCell<HashSet<String>>> = Rc::default();
+        let items: Rc<RefCell<Vec<glib::WeakRef<gtk::ListItem>>>> = Rc::default();
+        let factory = gtk::SignalListItemFactory::new();
+        {
+            let (expanded, items) = (expanded.clone(), items.clone());
+            factory.connect_setup(move |_, o| {
+                let li = o.downcast_ref::<gtk::ListItem>().unwrap();
+                let holder = vbox(0);
+                holder.add_css_class("blockrow");
+                let g = gtk::GestureClick::new();
+                let (li2, ex) = (li.clone(), expanded.clone());
+                g.connect_released(move |_, _, _, _| toggle_item(&ex, &li2));
+                holder.add_controller(g);
+                li.set_child(Some(&holder));
+                li.set_activatable(false);
+                li.set_selectable(false);
+                let mut v = items.borrow_mut();
+                v.retain(|w| w.upgrade().is_some());
+                v.push(li.downgrade());
+            });
+        }
+        {
+            let expanded = expanded.clone();
+            factory.connect_bind(move |_, o| {
+                let li = o.downcast_ref::<gtk::ListItem>().unwrap();
+                let Some(obj) = li.item().and_downcast::<BlockObj>() else { return };
+                let holder = li.child().and_downcast::<gtk::Box>().unwrap();
+                let draw = {
+                    let (holder, obj, expanded) = (holder.clone(), obj.clone(), expanded.clone());
+                    move || {
+                        while let Some(c) = holder.first_child() {
+                            holder.remove(&c);
+                        }
+                        let b = obj.block();
+                        let open = expanded.borrow().contains(&b.id);
+                        holder.append(&build(&b, open));
+                        if expandable(&b) {
+                            holder.add_css_class("expandable");
+                        } else {
+                            holder.remove_css_class("expandable");
+                        }
+                    }
+                };
+                draw();
+                let id = obj.connect_notify_local(Some("rev"), move |_, _| draw());
+                // SAFETY: only this factory touches the key, always with this type.
+                unsafe { li.set_data("rev-handler", id) };
+            });
+        }
+        factory.connect_unbind(|_, o| {
+            let li = o.downcast_ref::<gtk::ListItem>().unwrap();
+            // SAFETY: matches the set_data in bind.
+            let id = unsafe { li.steal_data::<glib::SignalHandlerId>("rev-handler") };
+            if let (Some(obj), Some(id)) = (li.item(), id) {
+                obj.disconnect(id);
+            }
+        });
+        let list = gtk::ListView::new(Some(gtk::NoSelection::new(Some(store.clone()))), Some(factory));
+        list.add_css_class("transcript");
+        list.set_focusable(true);
+        let scroller = gtk::ScrolledWindow::new();
+        scroller.set_child(Some(&list));
+        scroller.set_vexpand(true);
+        scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+
+        let follow = Rc::new(Cell::new(true));
+        let programmatic = Rc::new(Cell::new(false));
+        let adj = scroller.vadjustment();
+        {
+            // The list re-estimates its height while rows get measured, which
+            // moves the value without the user scrolling; only react when the
+            // height stayed put.
+            let (f, p, a) = (follow.clone(), programmatic.clone(), adj.clone());
+            let last_upper = Cell::new(0.0f64);
+            adj.connect_value_changed(move |_| {
+                let up = a.upper();
+                let moved = (up - last_upper.get()).abs() > 0.5;
+                last_upper.set(up);
+                if !p.get() && !moved {
+                    f.set(a.value() >= up - a.page_size() - 40.0);
+                }
+            });
+        }
+        {
+            let (f, p, a) = (follow.clone(), programmatic.clone(), adj.clone());
+            scroller.add_tick_callback(move |_, _| {
+                if f.get() {
+                    let target = (a.upper() - a.page_size()).max(0.0);
+                    if (a.value() - target).abs() > 0.5 {
+                        p.set(true);
+                        a.set_value(target);
+                        p.set(false);
+                    }
+                }
+                glib::ControlFlow::Continue
+            });
+        }
+        Transcript { scroller, list, store, follow, programmatic, expanded, items }
+    }
+
+    pub fn len(&self) -> usize {
+        self.store.n_items() as usize
+    }
+
+    /// Makes the rows equal `blocks`, touching only what differs: common
+    /// prefix and suffix are updated in place, the middle is spliced.
+    pub fn sync(&self, blocks: &[Block]) {
+        let old = self.store.n_items() as usize;
+        let at = |i: usize| self.store.item(i as u32).and_downcast::<BlockObj>().unwrap();
+        let mut p = 0;
+        while p < old.min(blocks.len()) {
+            let o = at(p);
+            if o.id() != blocks[p].id {
+                break;
+            }
+            if !o.same_as(&blocks[p]) {
+                o.set_block(blocks[p].clone());
+            }
+            p += 1;
+        }
+        let mut s = 0;
+        while s < old - p && s < blocks.len() - p {
+            let o = at(old - 1 - s);
+            let b = &blocks[blocks.len() - 1 - s];
+            if o.id() != b.id {
+                break;
+            }
+            if !o.same_as(b) {
+                o.set_block(b.clone());
+            }
+            s += 1;
+        }
+        let fresh: Vec<BlockObj> = blocks[p..blocks.len() - s].iter().cloned().map(BlockObj::new).collect();
+        if old - p - s > 0 || !fresh.is_empty() {
+            self.store.splice(p as u32, (old - p - s) as u32, &fresh);
+        }
+    }
+
+    pub fn reset(&self) {
+        self.store.remove_all();
+        self.expanded.borrow_mut().clear();
+        self.follow.set(true);
+    }
+
+    pub fn scroll_by(&self, px: f64) {
+        let a = self.scroller.vadjustment();
+        a.set_value((a.value() + px).clamp(0.0, (a.upper() - a.page_size()).max(0.0)));
+    }
+
+    pub fn half_page(&self, down: bool) {
+        let h = self.scroller.vadjustment().page_size() / 2.0;
+        self.scroll_by(if down { h } else { -h });
+    }
+
+    pub fn top(&self) {
+        self.follow.set(false);
+        self.scroller.vadjustment().set_value(0.0);
+    }
+
+    pub fn bottom(&self) {
+        self.follow.set(true);
+        let a = self.scroller.vadjustment();
+        self.programmatic.set(true);
+        a.set_value((a.upper() - a.page_size()).max(0.0));
+        self.programmatic.set(false);
+    }
+
+    /// Enter: expands or collapses the last expandable row in view.
+    pub fn toggle_visible(&self) -> bool {
+        let h = self.scroller.height() as f32;
+        let mut best: Option<(u32, gtk::ListItem)> = None;
+        for w in self.items.borrow().iter() {
+            let Some(li) = w.upgrade() else { continue };
+            let (Some(child), Some(obj)) = (li.child(), li.item().and_downcast::<BlockObj>()) else { continue };
+            if !expandable(&obj.block()) {
+                continue;
+            }
+            let Some(b) = child.compute_bounds(&self.scroller) else { continue };
+            if b.y() + b.height() > 0.0 && b.y() < h && best.as_ref().is_none_or(|(p, _)| li.position() > *p) {
+                best = Some((li.position(), li));
+            }
+        }
+        match best {
+            Some((_, li)) => {
+                toggle_item(&self.expanded, &li);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+pub struct ChatView {
+    pub root: gtk::Stack,
+    title: gtk::Label,
+    sub: gtk::Label,
+    pub transcript: Transcript,
+    pub ask: Rc<AskCard>,
+    pub composer: Composer,
+    pub focus: gtk::Box,
+}
+
+impl ChatView {
+    pub fn new() -> ChatView {
+        let root = gtk::Stack::new();
+        let empty = vbox(6);
+        empty.set_valign(gtk::Align::Center);
+        let t = label("Pick a session", &["page-title", "center"]);
+        t.set_halign(gtk::Align::Center);
+        empty.append(&t);
+        let l = label("Enter opens it. Space n starts a new one.", &["muted", "center"]);
+        l.set_halign(gtk::Align::Center);
+        empty.append(&l);
+        root.add_named(&empty, Some("empty"));
+
+        let col = vbox(0);
+        col.set_focusable(true);
+        let head = vbox(3);
+        head.add_css_class("chat-head");
+        let title = label("", &["chat-title"]);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let sub = label("", &["muted"]);
+        sub.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        head.append(&title);
+        head.append(&sub);
+        let transcript = Transcript::new();
+        let ask = AskCard::new();
+        let composer = Composer::new("Enter send");
+        col.append(&head);
+        col.append(&transcript.scroller);
+        col.append(&ask.root);
+        col.append(&composer.root);
+        root.add_named(&col, Some("session"));
+        root.set_visible_child_name("empty");
+        root.set_hexpand(true);
+        ChatView { root, title, sub, transcript, ask, composer, focus: col }
+    }
+
+    pub fn set_header(&self, title: &str, sub: &str) {
+        self.title.set_text(title);
+        self.sub.set_text(sub);
+    }
+
+    pub fn show_session(&self, on: bool) {
+        self.root.set_visible_child_name(if on { "session" } else { "empty" });
+    }
+}
