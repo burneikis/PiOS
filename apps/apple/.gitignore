@@ -1,0 +1,4 @@
+Generated/
+lib/
+.build/
+*.xcodeproj
