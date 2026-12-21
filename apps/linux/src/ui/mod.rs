@@ -10,6 +10,7 @@ pub mod hosts;
 pub mod inbox;
 pub mod newsession;
 pub mod picker;
+pub mod scroll;
 pub mod statusbar;
 pub mod whichkey;
 
@@ -105,19 +106,5 @@ pub fn ago(delta: f64) -> String {
         60..=3599 => format!("{}m", d / 60),
         3600..=86399 => format!("{}h", d / 3600),
         _ => format!("{}d", d / 86400),
-    }
-}
-
-/// Keeps `child` inside the visible part of `scroller` (a vertical list).
-pub fn scroll_into_view(scroller: &gtk::ScrolledWindow, child: &gtk::Widget) {
-    let Some(content) = scroller.child() else { return };
-    let Some(b) = child.compute_bounds(&content) else { return };
-    let adj = scroller.vadjustment();
-    let (top, bottom) = (b.y() as f64, (b.y() + b.height()) as f64);
-    let page = adj.page_size();
-    if top < adj.value() {
-        adj.set_value((top - 8.0).max(0.0));
-    } else if bottom > adj.value() + page {
-        adj.set_value(bottom - page + 8.0);
     }
 }

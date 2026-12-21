@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gtk4 as gtk;
 use gtk::prelude::*;
 
+use super::scroll::SmoothScroll;
 use super::{hbox, label, spacer, vbox};
 
 #[derive(Clone, Debug)]
@@ -27,7 +28,7 @@ pub struct Picker {
     pub entry: gtk::Entry,
     title: gtk::Label,
     list: gtk::Box,
-    scroller: gtk::ScrolledWindow,
+    scroll: SmoothScroll,
     st: Rc<RefCell<State>>,
 }
 
@@ -81,29 +82,29 @@ impl Picker {
         root.append(&head);
         root.append(&scroller);
         let st = Rc::new(RefCell::new(State { items: vec![], shown: vec![], cursor: 0, on_pick: None }));
-        let p = Picker { root, entry, title, list, scroller, st };
+        let p = Picker { root, entry, title, list, scroll: SmoothScroll::new(&scroller), st };
         p.wire();
         p
     }
 
     fn wire(&self) {
         let (st, list, scroller, entry) =
-            (self.st.clone(), self.list.clone(), self.scroller.clone(), self.entry.clone());
+            (self.st.clone(), self.list.clone(), self.scroll.clone(), self.entry.clone());
         self.entry.connect_changed(move |e| {
             refilter(&st, &list, &scroller, &e.text());
         });
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let me = (self.st.clone(), self.list.clone(), self.scroller.clone());
+        let me = (self.st.clone(), self.list.clone(), self.scroll.clone());
         let root = self.root.clone();
         keys.connect_key_pressed(move |_, key, _, state| {
             let ctrl = state.contains(gtk::gdk::ModifierType::CONTROL_MASK);
-            let (st, list, sc) = &me;
+            let (st, list, scroll) = &me;
             match key {
-                gtk::gdk::Key::Down => step(st, list, sc, 1),
-                gtk::gdk::Key::Up => step(st, list, sc, -1),
-                gtk::gdk::Key::n if ctrl => step(st, list, sc, 1),
-                gtk::gdk::Key::p if ctrl => step(st, list, sc, -1),
+                gtk::gdk::Key::Down => step(st, list, scroll, 1),
+                gtk::gdk::Key::Up => step(st, list, scroll, -1),
+                gtk::gdk::Key::n if ctrl => step(st, list, scroll, 1),
+                gtk::gdk::Key::p if ctrl => step(st, list, scroll, -1),
                 gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => {
                     pick(st);
                     root.set_visible(false);
@@ -123,7 +124,7 @@ impl Picker {
             s.on_pick = Some(Box::new(on_pick));
         }
         self.entry.set_text("");
-        refilter(&self.st, &self.list, &self.scroller, "");
+        refilter(&self.st, &self.list, &self.scroll, "");
         self.root.set_visible(true);
         self.entry.grab_focus();
     }
@@ -149,7 +150,7 @@ fn pick(st: &Rc<RefCell<State>>) {
     }
 }
 
-fn step(st: &Rc<RefCell<State>>, list: &gtk::Box, sc: &gtk::ScrolledWindow, d: i32) {
+fn step(st: &Rc<RefCell<State>>, list: &gtk::Box, scroll: &SmoothScroll, d: i32) {
     {
         let mut s = st.borrow_mut();
         if s.shown.is_empty() {
@@ -158,17 +159,17 @@ fn step(st: &Rc<RefCell<State>>, list: &gtk::Box, sc: &gtk::ScrolledWindow, d: i
         let n = s.shown.len() as i32;
         s.cursor = (s.cursor as i32 + d).rem_euclid(n) as usize;
     }
-    mark(st, list, sc);
+    mark(st, list, scroll);
 }
 
-fn mark(st: &Rc<RefCell<State>>, list: &gtk::Box, sc: &gtk::ScrolledWindow) {
+fn mark(st: &Rc<RefCell<State>>, list: &gtk::Box, scroll: &SmoothScroll) {
     let cur = st.borrow().cursor;
     let mut i = 0;
     let mut w = list.first_child();
     while let Some(row) = w {
         if i == cur {
             row.add_css_class("cursor");
-            super::scroll_into_view(sc, &row);
+            scroll.into_view(&row);
         } else {
             row.remove_css_class("cursor");
         }
@@ -177,7 +178,7 @@ fn mark(st: &Rc<RefCell<State>>, list: &gtk::Box, sc: &gtk::ScrolledWindow) {
     }
 }
 
-fn refilter(st: &Rc<RefCell<State>>, list: &gtk::Box, sc: &gtk::ScrolledWindow, q: &str) {
+fn refilter(st: &Rc<RefCell<State>>, list: &gtk::Box, scroll: &SmoothScroll, q: &str) {
     while let Some(c) = list.first_child() {
         list.remove(&c);
     }
@@ -210,7 +211,7 @@ fn refilter(st: &Rc<RefCell<State>>, list: &gtk::Box, sc: &gtk::ScrolledWindow, 
             list.append(&label("no matches", &["muted", "picker-row"]));
         }
     }
-    mark(st, list, sc);
+    mark(st, list, scroll);
 }
 
 #[cfg(test)]

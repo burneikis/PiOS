@@ -18,6 +18,7 @@ use pulldown_cmark::Alignment;
 
 use super::ask::AskCard;
 use super::composer::Composer;
+use super::scroll::SmoothScroll;
 use super::{hbox, label, spacer, vbox};
 use crate::markdown::{self, PieceKind};
 
@@ -279,6 +280,7 @@ fn build(b: &Block, expanded: bool) -> gtk::Widget {
 
 pub struct Transcript {
     pub scroller: gtk::ScrolledWindow,
+    pub scroll: SmoothScroll,
     pub list: gtk::ListView,
     store: gio::ListStore,
     follow: Rc<Cell<bool>>,
@@ -372,26 +374,31 @@ impl Transcript {
 
         let follow = Rc::new(Cell::new(true));
         let programmatic = Rc::new(Cell::new(false));
+        let scroll = SmoothScroll::new(&scroller);
+        {
+            let f = follow.clone();
+            scroll.connect_start(move |to_bottom| f.set(to_bottom));
+        }
         let adj = scroller.vadjustment();
         {
             // The list re-estimates its height while rows get measured, which
             // moves the value without the user scrolling; only react when the
             // height stayed put.
-            let (f, p, a) = (follow.clone(), programmatic.clone(), adj.clone());
+            let (f, p, a, s) = (follow.clone(), programmatic.clone(), adj.clone(), scroll.clone());
             let last_upper = Cell::new(0.0f64);
             adj.connect_value_changed(move |_| {
                 let up = a.upper();
                 let moved = (up - last_upper.get()).abs() > 0.5;
                 last_upper.set(up);
-                if !p.get() && !moved {
+                if !p.get() && !moved && !s.is_moving() {
                     f.set(a.value() >= up - a.page_size() - 40.0);
                 }
             });
         }
         {
-            let (f, p, a) = (follow.clone(), programmatic.clone(), adj.clone());
+            let (f, p, a, s) = (follow.clone(), programmatic.clone(), adj.clone(), scroll.clone());
             scroller.add_tick_callback(move |_, _| {
-                if f.get() {
+                if f.get() && !s.is_moving() {
                     let target = (a.upper() - a.page_size()).max(0.0);
                     if (a.value() - target).abs() > 0.5 {
                         p.set(true);
@@ -402,7 +409,7 @@ impl Transcript {
                 glib::ControlFlow::Continue
             });
         }
-        Transcript { scroller, list, store, follow, programmatic, expanded, items }
+        Transcript { scroller, scroll, list, store, follow, programmatic, expanded, items }
     }
 
     pub fn len(&self) -> usize {
@@ -444,27 +451,15 @@ impl Transcript {
     }
 
     pub fn reset(&self) {
+        self.scroll.cancel();
         self.store.remove_all();
         self.expanded.borrow_mut().clear();
         self.follow.set(true);
     }
 
-    pub fn scroll_by(&self, px: f64) {
-        let a = self.scroller.vadjustment();
-        a.set_value((a.value() + px).clamp(0.0, (a.upper() - a.page_size()).max(0.0)));
-    }
-
-    pub fn half_page(&self, down: bool) {
-        let h = self.scroller.vadjustment().page_size() / 2.0;
-        self.scroll_by(if down { h } else { -h });
-    }
-
-    pub fn top(&self) {
-        self.follow.set(false);
-        self.scroller.vadjustment().set_value(0.0);
-    }
-
-    pub fn bottom(&self) {
+    /// Straight to the newest row, for opening a session or sending a prompt.
+    pub fn jump_to_bottom(&self) {
+        self.scroll.cancel();
         self.follow.set(true);
         let a = self.scroller.vadjustment();
         self.programmatic.set(true);

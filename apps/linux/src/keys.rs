@@ -415,10 +415,10 @@ impl App {
                 _ => self.inbox.move_by(step),
             },
             Pane::Chat => {
-                let t = &self.chat.transcript;
+                let t = &self.chat.transcript.scroll;
                 match action {
-                    "list.down" => t.scroll_by(56.0),
-                    "list.up" => t.scroll_by(-56.0),
+                    "list.down" => t.line(true),
+                    "list.up" => t.line(false),
                     "list.top" => t.top(),
                     "list.bottom" => t.bottom(),
                     "list.half_down" => t.half_page(true),

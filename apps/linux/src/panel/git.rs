@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use super::ui::{enc, hint_row, rgba};
 use crate::ui::entry_focused;
+use crate::ui::scroll::SmoothScroll;
 
 // ---- wire shapes (packages/protocol/src/http.ts) ----
 
@@ -195,6 +196,7 @@ enum Msg {
 struct Section {
     frame: gtk::Box,
     list: gtk::ListBox,
+    scroll: SmoothScroll,
 }
 
 #[derive(Default)]
@@ -222,6 +224,7 @@ struct Inner {
     diff_badge: gtk::Label,
     view: gtk::TextView,
     scroller: gtk::ScrolledWindow,
+    diff_scroll: SmoothScroll,
     commit_entry: gtk::Entry,
     bottom: gtk::Stack,
     notice: gtk::Label,
@@ -283,7 +286,7 @@ impl GitTab {
             frame.append(&sw);
             frame.set_vexpand(matches!(i, 1 | 2 | 3));
             left.append(&frame);
-            sections.push(Section { frame, list });
+            sections.push(Section { frame, list, scroll: SmoothScroll::new(&sw) });
         }
 
         let diff_frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -363,6 +366,7 @@ impl GitTab {
             diff_title,
             diff_badge,
             view,
+            diff_scroll: SmoothScroll::new(&scroller),
             scroller,
             commit_entry,
             bottom,
@@ -804,9 +808,7 @@ impl GitTab {
         let target = target.clamp(0, len - 1);
         if let Some(row) = self.inner.sections[n].list.row_at_index(target) {
             self.inner.sections[n].list.select_row(Some(&row));
-            // Keep the row visible in its scroller.
-            row.grab_focus();
-            self.inner.root.grab_focus();
+            self.inner.sections[n].scroll.into_view(&row);
         }
     }
 
@@ -894,12 +896,13 @@ impl GitTab {
                 buf.insert(&mut iter, "\n");
             }
         }
+        i.diff_scroll.cancel();
         i.scroller.vadjustment().set_value(0.0);
     }
 
     fn top_line(&self) -> usize {
         let v = &self.inner.view;
-        let y = self.inner.scroller.vadjustment().value() as i32;
+        let y = self.inner.diff_scroll.destination() as i32;
         v.line_at_y(y).0.line().max(0) as usize
     }
 
@@ -907,7 +910,7 @@ impl GitTab {
         let i = &self.inner;
         if let Some(iter) = i.view.buffer().iter_at_line(line as i32) {
             let (y, _) = i.view.line_yrange(&iter);
-            i.scroller.vadjustment().set_value(y as f64);
+            i.diff_scroll.to(y as f64);
         }
     }
 
@@ -922,19 +925,11 @@ impl GitTab {
     }
 
     fn scroll_diff(&self, rows: f64) {
-        let adj = self.inner.scroller.vadjustment();
         let line_h = {
             let it = self.inner.view.buffer().start_iter();
             self.inner.view.line_yrange(&it).1.max(12) as f64
         };
-        let v = (adj.value() + rows * line_h).clamp(adj.lower(), (adj.upper() - adj.page_size()).max(0.0));
-        adj.set_value(v);
-    }
-
-    fn scroll_diff_page(&self, dir: f64) {
-        let adj = self.inner.scroller.vadjustment();
-        let v = (adj.value() + dir * adj.page_size() / 2.0).clamp(adj.lower(), (adj.upper() - adj.page_size()).max(0.0));
-        adj.set_value(v);
+        self.inner.diff_scroll.by(rows * line_h);
     }
 
     fn apply_tag_colors(&self) {
@@ -1048,13 +1043,10 @@ impl GitTab {
             "git.stash" => self.set_focus(4),
             "list.down" if dfocus => self.scroll_diff(3.0),
             "list.up" if dfocus => self.scroll_diff(-3.0),
-            "list.half_down" if dfocus => self.scroll_diff_page(1.0),
-            "list.half_up" if dfocus => self.scroll_diff_page(-1.0),
-            "list.top" if dfocus => i.scroller.vadjustment().set_value(0.0),
-            "list.bottom" if dfocus => {
-                let adj = i.scroller.vadjustment();
-                adj.set_value(adj.upper());
-            }
+            "list.half_down" if dfocus => i.diff_scroll.half_page(true),
+            "list.half_up" if dfocus => i.diff_scroll.half_page(false),
+            "list.top" if dfocus => i.diff_scroll.top(),
+            "list.bottom" if dfocus => i.diff_scroll.bottom(),
             "list.down" => self.move_selection(1, None),
             "list.up" => self.move_selection(-1, None),
             "list.half_down" => self.move_selection(8, None),

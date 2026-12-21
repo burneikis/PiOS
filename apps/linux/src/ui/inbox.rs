@@ -8,7 +8,8 @@ use gtk::prelude::*;
 use picode_core::inbox::InboxModel;
 use picode_protocol::{InboxState, SessionMode, SessionRow};
 
-use super::{age, dot, hbox, kbd, label, project_name, scroll_into_view, spacer, vbox};
+use super::{age, dot, hbox, kbd, label, project_name, spacer, vbox};
+use super::scroll::SmoothScroll;
 
 pub fn mode_name(m: &SessionMode) -> &'static str {
     match m {
@@ -21,6 +22,7 @@ pub fn mode_name(m: &SessionMode) -> &'static str {
 pub struct InboxView {
     pub root: gtk::Box,
     pub focus: gtk::ScrolledWindow,
+    scroll: SmoothScroll,
     body: gtk::Box,
     rows: RefCell<Vec<(String, gtk::Widget)>>,
     cursor: RefCell<Option<String>>,
@@ -52,6 +54,7 @@ impl InboxView {
         root.append(&focus);
         InboxView {
             root,
+            scroll: SmoothScroll::new(&focus),
             focus,
             body,
             rows: RefCell::new(vec![]),
@@ -197,7 +200,7 @@ impl InboxView {
         for (id, w) in self.rows.borrow().iter() {
             if Some(id) == cur.as_ref() {
                 w.add_css_class("cursor");
-                scroll_into_view(&self.focus, w);
+                self.scroll.into_view(w);
             } else {
                 w.remove_css_class("cursor");
             }
@@ -245,6 +248,10 @@ impl InboxView {
         let id = self.rows.borrow()[if bottom { n - 1 } else { 0 }].0.clone();
         *self.cursor.borrow_mut() = Some(id);
         self.mark();
+        // The first row's group heading is above it.
+        if !bottom {
+            self.scroll.top();
+        }
     }
 
     pub fn half_page(&self, down: bool) {

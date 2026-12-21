@@ -662,7 +662,7 @@ impl App {
         self.chat.transcript.reset();
         self.chat.show_session(true);
         self.chat.transcript.sync(&client.blocks(id));
-        self.chat.transcript.bottom();
+        self.chat.transcript.jump_to_bottom();
         self.inbox.set_opened(Some(id));
         self.refresh_inbox();
         self.refresh_composer_pills();
@@ -779,7 +779,7 @@ impl App {
         let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
         c.prompt(&id, text);
         self.chat.composer.clear();
-        self.chat.transcript.bottom();
+        self.chat.transcript.jump_to_bottom();
     }
 
     pub fn session_running(&self) -> bool {

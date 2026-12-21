@@ -6,7 +6,8 @@ use std::rc::Rc;
 use gtk4 as gtk;
 use gtk::prelude::*;
 
-use super::{hbox, label, scroll_into_view, spacer, vbox};
+use super::scroll::SmoothScroll;
+use super::{hbox, label, spacer, vbox};
 
 pub struct HostRowData {
     pub index: usize,
@@ -22,6 +23,7 @@ pub struct HostRowData {
 
 pub struct HostsView {
     pub root: gtk::ScrolledWindow,
+    scroll: SmoothScroll,
     body: gtk::Box,
     rows: RefCell<Vec<(usize, gtk::Box)>>,
     cursor: Cell<usize>,
@@ -43,6 +45,7 @@ impl HostsView {
         outer.append(&body);
         root.set_child(Some(&outer));
         HostsView {
+            scroll: SmoothScroll::new(&root),
             root,
             body,
             rows: RefCell::new(vec![]),
@@ -141,7 +144,7 @@ impl HostsView {
         for (i, (_, r)) in self.rows.borrow().iter().enumerate() {
             if i == cur {
                 r.add_css_class("cursor");
-                scroll_into_view(&self.root, r.upcast_ref());
+                self.scroll.into_view(r);
             } else {
                 r.remove_css_class("cursor");
             }
