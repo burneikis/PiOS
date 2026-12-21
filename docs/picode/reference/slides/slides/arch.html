@@ -1,0 +1,13 @@
+<section id="arch">
+<p class="eyebrow">ARCHITECTURE</p>
+<h2>One daemon per machine owns everything</h2>
+<div style="display:flex;align-items:center;gap:32px;margin-top:72px">
+<div class="card fade-in" style="flex:1"><p class="tag">CLIENTS</p><h3>Only render and send commands</h3><p>GTK4 on Linux, SwiftUI on macOS and iPhone, PiOS’s web app for web and Android.</p></div>
+<x-shape kind="arrow-right" style="width:72px;height:36px;background:#FFFFFF;flex-shrink:0"></x-shape>
+<div class="card fade-in d1" style="flex:1"><p class="tag">TRANSPORT</p><h3>One protocol, three paths</h3><p>Unix socket on the same machine, Tailscale when reachable, PiOS’s relay otherwise.</p></div>
+<x-shape kind="arrow-right" style="width:72px;height:36px;background:#FFFFFF;flex-shrink:0"></x-shape>
+<div class="card fade-in d2" style="flex:1;border-color:#FFFFFF"><p class="tag">DAEMON</p><h3>Owns all state</h3><p>One pi process per session, terminals, git, files, port proxy and trigger plugins.</p></div>
+</div>
+<p class="body" style="margin-top:56px">Hosts never talk to each other. Sessions keep running when every client is closed.</p>
+<aside>The daemon is today’s pios-server, a Node user service with a small SQLite metadata store next to pi’s own session files. Pairing and device tokens are the same over Tailscale and the relay. The relay is dialled out from the machine, so nothing is exposed.</aside>
+</section>

@@ -40,6 +40,31 @@ These are expensive to get wrong; everything else is negotiable.
 - **The daemon runs arbitrary code as the user.** Auth on every route, path
   containment on file serving, tokens hashed at rest.
 
+## picode (branch `picode`)
+
+PiOS growing into a desktop app: a GTK4 client (`apps/linux`) and a SwiftUI
+client (`apps/apple`) over a shared Rust core (`crates/picode-core`), served by
+the same daemon with picode switched on (`picode-daemon`).
+
+Read in this order:
+
+1. `docs/picode/status.md` - what works, what is unverified. Source of truth for *next*.
+2. `docs/picode/decisions.md` - defaults taken and where the spec met the repo. Add to it when you decide something.
+3. `docs/picode/reference/spec.md` - the M1 contract; `picode-spec-design-doc.md` beside it has the reasons and what comes after M1.
+4. `docs/picode/core-api.md`, `linux-app.md`, `apple-app.md` - module contracts. Keep in step with the code.
+
+```
+pnpm picode:sandbox           # daemon + stub pi in every inbox state; prints `picode --home <dir>`
+cargo run -p picode-linux -- --home <dir>
+cargo test --workspace        # needs libghostty-vt (crates/ghostty-vt-sys/README.md) and GTK4
+pnpm schema                   # after changing frames in packages/protocol/src: regenerates TS and Rust
+```
+
+- No WebKitGTK 6? `cargo build -p picode-linux --no-default-features` drops only the browser tab.
+- Screenshot GUI changes in a private compositor, never the user's desktop: `eval "$(scripts/gui-test/headless-sway start NAME)"`, drive with `wtype`, capture with `grim`, then `stop NAME`. Compare with `docs/picode/mockups/`.
+- No key is hard-coded in a client: binds and actions live in `picode-core`.
+- `picode-daemon` uses `~/.picode` and port 4141. Never point tests at it, `~/.pios` or `~/.pi`.
+
 ## Non-goals
 
 No pi reimplementation, no permission/approval layer, no network management.

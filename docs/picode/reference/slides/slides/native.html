@@ -1,0 +1,12 @@
+<section id="native" class="alt">
+<p class="eyebrow">NATIVE CLIENTS</p>
+<h2>Native UI on each platform, one Rust core</h2>
+<div class="rows">
+<div class="row"><p class="k">picode-core (Rust)</p><p class="v">Protocol, connection, sync, terminal, keys, the vim engine, markdown and diffs. <b>Shared by every client.</b></p></div>
+<div class="row"><p class="k">Linux: GTK4</p><p class="v">Wayland first, X11 too. WebKitGTK docks the browser as an ordinary widget.</p></div>
+<div class="row"><p class="k">macOS and iPhone: SwiftUI</p><p class="v">One codebase, core linked through UniFFI, WKWebView for the browser.</p></div>
+<div class="row"><p class="k">Terminal: libghostty-vt</p><p class="v">Each client draws the cells itself. alacritty_terminal is the fallback.</p></div>
+<div class="row"><p class="k">Web and Android</p><p class="v">PiOS’s web app keeps working as the tier-two client.</p></div>
+</div>
+<aside>Three throwaway spikes come first: the GTK4 shell on Wayland with a long streaming transcript and a docked WebKitGTK page; the SwiftUI shell on macOS and iPhone; and libghostty-vt drawn from a real PTY. If GTK4 is too slow for long transcripts, the Linux app falls back to GPUI with WPE WebKit.</aside>
+</section>

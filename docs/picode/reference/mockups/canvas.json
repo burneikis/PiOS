@@ -1,0 +1,427 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-18T01:10:13Z"
+ },
+ "title": "picode mockups",
+ "launch": {
+  "view": "canvas",
+  "page": "desktop"
+ },
+ "pages": [
+  {
+   "id": "desktop",
+   "name": "Desktop"
+  },
+  {
+   "id": "iphone",
+   "name": "iPhone"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Hosts",
+   "page": "desktop"
+  },
+  "App.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Session with git panel",
+   "page": "desktop",
+   "is_interactive": true
+  },
+  "New.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "New session and modes",
+   "page": "desktop"
+  },
+  "Subagents.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Subagent sessions",
+   "page": "desktop"
+  },
+  "Terminal.dc.html": {
+   "x": 0,
+   "y": 1300,
+   "w": 1440,
+   "h": 900,
+   "title": "Terminal in vi mode",
+   "page": "desktop"
+  },
+  "Editor.dc.html": {
+   "x": 1520,
+   "y": 1300,
+   "w": 1440,
+   "h": 900,
+   "title": "Editor with Copilot",
+   "page": "desktop"
+  },
+  "Browser.dc.html": {
+   "x": 3040,
+   "y": 1300,
+   "w": 1440,
+   "h": 900,
+   "title": "Browser",
+   "page": "desktop"
+  },
+  "Files.dc.html": {
+   "x": 4560,
+   "y": 1300,
+   "w": 1440,
+   "h": 900,
+   "title": "Files",
+   "page": "desktop"
+  },
+  "Tools.dc.html": {
+   "x": 0,
+   "y": 2600,
+   "w": 1440,
+   "h": 900,
+   "title": "Tool output",
+   "page": "desktop"
+  },
+  "Markdown.dc.html": {
+   "x": 1520,
+   "y": 2600,
+   "w": 1440,
+   "h": 900,
+   "title": "Markdown",
+   "page": "desktop"
+  },
+  "Agent.dc.html": {
+   "x": 3040,
+   "y": 2600,
+   "w": 1440,
+   "h": 900,
+   "title": "Agent-placed content",
+   "page": "desktop"
+  },
+  "Ask.dc.html": {
+   "x": 0,
+   "y": 3900,
+   "w": 1440,
+   "h": 900,
+   "title": "ask_user prompt",
+   "page": "desktop"
+  },
+  "WhichKey.dc.html": {
+   "x": 1520,
+   "y": 3900,
+   "w": 1440,
+   "h": 900,
+   "title": "Which-key popup",
+   "page": "desktop"
+  },
+  "Automations.dc.html": {
+   "x": 3040,
+   "y": 3900,
+   "w": 1440,
+   "h": 900,
+   "title": "Scheduled tasks and event hooks",
+   "page": "desktop"
+  },
+  "Settings.dc.html": {
+   "x": 4560,
+   "y": 3900,
+   "w": 1440,
+   "h": 900,
+   "title": "Settings: Keys",
+   "page": "desktop"
+  },
+  "P-Hosts.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: hosts",
+   "page": "iphone"
+  },
+  "Phone.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: inbox",
+   "page": "iphone",
+   "is_interactive": true
+  },
+  "P-Session.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: session",
+   "page": "iphone"
+  },
+  "P-New.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: new session",
+   "page": "iphone"
+  },
+  "P-Ask.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: ask_user",
+   "page": "iphone"
+  },
+  "P-Sub.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: subagents",
+   "page": "iphone"
+  },
+  "P-Git.dc.html": {
+   "x": 0,
+   "y": 1200,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: git panel",
+   "page": "iphone"
+  },
+  "P-Terminal.dc.html": {
+   "x": 470,
+   "y": 1200,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: terminal vi mode",
+   "page": "iphone"
+  },
+  "P-Editor.dc.html": {
+   "x": 940,
+   "y": 1200,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: editor",
+   "page": "iphone"
+  },
+  "P-Browser.dc.html": {
+   "x": 1410,
+   "y": 1200,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: browser",
+   "page": "iphone"
+  },
+  "P-Automations.dc.html": {
+   "x": 1880,
+   "y": 1200,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: automations",
+   "page": "iphone"
+  },
+  "P-Settings.dc.html": {
+   "x": 2350,
+   "y": 1200,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: settings, keys",
+   "page": "iphone"
+  },
+  "P-WhichKey.dc.html": {
+   "x": 2820,
+   "y": 1200,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: which-key",
+   "page": "iphone"
+  },
+  "Theme-Minimal.dc.html": {
+   "x": 0,
+   "y": 5500,
+   "w": 1440,
+   "h": 900,
+   "title": "Theme: Minimal (default)",
+   "page": "desktop"
+  },
+  "Theme-Nord.dc.html": {
+   "x": 1520,
+   "y": 5500,
+   "w": 1440,
+   "h": 900,
+   "title": "Theme: Nord",
+   "page": "desktop"
+  },
+  "Theme-Tokyo.dc.html": {
+   "x": 3040,
+   "y": 5500,
+   "w": 1440,
+   "h": 900,
+   "title": "Theme: Tokyo Night Storm",
+   "page": "desktop"
+  },
+  "Appearance.dc.html": {
+   "x": 4560,
+   "y": 5500,
+   "w": 1440,
+   "h": 900,
+   "title": "Settings: Appearance",
+   "page": "desktop"
+  },
+  "P-Theme-Minimal.dc.html": {
+   "x": 0,
+   "y": 2400,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: Minimal",
+   "page": "iphone"
+  },
+  "P-Theme-Nord.dc.html": {
+   "x": 470,
+   "y": 2400,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: Nord",
+   "page": "iphone"
+  },
+  "P-Theme-Tokyo.dc.html": {
+   "x": 940,
+   "y": 2400,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone: Tokyo Night Storm",
+   "page": "iphone"
+  },
+  "PRTab.dc.html": {
+   "x": 4560,
+   "y": 2600,
+   "w": 1440,
+   "h": 900,
+   "title": "Custom tab: GitHub PR",
+   "page": "desktop"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "App.dc.html",
+  "New.dc.html",
+  "Subagents.dc.html",
+  "Terminal.dc.html",
+  "Editor.dc.html",
+  "Browser.dc.html",
+  "Files.dc.html",
+  "Tools.dc.html",
+  "Markdown.dc.html",
+  "Agent.dc.html",
+  "PRTab.dc.html",
+  "Ask.dc.html",
+  "WhichKey.dc.html",
+  "Automations.dc.html",
+  "Settings.dc.html",
+  "P-Hosts.dc.html",
+  "Phone.dc.html",
+  "P-Session.dc.html",
+  "P-New.dc.html",
+  "P-Ask.dc.html",
+  "P-Sub.dc.html",
+  "P-Git.dc.html",
+  "P-Terminal.dc.html",
+  "P-Editor.dc.html",
+  "P-Browser.dc.html",
+  "P-Automations.dc.html",
+  "P-Settings.dc.html",
+  "P-WhichKey.dc.html",
+  "Theme-Minimal.dc.html",
+  "Theme-Nord.dc.html",
+  "Theme-Tokyo.dc.html",
+  "Appearance.dc.html",
+  "P-Theme-Minimal.dc.html",
+  "P-Theme-Nord.dc.html",
+  "P-Theme-Tokyo.dc.html"
+ ],
+ "notes": {
+  "t-d0": {
+   "x": 0,
+   "y": -260,
+   "text": "Hosts and sessions",
+   "kind": "title1",
+   "maxW": 5920,
+   "page": "desktop"
+  },
+  "t-d1": {
+   "x": 0,
+   "y": 1040,
+   "text": "Side panel docks",
+   "kind": "title1",
+   "maxW": 5920,
+   "page": "desktop"
+  },
+  "t-d2": {
+   "x": 0,
+   "y": 2340,
+   "text": "More docks and custom tabs",
+   "kind": "title1",
+   "maxW": 5920,
+   "page": "desktop"
+  },
+  "t-d3": {
+   "x": 0,
+   "y": 3640,
+   "text": "Asking, keys, automations and settings",
+   "kind": "title1",
+   "maxW": 5920,
+   "page": "desktop"
+  },
+  "t-p0": {
+   "x": 0,
+   "y": -260,
+   "text": "Hosts, sessions and asking",
+   "kind": "title1",
+   "maxW": 2740,
+   "page": "iphone"
+  },
+  "t-p1": {
+   "x": 0,
+   "y": 940,
+   "text": "Panel, automations and settings",
+   "kind": "title1",
+   "maxW": 3210,
+   "page": "iphone"
+  },
+  "deck1": {
+   "kind": "link",
+   "x": 0,
+   "y": 4920,
+   "href": "https://claude.ai/artifact/Ctsm65aZr1o7hLdcmUmkmu",
+   "linkKind": "slides",
+   "page": "desktop"
+  },
+  "t-d4": {
+   "x": 0,
+   "y": 5240,
+   "text": "Themes",
+   "kind": "title1",
+   "maxW": 5920,
+   "page": "desktop"
+  },
+  "t-p2": {
+   "x": 0,
+   "y": 2140,
+   "text": "Themes",
+   "kind": "title1",
+   "maxW": 1330,
+   "page": "iphone"
+  }
+ },
+ "designSystems": []
+}

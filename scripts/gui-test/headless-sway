@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Starts a private headless sway for GUI tests; prints WAYLAND_DISPLAY and SWAYSOCK.
+# Usage: eval "$(headless-sway start NAME)"; ...; headless-sway stop NAME
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+name=${2:-picode}
+dir=/tmp/headless-sway-$name
+case "$1" in
+start)
+  mkdir -p "$dir"
+  WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=${WLR_RENDERER:-gles2} \
+    SWAYSOCK=$dir/ipc.sock setsid sway -c "$here/sway.config" >"$dir/sway.log" 2>&1 &
+  pid=$!
+  echo $pid > "$dir/pid"
+  new=""
+  # Ask the kernel which wayland socket this sway listens on; stale wayland-N
+  # files from earlier compositors make guessing by name unreliable.
+  for i in $(seq 50); do
+    new=$(ss -xlp 2>/dev/null | grep "pid=$pid," | grep -o 'wayland-[0-9]*' | head -1 || true)
+    [ -n "$new" ] && [ -S "$dir/ipc.sock" ] && break
+    sleep 0.2
+  done
+  # Never fall back to the caller's display: that is the user's real desktop.
+  if [ -z "$new" ]; then
+    echo "echo 'headless-sway: no display found' >&2; export WAYLAND_DISPLAY=headless-sway-failed; false"
+    exit 1
+  fi
+  echo "export WAYLAND_DISPLAY=$new SWAYSOCK=$dir/ipc.sock; unset DISPLAY"
+  ;;
+stop)
+  [ -f "$dir/pid" ] && kill "$(cat "$dir/pid")" 2>/dev/null || true
+  rm -rf "$dir"
+  ;;
+esac

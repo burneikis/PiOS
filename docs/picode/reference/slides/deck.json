@@ -1,0 +1,5 @@
+{"v":5,"createdOnFiles":{"v":1,"at":"2026-12-18T02:59:26Z"},"lists":"css","format":{"v":1,"shared":["project/deck.css"]},"title":"picode in slides","cover":"cover",
+"order":["cover","pillars","roots","arch","native","hosts","inbox","git","terminal","editor","browser","docks","harness","subagents","modes","triggers","keys","themes","iphone","decided","open","m1","next"],
+"sections":{"s1":{"description":"What picode is, what it builds on and how it is put together","start":"cover"},"s2":{"description":"Every flow, shown live from the mockups","start":"hosts"},"s3":{"description":"What is decided, what is still open, and the build order","start":"decided"}},
+"faces":{"inter":{"family":"Inter","href":"https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap"},"space-grotesk":{"family":"Space Grotesk","href":"https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap"},"jetbrains-mono":{"family":"JetBrains Mono","href":"https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap"}},
+"designSystems":[]}
