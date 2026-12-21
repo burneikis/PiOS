@@ -45,6 +45,11 @@ pub fn kbd(text: &str) -> gtk::Label {
     label(text, &["kbd"])
 }
 
+/// `has_focus` is never true for a GtkEntry: the focus sits on its inner GtkText.
+pub fn entry_focused(entry: &gtk::Entry) -> bool {
+    entry.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
+}
+
 /// State marker. Shape differs by state so colour is never the only cue.
 pub fn dot(state: Option<&InboxState>, unread: bool) -> gtk::Box {
     let d = gtk::Box::new(gtk::Orientation::Horizontal, 0);

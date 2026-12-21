@@ -12,6 +12,7 @@ use picode_core::theme::Theme;
 use serde::Deserialize;
 
 use super::ui::{enc, hint_row, rgba};
+use crate::ui::entry_focused;
 
 // ---- wire shapes (packages/protocol/src/http.ts) ----
 
@@ -426,7 +427,7 @@ impl GitTab {
             click.set_propagation_phase(gtk::PropagationPhase::Capture);
             let t = self.clone();
             click.connect_pressed(move |_, _, _, _| {
-                if !t.inner.commit_entry.has_focus() {
+                if !entry_focused(&t.inner.commit_entry) {
                     t.inner.root.grab_focus();
                 }
             });
@@ -1007,7 +1008,7 @@ impl GitTab {
 
     fn close_commit_entry(&self) {
         let i = &self.inner;
-        let had = i.commit_entry.has_focus();
+        let had = entry_focused(&i.commit_entry);
         i.bottom.set_visible_child_name("hints");
         if had {
             i.root.grab_focus();
@@ -1027,11 +1028,11 @@ impl GitTab {
     }
 
     pub fn has_focus(&self) -> bool {
-        self.inner.root.has_focus() || self.inner.commit_entry.has_focus()
+        self.inner.root.has_focus() || entry_focused(&self.inner.commit_entry)
     }
 
     pub fn in_entry(&self) -> bool {
-        self.inner.commit_entry.has_focus()
+        entry_focused(&self.inner.commit_entry)
     }
 
     // ---- actions ----

@@ -6,6 +6,8 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use crate::ui::entry_focused;
+
 pub const DEFAULT_URL: &str = "http://localhost:5173";
 
 /// What the user typed into the address bar as a loadable URL.
@@ -189,7 +191,7 @@ impl BrowserTab {
                         *t.inner.url.borrow_mut() = u.clone();
                         (t.inner.on_url)(u.clone());
                     }
-                    if !t.inner.entry.has_focus() {
+                    if !entry_focused(&t.inner.entry) {
                         t.inner.entry.set_text(&u);
                     }
                 }
@@ -266,7 +268,7 @@ impl BrowserTab {
     }
 
     pub fn address_focused(&self) -> bool {
-        self.inner.entry.has_focus()
+        entry_focused(&self.inner.entry)
     }
 
     pub fn page_focused(&self) -> bool {

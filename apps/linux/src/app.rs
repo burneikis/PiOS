@@ -1128,10 +1128,17 @@ impl App {
         }
     }
 
+    fn panel_covers_chat(&self) -> bool {
+        self.panel.is_maximized() && self.view() == View::Session && self.cur_session().is_some()
+    }
+
     pub fn apply_maximized(&self) {
-        let max = self.panel.is_maximized() && self.view() == View::Session && self.cur_session().is_some();
+        let max = self.panel_covers_chat();
         self.chat_col.set_visible(!max);
         self.inbox.root.set_visible(!max);
+        if max && self.pane() != Pane::Panel {
+            self.panel.grab_focus();
+        }
     }
 
     // ----- events -----
@@ -1305,6 +1312,8 @@ impl App {
     }
 
     pub fn focus_pane(&self, p: Pane) {
+        // Focus on a hidden pane would swallow keys with nothing to show for it.
+        let p = if self.panel_covers_chat() { Pane::Panel } else { p };
         match p {
             Pane::Hosts => self.hosts_view.root.grab_focus(),
             Pane::Inbox => self.inbox.focus.grab_focus(),
@@ -1394,7 +1403,7 @@ impl App {
             Pane::AskInput => &[("Enter", "send"), ("Esc", "back")],
             Pane::NewPills => &[("1-3", "mode"), ("Enter", "open pill"), ("Tab", "next"), ("Esc", "composer")],
             Pane::Picker => &[("Up Down", "move"), ("Enter", "pick"), ("Esc", "close")],
-            Pane::Panel => &[("J K", "session"), ("H L", "tab"), ("Ctrl-h l", "focus"), ("Space", "keys")],
+            Pane::Panel => self.panel.hints(),
         };
         let right = match self.st.borrow().host.and_then(|i| self.hosts.get(i)) {
             Some(h) if self.view() != View::Hosts => {

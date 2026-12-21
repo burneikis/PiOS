@@ -417,6 +417,22 @@ impl Panel {
         }
     }
 
+    /// Only keys that work right now: a terminal, page or text field gets the rest.
+    pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
+        match (self.active().as_deref(), self.mode()) {
+            (Some("terminal"), Mode::Passthrough) => {
+                &[("Ctrl-h", "chat"), ("Ctrl-\\ Ctrl-n", "release keys"), ("Ctrl-Shift-Space", "vi mode")]
+            }
+            (Some("browser"), Mode::Passthrough | Mode::Insert) => &[("Ctrl-h", "chat"), ("Ctrl-\\ Ctrl-n", "release keys")],
+            (Some("git"), Mode::Insert) => &[("Enter", "commit"), ("Esc", "cancel"), ("Ctrl-h", "chat")],
+            (Some("git"), _) => &[("Ctrl-h", "chat"), ("1-5", "section"), ("H L", "tab"), ("J K", "session"), ("?", "keys")],
+            (Some("terminal" | "browser"), _) => {
+                &[("Ctrl-h", "chat"), ("i", "type here"), ("H L", "tab"), ("J K", "session"), ("Space", "keys")]
+            }
+            _ => &[("Ctrl-h", "chat"), ("H L", "tab"), ("J K", "session"), ("Space", "keys")],
+        }
+    }
+
     pub fn set_confirm(&self, f: impl Fn(&str, Box<dyn FnOnce(bool)>) + 'static) {
         self.inner.git.set_confirm(Rc::new(f));
     }

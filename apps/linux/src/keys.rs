@@ -431,6 +431,10 @@ impl App {
 
     /// Ctrl-h/j/k/l: inbox | (chat over composer) | panel.
     fn move_focus(self: &Rc<Self>, dir: &str, pane: Pane) {
+        if dir == "left" && pane == Pane::Panel && self.panel.is_maximized() {
+            self.panel.toggle_maximized();
+            self.apply_maximized();
+        }
         let view = self.view();
         let has_session = view == View::Session && self.cur_session().is_some();
         let target = match (dir, pane) {
