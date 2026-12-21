@@ -38,11 +38,17 @@ function setup(live = new Set<string>()) {
     failureQuietMs: 40,
   });
   const settle = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
-  return { dir, file, sent, notifier, settle, close: () => rmSync(dir, { recursive: true, force: true }) };
+  // Polls rather than sleeping a fixed time: a slow CI runner can take longer
+  // than the quiet period to read the file back.
+  const until = async (done: () => boolean, ms = 2000) => {
+    const deadline = Date.now() + ms;
+    while (!done() && Date.now() < deadline) await settle(10);
+  };
+  return { dir, file, sent, notifier, settle, until, close: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test("a turn that ended in the TUI is pushed once, with what the agent said", async () => {
-  const { file, sent, notifier, settle, close } = setup();
+  const { file, sent, notifier, settle, until, close } = setup();
   try {
     appendFileSync(file, user("u1", "rename the module"));
     appendFileSync(file, answer("a1", "", "toolUse"));
@@ -53,7 +59,7 @@ test("a turn that ended in the TUI is pushed once, with what the agent said", as
     appendFileSync(file, answer("a2", "Renamed it to `core`."));
     notifier.changed([file]);
     notifier.changed([file]);
-    await settle();
+    await until(() => sent.length > 0);
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.sessionId, "tui");
     assert.equal(sent[0]!.message.body, "Renamed it to core.");
@@ -84,14 +90,14 @@ test("a session this daemon runs is left to its own notifier", async () => {
 });
 
 test("a failure waits out pi's retry before it is reported", async () => {
-  const { file, sent, notifier, settle, close } = setup();
+  const { file, sent, notifier, settle, until, close } = setup();
   try {
     appendFileSync(file, user("u1", "hi"));
     appendFileSync(file, answer("a1", "", "error", "429 rate limited"));
     notifier.changed([file]);
     await settle(15);
     assert.equal(sent.length, 0, "pi may still retry it");
-    await settle(60);
+    await until(() => sent.length > 0);
     assert.equal(sent.length, 1);
     assert.match(sent[0]!.message.body, /^Failed: /);
   } finally {
