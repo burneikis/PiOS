@@ -7,18 +7,24 @@ answered from the phone.
 ## 0. Set up once (5 minutes)
 
 ```
-cd ~/Code/PiOS-picode                      # the worktree on branch picode
+cd <checkout>                              # on branch picode
+# Arch:   sudo pacman -S webkitgtk-6.0     # then drop ~/.wk6 and its env file
+# Ubuntu: sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libepoxy-dev
 pnpm install
-sudo pacman -S webkitgtk-6.0               # then drop ~/.wk6 and its env file
 cargo build --release -p picode-linux      # binary: target/release/picode
-ln -s ~/Code/PiOS-picode/packages/server/bin/picode-daemon ~/.local/bin/picode-daemon
-pnpm build:web                             # the phone app the daemon serves
-ln -s ~/Code/PiOS-picode/target/release/picode ~/.local/bin/picode
+ln -s "$PWD/packages/server/bin/picode-daemon" ~/.local/bin/picode-daemon
+ln -s "$PWD/target/release/picode" ~/.local/bin/picode
+pnpm build:web                             # only for the phone: the app the daemon serves
 ```
 
-Until `webkitgtk-6.0` is installed, `source ~/.wk6/env.sh` before building or
-running (it uses a local copy with WebKit's sandbox off). libghostty-vt is
-built into `~/.local/opt/ghostty-vt` (docs/picode/dev-env.md).
+Build libghostty-vt into `~/.local/opt/ghostty-vt` before the cargo build
+(`crates/ghostty-vt-sys/README.md`). On Arch without `webkitgtk-6.0`,
+`source ~/.wk6/env.sh` before building or running (it uses a local copy with
+WebKit's sandbox off).
+
+If the terminal tab says "Unable to create a GL context", GTK picked NVIDIA's
+EGL. On a machine with a Mesa GPU too, force Mesa:
+`__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json picode`.
 
 Try it on the stub first (no tokens, temp dirs): `pnpm picode:sandbox` prints
 `picode --home <dir>`; run that.
