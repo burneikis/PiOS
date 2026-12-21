@@ -1,145 +1,271 @@
-//! Light markdown to Pango markup for assistant paragraphs: bold, italic,
-//! inline code, headings, lists, links. Anything unterminated stays literal.
+//! CommonMark (plus tables, strikethrough and task lists) into pieces a chat row
+//! can draw: Pango markup for text, structure for lists, quotes and tables.
 
 use gtk4::glib::markup_escape_text;
+use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::theme::hex;
 
-pub fn to_pango(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 32);
-    for (i, line) in text.lines().enumerate() {
-        if i > 0 {
-            out.push('\n');
-        }
-        out.push_str(&line_to_pango(line));
-    }
-    out
+#[derive(Debug, PartialEq)]
+pub struct Piece {
+    pub quoted: bool,
+    pub kind: PieceKind,
 }
 
-fn line_to_pango(line: &str) -> String {
-    let trimmed = line.trim_start();
-    let indent = line.len() - trimmed.len();
-    let hashes = trimmed.chars().take_while(|c| *c == '#').count();
-    if (1..=6).contains(&hashes) && trimmed[hashes..].starts_with(' ') {
-        let size = match hashes {
-            1 => "x-large",
-            2 => "large",
-            _ => "medium",
+#[derive(Debug, PartialEq)]
+pub enum PieceKind {
+    Text(String),
+    /// `marker` is empty for a later paragraph of the same item.
+    Item { depth: usize, marker: String, markup: String },
+    /// The first row is the header.
+    Table { aligns: Vec<Alignment>, rows: Vec<Vec<String>> },
+    Rule,
+}
+
+pub fn parse(text: &str) -> Vec<Piece> {
+    let (indent, text) = dedent(text);
+    let mut b = Builder { base_depth: indent / 2, ..Builder::default() };
+    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    for event in Parser::new_ext(&text, options) {
+        b.event(event);
+    }
+    b.flush();
+    b.pieces
+}
+
+/// The transcript splits replies on blank lines, so a nested list item can arrive
+/// on its own, where CommonMark would read its indent as a code block.
+fn dedent(text: &str) -> (usize, String) {
+    let indent_of = |l: &str| l.len() - l.trim_start_matches(' ').len();
+    let indent = text.lines().filter(|l| !l.trim().is_empty()).map(indent_of).min().unwrap_or(0);
+    let lines: Vec<&str> = text.lines().map(|l| l.get(indent..).unwrap_or("")).collect();
+    (indent, lines.join("\n"))
+}
+
+#[derive(Default)]
+struct Builder {
+    pieces: Vec<Piece>,
+    markup: String,
+    base_depth: usize,
+    /// One entry per open list: the next number, or None for bullets.
+    lists: Vec<Option<u64>>,
+    marker: Option<String>,
+    quotes: usize,
+    link_ends: Vec<&'static str>,
+}
+
+impl Builder {
+    fn event(&mut self, event: Event) {
+        match event {
+            Event::Start(tag) => self.start(tag),
+            Event::End(tag) => self.end(tag),
+            Event::Text(t) | Event::Html(t) | Event::InlineHtml(t) => self.markup.push_str(&markup_escape_text(&t)),
+            Event::Code(t) => self.markup.push_str(&format!(
+                "<span font_family=\"JetBrains Mono, monospace\" size=\"92%\" background=\"{}\"> {} </span>",
+                hex("raised"),
+                markup_escape_text(&t)
+            )),
+            Event::SoftBreak | Event::HardBreak => self.markup.push('\n'),
+            Event::Rule => {
+                self.flush();
+                self.push(PieceKind::Rule);
+            }
+            Event::TaskListMarker(done) => self.marker = Some(if done { "\u{2611}" } else { "\u{2610}" }.into()),
+            _ => {}
+        }
+    }
+
+    fn start(&mut self, tag: Tag) {
+        match tag {
+            Tag::Heading { level, .. } => {
+                self.flush();
+                let size = match level {
+                    HeadingLevel::H1 => "x-large",
+                    HeadingLevel::H2 => "large",
+                    _ => "medium",
+                };
+                self.markup.push_str(&format!("<span size=\"{size}\" weight=\"bold\">"));
+            }
+            Tag::BlockQuote(_) => {
+                self.flush();
+                self.quotes += 1;
+            }
+            Tag::CodeBlock(_) => {
+                self.flush();
+                self.markup.push_str("<tt>");
+            }
+            Tag::List(first) => {
+                self.flush();
+                self.lists.push(first);
+            }
+            Tag::Item => {
+                self.flush();
+                self.marker = Some(match self.lists.last_mut() {
+                    Some(Some(n)) => {
+                        *n += 1;
+                        format!("{}.", *n - 1)
+                    }
+                    _ => "\u{2022}".into(),
+                });
+            }
+            Tag::Table(aligns) => {
+                self.flush();
+                self.push(PieceKind::Table { aligns, rows: Vec::new() });
+            }
+            Tag::TableHead | Tag::TableRow => {
+                if let Some(rows) = self.table_rows() {
+                    rows.push(Vec::new());
+                }
+            }
+            Tag::Emphasis => self.markup.push_str("<i>"),
+            Tag::Strong => self.markup.push_str("<b>"),
+            Tag::Strikethrough => self.markup.push_str("<s>"),
+            Tag::Link { dest_url, .. } => {
+                // Models link to repo files too, and those have nowhere to open.
+                let opens = ["http://", "https://", "mailto:"].iter().any(|s| dest_url.starts_with(s));
+                if opens {
+                    self.markup.push_str(&format!("<a href=\"{}\">", markup_escape_text(&dest_url)));
+                } else {
+                    self.markup.push_str("<u>");
+                }
+                self.link_ends.push(if opens { "</a>" } else { "</u>" });
+            }
+            _ => {}
+        }
+    }
+
+    fn end(&mut self, tag: TagEnd) {
+        match tag {
+            TagEnd::Paragraph | TagEnd::HtmlBlock => self.flush(),
+            TagEnd::Heading(_) => {
+                self.markup.push_str("</span>");
+                self.flush();
+            }
+            TagEnd::BlockQuote(_) => {
+                self.flush();
+                self.quotes -= 1;
+            }
+            TagEnd::CodeBlock => {
+                self.markup.truncate(self.markup.trim_end().len());
+                self.markup.push_str("</tt>");
+                self.flush();
+            }
+            TagEnd::List(_) => {
+                self.flush();
+                self.lists.pop();
+            }
+            TagEnd::Item => {
+                self.flush();
+                self.marker = None;
+            }
+            TagEnd::TableCell => {
+                let cell = std::mem::take(&mut self.markup);
+                if let Some(row) = self.table_rows().and_then(|rows| rows.last_mut()) {
+                    row.push(cell);
+                }
+            }
+            TagEnd::Emphasis => self.markup.push_str("</i>"),
+            TagEnd::Strong => self.markup.push_str("</b>"),
+            TagEnd::Strikethrough => self.markup.push_str("</s>"),
+            TagEnd::Link => self.markup.push_str(self.link_ends.pop().unwrap_or("")),
+            _ => {}
+        }
+    }
+
+    fn table_rows(&mut self) -> Option<&mut Vec<Vec<String>>> {
+        match self.pieces.last_mut().map(|p| &mut p.kind) {
+            Some(PieceKind::Table { rows, .. }) => Some(rows),
+            _ => None,
+        }
+    }
+
+    fn push(&mut self, kind: PieceKind) {
+        self.pieces.push(Piece { quoted: self.quotes > 0, kind });
+    }
+
+    fn flush(&mut self) {
+        let markup = std::mem::take(&mut self.markup).trim_end().to_string();
+        if markup.is_empty() {
+            return;
+        }
+        let depth = self.base_depth + self.lists.len();
+        let kind = if depth == 0 {
+            PieceKind::Text(markup)
+        } else {
+            PieceKind::Item { depth: depth.saturating_sub(1), marker: self.marker.take().unwrap_or_default(), markup }
         };
-        return format!(
-            "<span size=\"{size}\" weight=\"bold\">{}</span>",
-            inline(trimmed[hashes..].trim())
-        );
+        self.push(kind);
     }
-    for bullet in ["- ", "* ", "+ "] {
-        if let Some(rest) = trimmed.strip_prefix(bullet) {
-            return format!("{}\u{2022}  {}", " ".repeat(indent + 1), inline(rest));
-        }
-    }
-    let digits = trimmed.chars().take_while(|c| c.is_ascii_digit()).count();
-    if digits > 0 && digits < 4 && trimmed[digits..].starts_with(". ") {
-        return format!(
-            "{}{}.  {}",
-            " ".repeat(indent + 1),
-            &trimmed[..digits],
-            inline(&trimmed[digits + 2..])
-        );
-    }
-    if let Some(rest) = trimmed.strip_prefix("> ") {
-        return format!("<span foreground=\"{}\">\u{258f} {}</span>", hex("muted"), inline(rest));
-    }
-    inline(line)
-}
-
-fn esc(s: &str) -> String {
-    markup_escape_text(s).to_string()
-}
-
-fn closing(s: &str, delim: &str) -> Option<usize> {
-    let mut from = 0;
-    while let Some(p) = s[from..].find(delim) {
-        let at = from + p;
-        let before = s[..at].chars().next_back();
-        if at > 0 && !before.is_some_and(char::is_whitespace) {
-            return Some(at);
-        }
-        from = at + delim.len();
-    }
-    None
-}
-
-pub fn inline(s: &str) -> String {
-    let mut out = String::new();
-    let mut i = 0;
-    while i < s.len() {
-        let rest = &s[i..];
-        let c = rest.chars().next().unwrap();
-        if c == '`' {
-            if let Some(end) = rest[1..].find('`') {
-                out.push_str(&format!(
-                    "<span font_family=\"JetBrains Mono, monospace\" size=\"92%\" background=\"{}\"> {} </span>",
-                    hex("raised"),
-                    esc(&rest[1..1 + end])
-                ));
-                i += end + 2;
-                continue;
-            }
-        } else if rest.starts_with("**") {
-            if let Some(end) = closing(&rest[2..], "**") {
-                out.push_str(&format!("<b>{}</b>", inline(&rest[2..2 + end])));
-                i += end + 4;
-                continue;
-            }
-        } else if c == '*' || (c == '_' && !s[..i].chars().next_back().is_some_and(char::is_alphanumeric)) {
-            let d = c.to_string();
-            let next_ws = rest[1..].chars().next().is_none_or(char::is_whitespace);
-            if !next_ws {
-                if let Some(end) = closing(&rest[1..], &d) {
-                    out.push_str(&format!("<i>{}</i>", inline(&rest[1..1 + end])));
-                    i += end + 2;
-                    continue;
-                }
-            }
-        } else if c == '[' {
-            if let Some(mid) = rest.find("](") {
-                if let Some(end) = rest[mid..].find(')') {
-                    out.push_str(&format!(
-                        "<span underline=\"single\">{}</span>",
-                        inline(&rest[1..mid])
-                    ));
-                    i += mid + end + 1;
-                    continue;
-                }
-            }
-        }
-        out.push_str(&esc(&c.to_string()));
-        i += c.len_utf8();
-    }
-    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn marks_up_bold_and_escapes() {
-        let s = inline("a **b** <c> *d* x*y");
-        assert!(s.contains("<b>b</b>"));
-        assert!(s.contains("&lt;c&gt;"));
-        assert!(s.contains("<i>d</i>"));
-        assert!(s.contains("x*y"));
+    fn kinds(text: &str) -> Vec<PieceKind> {
+        parse(text).into_iter().map(|p| p.kind).collect()
+    }
+
+    fn text(markup: &str) -> PieceKind {
+        PieceKind::Text(markup.into())
+    }
+
+    fn item(depth: usize, marker: &str, markup: &str) -> PieceKind {
+        PieceKind::Item { depth, marker: marker.into(), markup: markup.into() }
     }
 
     #[test]
-    fn unterminated_stays_literal() {
-        assert_eq!(inline("**open"), "**open");
-        assert_eq!(inline("`open"), "`open");
+    fn inline_styles_nest_and_escape() {
+        assert_eq!(kinds("a **b *c*** ~~d~~ x*y <e> & f"), [text("a <b>b <i>c</i></b> <s>d</s> x*y &lt;e&gt; &amp; f")]);
     }
 
     #[test]
-    fn list_and_heading() {
-        assert!(line_to_pango("- item").contains('\u{2022}'));
-        assert!(line_to_pango("## Hi").contains("bold"));
+    fn unterminated_markup_stays_literal_while_streaming() {
+        assert_eq!(kinds("**open"), [text("**open")]);
+        assert_eq!(kinds("`open"), [text("`open")]);
+        assert_eq!(kinds("[label](http://x"), [text("[label](http://x")]);
+    }
+
+    #[test]
+    fn line_breaks_are_kept() {
+        assert_eq!(kinds("one\ntwo"), [text("one\ntwo")]);
+    }
+
+    #[test]
+    fn lists_keep_numbers_depth_and_tasks() {
+        assert_eq!(
+            kinds("3. three\n   - nested\n4. four"),
+            [item(0, "3.", "three"), item(1, "\u{2022}", "nested"), item(0, "4.", "four")]
+        );
+        assert_eq!(kinds("- [x] done\n- [ ] todo"), [item(0, "\u{2611}", "done"), item(0, "\u{2610}", "todo")]);
+    }
+
+    #[test]
+    fn an_indented_item_on_its_own_is_not_code() {
+        assert_eq!(kinds("    - nested"), [item(2, "\u{2022}", "nested")]);
+    }
+
+    #[test]
+    fn only_web_and_mail_links_open() {
+        assert_eq!(kinds("[a](https://x.y/?a=1&b=2)"), [text("<a href=\"https://x.y/?a=1&amp;b=2\">a</a>")]);
+        assert_eq!(kinds("[a](src/main.rs)"), [text("<u>a</u>")]);
+    }
+
+    #[test]
+    fn tables_have_a_header_row_and_alignment() {
+        assert_eq!(
+            kinds("| a | b |\n|---|--:|\n| **1** | 2 |"),
+            [PieceKind::Table {
+                aligns: vec![Alignment::None, Alignment::Right],
+                rows: vec![vec!["a".into(), "b".into()], vec!["<b>1</b>".into(), "2".into()]],
+            }]
+        );
+    }
+
+    #[test]
+    fn quotes_rules_and_headings() {
+        assert!(parse("> said")[0].quoted);
+        assert_eq!(kinds("---"), [PieceKind::Rule]);
+        assert_eq!(kinds("## Hi"), [text("<span size=\"large\" weight=\"bold\">Hi</span>")]);
     }
 }

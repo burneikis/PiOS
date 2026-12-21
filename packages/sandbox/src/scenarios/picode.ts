@@ -39,6 +39,34 @@ function longTranscript(): EntrySeed[] {
  * A realistic picode inbox: something in every state, a dirty repo for the
  * git tab, a 2,000-message session, and a Full session asking a question.
  */
+/** One of everything the chat formats. */
+const README_REPLY = `Drafted \`crates/picode-core/README.md\` with the module list and how the clients use it.
+
+## What it covers
+
+It is **wire, sync and state**, with *no* drawing and ~~no tests~~ 112 tests. See [CommonMark](https://commonmark.org) or [the client](src/client/mod.rs).
+
+1. Connects over the unix socket and keeps the socket alive through a daemon restart, which is a long enough item to wrap
+   - replays the \`outbox\`
+   - resyncs by entry id
+2. Resolves keys
+
+- [x] Module list
+- [ ] Examples
+
+| Module | Lines | Notes |
+|---|--:|---|
+| \`keymap\` | 785 | binds and **actions** |
+| \`outbox\` | 210 | idempotent delivery |
+
+> Clients draw, the core decides.
+
+---
+
+\`\`\`rust
+let client = Client::connect(paths)?;
+\`\`\``;
+
 export default scenario("picode", {
   description: "picode inbox: needs you (ask, dialog), done unread, running, idle, bare, a 2,000-message session.",
   sessions: [
@@ -82,7 +110,7 @@ export default scenario("picode", {
       id: "pc-readme",
       name: "Draft README for picode-core",
       picode: { mode: "plain", unread: true },
-      entries: [user("Draft a README for picode-core"), say("Drafted `crates/picode-core/README.md` with the module list and how the clients use it.")],
+      entries: [user("Draft a README for picode-core"), say(README_REPLY)],
     },
     {
       id: "pc-spike",

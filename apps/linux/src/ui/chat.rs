@@ -14,11 +14,12 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use picode_core::client::{Block, BlockKind, ToolStatus};
+use pulldown_cmark::Alignment;
 
 use super::ask::AskCard;
 use super::composer::Composer;
 use super::{hbox, label, spacer, vbox};
-use crate::markdown;
+use crate::markdown::{self, PieceKind};
 
 mod obj {
     use super::*;
@@ -75,6 +76,7 @@ pub use obj::BlockObj;
 
 const CODE_LINES: usize = 24;
 const DETAIL_LINES: usize = 60;
+const LIST_INDENT: i32 = 20;
 
 fn expandable(b: &Block) -> bool {
     match &b.kind {
@@ -107,6 +109,75 @@ fn wrapped(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
+fn markup_label(markup: &str, classes: &[&str]) -> gtk::Label {
+    let l = wrapped("", classes);
+    l.set_markup(markup);
+    l.set_hexpand(true);
+    l
+}
+
+fn markdown_view(text: &str, classes: &[&str]) -> gtk::Box {
+    let root = vbox(4);
+    let mut quote: Option<gtk::Box> = None;
+    for piece in markdown::parse(text) {
+        let widget = piece_widget(&piece.kind, classes);
+        if piece.quoted {
+            quote
+                .get_or_insert_with(|| {
+                    let q = vbox(4);
+                    q.add_css_class("md-quote");
+                    root.append(&q);
+                    q
+                })
+                .append(&widget);
+        } else {
+            quote = None;
+            root.append(&widget);
+        }
+    }
+    root
+}
+
+fn piece_widget(kind: &PieceKind, classes: &[&str]) -> gtk::Widget {
+    match kind {
+        PieceKind::Text(markup) => markup_label(markup, classes).upcast(),
+        PieceKind::Item { depth, marker, markup } => {
+            let row = hbox(6);
+            row.set_margin_start(LIST_INDENT * *depth as i32);
+            let m = label(marker, classes);
+            m.set_width_chars(2);
+            m.set_xalign(1.0);
+            m.set_yalign(0.0);
+            row.append(&m);
+            row.append(&markup_label(markup, classes));
+            row.upcast()
+        }
+        PieceKind::Table { aligns, rows } => {
+            let grid = gtk::Grid::new();
+            grid.add_css_class("md-table");
+            grid.set_halign(gtk::Align::Start);
+            for (r, cells) in rows.iter().enumerate() {
+                for (c, markup) in cells.iter().enumerate() {
+                    let l = markup_label(markup, classes);
+                    l.add_css_class(if r == 0 { "md-th" } else { "md-td" });
+                    l.set_xalign(match aligns.get(c) {
+                        Some(Alignment::Right) => 1.0,
+                        Some(Alignment::Center) => 0.5,
+                        _ => 0.0,
+                    });
+                    grid.attach(&l, c as i32, r as i32, 1, 1);
+                }
+            }
+            grid.upcast()
+        }
+        PieceKind::Rule => {
+            let s = gtk::Separator::new(gtk::Orientation::Horizontal);
+            s.add_css_class("md-rule");
+            s.upcast()
+        }
+    }
+}
+
 fn build(b: &Block, expanded: bool) -> gtk::Widget {
     match &b.kind {
         BlockKind::User => {
@@ -118,12 +189,7 @@ fn build(b: &Block, expanded: bool) -> gtk::Widget {
             row.append(&l);
             row.upcast()
         }
-        BlockKind::Assistant => {
-            let l = wrapped("", &["assistant"]);
-            l.set_use_markup(true);
-            l.set_markup(&markdown::to_pango(&b.text));
-            l.upcast()
-        }
+        BlockKind::Assistant => markdown_view(&b.text, &["assistant"]).upcast(),
         BlockKind::Code { lang } => {
             let v = vbox(4);
             v.add_css_class("codeblock");
@@ -155,7 +221,7 @@ fn build(b: &Block, expanded: bool) -> gtk::Widget {
             }
             v.append(&head);
             if expanded {
-                v.append(&wrapped(b.text.trim(), &["muted", "thinking-body"]));
+                v.append(&markdown_view(b.text.trim(), &["muted", "thinking-body"]));
             }
             v.upcast()
         }

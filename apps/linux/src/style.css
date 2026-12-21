@@ -87,6 +87,14 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .blockrow { padding: 5px 0; }
 .bubble { background-color: @raised; border-radius: 8px; padding: 10px 14px; }
 .assistant { line-height: 1.45; color: @text; }
+.blockrow link { color: @accent; text-decoration: underline; }
+.md-quote { border-left: 2px solid @line2; padding-left: 12px; }
+.md-quote label { color: @text2; }
+.md-table { border: 1px solid @line; border-radius: 6px; }
+.md-th, .md-td { padding: 4px 12px; }
+.md-th { font-weight: 600; background-color: @surface; }
+.md-td { border-top: 1px solid @line; }
+.md-rule { background-color: @line2; margin: 6px 0; }
 .codeblock { background-color: @surface; border-radius: 6px; padding: 8px 12px; }
 .code { color: @code; }
 .code-lang { color: @muted; font-size: 10px; }
