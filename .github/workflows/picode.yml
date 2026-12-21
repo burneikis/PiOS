@@ -56,4 +56,4 @@ jobs:
           cd libghostty-vt-1.1.0
           /tmp/zig-x86_64-linux-0.17.1/zig build --system ../deps/libghostty-vt-1.1.0-deps -Doptimize=ReleaseFast --prefix "$GHOSTTY_VT_DIR"
       - name: Core tests
-        run: cargo test -p picode-protocol -p ghostty-vt-sys
+        run: cargo test -p picode-protocol -p ghostty-vt-sys -p picode-core -p picode-core-cli
