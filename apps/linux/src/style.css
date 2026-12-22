@@ -161,6 +161,8 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .pill.locked label, .pill.locked { color: @muted; }
 .pill.focused { border-color: @text; background-color: @raised; }
 .pill .lock { color: @muted; }
+.pill .pill-note { color: @text2; }
+.pill .pill-alert { color: @needs; font-weight: 600; }
 
 /* ask card */
 .ask-card { margin: 10px 20px 8px 20px; padding: 14px 16px; border: 1px solid @needs_line; border-radius: 8px; background-color: @needs_soft; }

@@ -39,6 +39,15 @@ pub struct PillSpec {
     pub kind: PillKind,
     pub text: String,
     pub locked: bool,
+    pub note: Option<PillNote>,
+}
+
+/// What follows a pill's text: small, the alert in a colour of its own.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PillNote {
+    pub alert: String,
+    pub text: String,
+    pub tooltip: String,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -296,6 +305,14 @@ impl Composer {
             l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
             l.set_max_width_chars(26);
             p.append(&l);
+            if let Some(note) = &s.note {
+                for (text, class) in [(&note.alert, "pill-alert"), (&note.text, "pill-note")] {
+                    if !text.is_empty() {
+                        p.append(&label(text, &[class]));
+                    }
+                }
+                p.set_tooltip_text(Some(&note.tooltip));
+            }
             if !s.locked {
                 let (cb, kind) = (self.on_pill.clone(), s.kind);
                 on_click(&p, move || {

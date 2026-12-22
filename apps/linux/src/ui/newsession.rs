@@ -127,10 +127,10 @@ impl NewView {
             }
         }
         let specs = [
-            PillSpec { kind: PillKind::Folder, text: tilde(&s.folder), locked: false },
-            PillSpec { kind: PillKind::Branch, text: String::new(), locked: false },
-            PillSpec { kind: PillKind::Mode, text: MODES[sel].1.into(), locked: false },
-            PillSpec { kind: PillKind::Model, text: "Model: default".into(), locked: false },
+            PillSpec { kind: PillKind::Folder, text: tilde(&s.folder), locked: false, note: None },
+            PillSpec { kind: PillKind::Branch, text: String::new(), locked: false, note: None },
+            PillSpec { kind: PillKind::Mode, text: MODES[sel].1.into(), locked: false, note: None },
+            PillSpec { kind: PillKind::Model, text: "Model: default".into(), locked: false, note: None },
         ];
         let pill = s.pill;
         drop(s);

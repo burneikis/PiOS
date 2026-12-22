@@ -1,5 +1,4 @@
  - add pause option
- - git status in session header
  - git integration / line hints similar to in my nvim (i think its called gitsigns)
  - simplify / clean ui
  - simplify keybind setup / flow, make more global / obvious / clear, we have too many layers / exceptions currently

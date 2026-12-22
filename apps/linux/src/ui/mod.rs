@@ -7,6 +7,7 @@ pub mod chat;
 pub mod complete;
 pub mod composer;
 pub mod confirm;
+pub mod git_summary;
 pub mod help;
 pub mod hosts;
 pub mod images;

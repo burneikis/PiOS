@@ -25,6 +25,7 @@ use crate::panel::{Panel, PanelCtx};
 use crate::commands::{self, Line, Native};
 use crate::keys::{hint, Hint};
 use crate::theme;
+use crate::ui::git_summary::GitSummary;
 use crate::ui::scroll::SmoothScroll;
 use crate::ui::{
     self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
@@ -56,6 +57,7 @@ pub enum Msg {
     Plan { host: usize, usage: Option<PlanUsage> },
     Recalled { session: String, prompts: Vec<(String, Vec<PromptImage>)> },
     Image { name: String, texture: Option<gtk::gdk::Texture> },
+    Git { session: String, summary: Result<Option<GitSummary>, String> },
     Branches { folder: String, current: Option<String>, branches: Vec<String> },
 }
 
@@ -160,6 +162,9 @@ pub struct App {
     plan: gtk::Box,
     /// What the context shown was asked for, so it is asked once per change.
     context_asked: RefCell<Option<ContextKey>>,
+    /// By session, so coming back to one shows what was last known.
+    git: RefCell<HashMap<String, GitSummary>>,
+    git_asked: RefCell<Option<(String, Instant)>>,
     pill_name: gtk::Label,
     pill_group: gtk::Label,
     top_right: gtk::Label,
@@ -336,6 +341,8 @@ impl App {
             host_pill,
             plan,
             context_asked: RefCell::default(),
+            git: RefCell::default(),
+            git_asked: RefCell::default(),
             pill_name,
             pill_group,
             top_right,
@@ -395,6 +402,17 @@ impl App {
             glib::timeout_add_local(PLAN_REFRESH, move || {
                 let Some(app) = weak.upgrade() else { return glib::ControlFlow::Break };
                 app.refresh_plan();
+                glib::ControlFlow::Continue
+            });
+        }
+        {
+            let weak = Rc::downgrade(&app);
+            glib::timeout_add_local(GIT_REFRESH, move || {
+                let Some(app) = weak.upgrade() else { return glib::ControlFlow::Break };
+                // Nobody looks and nothing works: not worth running git for.
+                if app.window.is_active() || app.session_running() {
+                    app.refresh_git();
+                }
                 glib::ControlFlow::Continue
             });
         }
@@ -585,6 +603,7 @@ impl App {
                     a.report_activity();
                     if a.window.is_active() {
                         crate::urgent::clear(&a.window);
+                        a.refresh_git();
                     }
                 }
             }
@@ -890,6 +909,7 @@ impl App {
             None,
         );
         self.refresh_context();
+        self.refresh_git();
         self.measure_open(id, t0);
         self.apply_maximized();
         self.update_status();
@@ -984,15 +1004,43 @@ impl App {
             Some(r) => (r.cwd.clone(), r.branch.clone(), Some(mode_name(&r.mode))),
             None => (String::new(), None, None),
         };
-        let mut pills = vec![PillSpec { kind: PillKind::Folder, text: ui::tilde(&cwd), locked: true }];
-        if let Some(b) = branch {
-            pills.push(PillSpec { kind: PillKind::Branch, text: b, locked: false });
+        let mut pills = vec![PillSpec { kind: PillKind::Folder, text: ui::tilde(&cwd), locked: true, note: None }];
+        // git's own answer is the fresher one, once it is there.
+        let git = self.git.borrow().get(&id).cloned();
+        if let Some(b) = git.as_ref().and_then(|g| g.place().map(String::from)).or(branch) {
+            pills.push(PillSpec { kind: PillKind::Branch, text: b, locked: false, note: git.map(|g| g.note()) });
         }
         if let Some(mo) = mode {
-            pills.push(PillSpec { kind: PillKind::Mode, text: mo.into(), locked: true });
+            pills.push(PillSpec { kind: PillKind::Mode, text: mo.into(), locked: true, note: None });
         }
-        pills.push(PillSpec { kind: PillKind::Model, text: model.unwrap_or_else(|| "default model".into()), locked: false });
+        pills.push(PillSpec { kind: PillKind::Model, text: model.unwrap_or_else(|| "default model".into()), locked: false, note: None });
         self.chat.composer.set_pills(&pills);
+    }
+
+    /// Asks again what git has pending in the open session's folder.
+    pub fn refresh_git(&self) {
+        let (Some(c), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        let waiting = |(asked, at): &(String, Instant)| *asked == session && at.elapsed() < GIT_PATIENCE;
+        if self.git_asked.borrow().as_ref().is_some_and(waiting) {
+            return;
+        }
+        *self.git_asked.borrow_mut() = Some((session.clone(), Instant::now()));
+        let tx = self.tx.clone();
+        let path = format!("/git/status?session={}", urlencode(&session));
+        c.http("GET", &path, None, Box::new(move |r| {
+            let _ = tx.send_blocking(Msg::Git { session, summary: GitSummary::parse(r) });
+        }));
+    }
+
+    fn git_answered(&self, session: String, summary: Result<Option<GitSummary>, String>) {
+        self.git_asked.borrow_mut().take_if(|(asked, _)| *asked == session);
+        match summary {
+            Ok(Some(git)) => self.git.borrow_mut().insert(session, git),
+            Ok(None) => self.git.borrow_mut().remove(&session),
+            // Says nothing about the folder, so what was known stays.
+            Err(_) => None,
+        };
+        self.refresh_composer_pills();
     }
 
     pub fn sync_blocks(&self) {
@@ -1861,6 +1909,7 @@ impl App {
                         usage::show_plan(&self.plan, usage.as_ref());
                     }
                 }
+                Msg::Git { session, summary } => self.git_answered(session, summary),
                 Msg::Recalled { session, prompts } => self.put_back(&session, prompts),
                 Msg::Image { name, texture } => self.chat.transcript.image_loaded(&name, texture),
                 Msg::Branches { folder, current, branches } => {
@@ -2233,6 +2282,9 @@ fn last_answer(blocks: &[Block]) -> Option<String> {
 }
 
 const PLAN_REFRESH: Duration = Duration::from_secs(60);
+const GIT_REFRESH: Duration = Duration::from_secs(3);
+/// After this long without an answer, git is asked again.
+const GIT_PATIENCE: Duration = Duration::from_secs(15);
 
 #[derive(Clone, PartialEq)]
 struct ContextKey {
