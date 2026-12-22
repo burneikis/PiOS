@@ -5,6 +5,7 @@ use gtk::prelude::*;
 use picode_core::keymap::{action_description, seq_label, Context, Keymap};
 
 use super::{hbox, label, spacer, vbox};
+use crate::keys::hint;
 
 pub struct Help {
     pub root: gtk::Box,
@@ -21,7 +22,7 @@ impl Help {
         let head = hbox(10);
         head.append(&label("All keys", &["help-title"]));
         head.append(&spacer());
-        head.append(&label("Esc close", &["muted"]));
+        head.append(&label(&format!("{} close", hint(Context::Help, &["help.close"])), &["muted"]));
         let body = hbox(32);
         let sc = gtk::ScrolledWindow::new();
         sc.set_child(Some(&body));

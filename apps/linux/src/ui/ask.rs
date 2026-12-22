@@ -7,8 +7,10 @@ use std::rc::Rc;
 use gtk4 as gtk;
 use gtk::prelude::*;
 use picode_core::client::{UiRequest, UiResponse};
+use picode_core::keymap::Context;
 
 use super::{dot, hbox, label, vbox};
+use crate::keys::hint;
 
 type AnswerCb = Rc<RefCell<Option<Rc<dyn Fn(UiRequest, UiResponse)>>>>;
 
@@ -87,30 +89,29 @@ impl AskCard {
             self.root.append(&l);
         }
 
-        let mut hint = String::new();
+        let later = (Context::Ask, vec!["ask.later".to_string()], "answer later");
+        let type_it = |text| (Context::Ask, vec!["ask.type".to_string()], text);
+        let hints;
         match req.method.as_str() {
             "confirm" => {
-                self.root.append(&self.option_row("y", "Yes", false, {
+                self.root.append(&self.option_row(&hint(Context::Ask, &["ask.yes"]), "Yes", false, {
                     let me = self.clone();
                     move || {
                         me.yes();
                     }
                 }));
-                self.root.append(&self.option_row("n", "No", false, {
+                self.root.append(&self.option_row(&hint(Context::Ask, &["ask.no"]), "No", false, {
                     let me = self.clone();
                     move || {
                         me.no();
                     }
                 }));
-                hint = "y yes \u{b7} n no \u{b7} Esc answer later".into();
+                hints = vec![(Context::Ask, vec!["ask.yes".into()], "yes"), (Context::Ask, vec!["ask.no".into()], "no"), later];
             }
             "input" | "editor" => {
                 self.root.append(&self.text_field(&req, req.method == "editor"));
-                hint = if req.method == "editor" {
-                    "i type \u{b7} Ctrl-Enter send \u{b7} Esc answer later".into()
-                } else {
-                    "i type \u{b7} Enter send \u{b7} Esc answer later".into()
-                };
+                let send = if req.method == "editor" { "ask.send" } else { "ask.send_line" };
+                hints = vec![type_it("type"), (Context::AskInput, vec![send.into()], "send"), later];
             }
             _ => {
                 for (i, o) in req.options.iter().enumerate() {
@@ -120,19 +121,26 @@ impl AskCard {
                         me.pick(i + 1);
                     }));
                 }
-                let n = req.options.len().min(9);
-                hint = if req.multi {
-                    format!("1-{n} toggle \u{b7} Enter send \u{b7} i type an answer \u{b7} Esc answer later")
+                let picks = (1..=req.options.len().min(9)).map(|i| format!("ask.pick_{i}")).collect();
+                hints = if req.multi {
+                    vec![(Context::Ask, picks, "toggle"), (Context::AskMulti, vec!["ask.submit".into()], "send"), type_it("type an answer"), later]
                 } else {
-                    format!("1-{n} pick \u{b7} i type an answer \u{b7} Esc answer later")
+                    vec![(Context::Ask, picks, "pick"), type_it("type an answer"), later]
                 };
-                // Free answer field, revealed by `i`.
+                // Free answer field, revealed on demand.
                 let f = self.text_field(&req, false);
                 f.set_visible(false);
                 self.root.append(&f);
             }
         }
-        self.root.append(&label(&hint, &["muted", "ask-hint"]));
+        let hints: Vec<String> = hints
+            .iter()
+            .map(|(context, actions, text)| {
+                let actions: Vec<&str> = actions.iter().map(String::as_str).collect();
+                format!("{} {text}", hint(*context, &actions))
+            })
+            .collect();
+        self.root.append(&label(&hints.join(" \u{b7} "), &["muted", "ask-hint"]));
         self.root.set_visible(true);
     }
 
@@ -165,22 +173,6 @@ impl AskCard {
             sc.set_child(Some(&v));
             sc.set_min_content_height(96);
             sc.add_css_class("ask-text-wrap");
-            let keys = gtk::EventControllerKey::new();
-            keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-            let me = self.clone();
-            let vv = v.clone();
-            keys.connect_key_pressed(move |_, key, _, st| {
-                if matches!(key, gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter)
-                    && st.contains(gtk::gdk::ModifierType::CONTROL_MASK)
-                {
-                    let b = vv.buffer();
-                    let t = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
-                    me.answer(UiResponse::Value(t));
-                    return gtk::glib::Propagation::Stop;
-                }
-                gtk::glib::Propagation::Proceed
-            });
-            v.add_controller(keys);
             *self.text.borrow_mut() = Some(v.upcast());
             sc.upcast()
         } else {
@@ -188,13 +180,6 @@ impl AskCard {
             e.set_text(&pre);
             e.add_css_class("ask-entry");
             e.set_placeholder_text(Some(req.placeholder.as_deref().unwrap_or("Type an answer")));
-            let me = self.clone();
-            e.connect_activate(move |e| {
-                let t = e.text().to_string();
-                if !t.is_empty() {
-                    me.answer(UiResponse::Value(t));
-                }
-            });
             *self.text.borrow_mut() = Some(e.clone().upcast());
             e.upcast()
         }
@@ -251,6 +236,23 @@ impl AskCard {
         }
         let v: Vec<&str> = self.picked.borrow().iter().map(|i| req.options[*i].as_str()).collect();
         self.answer(UiResponse::Value(v.join(", ")));
+        true
+    }
+
+    /// Sends the typed answer. False for a field with several lines unless
+    /// `several_lines`: there the key types one.
+    pub fn send_text(&self, several_lines: bool) -> bool {
+        let field = self.text.borrow().clone();
+        let text = match (field.and_downcast_ref::<gtk::Entry>(), field.and_downcast_ref::<gtk::TextView>()) {
+            (Some(entry), _) if entry.text().is_empty() => return true,
+            (Some(entry), _) => entry.text().to_string(),
+            (_, Some(view)) if several_lines => {
+                let b = view.buffer();
+                b.text(&b.start_iter(), &b.end_iter(), false).to_string()
+            }
+            _ => return false,
+        };
+        self.answer(UiResponse::Value(text));
         true
     }
 

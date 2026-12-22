@@ -61,12 +61,17 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
 - Actions are string ids with a description, registered as data
   (`ACTIONS: &[(&str, &str)]`). Unknown action ids in a user file are reported,
   not fatal. The value `"none"` unbinds.
-- Contexts: `global hosts inbox chat composer new ask panel panel.git
-  panel.terminal panel.browser`. `keymap.toml` sections use the same names.
+- Contexts: `global hosts inbox chat composer new new.composer ask ask.multi
+  ask.input picker confirm help panel panel.git panel.git.diff panel.git.commit
+  panel.terminal panel.browser panel.view panel.editor`. All binds of the text
+  fields (`composer new.composer ask.input picker panel.git.commit`) work while
+  typing; elsewhere only the actions that leave it do. `keymap.toml` sections use the same names.
 - `Keymap::load(&Paths) -> (Keymap, Vec<Warning>)`: defaults, then overrides
   (`Keymap::defaults()`, `with_overrides(text)` for tests). `[panel.git]` is read
   as the nested table `panel` -> `git`. `Warning { message }`.
 - `Keymap::binds_for(context) -> Vec<(seq, action)>` for help screens.
+- `Keymap::hint(&Focus, &[action]) -> Option<String>`: the keys that run these
+  with that focus (`j k`, `Ctrl-h l`, `1-9`), None when none does.
 - `KeyState::new(Arc<Keymap>)` is the resolver: `feed(&mut self, key, &Focus) -> Outcome`.
   `Focus { contexts: Vec<Context> (most specific first, global last),
   mode: Normal | Insert | Passthrough }`.

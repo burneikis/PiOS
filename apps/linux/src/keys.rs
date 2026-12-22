@@ -2,7 +2,9 @@
 //! actions. A capture-phase controller returning Stop takes the key before
 //! any widget (text view, terminal, webview) sees it; Unhandled lets it through.
 
+use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gtk4 as gtk;
@@ -10,11 +12,11 @@ use gtk::gdk;
 use gtk::glib;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
-use picode_core::keymap::{seq_label, Context, Focus, Key, Mode, Outcome, WHICH_KEY_DELAY_MS};
+use picode_core::keymap::{seq_label, Context, Focus, Key, Keymap, Mode, Outcome, WHICH_KEY_DELAY_MS};
 use picode_protocol::SessionMode;
 
 use crate::app::{App, Pane, View};
-use crate::ui::composer::Escape;
+use crate::ui::composer::{Composer, Escape, SendKey};
 use crate::ui::scroll::SmoothScroll;
 
 pub fn install(app: &Rc<App>) {
@@ -94,69 +96,106 @@ pub fn key_from_gdk(keyval: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
     Some(Key { name: c.to_string(), ctrl, alt, shift: false, super_ })
 }
 
-fn focus_for(app: &App, pane: Pane) -> Focus {
-    let global = Context::Global;
-    let ask = app.ask_active();
+thread_local! {
+    static KEYMAP: RefCell<Arc<Keymap>> = RefCell::new(Arc::new(Keymap::defaults()));
+}
+
+/// Call before building widgets: they put its keys in their labels.
+pub fn use_keymap(keymap: Arc<Keymap>) {
+    KEYMAP.with(|k| *k.borrow_mut() = keymap);
+}
+
+/// The keys that run `actions` in one context (and globally), or nothing.
+pub fn hint(context: Context, actions: &[&str]) -> String {
+    let mode = if context == Context::PanelTerminal { Mode::Passthrough } else { Mode::Normal };
+    let focus = Focus { contexts: vec![context, Context::Global], mode };
+    KEYMAP.with(|k| k.borrow().hint(&focus, actions)).unwrap_or_default()
+}
+
+#[derive(Clone, Copy)]
+pub enum Hint {
+    /// What these actions do, with whatever keys they have.
+    Bind(&'static [&'static str], &'static str),
+    /// A key that is vim's, so not in the keymap.
+    Vim(&'static str, &'static str),
+}
+
+/// Hints for the keys that work with this focus; the others are left out.
+pub fn hints(focus: &Focus, wanted: &[Hint]) -> Vec<(String, &'static str)> {
+    let keymap = KEYMAP.with(|k| k.borrow().clone());
+    let one = |h: &Hint| match *h {
+        Hint::Bind(actions, text) => keymap.hint(focus, actions).map(|keys| (keys, text)),
+        Hint::Vim(keys, text) => Some((keys.to_string(), text)),
+    };
+    wanted.iter().filter_map(one).collect()
+}
+
+pub fn focus_for(app: &App, pane: Pane) -> Focus {
+    let mut contexts = vec![];
+    let mut mode = Mode::Normal;
+    if app.ask_active() && matches!(pane, Pane::Inbox | Pane::Chat) {
+        if pane == Pane::Chat && app.chat.ask.is_multi() {
+            contexts.push(Context::AskMulti);
+        }
+        contexts.push(Context::Ask);
+    }
+    if app.composer_in(pane).is_some_and(|c| c.completions.is_open()) {
+        contexts.push(Context::Picker);
+    }
     match pane {
-        Pane::Hosts => Focus { contexts: vec![Context::Hosts, global], mode: Mode::Normal },
-        Pane::Inbox => {
-            let mut c = vec![];
-            if ask {
-                c.push(Context::Ask);
-            }
-            c.extend([Context::Inbox, global]);
-            Focus { contexts: c, mode: Mode::Normal }
-        }
-        Pane::Chat => {
-            let mut c = vec![];
-            if ask {
-                c.push(Context::Ask);
-            }
-            c.extend([Context::Chat, global]);
-            Focus { contexts: c, mode: Mode::Normal }
-        }
-        Pane::Composer | Pane::AskInput | Pane::NewComposer | Pane::Picker => {
-            Focus { contexts: vec![Context::Composer, global], mode: Mode::Insert }
-        }
-        Pane::NewPills => Focus { contexts: vec![Context::New, global], mode: Mode::Normal },
+        Pane::Hosts => contexts.push(Context::Hosts),
+        Pane::Inbox => contexts.push(Context::Inbox),
+        Pane::Chat => contexts.push(Context::Chat),
+        Pane::NewPills => contexts.push(Context::New),
+        Pane::Composer => contexts.push(Context::Composer),
+        Pane::NewComposer => contexts.extend([Context::NewComposer, Context::Composer]),
+        Pane::AskInput => contexts.push(Context::AskInput),
+        Pane::Picker => contexts.push(Context::Picker),
         Pane::Panel => {
-            let mut c = app.panel.contexts();
-            c.push(global);
-            Focus { contexts: c, mode: app.panel.mode() }
+            contexts.extend(app.panel.contexts());
+            mode = app.panel.mode();
         }
     }
+    if matches!(pane, Pane::Composer | Pane::NewComposer | Pane::AskInput | Pane::Picker) {
+        mode = Mode::Insert;
+    }
+    contexts.push(Context::Global);
+    Focus { contexts, mode }
 }
 
 fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagation {
-    // Modal overlays own the keyboard.
+    let Some(key) = key_from_gdk(keyval, state) else {
+        return if app.confirm.is_open() || app.help.is_open() { Propagation::Stop } else { Propagation::Proceed };
+    };
+    let feed = |focus: &Focus| app.keystate.borrow_mut().feed(key.clone(), focus);
+    // These own the keyboard while they show.
     if app.confirm.is_open() {
-        match key_from_gdk(keyval, state).map(|k| k.name) .as_deref() {
-            Some("y") | Some("Enter") => app.confirm.answer(true),
-            Some("n") | Some("Escape") | Some("q") => app.confirm.answer(false),
+        match feed(&Focus { contexts: vec![Context::Confirm], mode: Mode::Normal }) {
+            Outcome::Action(a) if a == "confirm.yes" => app.confirm.answer(true),
+            Outcome::Action(a) if a == "confirm.no" => app.confirm.answer(false),
             _ => {}
         }
         return Propagation::Stop;
     }
     if app.help.is_open() {
-        if let Some(k) = key_from_gdk(keyval, state) {
-            if matches!(k.name.as_str(), "Escape" | "q" | "?") {
-                app.help.hide();
-            }
+        if feed(&Focus { contexts: vec![Context::Help], mode: Mode::Normal }) == Outcome::Action("help.close".into()) {
+            app.help.hide();
         }
         return Propagation::Stop;
     }
-    let Some(key) = key_from_gdk(keyval, state) else { return Propagation::Proceed };
     if app.files.is_open() {
-        // The picker's own entry has the keyboard.
-        if key.name == "Escape" {
-            app.close_file_finder();
-            return Propagation::Stop;
-        }
-        return Propagation::Proceed;
+        // What isn't for the list is for its own entry.
+        return match feed(&Focus { contexts: vec![Context::Picker, Context::Global], mode: Mode::Insert }) {
+            Outcome::Action(a) if a == "picker.close" || a == "keys.release" => {
+                app.close_file_finder();
+                Propagation::Stop
+            }
+            Outcome::Action(a) if app.files.handle_action(&a) => Propagation::Stop,
+            _ => Propagation::Proceed,
+        };
     }
     let pane = app.pane();
-    let focus = focus_for(app, pane);
-    let outcome = app.keystate.borrow_mut().feed(key.clone(), &focus);
+    let outcome = feed(&focus_for(app, pane));
     let result = match outcome {
         Outcome::Action(a) => {
             cancel_which_key(app);
@@ -174,7 +213,7 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
         }
         Outcome::Unhandled => {
             cancel_which_key(app);
-            if app.unhandled_key(&key, pane) { Propagation::Stop } else { Propagation::Proceed }
+            if pane == Pane::Panel && app.panel.editor_key(&key) { Propagation::Stop } else { Propagation::Proceed }
         }
         Outcome::Cancelled => {
             cancel_which_key(app);
@@ -215,31 +254,43 @@ fn schedule_which_key(app: &Rc<App>, label: String) {
 }
 
 impl App {
-    /// Keys the keymap has no bind for but a pane still wants: the composer's
-    /// neighbours (Enter on a transcript row, Tab between pills).
-    fn unhandled_key(self: &Rc<Self>, key: &Key, pane: Pane) -> bool {
-        let plain = !key.ctrl && !key.alt && !key.super_;
-        match (pane, key.name.as_str()) {
-            (Pane::Chat | Pane::Inbox, "Enter") if plain && self.ask_active() && self.chat.ask.is_multi() => {
-                self.chat.ask.submit()
-            }
-            (Pane::Panel, _) => self.panel.editor_key(key),
-            (Pane::Chat, "Enter") if plain => self.chat.transcript.toggle_visible(),
-            (Pane::NewPills, "Tab") if plain => {
-                self.new_pill_move(if key.shift { -1 } else { 1 });
-                true
-            }
-            (Pane::NewPills, "Right") if plain => {
-                self.new_pill_move(1);
-                true
-            }
-            (Pane::NewPills, "Left") if plain => {
-                self.new_pill_move(-1);
-                true
-            }
-            (Pane::AskInput, _) | (Pane::Composer, _) | (Pane::NewComposer, _) | (Pane::Picker, _) => false,
-            _ => false,
+    pub fn composer_in(&self, pane: Pane) -> Option<&Composer> {
+        match pane {
+            Pane::Composer => Some(&self.chat.composer),
+            Pane::NewComposer => Some(&self.newv.composer),
+            _ => None,
         }
+    }
+
+    /// Out of a text field, to the pane it belongs to.
+    fn stop_typing(&self, pane: Pane) -> bool {
+        match pane {
+            Pane::Picker => self.close_picker(),
+            Pane::NewComposer => self.new_focus_pills(Some(0)),
+            Pane::AskInput | Pane::Composer => self.focus_pane(Pane::Chat),
+            _ => return false,
+        }
+        true
+    }
+
+    fn picker_action(&self, action: &str, pane: Pane) -> bool {
+        let Some(composer) = self.composer_in(pane) else {
+            if action == "picker.close" {
+                self.close_picker();
+                return true;
+            }
+            return self.newv.picker.handle_action(action);
+        };
+        match action {
+            "picker.next" => composer.completions.step(true),
+            "picker.prev" => composer.completions.step(false),
+            "picker.accept" => {
+                composer.completions.accept();
+            }
+            "picker.pick" => return composer.send(SendKey::Enter),
+            _ => composer.completions.close(),
+        }
+        true
     }
 
     pub fn run_action(self: &Rc<Self>, action: &str, pane: Pane) -> bool {
@@ -407,6 +458,7 @@ impl App {
                 self.edit_waiting();
                 true
             }
+            "chat.expand" => self.chat.transcript.toggle_visible(),
             "chat.open_in_panel" => {
                 self.open_tool_in_panel();
                 true
@@ -425,25 +477,24 @@ impl App {
             }
             "mode.normal" => {
                 // Escape is the composer's own until its vim mode is Normal.
-                let composer = match pane {
-                    Pane::Composer => Some(&self.chat.composer),
-                    Pane::NewComposer => Some(&self.newv.composer),
-                    _ => None,
-                };
-                match composer.map_or(Escape::Leave, |c| c.escape()) {
-                    Escape::Done => return true,
-                    Escape::ForVim => return false,
-                    Escape::Leave => {}
+                match self.composer_in(pane).map_or(Escape::Leave, |c| c.escape()) {
+                    Escape::Done => true,
+                    Escape::ForVim => false,
+                    Escape::Leave => self.stop_typing(pane),
                 }
-                match pane {
-                    Pane::Picker => self.close_picker(),
-                    Pane::NewComposer => self.new_focus_pills(Some(0)),
-                    Pane::AskInput => self.focus_pane(Pane::Chat),
-                    Pane::Composer => self.focus_pane(Pane::Chat),
-                    _ => return false,
-                }
-                true
             }
+            "keys.release" => self.stop_typing(pane),
+            "composer.send" => self.composer_in(pane).is_some_and(|c| c.send(SendKey::Enter)),
+            "composer.send_other" => self.composer_in(pane).is_some_and(|c| c.send(SendKey::AltEnter)),
+            "composer.newline" => self.composer_in(pane).is_some_and(|c| c.new_line()),
+            "composer.pills" => {
+                let at_start = self.composer_in(pane).is_some_and(|c| c.view.buffer().cursor_position() == 0);
+                if at_start {
+                    self.new_focus_pills(Some(0));
+                }
+                at_start
+            }
+            a if a.starts_with("picker.") => self.picker_action(a, pane),
             "mode.full" | "mode.plain" | "mode.bare" => {
                 if view == View::New {
                     self.new_set_mode(match action {
@@ -458,6 +509,16 @@ impl App {
                 self.open_pill();
                 true
             }
+            "pill.next" | "pill.prev" => {
+                self.new_pill_move(if action == "pill.next" { 1 } else { -1 });
+                true
+            }
+            "ask.submit" => {
+                self.chat.ask.submit();
+                true
+            }
+            "ask.send" => self.chat.ask.send_text(true),
+            "ask.send_line" => self.chat.ask.send_text(false),
             "ask.yes" => self.chat.ask.yes(),
             "ask.no" => self.chat.ask.no(),
             "ask.type" => {

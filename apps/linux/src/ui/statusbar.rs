@@ -32,7 +32,7 @@ impl StatusBar {
         StatusBar { root, badge, pane, hints, extra, right }
     }
 
-    pub fn set(&self, mode: &str, pane: &str, hints: &[(&str, &str)], extra: Option<&str>, right: &str) {
+    pub fn set(&self, mode: &str, pane: &str, hints: &[(String, &str)], extra: Option<&str>, right: &str) {
         self.badge.set_text(mode);
         for c in ["m-insert", "m-ask", "m-space", "m-vi"] {
             self.badge.remove_css_class(c);

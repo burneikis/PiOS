@@ -27,6 +27,7 @@ use picode_core::theme::Theme;
 use picode_protocol::{PanelLayout, PanelTab};
 use viewer::{TabEvent, Viewer};
 
+use crate::keys::{hint, Hint};
 use crate::ui::scroll::SmoothScroll;
 
 pub struct PanelCtx {
@@ -129,19 +130,19 @@ impl Panel {
         tabbar.add_css_class("tab-bar");
         let tab_strip = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         tab_strip.set_hexpand(true);
-        let hint = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-        hint.add_css_class("tab-hint");
-        for k in ["H", "L"] {
-            let l = gtk::Label::new(Some(k));
+        let tab_keys = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        tab_keys.add_css_class("tab-hint");
+        for action in ["tab.prev", "tab.next"] {
+            let l = gtk::Label::new(Some(&hint(Context::Panel, &[action])));
             l.add_css_class("kbd");
-            hint.append(&l);
+            tab_keys.append(&l);
         }
         let strip_scroller = gtk::ScrolledWindow::new();
         strip_scroller.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
         strip_scroller.set_hexpand(true);
         strip_scroller.set_child(Some(&tab_strip));
         tabbar.append(&strip_scroller);
-        tabbar.append(&hint);
+        tabbar.append(&tab_keys);
 
         let stack = gtk::Stack::new();
         stack.set_vexpand(true);
@@ -408,7 +409,7 @@ impl Panel {
             button.add_css_class("active");
             let close = gtk::Label::new(Some("\u{d7}"));
             close.add_css_class("ptab-close");
-            close.set_tooltip_text(Some("Close (x)"));
+            close.set_tooltip_text(Some(&format!("Close ({})", hint(Context::Panel, &["panel.close_tab"]))));
             let tab = tab.clone();
             on_press(&close, self, move |panel| panel.ask_to_close(&tab));
             button.append(&close);
@@ -577,7 +578,7 @@ impl Panel {
 
     pub fn contexts(&self) -> Vec<Context> {
         match self.active_kind().as_deref() {
-            Some("git") => vec![Context::PanelGit, Context::Panel],
+            Some("git") => [self.inner.git.contexts(), vec![Context::Panel]].concat(),
             Some("terminal") => vec![Context::PanelTerminal, Context::Panel],
             Some("browser") => vec![Context::PanelBrowser, Context::Panel],
             Some(_) => vec![self.active_viewer().map_or(Context::PanelView, |v| v.context()), Context::Panel],
@@ -706,25 +707,32 @@ impl Panel {
         }
     }
 
-    /// Only keys that work right now: a terminal, page or text field gets the rest.
-    pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
+    pub fn hints(&self) -> &'static [Hint] {
+        use Hint::{Bind, Vim};
+        const CHAT: Hint = Bind(&["focus.left"], "chat");
+        const TAB: Hint = Bind(&["tab.prev", "tab.next"], "tab");
+        const SESSION: Hint = Bind(&["session.next", "session.prev"], "session");
+        const RELEASE: Hint = Bind(&["keys.release"], "stop typing");
+        const SCROLL: Hint = Bind(&["list.down", "list.up"], "scroll");
+        const COPY: Hint = Bind(&["view.copy"], "copy");
+        const CLOSE: Hint = Bind(&["panel.close_tab"], "close");
+        const KEYS: Hint = Bind(&["keys.show"], "keys");
         match (self.active_kind().as_deref(), self.mode()) {
-            (Some("terminal"), Mode::Passthrough) => {
-                &[("Ctrl-h", "chat"), ("Alt-h l", "tab"), ("Alt-j k", "session"), ("Ctrl-\\", "stop typing"), ("Ctrl-Shift-Space", "vi mode")]
+            (Some("terminal"), Mode::Passthrough) => &[RELEASE, TAB, SESSION, Bind(&["terminal.vi_toggle"], "vi mode")],
+            (Some("browser"), Mode::Passthrough | Mode::Insert) => &[CHAT, TAB, SESSION, RELEASE],
+            (Some("git"), Mode::Insert) => &[Bind(&["git.commit_send"], "commit"), Bind(&["git.commit_cancel"], "cancel"), CHAT],
+            (Some("git"), _) => {
+                const SECTION: Hint = Bind(&["git.status", "git.files", "git.branches", "git.commits", "git.stash"], "section");
+                &[Bind(&["git.leave_diff"], "list"), CHAT, SECTION, CLOSE, TAB, SESSION, KEYS]
             }
-            (Some("browser"), Mode::Passthrough | Mode::Insert) => {
-                &[("Ctrl-h", "chat"), ("Alt-h l", "tab"), ("Alt-j k", "session"), ("Ctrl-\\", "stop typing")]
-            }
-            (Some("git"), Mode::Insert) => &[("Enter", "commit"), ("Esc", "cancel"), ("Ctrl-h", "chat")],
-            (Some("git"), _) => &[("Ctrl-h", "chat"), ("1-5", "section"), ("x", "close"), ("H L", "tab"), ("J K", "session"), ("?", "keys")],
             (Some("terminal" | "browser"), _) => {
-                &[("Ctrl-h", "chat"), ("i", "type here"), ("x", "close"), ("H L", "tab"), ("J K", "session"), ("Space", "keys")]
+                &[CHAT, Bind(&["terminal.focus"], "type here"), Bind(&["browser.focus"], "type here"), CLOSE, TAB, SESSION, KEYS]
             }
             (_, Mode::Modal | Mode::Passthrough) => {
-                &[("Ctrl-h", "chat"), ("i", "insert"), (":w", "save"), (":q", "close"), ("Space e", "file"), ("Alt-h l", "tab"), ("Ctrl-\\", "stop typing")]
+                &[CHAT, Vim("i", "insert"), Vim(":w", "save"), Vim(":q", "close"), Bind(&["panel.files"], "file"), TAB, RELEASE]
             }
-            (Some("diff"), _) => &[("Ctrl-h", "chat"), ("j k", "scroll"), ("]g [g", "changes"), ("y", "copy"), ("x", "close"), ("H L", "tab")],
-            _ => &[("Ctrl-h", "chat"), ("j k", "scroll"), ("y", "copy"), ("x", "close"), ("H L", "tab"), ("J K", "session")],
+            (Some("diff"), _) => &[CHAT, SCROLL, Bind(&["view.next_hunk", "view.prev_hunk"], "changes"), COPY, CLOSE, TAB],
+            _ => &[CHAT, SCROLL, COPY, CLOSE, TAB, SESSION],
         }
     }
 

@@ -15,6 +15,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use picode_core::client::{Block, BlockKind, ImageSource, ToolStatus, WaitingFor, WaitingPrompt};
+use picode_core::keymap::Context;
 use pulldown_cmark::Alignment;
 
 use super::ask::AskCard;
@@ -23,6 +24,7 @@ use super::images::Images;
 use super::scroll::SmoothScroll;
 use super::select::{Selection, NOT_TEXT};
 use super::{clickable, hbox, label, spacer, vbox};
+use crate::keys::hint;
 use crate::markdown::{self, PieceKind};
 
 mod obj {
@@ -663,7 +665,7 @@ impl ChatView {
         let t = label("Pick a session", &["page-title", "center"]);
         t.set_halign(gtk::Align::Center);
         empty.append(&t);
-        let l = label("Enter opens it. Space n starts a new one.", &["muted", "center"]);
+        let l = label(&format!("{} opens it. {} starts a new one.", hint(Context::Inbox, &["inbox.open"]), hint(Context::Inbox, &["session.new"])), &["muted", "center"]);
         l.set_halign(gtk::Align::Center);
         empty.append(&l);
         root.add_named(&empty, Some("empty"));
@@ -730,7 +732,7 @@ impl ChatView {
             self.waiting.append(&label(&more, &["muted"]));
         }
         if !prompts.is_empty() {
-            self.waiting.append(&label("Alt-Up to edit", &["muted", "waiting-hint"]));
+            self.waiting.append(&label(&format!("{} to edit", hint(Context::Chat, &["queue.edit"])), &["muted", "waiting-hint"]));
         }
         self.waiting.set_visible(!prompts.is_empty());
         *self.shown_waiting.borrow_mut() = prompts;

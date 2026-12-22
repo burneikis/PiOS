@@ -46,11 +46,11 @@ each names where it lives.
 - **Daemon beside PiOS.** `picode-daemon` is today's server with picode switched on, rooted at `~/.picode` (auth, push, db, socket), port 4141, and it never inherits `PIOS_RELAY_URL`: two daemons enrolled at one relay take it from each other. Moving Alex's phone to it means pairing it with this daemon (or later pointing `PICODE_HOME` at `~/.pios`).
 - **S1 frame budget.** Failed as specified at extreme scroll speeds, passed at normal ones; continued on GTK4 with block rows instead of switching to GPUI (see `spikes/RESULTS.md`). GPUI remains Alex's call.
 - **Space in the git tab** stages, as in lazygit, so the Space leader isn't available while the git tab has focus; Ctrl-h back to the chat first, or Alt-h/l for another tab. The spec gives both binds and says a pane's binds win.
-- **d and u in the chat** scroll half a page, not the spec's Ctrl-d Ctrl-u: nothing else in the chat wants the plain keys. The inbox keeps Ctrl-d Ctrl-u, since `u` there marks unread.
-- **Switching tabs doesn't start typing.** H L and 1-9 show a tab and leave the keyboard with picode (or in the chat); `i`, Enter, Ctrl-l, Space t/b or a click goes in. Otherwise a second `L` was typed into the shell.
+- **Half a page is Ctrl-d Ctrl-u everywhere**, as in the spec. The chat and the viewers had plain `d` `u` for a while; one rule is easier to remember than one per pane.
+- **Switching tabs doesn't start typing.** H L show a tab and leave the keyboard with picode (or in the chat); `i`, Enter, Ctrl-l, Space t/b or a click goes in. Otherwise a second `L` was typed into the shell.
 - **Alt-h/l and Alt-j/k** are H L and J K from anywhere, including the composer, terminal and page. From the composer Alt-j/k lands in the chat; what was typed waits in the composer of its own session.
-- **Ctrl-\ alone** hands keys back, not the spec's Ctrl-\ Ctrl-n: as a prefix it was already lost to the shell.
-- **Ctrl-h/j/k/l in the terminal** move focus, as the spec's "anywhere" says; the shell loses Ctrl-h (backspace), Ctrl-l (clear) and friends. Rebind `focus.*` in `keymap.toml` if that bites.
+- **Ctrl-\ alone** leaves whatever is being typed in: terminal, page, editor, composer, ask card, pickers, commit message. Not the spec's Ctrl-\ Ctrl-n: as a prefix it was already lost to the shell.
+- **Ctrl-h/j/k/l in the terminal are the shell's** (backspace, newline, kill, clear), against the spec's "anywhere"; Ctrl-\ or Alt-h leaves it. Only the global binds give way: `"Ctrl-h" = "focus.left"` under `[panel.terminal]` takes one back.
 - **Composer vim mode** is GtkSourceView's emulation (`libgtksourceview-5`), not our own. It can't start in Insert, so the composer opens as a plain text view and the first Escape attaches vim.
 - **Diffs look like delta, without delta.** `apps/linux/src/panel/diff.rs` colours code (syntect with bat's grammars) and marks changed words itself, so it follows the picode theme and works for hosts and machines without delta installed.
 - **Images and files in a prompt.** Pasted or dropped images travel with the prompt (scaled to 1568 px, like the web app) instead of as a temp-file path, so they work on other hosts and in Bare mode. Other files go in as `@path` text, which is all pi's TUI does with them too.
@@ -75,7 +75,9 @@ each names where it lives.
 - **`o` in the chat** opens the last tool call in view in the panel: the file for read, edit and write, the output for the rest.
 - **Patterns in the editor are Rust's regex**, not vim's: `(\w+)`, not `\(\w\+\)`. What doesn't parse is searched for literally. `:s` takes vim's `&` and `\1` in the replacement.
 - **`:w` drops trailing blanks**, and the indent follows the file, two spaces when it doesn't say: the first is Alex's nvim config, the second its better half.
-- **Alt-j and Alt-k move lines in the editor**, as in Alex's nvim, not sessions as everywhere else. Unbind them under `[panel.editor]` to have sessions back.
+- **Nothing overrides Alt-h/j/k/l.** The editor used Alt-j and Alt-k to move lines, as in Alex's nvim; `editor.line_down` and `editor.line_up` still exist, without a key.
+- **One key per action where two did the same.** Gone: `a` beside `i` for the composer, `Ctrl-c` beside `y` for copying, `q` beside Esc and `x`, and 1-9 for panel tabs, which clashed with the git tab's sections. Their actions can be bound in `keymap.toml`.
+- **Hints are looked up, not written.** `Keymap::hint` names the keys that work with the current focus, so a rebound key shows as rebound and an unreachable one not at all. Vim's own keys (`i`, `:w`) are the only literal ones.
 - **A file tab is always the editor**, in Normal mode, so there is no separate viewer to leave. Markdown opens rendered; `e` there opens its source.
 - **Saving never overwrites what the editor hasn't seen.** A file the agent changed reloads by itself while there are no unsaved changes, and otherwise waits for `:e!` or `:w!`.
 

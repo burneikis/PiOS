@@ -5,7 +5,10 @@ use std::cell::RefCell;
 use gtk4 as gtk;
 use gtk::prelude::*;
 
+use picode_core::keymap::Context;
+
 use super::{hbox, label, vbox};
+use crate::keys::hint;
 
 pub struct Confirm {
     pub root: gtk::Box,
@@ -27,10 +30,10 @@ impl Confirm {
         text.set_max_width_chars(48);
         let hints = hbox(8);
         let yes = hbox(6);
-        yes.append(&label("y", &["kbd"]));
+        yes.append(&label(&hint(Context::Confirm, &["confirm.yes"]), &["kbd"]));
         yes.append(&label("confirm", &["muted"]));
         let no = hbox(6);
-        no.append(&label("n", &["kbd"]));
+        no.append(&label(&hint(Context::Confirm, &["confirm.no"]), &["kbd"]));
         no.append(&label("cancel", &["muted"]));
         hints.append(&yes);
         hints.append(&no);

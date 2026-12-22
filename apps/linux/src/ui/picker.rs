@@ -90,8 +90,7 @@ impl Picker {
     }
 
     fn wire(&self) {
-        let (st, list, scroller, entry) =
-            (self.st.clone(), self.list.clone(), self.scroll.clone(), self.entry.clone());
+        let (st, list, scroller) = (self.st.clone(), self.list.clone(), self.scroll.clone());
         self.entry.connect_changed(move |e| {
             let on_query = st.borrow().on_query.clone();
             if let Some(on_query) = on_query {
@@ -99,27 +98,6 @@ impl Picker {
             }
             refilter(&st, &list, &scroller, &e.text());
         });
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let me = (self.st.clone(), self.list.clone(), self.scroll.clone());
-        let root = self.root.clone();
-        keys.connect_key_pressed(move |_, key, _, state| {
-            let ctrl = state.contains(gtk::gdk::ModifierType::CONTROL_MASK);
-            let (st, list, scroll) = &me;
-            match key {
-                gtk::gdk::Key::Down => step(st, list, scroll, 1),
-                gtk::gdk::Key::Up => step(st, list, scroll, -1),
-                gtk::gdk::Key::n if ctrl => step(st, list, scroll, 1),
-                gtk::gdk::Key::p if ctrl => step(st, list, scroll, -1),
-                gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => {
-                    pick(st);
-                    root.set_visible(false);
-                }
-                _ => return gtk::glib::Propagation::Proceed,
-            }
-            gtk::glib::Propagation::Stop
-        });
-        entry.add_controller(keys);
         let click = gtk::GestureClick::new();
         let (st, list, root) = (self.st.clone(), self.list.clone(), self.root.clone());
         click.connect_released(move |_, _, x, y| {
@@ -163,6 +141,19 @@ impl Picker {
     pub fn close(&self) {
         self.root.set_visible(false);
         self.st.borrow_mut().on_pick = None;
+    }
+
+    pub fn handle_action(&self, action: &str) -> bool {
+        match action {
+            "picker.next" => step(&self.st, &self.list, &self.scroll, 1),
+            "picker.prev" => step(&self.st, &self.list, &self.scroll, -1),
+            "picker.pick" | "picker.accept" => {
+                pick(&self.st);
+                self.root.set_visible(false);
+            }
+            _ => return false,
+        }
+        true
     }
 
     pub fn is_open(&self) -> bool {

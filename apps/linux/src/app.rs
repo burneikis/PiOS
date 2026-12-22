@@ -15,7 +15,7 @@ use picode_core::client::{
 };
 use picode_core::config::{Config, ConfigWatcher, MidRun};
 use picode_core::inbox::InboxModel;
-use picode_core::keymap::{Key, KeyState, Keymap, WhichKeyEntry};
+use picode_core::keymap::{Context, Key, KeyState, Keymap, WhichKeyEntry};
 use picode_core::paths::Paths;
 use picode_core::theme::ThemeSet;
 use picode_protocol::{PanelLayout, SessionMode};
@@ -23,6 +23,7 @@ use serde_json::json;
 
 use crate::panel::{Panel, PanelCtx};
 use crate::commands::{self, Line, Native};
+use crate::keys::{hint, Hint};
 use crate::theme;
 use crate::ui::scroll::SmoothScroll;
 use crate::ui::{
@@ -182,6 +183,7 @@ impl App {
 
         let (keymap, warnings) = Keymap::load(&paths);
         let keymap = Arc::new(keymap);
+        crate::keys::use_keymap(keymap.clone());
         let (tx, rx) = async_channel::unbounded::<Msg>();
 
         let list = HostList::load(&paths);
@@ -242,7 +244,7 @@ impl App {
         host_pill.append(&pill_dot);
         host_pill.append(&pill_name);
         host_pill.append(&pill_group);
-        host_pill.append(&ui::kbd("Space h"));
+        host_pill.append(&ui::kbd(&hint(Context::Inbox, &["hosts.show"])));
         host_pill.set_visible(false);
         top.append(&host_pill);
         top.append(&ui::spacer());
@@ -476,14 +478,6 @@ impl App {
             move |draft, _| {
                 if let Some(a) = w.upgrade() {
                     a.start_session(draft);
-                }
-            }
-        });
-        self.newv.composer.connect_tab_start({
-            let w = w.clone();
-            move || {
-                if let Some(a) = w.upgrade() {
-                    a.new_focus_pills(Some(0));
                 }
             }
         });
@@ -2083,25 +2077,63 @@ impl App {
                 None => "panel".into(),
             },
         };
-        let hints: &[(&str, &str)] = match pane {
-            Pane::Hosts => &[("j k", "move"), ("Enter", "open"), ("1-9", "pick")],
-            Pane::Inbox if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
-            Pane::Inbox => &[("j k", "move"), ("Enter", "open"), ("] [", "needs you"), ("J K", "session"), ("r", "resolve"), ("x", "archive"), ("u", "unread"), ("Space", "keys")],
-            Pane::Chat if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
-            Pane::Chat => &[("j k", "scroll"), ("Enter", "expand"), ("i", "write"), ("Esc", "abort run"), ("d u", "half page"), ("H L", "tab"), ("Ctrl-h l", "focus"), ("Space", "keys")],
-            Pane::Composer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "chat")],
-            Pane::NewComposer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "pills")],
-            Pane::NewComposer => &[("Enter", "start"), ("Shift-Enter", "newline"), ("Tab", "pills"), ("Esc", "normal")],
+        use Hint::{Bind, Vim};
+        const PICKS: &[&str] = &["ask.pick_1", "ask.pick_2", "ask.pick_3", "ask.pick_4", "ask.pick_5", "ask.pick_6", "ask.pick_7", "ask.pick_8", "ask.pick_9"];
+        const HOSTS: &[&str] = &["hosts.pick_1", "hosts.pick_2", "hosts.pick_3", "hosts.pick_4", "hosts.pick_5", "hosts.pick_6", "hosts.pick_7", "hosts.pick_8", "hosts.pick_9"];
+        const MOVE: Hint = Bind(&["list.down", "list.up"], "move");
+        const SESSION: Hint = Bind(&["session.next", "session.prev"], "session");
+        const KEYS: Hint = Bind(&["keys.show"], "keys");
+        const NEWLINE: Hint = Bind(&["composer.newline"], "newline");
+        const NORMAL: Hint = Bind(&["mode.normal"], "normal");
+        const SEND: &[&str] = &["composer.send"];
+        const SEND_OTHER: &[&str] = &["composer.send_other"];
+        const PICKER: &[Hint] = &[Bind(&["picker.next", "picker.prev"], "move"), Bind(&["picker.pick"], "pick"), Bind(&["picker.close"], "close")];
+        let is_completing = self.composer_in(pane).is_some_and(|c| c.completions.is_open());
+        let wanted: &[Hint] = match pane {
+            _ if is_completing => PICKER,
+            Pane::Inbox | Pane::Chat if mode == "ASK" => {
+                &[Bind(PICKS, "pick"), Bind(&["ask.yes", "ask.no"], "confirm"), Bind(&["ask.type"], "type"), Bind(&["ask.later"], "later")]
+            }
+            Pane::Hosts => &[MOVE, Bind(&["hosts.open"], "open"), Bind(HOSTS, "pick")],
+            Pane::Inbox => &[
+                MOVE,
+                Bind(&["inbox.open"], "open"),
+                Bind(&["inbox.next_needs_you", "inbox.prev_needs_you"], "needs you"),
+                SESSION,
+                Bind(&["session.resolve"], "resolve"),
+                Bind(&["session.archive"], "archive"),
+                Bind(&["session.mark_unread"], "unread"),
+                KEYS,
+            ],
+            Pane::Chat => &[
+                Bind(&["list.down", "list.up"], "scroll"),
+                Bind(&["chat.expand"], "expand"),
+                Bind(&["composer.focus"], "write"),
+                Bind(&["chat.abort"], "abort run"),
+                Bind(&["list.half_down", "list.half_up"], "half page"),
+                Bind(&["tab.prev", "tab.next"], "tab"),
+                Bind(&["focus.left", "focus.right"], "focus"),
+                KEYS,
+            ],
+            Pane::Composer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "chat")],
+            Pane::NewComposer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "pills")],
+            Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["composer.pills"], "pills"), NORMAL],
             Pane::Composer => match (self.session_running(), self.enter_while_running.get()) {
-                (false, _) => &[("Enter", "send"), ("Shift-Enter", "newline"), ("Esc", "normal")],
-                (true, MidRun::Steer) => &[("Enter", "steer"), ("Alt-Enter", "follow-up"), ("Shift-Enter", "newline"), ("Esc", "normal")],
-                (true, MidRun::FollowUp) => &[("Enter", "follow-up"), ("Alt-Enter", "steer"), ("Shift-Enter", "newline"), ("Esc", "normal")],
+                (false, _) => &[Bind(SEND, "send"), NEWLINE, NORMAL],
+                (true, MidRun::Steer) => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, NORMAL],
+                (true, MidRun::FollowUp) => &[Bind(SEND, "follow-up"), Bind(SEND_OTHER, "steer"), NEWLINE, NORMAL],
             },
-            Pane::AskInput => &[("Enter", "send"), ("Esc", "back")],
-            Pane::NewPills => &[("1-3", "mode"), ("Enter", "open pill"), ("Tab", "next"), ("Esc", "composer")],
-            Pane::Picker => &[("Up Down", "move"), ("Enter", "pick"), ("Esc", "close")],
+            Pane::AskInput => &[Bind(&["ask.send_line"], "send"), Bind(&["mode.normal"], "back")],
+            Pane::NewPills => &[
+                Bind(&["mode.full", "mode.plain", "mode.bare"], "mode"),
+                Bind(&["pill.open"], "open pill"),
+                Bind(&["pill.next"], "next"),
+                Bind(&["view.back"], "composer"),
+            ],
+            Pane::Picker => PICKER,
             Pane::Panel => self.panel.hints(),
         };
+        let hints = crate::keys::hints(&crate::keys::focus_for(self, pane), wanted);
         let right = match self.st.borrow().host.and_then(|i| self.hosts.get(i)) {
             Some(h) if self.view() != View::Hosts => {
                 let c = self.model.borrow().counts();
@@ -2117,7 +2149,7 @@ impl App {
             s.flash.as_ref().map(|(m, _)| m.clone())
         };
         let extra = flash.or(status_text);
-        self.status.set(mode, &pane_label, if extra.is_some() { &[] } else { hints }, extra.as_deref(), &right);
+        self.status.set(mode, &pane_label, if extra.is_some() { &[] } else { &hints }, extra.as_deref(), &right);
     }
 }
 

@@ -14,6 +14,8 @@
 "Alt-k" = "session.prev"
 "Alt-h" = "tab.prev"
 "Alt-l" = "tab.next"
+# Out of whatever is being typed in.
+"Ctrl-\\" = "keys.release"
 "Space n" = "session.new"
 "Space m" = "session.mode"
 "Space h" = "hosts.show"
@@ -25,7 +27,6 @@
 ">" = "pane.wider"
 "<" = "pane.narrower"
 "=" = "pane.reset"
-"q" = "view.close"
 "?" = "keys.show"
 
 [hosts]
@@ -60,25 +61,26 @@
 "x" = "session.archive"
 "u" = "session.mark_unread"
 
-# j k gg G d u scroll the transcript.
 [chat]
 "j" = "list.down"
 "k" = "list.up"
 "gg" = "list.top"
 "G" = "list.bottom"
-"d" = "list.half_down"
-"u" = "list.half_up"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"
+"Enter" = "chat.expand"
 "i" = "composer.focus"
-"a" = "composer.focus"
 "r" = "session.resolve"
 # The client asks to confirm before aborting.
 "Escape" = "chat.abort"
 "Alt-Up" = "queue.edit"
-"Ctrl-c" = "chat.copy"
 "y" = "chat.copy"
 "o" = "chat.open_in_panel"
 
 [composer]
+"Enter" = "composer.send"
+"Alt-Enter" = "composer.send_other"
+"Shift-Enter" = "composer.newline"
 "Escape" = "mode.normal"
 "Alt-Up" = "queue.edit"
 
@@ -87,8 +89,15 @@
 "1" = "mode.full"
 "2" = "mode.plain"
 "3" = "mode.bare"
+"Tab" = "pill.next"
+"Shift-Tab" = "pill.prev"
+"Right" = "pill.next"
+"Left" = "pill.prev"
 "Enter" = "pill.open"
 "Escape" = "view.back"
+
+[new.composer]
+"Tab" = "composer.pills"
 
 [ask]
 "y" = "ask.yes"
@@ -105,16 +114,36 @@
 "i" = "ask.type"
 "Escape" = "ask.later"
 
+[ask.multi]
+"Enter" = "ask.submit"
+
+# Enter is a new line where the answer may have several.
+[ask.input]
+"Enter" = "ask.send_line"
+"Ctrl-Enter" = "ask.send"
+"Escape" = "mode.normal"
+
+# Files, folders, branches, and what completes a prompt.
+[picker]
+"Down" = "picker.next"
+"Up" = "picker.prev"
+"Ctrl-n" = "picker.next"
+"Ctrl-p" = "picker.prev"
+"Enter" = "picker.pick"
+"Tab" = "picker.accept"
+"Escape" = "picker.close"
+
+[confirm]
+"y" = "confirm.yes"
+"n" = "confirm.no"
+"Enter" = "confirm.yes"
+"Escape" = "confirm.no"
+
+[help]
+"Escape" = "help.close"
+"?" = "help.close"
+
 [panel]
-"1" = "panel.tab_1"
-"2" = "panel.tab_2"
-"3" = "panel.tab_3"
-"4" = "panel.tab_4"
-"5" = "panel.tab_5"
-"6" = "panel.tab_6"
-"7" = "panel.tab_7"
-"8" = "panel.tab_8"
-"9" = "panel.tab_9"
 "x" = "panel.close_tab"
 
 # A pane bind beats the global Space leader, as in lazygit.
@@ -141,15 +170,22 @@
 "[g" = "git.prev_hunk"
 "gm" = "git.merge_base"
 
+[panel.git.diff]
+"Escape" = "git.leave_diff"
+"h" = "git.leave_diff"
+"Left" = "git.leave_diff"
+
+[panel.git.commit]
+"Enter" = "git.commit_send"
+"Escape" = "git.commit_cancel"
+
 [panel.terminal]
-"Ctrl-\\" = "keys.release"
 "Ctrl-Shift-Space" = "terminal.vi_toggle"
 # After the keys were released.
 "i" = "terminal.focus"
 "Enter" = "terminal.focus"
 
 [panel.browser]
-"Ctrl-\\" = "keys.release"
 "i" = "browser.focus"
 "Enter" = "browser.focus"
 "o" = "browser.address"
@@ -162,19 +198,15 @@
 "k" = "list.up"
 "gg" = "list.top"
 "G" = "list.bottom"
-"d" = "list.half_down"
-"u" = "list.half_up"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"
 "]g" = "view.next_hunk"
 "[g" = "view.prev_hunk"
 "y" = "view.copy"
 "e" = "view.edit"
-"Ctrl-c" = "view.copy"
 
-# A file. While typing in it, all keys but these chords and Space are vim's.
+# A file. While typing in it, all keys but Space and the global chords are vim's.
 [panel.editor]
-"Ctrl-\\" = "keys.release"
-"Alt-j" = "editor.line_down"
-"Alt-k" = "editor.line_up"
 # After the keys were released.
 "i" = "editor.focus"
 "Enter" = "editor.focus"
@@ -182,5 +214,5 @@
 "k" = "list.up"
 "gg" = "list.top"
 "G" = "list.bottom"
-"d" = "list.half_down"
-"u" = "list.half_up"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"

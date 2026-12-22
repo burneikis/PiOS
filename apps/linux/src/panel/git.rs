@@ -9,12 +9,14 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use picode_core::client::{Client, HttpResponse};
+use picode_core::keymap::{Context, Focus, Mode};
 use picode_core::theme::Theme;
 use serde::Deserialize;
 
 use super::code_view::CodeView;
 use super::diff;
 use super::ui::{enc, hint_row, http_json};
+use crate::keys::{hints, Hint};
 use crate::ui::entry_focused;
 use crate::ui::scroll::SmoothScroll;
 
@@ -383,16 +385,20 @@ impl GitTab {
         body.append(&diff_frame);
 
         let commit_entry = gtk::Entry::new();
-        commit_entry.set_placeholder_text(Some("Commit message   Enter commit   Esc cancel"));
+        let typing = Focus { contexts: vec![Context::PanelGitCommit], mode: Mode::Insert };
+        let keys = hints(&typing, &[Hint::Bind(&["git.commit_send"], "commit"), Hint::Bind(&["git.commit_cancel"], "cancel")]);
+        let keys: String = keys.iter().map(|(key, text)| format!("   {key} {text}")).collect();
+        commit_entry.set_placeholder_text(Some(&format!("Commit message{keys}")));
         commit_entry.add_css_class("commit-entry");
-        let hints = hint_row(&[
-            ("Space", "stage"),
-            ("a", "stage all"),
-            ("c", "commit"),
-            ("P", "push"),
-            ("]g [g", "hunks"),
-            ("gm", "vs merge base"),
-        ]);
+        let listing = Focus { contexts: vec![Context::PanelGit], mode: Mode::Normal };
+        let hints = hint_row(&hints(&listing, &[
+            Hint::Bind(&["git.stage"], "stage"),
+            Hint::Bind(&["git.stage_all"], "stage all"),
+            Hint::Bind(&["git.commit"], "commit"),
+            Hint::Bind(&["git.push"], "push"),
+            Hint::Bind(&["git.next_hunk", "git.prev_hunk"], "hunks"),
+            Hint::Bind(&["git.merge_base"], "vs merge base"),
+        ]));
         let bottom = gtk::Stack::new();
         bottom.add_css_class("git-bottom");
         bottom.add_named(&hints, Some("hints"));
@@ -493,38 +499,13 @@ impl GitTab {
             });
             i.root.add_controller(click);
         }
-        {
-            let kc = gtk::EventControllerKey::new();
-            let t = self.clone();
-            kc.connect_key_pressed(move |_, key, _, _| {
-                if t.inner.diff_focus.get() && matches!(key, gtk::gdk::Key::Escape | gtk::gdk::Key::h | gtk::gdk::Key::Left) {
-                    t.set_diff_focus(false);
-                    return glib::Propagation::Stop;
-                }
-                glib::Propagation::Proceed
-            });
-            i.root.add_controller(kc);
-        }
-        {
-            let t = self.clone();
-            i.commit_entry.connect_activate(move |e| {
-                let msg = e.text().trim().to_string();
-                if msg.is_empty() {
-                    return;
-                }
-                t.close_commit_entry();
-                t.action(serde_json::json!({"type": "commit", "message": msg}));
-            });
-            let kc = gtk::EventControllerKey::new();
-            let t = self.clone();
-            kc.connect_key_pressed(move |_, key, _, _| {
-                if key == gtk::gdk::Key::Escape {
-                    t.close_commit_entry();
-                    return glib::Propagation::Stop;
-                }
-                glib::Propagation::Proceed
-            });
-            i.commit_entry.add_controller(kc);
+    }
+
+    fn commit(&self) {
+        let message = self.inner.commit_entry.text().trim().to_string();
+        if !message.is_empty() {
+            self.close_commit_entry();
+            self.action(serde_json::json!({"type": "commit", "message": message}));
         }
     }
 
@@ -1163,6 +1144,17 @@ impl GitTab {
         self.inner.root.has_focus() || entry_focused(&self.inner.commit_entry)
     }
 
+    /// Most specific first, without the panel's own.
+    pub fn contexts(&self) -> Vec<Context> {
+        if self.in_entry() {
+            vec![Context::PanelGitCommit, Context::PanelGit]
+        } else if self.inner.diff_focus.get() {
+            vec![Context::PanelGitDiff, Context::PanelGit]
+        } else {
+            vec![Context::PanelGit]
+        }
+    }
+
     pub fn in_entry(&self) -> bool {
         entry_focused(&self.inner.commit_entry)
     }
@@ -1201,6 +1193,9 @@ impl GitTab {
                 self.action(serde_json::json!({"type": if all { "unstage_all" } else { "stage_all" }}));
             }
             "git.commit" => self.open_commit_entry(),
+            "git.commit_send" => self.commit(),
+            "git.commit_cancel" => self.close_commit_entry(),
+            "git.leave_diff" => self.set_diff_focus(false),
             "git.pull" => self.action(serde_json::json!({"type": "pull"})),
             "git.push" => self.push(),
             "git.discard" => self.discard(),
@@ -1210,7 +1205,6 @@ impl GitTab {
                 i.merge_base.set(!i.merge_base.get());
                 self.preview();
             }
-            "mode.normal" if self.commit_open() => self.close_commit_entry(),
             _ => return false,
         }
         true

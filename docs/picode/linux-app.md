@@ -91,7 +91,7 @@ impl Panel {
   keys from the GLArea's own key controller go through `Terminal::encode_key`
   to `Client::terminal_input`. The shell lets keys through to the focused
   GLArea whenever `KeyState` answers `Unhandled` in Passthrough. Escape keys
-  the shell handles first: Ctrl-h/j/k/l, Alt-h/l (tab), Alt-j/k (session),
+  the shell handles first: Alt-h/l (tab), Alt-j/k (session),
   Ctrl-\ (keys back to picode: terminal stays visible, mode becomes Normal;
   `i` or Enter gives keys back to the shell), Ctrl-Shift-Space (vi mode). In vi mode keys go to `Terminal::vi_key`,
   `ViOutcome::Copy` puts the text on the GDK clipboard. The PTY lives on the
@@ -110,7 +110,7 @@ impl Panel {
 - **Viewer tabs** (`panel/viewer.rs`, context `panel.view`). One per item the
   daemon keeps: markdown drawn with the chat's own rows, files and tool output
   in `panel/code_view.rs` (shared with the git tab's diff), diffs, images.
-  j k d u gg G scroll (held, j and k follow the key itself as in the chat:
+  j k Ctrl-d Ctrl-u gg G scroll (held, j and k follow the key itself as in the chat:
   `App::hold_scroll`), `]g` `[g` changes, `y` copies the selection or
   everything, `x` closes. `Panel::update_layout` merges a layout the daemon
   changed under an open session.
@@ -118,7 +118,7 @@ impl Panel {
   `picode_core::editor` drawn by a read-only GtkSourceView that mirrors its
   edits; `MarkedView` paints the cursor and the `s` labels over the text. While
   it has the keyboard the panel's mode is `Modal`: Space, Ctrl-h/j/k/l,
-  Alt-h/l and Ctrl-\ are picode's, the rest vim's. `:w` posts to
+  Alt-h/j/k/l and Ctrl-\ are picode's, the rest vim's. `:w` posts to
   `/panel/item`; a 409 means the file changed since it was read. Tabs with
   unsaved changes are kept when another session is shown, and asked about on
   closing them or the window. `Space e` finds a file (`App::open_file_finder`).

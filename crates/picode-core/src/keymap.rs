@@ -169,9 +169,22 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("session.archive", "archive (hide)"),
     ("session.mark_unread", "mark unread"),
     ("composer.focus", "write a prompt"),
+    ("composer.send", "send"),
+    ("composer.send_other", "send the other way while a run is on"),
+    ("composer.newline", "new line"),
+    ("composer.pills", "to the pills, from the start of the text"),
+    ("picker.next", "next choice"),
+    ("picker.prev", "previous choice"),
+    ("picker.pick", "pick"),
+    ("picker.accept", "take the choice"),
+    ("picker.close", "close"),
+    ("confirm.yes", "yes"),
+    ("confirm.no", "no"),
+    ("help.close", "close"),
     ("chat.abort", "abort run"),
     ("queue.edit", "edit waiting prompts"),
     ("chat.copy", "copy selected text"),
+    ("chat.expand", "expand or fold a tool call"),
     ("chat.open_in_panel", "open tool output in panel"),
     ("view.copy", "copy selection, or all"),
     ("view.edit", "edit the file"),
@@ -185,6 +198,8 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("mode.plain", "plain mode"),
     ("mode.bare", "bare mode"),
     ("pill.open", "open pill"),
+    ("pill.next", "next pill"),
+    ("pill.prev", "previous pill"),
     ("ask.yes", "yes"),
     ("ask.no", "no"),
     ("ask.pick_1", "option 1"),
@@ -198,6 +213,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("ask.pick_9", "option 9"),
     ("ask.type", "type an answer"),
     ("ask.later", "answer later"),
+    ("ask.submit", "send the picked options"),
+    ("ask.send", "send the answer"),
+    ("ask.send_line", "send a one-line answer"),
     ("panel.tab_1", "tab 1"),
     ("panel.tab_2", "tab 2"),
     ("panel.tab_3", "tab 3"),
@@ -216,6 +234,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("git.stage", "stage or unstage"),
     ("git.stage_all", "stage all"),
     ("git.commit", "commit"),
+    ("git.commit_send", "commit with this message"),
+    ("git.commit_cancel", "cancel the commit"),
+    ("git.leave_diff", "back to the list"),
     ("git.pull", "pull"),
     ("git.push", "push"),
     ("git.discard", "discard"),
@@ -246,6 +267,29 @@ fn reaches_past_typing((seq, action): &Bind) -> bool {
     ESCAPE_ACTIONS.contains(&action.as_str()) || (is_chord && CHORD_ESCAPE_ACTIONS.contains(&action.as_str()))
 }
 
+/// A shell has its own Ctrl-h (backspace), Ctrl-l (clear) and friends, so there
+/// the global focus moves on such keys give way. A bind under `[panel.terminal]` doesn't.
+fn is_the_shells(ctx: Context, (seq, action): &Bind, focus: &Focus) -> bool {
+    let k = &seq[0];
+    ctx == Context::Global
+        && focus.mode == Mode::Passthrough
+        && focus.contexts.contains(&Context::PanelTerminal)
+        && action.starts_with("focus.")
+        && k.ctrl
+        && !(k.alt || k.super_ || k.shift)
+        && k.name.chars().count() == 1
+}
+
+fn is_usable(ctx: Context, bind: &Bind, focus: &Focus) -> bool {
+    match focus.mode {
+        Mode::Normal => true,
+        Mode::Modal => bind.0[0] == Key::plain("Space") || reaches_past_typing(bind),
+        Mode::Insert | Mode::Passthrough => {
+            ctx.is_text_field() || (reaches_past_typing(bind) && !is_the_shells(ctx, bind, focus))
+        }
+    }
+}
+
 pub fn action_description(id: &str) -> Option<&'static str> {
     ACTIONS.iter().find(|(a, _)| *a == id).map(|(_, d)| *d)
 }
@@ -258,9 +302,20 @@ pub enum Context {
     Chat,
     Composer,
     New,
+    /// The prompt of a new session, on top of `Composer`.
+    NewComposer,
     Ask,
+    /// An ask with several options to pick, on top of `Ask`.
+    AskMulti,
+    AskInput,
+    /// A list to choose from, driven from a text field.
+    Picker,
+    Confirm,
+    Help,
     Panel,
     PanelGit,
+    PanelGitDiff,
+    PanelGitCommit,
     PanelTerminal,
     PanelBrowser,
     PanelView,
@@ -268,16 +323,24 @@ pub enum Context {
 }
 
 impl Context {
-    pub const ALL: [Context; 13] = [
+    pub const ALL: [Context; 21] = [
         Context::Global,
         Context::Hosts,
         Context::Inbox,
         Context::Chat,
         Context::Composer,
         Context::New,
+        Context::NewComposer,
         Context::Ask,
+        Context::AskMulti,
+        Context::AskInput,
+        Context::Picker,
+        Context::Confirm,
+        Context::Help,
         Context::Panel,
         Context::PanelGit,
+        Context::PanelGitDiff,
+        Context::PanelGitCommit,
         Context::PanelTerminal,
         Context::PanelBrowser,
         Context::PanelView,
@@ -292,14 +355,28 @@ impl Context {
             Context::Chat => "chat",
             Context::Composer => "composer",
             Context::New => "new",
+            Context::NewComposer => "new.composer",
             Context::Ask => "ask",
+            Context::AskMulti => "ask.multi",
+            Context::AskInput => "ask.input",
+            Context::Picker => "picker",
+            Context::Confirm => "confirm",
+            Context::Help => "help",
             Context::Panel => "panel",
             Context::PanelGit => "panel.git",
+            Context::PanelGitDiff => "panel.git.diff",
+            Context::PanelGitCommit => "panel.git.commit",
             Context::PanelTerminal => "panel.terminal",
             Context::PanelBrowser => "panel.browser",
             Context::PanelView => "panel.view",
             Context::PanelEditor => "panel.editor",
         }
+    }
+
+    /// Its binds are meant for typing, so they all work there.
+    fn is_text_field(self) -> bool {
+        use Context::*;
+        matches!(self, Composer | NewComposer | AskInput | Picker | PanelGitCommit)
     }
 
     pub fn from_name(s: &str) -> Option<Context> {
@@ -430,9 +507,56 @@ impl Keymap {
         self.slice(ctx).to_vec()
     }
 
+    /// The keys that run `actions` with this focus, short enough for a hint:
+    /// `j k`, `Ctrl-h l`, `1-9`. None when no key does.
+    pub fn hint(&self, focus: &Focus, actions: &[&str]) -> Option<String> {
+        let seqs: Vec<&[Key]> = actions.iter().filter_map(|a| self.reachable(focus, a)).collect();
+        (!seqs.is_empty()).then(|| short_label(&seqs))
+    }
+
+    /// The first bind of an action that no more specific context takes the keys of.
+    fn reachable(&self, focus: &Focus, action: &str) -> Option<&[Key]> {
+        focus.contexts.iter().enumerate().find_map(|(i, ctx)| {
+            let is_taken = |seq: &[Key]| {
+                focus.contexts[..i].iter().any(|c| {
+                    let mut binds = self.slice(*c).iter().filter(|b| is_usable(*c, b, focus));
+                    binds.any(|(s, _)| s.starts_with(seq) || seq.starts_with(s))
+                })
+            };
+            let mut binds = self.slice(*ctx).iter().filter(|b| b.1 == action && is_usable(*ctx, b, focus));
+            binds.find(|(seq, _)| !is_taken(seq)).map(|(seq, _)| seq.as_slice())
+        })
+    }
+
     fn slice(&self, ctx: Context) -> &[Bind] {
         self.binds.iter().find(|(c, _)| *c == ctx).map(|(_, b)| b.as_slice()).unwrap_or(&[])
     }
+}
+
+fn short_label(seqs: &[&[Key]]) -> String {
+    let digit = |s: &&[Key]| match s {
+        [k] if *k == Key::plain(k.name.clone()) => k.name.parse::<u8>().ok(),
+        _ => None,
+    };
+    let digits: Vec<u8> = seqs.iter().filter_map(digit).collect();
+    if digits.len() == seqs.len() && digits.len() > 2 && digits.windows(2).all(|d| d[0] + 1 == d[1]) {
+        return format!("{}-{}", digits[0], digits[digits.len() - 1]);
+    }
+    let mods = |k: &Key| (k.ctrl, k.alt, k.shift, k.super_);
+    let is_chord = |k: &Key| mods(k) != (false, false, false, false);
+    let mut out: Vec<String> = Vec::new();
+    for (i, seq) in seqs.iter().enumerate() {
+        // A modifier shared with the key before is said once.
+        let shared = i > 0 && matches!((seqs[i - 1], seq), ([a], [b]) if is_chord(a) && mods(a) == mods(b));
+        // Letters typed one after the other are written as one: `gg`, `]g`.
+        let is_word = seq.iter().all(|k| !is_chord(k) && k.name.chars().count() == 1);
+        out.push(match (shared, is_word) {
+            (true, _) => seq[0].name.clone(),
+            (_, true) => seq.iter().map(|k| k.name.as_str()).collect(),
+            _ => seq_label(seq),
+        });
+    }
+    out.join(" ").replace("Escape", "Esc")
 }
 
 /// Which contexts are active, most specific first (global last), and the input mode.
@@ -494,12 +618,8 @@ impl KeyState {
         }
         let mut seq = std::mem::take(&mut self.pending);
         seq.push(key);
-        let usable = |b: &&Bind| match focus.mode {
-            Mode::Normal => true,
-            Mode::Modal => b.0[0] == Key::plain("Space") || reaches_past_typing(b),
-            Mode::Insert | Mode::Passthrough => reaches_past_typing(b),
-        };
         for ctx in &focus.contexts {
+            let usable = |b: &&Bind| is_usable(*ctx, b, focus);
             let binds = self.keymap.slice(*ctx);
             let exact = binds.iter().filter(usable).find(|(s, _)| *s == seq);
             let longer: Vec<&Bind> = binds
@@ -633,7 +753,7 @@ mod tests {
         assert_eq!(ks.feed(k("Space"), &git), act("git.stage"));
         assert_eq!(ks.feed(k("3"), &git), act("git.branches"));
         let term = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
-        assert_eq!(ks.feed(k("3"), &term), act("panel.tab_3"));
+        assert_eq!(ks.feed(k("3"), &term), Outcome::Unhandled);
         assert!(matches!(ks.feed(k("Space"), &term), Outcome::Pending { .. }));
     }
 
@@ -723,13 +843,18 @@ mod tests {
         }
         assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
         assert_eq!(ks.feed(k("Ctrl-Shift-Space"), &f), act("terminal.vi_toggle"));
-        assert_eq!(ks.feed(k("Ctrl-k"), &f), act("focus.up"));
+        // The shell's own: backspace, newline, kill, clear.
+        for c in ["Ctrl-h", "Ctrl-j", "Ctrl-k", "Ctrl-l"] {
+            assert_eq!(ks.feed(k(c), &f), Outcome::Unhandled, "{c}");
+        }
         // After release, `i` or Enter refocuses the terminal.
         let n = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
         assert_eq!(ks.feed(k("i"), &n), act("terminal.focus"));
         assert_eq!(ks.feed(k("Enter"), &n), act("terminal.focus"));
+        assert_eq!(ks.feed(k("Ctrl-h"), &n), act("focus.left"));
         let b = focus(&[Context::PanelBrowser, Context::Panel, Context::Global], Mode::Passthrough);
         assert_eq!(ks.feed(k("Ctrl-\\"), &b), act("keys.release"));
+        assert_eq!(ks.feed(k("Ctrl-h"), &b), act("focus.left"));
         assert_eq!(ks.feed(k("Ctrl-o"), &b), Outcome::Unhandled);
     }
 
@@ -762,12 +887,65 @@ mod tests {
         assert_eq!(ks.feed(k("e"), &f), act("panel.files"));
         assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
         assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
-        // Alt-j moves lines here, as in nvim, not sessions.
-        assert_eq!(ks.feed(k("Alt-j"), &f), act("editor.line_down"));
+        assert_eq!(ks.feed(k("Alt-j"), &f), act("session.next"));
         assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
         let released = focus(&[Context::PanelEditor, Context::Panel, Context::Global], Mode::Normal);
         assert_eq!(ks.feed(k("L"), &released), act("tab.next"));
         assert_eq!(ks.feed(k("i"), &released), act("editor.focus"));
+    }
+
+    #[test]
+    fn one_key_leaves_every_text_field_and_none_loses_its_own_binds() {
+        let mut ks = state();
+        for ctxs in [
+            &[Context::Composer, Context::Global][..],
+            &[Context::NewComposer, Context::Composer, Context::Global],
+            &[Context::AskInput, Context::Global],
+            &[Context::Picker, Context::Global],
+            &[Context::PanelGitCommit, Context::PanelGit, Context::Panel, Context::Global],
+        ] {
+            let f = focus(ctxs, Mode::Insert);
+            assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"), "{ctxs:?}");
+            assert!(matches!(ks.feed(k("Enter"), &f), Outcome::Action(_)), "{ctxs:?}");
+            for text in ["a", "j", "1", "Space", "?", "Backspace"] {
+                assert_eq!(ks.feed(k(text), &f), Outcome::Unhandled, "{ctxs:?} {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_terminal_bind_takes_a_focus_key_back_from_the_shell() {
+        let (km, w) = Keymap::defaults().with_overrides("[panel.terminal]\n\"Ctrl-h\" = \"focus.left\"\n");
+        assert!(w.is_empty());
+        let mut ks = KeyState::new(Arc::new(km));
+        let f = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
+        assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
+        assert_eq!(ks.feed(k("Ctrl-l"), &f), Outcome::Unhandled);
+    }
+
+    #[test]
+    fn hints_name_only_keys_that_work() {
+        let km = Keymap::defaults();
+        let chat = focus(&[Context::Chat, Context::Global], Mode::Normal);
+        let term = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
+        let git = focus(&[Context::PanelGit, Context::Panel, Context::Global], Mode::Normal);
+        let ask = focus(&[Context::Ask, Context::Chat, Context::Global], Mode::Normal);
+        let hint = |f: &Focus, actions: &[&str]| km.hint(f, actions);
+        assert_eq!(hint(&chat, &["list.down", "list.up"]).as_deref(), Some("j k"));
+        assert_eq!(hint(&chat, &["focus.left", "focus.right"]).as_deref(), Some("Ctrl-h l"));
+        assert_eq!(hint(&chat, &["tab.prev", "tab.next"]).as_deref(), Some("H L"));
+        assert_eq!(hint(&chat, &["chat.abort"]).as_deref(), Some("Esc"));
+        assert_eq!(hint(&chat, &["session.new"]).as_deref(), Some("Space n"));
+        assert_eq!(hint(&term, &["tab.prev", "tab.next"]).as_deref(), Some("Alt-h l"));
+        assert_eq!(hint(&term, &["focus.left"]), None);
+        // Space stages there, so the leader is out of reach.
+        assert_eq!(hint(&git, &["session.new"]), None);
+        assert_eq!(hint(&git, &["git.status", "git.files", "git.branches", "git.commits", "git.stash"]).as_deref(), Some("1-5"));
+        assert_eq!(hint(&git, &["git.next_hunk", "git.prev_hunk"]).as_deref(), Some("]g [g"));
+        // The ask took Escape.
+        assert_eq!(hint(&ask, &["chat.abort"]), None);
+        let (moved, _) = Keymap::defaults().with_overrides("[chat]\nj = \"none\"\nn = \"list.down\"\n");
+        assert_eq!(moved.hint(&chat, &["list.down", "list.up"]).as_deref(), Some("n k"));
     }
 
     #[test]
@@ -840,16 +1018,15 @@ a = "session.new"
         has(Context::Global, "?", "keys.show");
         has(Context::Hosts, "9", "hosts.pick_9");
         has(Context::Inbox, "Ctrl-u", "list.half_up");
-        has(Context::Chat, "a", "composer.focus");
-        has(Context::Chat, "d", "list.half_down");
-        has(Context::Chat, "u", "list.half_up");
+        has(Context::Chat, "i", "composer.focus");
+        has(Context::Chat, "Ctrl-d", "list.half_down");
+        has(Context::Chat, "Ctrl-u", "list.half_up");
         has(Context::New, "3", "mode.bare");
         has(Context::Ask, "9", "ask.pick_9");
         has(Context::Ask, "Escape", "ask.later");
-        has(Context::Panel, "5", "panel.tab_5");
         has(Context::PanelGit, "P", "git.push");
         has(Context::PanelGit, "Ctrl-d", "list.half_down");
-        has(Context::PanelTerminal, "Ctrl-\\", "keys.release");
+        has(Context::Global, "Ctrl-\\", "keys.release");
         has(Context::PanelBrowser, "Ctrl-o", "browser.back");
         assert_eq!(KeyState::new(Arc::new(km)).which_key_delay_ms(), 300);
     }

@@ -6,7 +6,7 @@ use picode_core::theme::Rgb;
 use serde::Deserialize;
 
 /// "Space stage  a stage all": key in the text colour, description muted.
-pub fn hint_row(items: &[(&str, &str)]) -> gtk::FlowBox {
+pub fn hint_row(items: &[(String, &str)]) -> gtk::FlowBox {
     let row = gtk::FlowBox::new();
     row.add_css_class("hint-row");
     row.set_selection_mode(gtk::SelectionMode::None);
@@ -71,7 +71,7 @@ mod tests {
 }
 
 /// Single-line variant of `hint_row` that never wraps (for narrow bars with room).
-pub fn hint_line(items: &[(&str, &str)]) -> gtk::Box {
+pub fn hint_line(items: &[(String, &str)]) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
     row.set_valign(gtk::Align::Center);
     for (k, d) in items {

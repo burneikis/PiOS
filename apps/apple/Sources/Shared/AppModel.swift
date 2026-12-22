@@ -306,7 +306,7 @@ final class AppModel: ObservableObject {
         whichKey = nil
         let mode: KeyMode = ev.inTextInput ? .insert : self.mode
         if showKeys {
-            if ev.key.name == "Escape" || ev.key.name == "q" || ev.key.name == "?" { showKeys = false }
+            if ev.key.name == "Escape" || ev.key.name == "?" { showKeys = false }
             return true
         }
         if confirm != nil { return handleConfirm(ev) }
@@ -316,7 +316,7 @@ final class AppModel: ObservableObject {
             return true
         }
         if askTyping && ev.key.name == "Escape" { askTyping = false; return true }
-        if newSession != nil, pane == .chat, !ev.inTextInput, ev.key.name == "i" || ev.key.name == "a" {
+        if newSession != nil, pane == .chat, !ev.inTextInput, ev.key.name == "i" {
             pane = .composer
             return true
         }
@@ -405,6 +405,9 @@ final class AppModel: ObservableObject {
                 }
             }
         case "mode.normal": pane = pane == .composer ? .chat : pane
+        case "keys.release" where askTyping: askTyping = false
+        case "keys.release" where pane == .composer: pane = .chat
+        case "keys.release" where typing: panel?.git.committing = false; panel?.browser.addressFocus = false
         case "mode.full": newSession?.mode = .full
         case "mode.plain": newSession?.mode = .plain
         case "mode.bare": newSession?.mode = .bare

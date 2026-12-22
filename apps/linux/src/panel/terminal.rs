@@ -9,11 +9,13 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use picode_core::client::Client;
+use picode_core::keymap::Context;
 use picode_core::terminal::{Grid, TermKey, Terminal, TerminalPalette, ViOutcome};
 use picode_core::theme::Theme;
 
 use super::term_gl::{load_gl, Renderer};
 use super::ui::hint_line;
+use crate::keys::hint;
 
 /// Font size in logical px; the renderer scales it by the widget's scale factor.
 const FONT_PX: f32 = 13.0;
@@ -97,7 +99,7 @@ impl TerminalTab {
         vi_left.set_width_chars(18);
         vi_left.add_css_class("mono");
         vi_bar.append(&vi_left);
-        vi_bar.append(&hint_line(&[("y", "copy"), ("/", "search"), ("Ctrl-Shift-Space", "leave")]));
+        vi_bar.append(&hint_line(&[("y".into(), "copy"), ("/".into(), "search"), (hint(Context::PanelTerminal, &["terminal.vi_toggle"]), "leave")]));
         vi_bar.set_visible(false);
 
         root.append(&head);

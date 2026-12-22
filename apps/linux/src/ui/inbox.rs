@@ -6,10 +6,12 @@ use std::rc::Rc;
 use gtk4 as gtk;
 use gtk::prelude::*;
 use picode_core::inbox::InboxModel;
+use picode_core::keymap::Context;
 use picode_protocol::{InboxState, SessionMode, SessionRow};
 
 use super::{age, dot, hbox, kbd, label, project_name, spacer, vbox};
 use super::scroll::SmoothScroll;
+use crate::keys::hint;
 
 pub fn mode_name(m: &SessionMode) -> &'static str {
     match m {
@@ -45,7 +47,7 @@ impl InboxView {
         head.add_css_class("pane-head");
         head.append(&label("Inbox", &["pane-title"]));
         head.append(&spacer());
-        head.append(&kbd("J K"));
+        head.append(&kbd(&hint(Context::Inbox, &["session.next", "session.prev"])));
         head.append(&label("move", &["muted"]));
         let focus = gtk::ScrolledWindow::new();
         focus.set_focusable(true);
