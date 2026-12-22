@@ -301,12 +301,23 @@ impl Selection {
         }
         let mut painted = self.painted.borrow_mut();
         for (label, _) in painted.iter().filter(|(l, _)| !wanted.iter().any(|(w, _)| w == l)) {
-            label.set_attributes(None);
+            unpaint(label);
         }
         for (label, range) in wanted.iter().filter(|w| !painted.contains(w)) {
+            unpaint(label);
             label.set_attributes(Some(&tint(label, range)));
         }
         *painted = wanted;
+    }
+}
+
+/// A label whose CSS sets no text attributes has GTK add the tint to those of
+/// its markup, for good; only parsing the markup again gets rid of it there.
+fn unpaint(label: &gtk::Label) {
+    label.set_attributes(None);
+    if label.uses_markup() {
+        label.set_use_markup(false);
+        label.set_use_markup(true);
     }
 }
 

@@ -3,7 +3,6 @@
  - hide key hints by default, show with ?
  - dont open sidebar by default, start without it for new sessions, open it when opening smth in it, not always including terminal, git, browser, etc.
  - simplify keybind setup / flow, make more global / obvious / clear, we have too many layers / exceptions currently
- - fix code block text selection state not going away when clicking away
  - chat alacritty-like copy mode
  - file viewer/editor
  - terminal live for a session indicator
