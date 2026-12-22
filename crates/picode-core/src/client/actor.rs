@@ -78,6 +78,8 @@ pub struct SessionDoc {
     pub transcript: Transcript,
     pub info: Option<SessionInfo>,
     pub pending_ui: Vec<UiRequest>,
+    /// Prompts pi has taken but not started on: `(steering, follow-ups)`.
+    pub queued: (Vec<String>, Vec<String>),
     ask_active: bool,
     last_seq: u64,
     subscribed: bool,
@@ -503,6 +505,8 @@ impl Actor {
             let Some(doc) = st.sessions.get_mut(id) else { return };
             doc.subscribed = false;
             doc.loaded = false;
+            // The daemon resends it if anything still waits.
+            doc.queued = Default::default();
             (doc.last_seq, doc.transcript.last_entry_id().map(str::to_string), doc.transcript.entry_count() > 0)
         };
         let mut open = json!({ "sessionId": id });
@@ -751,6 +755,12 @@ impl Actor {
             if let Some(seq) = v.get("seq").and_then(Value::as_u64) {
                 doc.last_seq = seq;
             }
+            if kind == "queue_update" {
+                let texts = |k: &str| -> Vec<String> {
+                    event[k].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
+                };
+                doc.queued = (texts("steering"), texts("followUp"));
+            }
             let changes = doc.transcript.apply_event(event);
             let running = doc.transcript.running();
             let mut ev = None;
@@ -763,6 +773,9 @@ impl Actor {
         };
         if let Some(i) = info_event {
             self.events.push(ClientEvent::SessionInfo(i));
+        }
+        if kind == "queue_update" {
+            self.events.push(ClientEvent::Queue { session_id: id.clone() });
         }
         self.emit_changes(&id, changes);
         // A settled turn is on disk now, so its entry ids exist.

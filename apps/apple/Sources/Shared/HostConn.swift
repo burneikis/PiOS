@@ -75,6 +75,7 @@ final class HostConn: ObservableObject, Identifiable {
         case .sessionInfo(let info): infos[info.id] = info
         case .uiRequest(let r): asks[r.sessionId, default: []].removeAll { $0.requestId == r.requestId }; asks[r.sessionId, default: []].append(r)
         case .uiClosed(let sid, let rid): asks[sid]?.removeAll { $0.requestId == rid }
+        case .queue: break
         case .panelLayout(let sid, let l): layouts[sid] = l
         case .sessionCreated(let sid, let cwd): onCreated?(sid, cwd)
         case .terminalOutput(let tid, let data, let reset): terminals[tid]?.output(data, reset: reset)

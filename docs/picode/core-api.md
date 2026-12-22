@@ -180,7 +180,7 @@ FFI compile against them).
 - **Threading.** `Client::connect` spawns one runtime thread per host (tokio
   current-thread is enough). Every method is non-blocking: it posts to that
   thread. `ClientListener::on_event` is called on that thread; apps hop to
-  their UI thread. Models (`inbox()`, `blocks()`, `pending_ui()`) are read
+  their UI thread. Models (`inbox()`, `blocks()`, `pending_ui()`, `waiting_prompts()`) are read
   under a lock and returned as copies.
 - **Transports** (`transport.rs`): `Local { socket }` = unix socket, one JSON
   object per LF-terminated line (split on LF only, never on U+2028/9);

@@ -138,3 +138,28 @@ test("a child that ignores SIGTERM is killed, on sleep and on dispose", async ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a waiting prompt outlives the replay buffer, and dies with the process", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pios-queue-"));
+  const registry = new SessionRegistry(host(dir), { sweepIntervalMs: 24 * 3600_000 });
+  try {
+    const session = (await registry.create({ id: "q", cwd: dir })) as SubprocessSession;
+    await session.prompt("SLOW_TOOL");
+    await waitFor(() => session.pendingDialogs.length > 0);
+    await session.prompt("later", { streamingBehavior: "followUp" });
+    await waitFor(() => session.pendingQueue !== undefined);
+    const event = session.pendingQueue!.event;
+    assert.ok(event.type === "agent_event" && event.event.type === "queue_update");
+    assert.deepEqual(event.event.followUp, ["later"]);
+
+    const seen: BufferedEvent[] = [];
+    session.subscribe((e) => seen.push(e));
+    await session.prompt("CRASH_NOW", { streamingBehavior: "followUp" }).catch(() => undefined);
+    await waitFor(() => session.pendingQueue === undefined);
+    const last = seen.map((e) => e.event).findLast((e) => e.type === "agent_event" && e.event.type === "queue_update");
+    assert.ok(last?.type === "agent_event" && last.event.type === "queue_update" && last.event.followUp.length === 0);
+  } finally {
+    await registry.disposeAll();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

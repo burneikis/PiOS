@@ -181,8 +181,22 @@ async function rateLimited(failures: number): Promise<boolean> {
   return true;
 }
 
+/** Prompts sent mid-turn, reported whole on every change as pi does. */
+const waiting = { steering: [] as string[], followUp: [] as string[] };
+
+function dequeue(text: string) {
+  for (const list of [waiting.steering, waiting.followUp]) {
+    const at = list.indexOf(text);
+    if (at === -1) continue;
+    list.splice(at, 1);
+    write({ type: "queue_update", ...waiting });
+    return;
+  }
+}
+
 async function runTurn(text: string) {
   streaming = true;
+  dequeue(text);
   aborted = false;
   const user = { role: "user", content: text, timestamp: Date.now() };
   addEntry(user);
@@ -595,6 +609,10 @@ function handle(command: Record<string, any>) {
       }
       if (command.message === "CRASH_NOW") process.exit(7);
       respond({ success: true });
+      if (streaming) {
+        waiting[command.streamingBehavior === "steer" ? "steering" : "followUp"].push(command.message);
+        write({ type: "queue_update", ...waiting });
+      }
       queue = queue.then(() => runTurn(command.message));
       return;
     }

@@ -1439,6 +1439,10 @@ impl App {
         let pane = self.pane();
         self.mark_focused_pane(pane);
         self.chat.set_working(self.agent_working());
+        self.chat.set_waiting(match (self.cur_client(), self.cur_session()) {
+            (Some(c), Some(id)) => c.waiting_prompts(&id),
+            _ => Vec::new(),
+        });
         let pending = !self.keystate.borrow().pending().is_empty();
         let vim = match pane {
             Pane::Composer => Some(self.chat.composer.vim_status()),

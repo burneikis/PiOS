@@ -13,7 +13,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use picode_core::client::{Block, BlockKind, ToolStatus};
+use picode_core::client::{Block, BlockKind, ToolStatus, WaitingFor, WaitingPrompt};
 use pulldown_cmark::Alignment;
 
 use super::ask::AskCard;
@@ -78,6 +78,7 @@ pub use obj::BlockObj;
 const CODE_LINES: usize = 24;
 const DETAIL_LINES: usize = 60;
 const LIST_INDENT: i32 = 20;
+const MAX_WAITING_SHOWN: usize = 5;
 
 fn expandable(b: &Block) -> bool {
     match &b.kind {
@@ -499,6 +500,8 @@ pub struct ChatView {
     pub transcript: Transcript,
     working: gtk::Box,
     spinner: gtk::Spinner,
+    waiting: gtk::Box,
+    shown_waiting: RefCell<Vec<WaitingPrompt>>,
     pub ask: Rc<AskCard>,
     pub composer: Composer,
     pub focus: gtk::Box,
@@ -534,17 +537,21 @@ impl ChatView {
         working.append(&spinner);
         working.append(&label("Working\u{2026}", &["muted"]));
         working.set_visible(false);
+        let waiting = vbox(4);
+        waiting.add_css_class("waiting");
+        waiting.set_visible(false);
         let ask = AskCard::new();
         let composer = Composer::new("Enter send");
         col.append(&head);
         col.append(&transcript.scroller);
         col.append(&working);
+        col.append(&waiting);
         col.append(&ask.root);
         col.append(&composer.root);
         root.add_named(&col, Some("session"));
         root.set_visible_child_name("empty");
         root.set_hexpand(true);
-        ChatView { root, title, sub, transcript, working, spinner, ask, composer, focus: col }
+        ChatView { root, title, sub, transcript, working, spinner, waiting, shown_waiting: RefCell::default(), ask, composer, focus: col }
     }
 
     pub fn set_header(&self, title: &str, sub: &str) {
@@ -555,6 +562,38 @@ impl ChatView {
     pub fn set_working(&self, on: bool) {
         self.working.set_visible(on);
         self.spinner.set_spinning(on);
+    }
+
+    /// Prompts that are sent but not in the conversation yet, next one first.
+    pub fn set_waiting(&self, prompts: Vec<WaitingPrompt>) {
+        if *self.shown_waiting.borrow() == prompts {
+            return;
+        }
+        while let Some(row) = self.waiting.first_child() {
+            self.waiting.remove(&row);
+        }
+        for p in prompts.iter().take(MAX_WAITING_SHOWN) {
+            let row = hbox(8);
+            row.append(&label(
+                match p.waiting_for {
+                    WaitingFor::NextStep => "Steer",
+                    WaitingFor::RunEnd => "Follow-up",
+                    WaitingFor::Connection => "Not sent",
+                },
+                &["badge"],
+            ));
+            let text = label(&p.text.split_whitespace().collect::<Vec<_>>().join(" "), &["muted"]);
+            text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            text.set_hexpand(true);
+            row.append(&text);
+            self.waiting.append(&row);
+        }
+        if prompts.len() > MAX_WAITING_SHOWN {
+            let more = format!("\u{2026} {} more", prompts.len() - MAX_WAITING_SHOWN);
+            self.waiting.append(&label(&more, &["muted"]));
+        }
+        self.waiting.set_visible(!prompts.is_empty());
+        *self.shown_waiting.borrow_mut() = prompts;
     }
 
     pub fn show_session(&self, on: bool) {

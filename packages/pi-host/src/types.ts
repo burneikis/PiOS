@@ -165,6 +165,11 @@ export interface PiSession {
 
   /** Dialogs waiting on a human, oldest first. Survives client reconnects. */
   readonly pendingDialogs: ExtensionUiRequest[];
+  /**
+   * The last `queue_update` while prompts still wait in it. A long run pushes
+   * it out of the replay buffer, and pi only sends it on change.
+   */
+  readonly pendingQueue: BufferedEvent | undefined;
   /** Current status lines, widgets and title asked for by extensions. */
   readonly presentation: SessionPresentation;
   /** First answer wins; a stale or unknown id is ignored. */

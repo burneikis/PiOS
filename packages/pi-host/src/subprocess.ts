@@ -354,7 +354,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     this.proc = null;
     // A restart replays nothing, so a dialog from the dead child is dead too.
     for (const id of [...this.dialogTimers.keys()]) this.clearDialogTimeout(id);
-    this.clearDialogs();
+    this.forgetPending();
     for (const [id, waiter] of this.pending) {
       clearTimeout(waiter.timer);
       waiter.resolve({
@@ -552,7 +552,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     if (this.disposed) return;
     this.disposed = true;
     for (const id of [...this.dialogTimers.keys()]) this.clearDialogTimeout(id);
-    this.clearDialogs();
+    this.forgetPending();
     const proc = this.proc;
     this.proc = null;
     this.setStatus("disposed");

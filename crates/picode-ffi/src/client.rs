@@ -419,6 +419,7 @@ pub enum ClientEvent {
     SessionInfo { info: SessionInfo },
     UiRequest { request: UiRequest },
     UiClosed { session_id: String, request_id: String },
+    Queue { session_id: String },
     PanelLayout { session_id: String, layout: PanelLayout },
     SessionCreated { session_id: String, cwd: String },
     TerminalOutput { terminal_id: String, data: Vec<u8>, reset: bool },
@@ -442,6 +443,7 @@ impl From<c::ClientEvent> for ClientEvent {
             E::SessionInfo(i) => ClientEvent::SessionInfo { info: i.into() },
             E::UiRequest(u) => ClientEvent::UiRequest { request: u.into() },
             E::UiClosed { session_id, request_id } => ClientEvent::UiClosed { session_id, request_id },
+            E::Queue { session_id } => ClientEvent::Queue { session_id },
             E::PanelLayout { session_id, layout } => {
                 ClientEvent::PanelLayout { session_id, layout: layout.into() }
             }

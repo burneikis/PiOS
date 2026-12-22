@@ -59,6 +59,7 @@ export abstract class BaseSession {
   protected autoCompaction: boolean | undefined;
 
   private readonly buffer: EventRingBuffer;
+  private queued: BufferedEvent | undefined;
   private readonly listeners = new Set<(event: BufferedEvent) => void>();
   /**
    * Open dialogs belong to the session, not to whoever was connected when they
@@ -219,6 +220,10 @@ export abstract class BaseSession {
     this.presentationState = emptyPresentation();
   }
 
+  get pendingQueue(): BufferedEvent | undefined {
+    return this.queued;
+  }
+
   get pendingDialogs(): ExtensionUiRequest[] {
     return [...this.dialogs.values()];
   }
@@ -240,8 +245,11 @@ export abstract class BaseSession {
     return true;
   }
 
-  /** A dead agent forgets its dialogs; nothing is left to answer them. */
-  protected clearDialogs(): void {
+  /** A dead agent forgets its dialogs and queue; nothing is left to answer or run them. */
+  protected forgetPending(): void {
+    if (this.queued) {
+      this.publish({ type: "agent_event", event: { type: "queue_update", steering: [], followUp: [] } });
+    }
     for (const id of [...this.dialogs.keys()]) this.closeDialog(id);
     this.resetToolTimings();
   }
@@ -261,6 +269,10 @@ export abstract class BaseSession {
     // device that joins mid-turn is sent all of it.
     if (event.type === "agent_event") event = { ...event, event: slimEvent(event.event) };
     const buffered = this.buffer.push(event);
+    if (event.type === "agent_event" && event.event.type === "queue_update") {
+      const waiting = event.event.steering.length + event.event.followUp.length;
+      this.queued = waiting > 0 ? buffered : undefined;
+    }
     this.updatedAt = buffered.at;
     for (const listener of [...this.listeners]) {
       // One bad subscriber must not stop delivery to the others or kill the

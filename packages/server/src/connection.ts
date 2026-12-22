@@ -838,6 +838,8 @@ export class Connection {
     this.unsubscribe(frame.sessionId);
 
     const { events, gap } = session.replay(frame.sinceSeq);
+    const queue = session.pendingQueue;
+    if (queue && !events.includes(queue)) this.forward(session, queue);
     for (const buffered of events) this.forward(session, buffered);
 
     // Live events start flowing only after the replay, so ordering by seq

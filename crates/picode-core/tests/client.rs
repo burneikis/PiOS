@@ -403,6 +403,9 @@ fn outbox_replays_after_the_daemon_is_killed_and_restarted() {
     });
     assert_eq!(rig.client.outbox_pending(), 3);
     assert_eq!(rig.client.unsent_prompts(&id), ["offline one", "offline two"]);
+    let waiting = rig.client.waiting_prompts(&id);
+    assert_eq!(waiting.len(), 2);
+    assert!(waiting.iter().all(|w| w.waiting_for == WaitingFor::Connection));
     let outbox_file = rig.paths.client_state().join("local").join("outbox.json");
     let on_disk: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&outbox_file).unwrap()).unwrap();
     assert_eq!(on_disk["version"], 1);
@@ -546,4 +549,23 @@ fn relay_hosts_are_unsupported_and_never_dialled() {
     let (tx, rx) = std::sync::mpsc::channel();
     client.http("GET", "/x", None, Box::new(move |r| tx.send(r).unwrap()));
     assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().is_err());
+}
+
+#[test]
+fn a_prompt_sent_mid_run_waits_and_a_client_that_joins_later_sees_it() {
+    let (daemon, rig) = Rig::start();
+    let id = create(&rig, &daemon.repo, SessionMode::Plain, "TOOL_STORM 4");
+    rig.open(&id);
+    rig.wait("running", |r| r.client.session_info(&id).is_some_and(|i| i.running));
+    rig.client.prompt(&id, "and then this");
+    let expected = [WaitingPrompt { text: "and then this".into(), waiting_for: WaitingFor::RunEnd }];
+    rig.wait("the follow-up to wait", |r| r.client.waiting_prompts(&id) == expected);
+
+    let late = Rig::with_dir(rig.paths.root.parent().unwrap(), None);
+    late.wait("connected", |r| r.client.state() == ConnectionState::Connected);
+    late.open(&id);
+    assert_eq!(late.client.waiting_prompts(&id), expected);
+
+    rig.wait("its reply", |r| r.texts(&id).iter().any(|(_, t)| t == "echo: and then this"));
+    assert!(rig.client.waiting_prompts(&id).is_empty());
 }

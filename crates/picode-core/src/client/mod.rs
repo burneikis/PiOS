@@ -54,6 +54,22 @@ pub struct UiRequest {
     pub multi: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitingFor {
+    /// Steering: goes in after the current tool calls.
+    NextStep,
+    /// A follow-up: goes in when the run is over.
+    RunEnd,
+    /// Not with the daemon yet.
+    Connection,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WaitingPrompt {
+    pub text: String,
+    pub waiting_for: WaitingFor,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum UiResponse {
     Value(String),
@@ -101,6 +117,8 @@ pub enum ClientEvent {
     SessionInfo(SessionInfo),
     UiRequest(UiRequest),
     UiClosed { session_id: String, request_id: String },
+    /// Prompts started or stopped waiting; read them with `Client::waiting_prompts()`.
+    Queue { session_id: String },
     PanelLayout { session_id: String, layout: PanelLayout },
     SessionCreated { session_id: String, cwd: String },
     /// Terminal output bytes, in order. `reset` means clear the screen first.
@@ -332,6 +350,18 @@ impl Client {
                     && e.get("sessionId").and_then(Value::as_str) == Some(session_id)
             })
             .filter_map(|e| e.get("text").and_then(Value::as_str).map(str::to_string))
+            .collect()
+    }
+    /// Every prompt sent but not started, in the order they will go in.
+    /// While connected an unsent one is a moment from arriving, so it isn't listed.
+    pub fn waiting_prompts(&self, session_id: &str) -> Vec<WaitingPrompt> {
+        let (steering, follow_ups) =
+            self.shared.lock().sessions.get(session_id).map(|d| d.queued.clone()).unwrap_or_default();
+        let unsent = if self.state() == ConnectionState::Connected { Vec::new() } else { self.unsent_prompts(session_id) };
+        let waiting = |texts: Vec<String>, waiting_for| texts.into_iter().map(move |text| WaitingPrompt { text, waiting_for });
+        waiting(steering, WaitingFor::NextStep)
+            .chain(waiting(follow_ups, WaitingFor::RunEnd))
+            .chain(waiting(unsent, WaitingFor::Connection))
             .collect()
     }
     pub fn abort(&self, session_id: &str) {
