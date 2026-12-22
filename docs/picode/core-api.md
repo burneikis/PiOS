@@ -26,7 +26,8 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
 - Tokens (all required in a resolved theme): `bg term-bg panel side surface
   raised line line2 text code text2 muted gutter accent needs ok danger sel
   visual cursorline accent-soft needs-soft needs-line add-bg del-bg kw type num
-  comment`, and terminal `ansi0..ansi15 term-fg term-cursor term-sel`
+  comment reply aside` (`reply` is what the agent says, `aside` its tool calls and
+  thinking), and terminal `ansi0..ansi15 term-fg term-cursor term-sel`
   (`term-bg` is the terminal background).
 - `Theme::colors` holds the interface tokens (`UI_TOKENS`, including `comment`
   and `term-bg`); the terminal ones live in `terminal`. Built-ins are TOML files

@@ -90,7 +90,7 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .transcript { padding: 6px 20px; }
 .blockrow { padding: 5px 0; }
 .bubble { background-color: @raised; border-radius: 8px; padding: 10px 14px; }
-.assistant { line-height: 1.45; color: @text; }
+.assistant { line-height: 1.45; color: @reply; }
 .blockrow link { color: @accent; text-decoration: underline; }
 .md-quote { border-left: 2px solid @line2; padding-left: 12px; }
 .md-quote label { color: @text2; }
@@ -102,17 +102,18 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .codeblock { background-color: @surface; border-radius: 6px; padding: 8px 12px; }
 .code { color: @code; }
 .code-lang { color: @muted; font-size: 10px; }
+label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .thinking-head { font-style: italic; }
 .thinking-line { font-style: italic; }
 .thinking-body { margin-left: 14px; font-style: italic; }
-.expandable:hover .tool-summary, .expandable:hover .thinking-head { color: @text; }
+.expandable:hover .tool-summary, .expandable:hover label.thinking-head { color: @text; }
 .toolrow { background-color: @surface; border-radius: 4px; padding: 5px 10px; }
-.tool-name { font-weight: 700; color: @text; }
-.tool-summary { color: @text2; }
-.tool-ok { color: @muted; }
+.tool-name { font-weight: 700; color: @aside; }
+.tool-summary { color: @aside; }
+.tool-ok { color: @aside; }
 .tool-running { color: @accent; }
 .tool-error { color: @danger; }
-.tool-detail { color: @muted; margin-top: 6px; padding-top: 6px; border-top: 1px solid @line; }
+.tool-detail { color: @aside; margin-top: 6px; padding-top: 6px; border-top: 1px solid @line; }
 .notice { color: @muted; font-size: 12px; font-style: italic; }
 .notice-error { color: @danger; }
 

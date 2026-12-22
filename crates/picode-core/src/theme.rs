@@ -58,7 +58,7 @@ pub struct Theme {
 pub const UI_TOKENS: &[&str] = &[
     "bg", "term-bg", "panel", "side", "surface", "raised", "line", "line2", "text", "code", "text2",
     "muted", "gutter", "accent", "needs", "ok", "danger", "sel", "visual", "cursorline",
-    "accent-soft", "needs-soft", "needs-line", "add-bg", "del-bg", "kw", "type", "num", "comment",
+    "accent-soft", "needs-soft", "needs-line", "add-bg", "del-bg", "kw", "type", "num", "comment", "reply", "aside",
 ];
 
 const TERM_TOKENS: &[&str] = &["term-fg", "term-cursor", "term-sel"];

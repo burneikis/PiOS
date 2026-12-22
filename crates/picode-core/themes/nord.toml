@@ -32,6 +32,9 @@ kw = "#81A1C1"
 type = "#8FBCBB"
 num = "#B48EAD"
 comment = "#616E88"
+# What the agent says, and the tool calls and thinking around it.
+reply = "#ECEFF4"
+aside = "#A5ABB6"
 
 ansi0 = "#3B4252"
 ansi1 = "#BF616A"
