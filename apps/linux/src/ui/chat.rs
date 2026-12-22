@@ -34,6 +34,7 @@ mod obj {
         pub struct BlockObj {
             #[property(get, set)]
             pub rev: Cell<u32>,
+            /// None is the "Working" row at the end.
             pub block: RefCell<Option<Block>>,
         }
 
@@ -55,8 +56,11 @@ mod obj {
             *o.imp().block.borrow_mut() = Some(b);
             o
         }
-        pub fn block(&self) -> Block {
-            self.imp().block.borrow().clone().expect("block set")
+        pub fn working() -> Self {
+            glib::Object::new()
+        }
+        pub fn block(&self) -> Option<Block> {
+            self.imp().block.borrow().clone()
         }
         pub fn id(&self) -> String {
             self.imp().block.borrow().as_ref().map(|b| b.id.clone()).unwrap_or_default()
@@ -279,11 +283,23 @@ fn build(b: &Block, expanded: bool) -> gtk::Widget {
     }
 }
 
+fn working_row() -> gtk::Box {
+    let row = hbox(8);
+    row.add_css_class("working");
+    let spinner = gtk::Spinner::new();
+    spinner.start();
+    row.append(&spinner);
+    row.append(&label("Working\u{2026}", &["muted"]));
+    row
+}
+
 pub struct Transcript {
     pub scroller: gtk::ScrolledWindow,
     pub scroll: SmoothScroll,
     pub list: gtk::ListView,
     store: gio::ListStore,
+    /// Holds the "Working" row while there is one; shown after `store`.
+    tail: gio::ListStore,
     follow: Rc<Cell<bool>>,
     programmatic: Rc<Cell<bool>>,
     expanded: Rc<RefCell<HashSet<String>>>,
@@ -292,7 +308,7 @@ pub struct Transcript {
 
 fn toggle_item(expanded: &Rc<RefCell<HashSet<String>>>, li: &gtk::ListItem) {
     let Some(o) = li.item().and_downcast::<BlockObj>() else { return };
-    if !expandable(&o.block()) {
+    if !o.block().is_some_and(|b| expandable(&b)) {
         return;
     }
     let id = o.id();
@@ -341,7 +357,11 @@ impl Transcript {
                         while let Some(c) = holder.first_child() {
                             holder.remove(&c);
                         }
-                        let b = obj.block();
+                        let Some(b) = obj.block() else {
+                            holder.append(&working_row());
+                            holder.remove_css_class("expandable");
+                            return;
+                        };
                         let open = expanded.borrow().contains(&b.id);
                         holder.append(&build(&b, open));
                         if expandable(&b) {
@@ -365,7 +385,12 @@ impl Transcript {
                 obj.disconnect(id);
             }
         });
-        let list = gtk::ListView::new(Some(gtk::NoSelection::new(Some(store.clone()))), Some(factory));
+        let tail = gio::ListStore::new::<BlockObj>();
+        let parts = gio::ListStore::new::<gio::ListStore>();
+        parts.append(&store);
+        parts.append(&tail);
+        let rows = gtk::FlattenListModel::new(Some(parts));
+        let list = gtk::ListView::new(Some(gtk::NoSelection::new(Some(rows))), Some(factory));
         list.add_css_class("transcript");
         list.set_focusable(true);
         let scroller = gtk::ScrolledWindow::new();
@@ -410,7 +435,15 @@ impl Transcript {
                 glib::ControlFlow::Continue
             });
         }
-        Transcript { scroller, scroll, list, store, follow, programmatic, expanded, items }
+        Transcript { scroller, scroll, list, store, tail, follow, programmatic, expanded, items }
+    }
+
+    pub fn set_working(&self, on: bool) {
+        match (on, self.tail.n_items()) {
+            (true, 0) => self.tail.append(&BlockObj::working()),
+            (false, 1..) => self.tail.remove_all(),
+            _ => {}
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -475,7 +508,7 @@ impl Transcript {
         for w in self.items.borrow().iter() {
             let Some(li) = w.upgrade() else { continue };
             let (Some(child), Some(obj)) = (li.child(), li.item().and_downcast::<BlockObj>()) else { continue };
-            if !expandable(&obj.block()) {
+            if !obj.block().is_some_and(|b| expandable(&b)) {
                 continue;
             }
             let Some(b) = child.compute_bounds(&self.scroller) else { continue };
@@ -503,8 +536,6 @@ pub struct ChatView {
     title: gtk::Label,
     sub: gtk::Label,
     pub transcript: Transcript,
-    working: gtk::Box,
-    spinner: gtk::Spinner,
     waiting: gtk::Box,
     shown_waiting: RefCell<Vec<WaitingPrompt>>,
     pub ask: Rc<AskCard>,
@@ -536,12 +567,6 @@ impl ChatView {
         head.append(&title);
         head.append(&sub);
         let transcript = Transcript::new();
-        let working = hbox(8);
-        working.add_css_class("working");
-        let spinner = gtk::Spinner::new();
-        working.append(&spinner);
-        working.append(&label("Working\u{2026}", &["muted"]));
-        working.set_visible(false);
         let waiting = vbox(4);
         waiting.add_css_class("waiting");
         waiting.set_visible(false);
@@ -549,24 +574,18 @@ impl ChatView {
         let composer = Composer::new("Enter send");
         col.append(&head);
         col.append(&transcript.scroller);
-        col.append(&working);
         col.append(&waiting);
         col.append(&ask.root);
         col.append(&composer.root);
         root.add_named(&col, Some("session"));
         root.set_visible_child_name("empty");
         root.set_hexpand(true);
-        ChatView { root, title, sub, transcript, working, spinner, waiting, shown_waiting: RefCell::default(), ask, composer, focus: col }
+        ChatView { root, title, sub, transcript, waiting, shown_waiting: RefCell::default(), ask, composer, focus: col }
     }
 
     pub fn set_header(&self, title: &str, sub: &str) {
         self.title.set_text(title);
         self.sub.set_text(sub);
-    }
-
-    pub fn set_working(&self, on: bool) {
-        self.working.set_visible(on);
-        self.spinner.set_spinning(on);
     }
 
     /// Prompts that are sent but not in the conversation yet, next one first.

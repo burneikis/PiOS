@@ -1480,7 +1480,7 @@ impl App {
     pub fn update_status(&self) {
         let pane = self.pane();
         self.mark_focused_pane(pane);
-        self.chat.set_working(self.agent_working());
+        self.chat.transcript.set_working(self.agent_working());
         self.chat.composer.set_hint(match (self.session_running(), self.enter_while_running.get()) {
             (false, _) => "Enter send",
             (true, MidRun::Steer) => "Enter steer \u{b7} Alt-Enter follow-up",
