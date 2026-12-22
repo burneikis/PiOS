@@ -65,8 +65,12 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .host-count.strong { color: @text; }
 .host-seen { color: @muted; }
 
+/* Always a border, so focus moving never shifts the layout. */
+.pane { border: 1px solid transparent; }
+.pane-focused { border-color: @accent; }
+
 /* inbox */
-.inbox { background-color: @bg; border-right: 1px solid @line; }
+.inbox { background-color: @bg; }
 .pane-head { padding: 12px 16px; }
 .pane-title { font-weight: 600; font-size: 14px; }
 .group-head-row { padding: 16px 16px 6px 16px; }
@@ -160,6 +164,7 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .card-title { font-size: 15px; font-weight: 600; }
 .card-flags { color: @muted; font-size: 11px; margin-top: 4px; }
 .new-view .composer { margin: 12px 0 0 0; border-color: @text2; }
+.composer.pane-focused { border-color: @accent; }
 
 /* GTK's dashed scroll-edge hints look like stray borders. */
 scrolledwindow undershoot.top,

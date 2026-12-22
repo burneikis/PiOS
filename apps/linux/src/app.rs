@@ -231,6 +231,10 @@ impl App {
         overlay.add_overlay(&help.root);
         window.set_child(Some(&overlay));
 
+        for pane in [inbox.root.upcast_ref::<gtk::Widget>(), chat_col.upcast_ref(), newv.root.upcast_ref(), &panel.widget()] {
+            pane.add_css_class("pane");
+        }
+
         let app = Rc::new(App {
             window,
             paths: paths.clone(),
@@ -1353,8 +1357,28 @@ impl App {
         self.top_right.set_text(if in_hosts { "online" } else { t });
     }
 
+    fn mark_focused_pane(&self, pane: Pane) {
+        let panel = self.panel.widget();
+        let frames: [(&gtk::Widget, bool); 6] = [
+            (self.inbox.root.upcast_ref(), pane == Pane::Inbox),
+            (self.chat_col.upcast_ref(), matches!(pane, Pane::Chat | Pane::Composer | Pane::AskInput)),
+            (self.newv.root.upcast_ref(), matches!(pane, Pane::NewPills | Pane::NewComposer | Pane::Picker)),
+            (&panel, pane == Pane::Panel),
+            (self.chat.composer.root.upcast_ref(), pane == Pane::Composer),
+            (self.newv.composer.root.upcast_ref(), pane == Pane::NewComposer),
+        ];
+        for (frame, focused) in frames {
+            if focused {
+                frame.add_css_class("pane-focused");
+            } else {
+                frame.remove_css_class("pane-focused");
+            }
+        }
+    }
+
     pub fn update_status(&self) {
         let pane = self.pane();
+        self.mark_focused_pane(pane);
         let pending = !self.keystate.borrow().pending().is_empty();
         let status_text = if pane == Pane::Panel { self.panel.status_text() } else { None };
         let panel_mode = self.panel.mode();

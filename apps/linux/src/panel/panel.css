@@ -23,7 +23,8 @@
 .git-tab { background: @panel; }
 .git-body { padding: 8px; }
 .git-box { border: 1px solid @line; border-radius: 8px; padding: 6px 4px 6px 4px; background: transparent; }
-.git-box.focused { border-color: @text; }
+.git-box.focused { border-color: @gutter; }
+.pane-focused .git-box.focused { border-color: @accent; }
 .git-box-title { color: @text2; font-weight: 600; font-size: 12.5px; padding: 0 6px 4px 6px; }
 .git-box.focused .git-box-title { color: @text; }
 .git-list, .git-list row { background: transparent; }
