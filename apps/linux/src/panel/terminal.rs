@@ -16,6 +16,7 @@ use picode_core::theme::Theme;
 use super::term_gl::{load_gl, Renderer};
 use super::ui::hint_line;
 use crate::keys::hint;
+use crate::ui::scroll::SmoothScroll;
 
 /// Font size in logical px; the renderer scales it by the widget's scale factor.
 const FONT_PX: f32 = 13.0;
@@ -40,6 +41,12 @@ struct Inner {
     grid: RefCell<Option<Grid>>,
     session: RefCell<Option<Session>>,
     size: Cell<(u16, u16)>,
+    /// In pixels, over the scrollback and the screen; `up` is what the view
+    /// stands below the top of its first row, in device pixels.
+    scroll: SmoothScroll,
+    adjustment: gtk::Adjustment,
+    up: Cell<i32>,
+    syncing: Cell<bool>,
     px: Cell<(i32, i32)>,
     opened: Cell<bool>,
     exited: Cell<bool>,
@@ -107,6 +114,8 @@ impl TerminalTab {
         root.append(&vi_bar);
 
         let palette = TerminalPalette::default();
+        let adjustment = gtk::Adjustment::default();
+        let scroll = SmoothScroll::drawn_by(&area, &adjustment);
         let inner = Rc::new(Inner {
             root,
             area,
@@ -121,6 +130,10 @@ impl TerminalTab {
             grid: RefCell::new(None),
             session: RefCell::new(None),
             size: Cell::new((0, 0)),
+            scroll,
+            adjustment,
+            up: Cell::new(0),
+            syncing: Cell::new(false),
             px: Cell::new((1, 1)),
             opened: Cell::new(false),
             exited: Cell::new(false),
@@ -212,14 +225,8 @@ impl TerminalTab {
             area.add_controller(kc);
         }
         {
-            let sc = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
             let t = self.clone();
-            sc.connect_scroll(move |_, _, dy| {
-                t.inner.term.borrow_mut().scroll_viewport((dy * 3.0).round() as i32);
-                t.inner.dirty.set(true);
-                glib::Propagation::Stop
-            });
-            area.add_controller(sc);
+            i.adjustment.connect_value_changed(move |_| t.show_scrolled());
         }
         {
             let click = gtk::GestureClick::new();
@@ -288,7 +295,8 @@ impl TerminalTab {
         let (cols, rows) = i.size.get();
         let (cols, rows) = if cols == 0 { (80, 24) } else { (cols, rows) };
         *i.term.borrow_mut() = Terminal::new(cols, rows, &i.palette.borrow());
-        i.dirty.set(true);
+        i.scroll.cancel();
+        self.changed();
         self.refresh_vi_ui();
     }
 
@@ -307,13 +315,16 @@ impl TerminalTab {
         let replies = {
             let mut t = i.term.borrow_mut();
             t.feed(data);
+            if reset {
+                t.replayed();
+            }
             t.take_pty_replies()
         };
         let muted = i.mute_until.get().is_some_and(|t| std::time::Instant::now() < t);
         if !replies.is_empty() && !muted {
             self.send(&replies);
         }
-        i.dirty.set(true);
+        self.changed();
         if i.term.borrow().is_vi() {
             self.refresh_vi_ui();
         }
@@ -323,7 +334,7 @@ impl TerminalTab {
     #[doc(hidden)]
     pub fn feed_raw(&self, data: &[u8]) {
         self.inner.term.borrow_mut().feed(data);
-        self.inner.dirty.set(true);
+        self.changed();
     }
 
     pub fn on_exit(&self, terminal_id: &str, code: i32) {
@@ -332,13 +343,72 @@ impl TerminalTab {
         }
         self.inner.term.borrow_mut().feed(format!("\r\n[process exited: {code}; press a key to restart]\r\n").as_bytes());
         self.inner.exited.set(true);
-        self.inner.dirty.set(true);
+        self.changed();
     }
 
     fn send(&self, bytes: &[u8]) {
         if let (Some(id), Some(s)) = (self.terminal_id(), self.inner.session.borrow().as_ref()) {
             s.client.terminal_input(&id, bytes);
         }
+    }
+
+    // ---- scrolling ----
+
+    pub fn scroll(&self) -> SmoothScroll {
+        self.inner.scroll.clone()
+    }
+
+    fn row_height(&self) -> Option<f64> {
+        let renderer = self.inner.renderer.borrow();
+        let cell = renderer.as_ref()?.fonts.metrics.cell_h as f64;
+        Some(cell / self.inner.area.scale_factor().max(1) as f64)
+    }
+
+    fn show_scrolled(&self) {
+        let i = &self.inner;
+        let Some(row_height) = self.row_height().filter(|_| !i.syncing.get()) else { return };
+        let rows = i.adjustment.value() / row_height;
+        let first = (rows + 1e-6).floor();
+        let mut term = i.term.borrow_mut();
+        let by = first as i64 - term.scrollbar().offset as i64;
+        if by != 0 {
+            term.scroll_viewport(by as i32);
+        }
+        let scale = i.area.scale_factor().max(1) as f64;
+        i.up.set(((rows - first).max(0.0) * row_height * scale).round() as i32);
+        i.dirty.set(true);
+    }
+
+    /// The terminal has other rows, or stands elsewhere in them.
+    fn changed(&self) {
+        let i = &self.inner;
+        i.dirty.set(true);
+        let bar = i.term.borrow().scrollbar();
+        if bar.from_bottom == 0 {
+            i.up.set(0);
+        }
+        let Some(row_height) = self.row_height() else { return };
+        let scale = i.area.scale_factor().max(1) as f64;
+        let top = bar.offset as f64 * row_height + i.up.get() as f64 / scale;
+        let page = bar.len as f64 * row_height;
+        i.syncing.set(true);
+        i.adjustment.configure(top, 0.0, bar.total as f64 * row_height, row_height, page, page);
+        i.syncing.set(false);
+    }
+
+    /// Escape has nothing left to do in the shell.
+    pub fn shell_is_idle(&self) -> bool {
+        let term = self.inner.term.borrow();
+        !term.is_vi() && term.shell_is_idle()
+    }
+
+    /// Back to typing, also when the shell was left in its normal mode.
+    pub fn start_typing(&self) {
+        let normal = self.inner.term.borrow().shell_is_normal();
+        if normal && self.released() {
+            self.type_key(&TermKey::new("i"));
+        }
+        self.grab_focus();
     }
 
     // ---- size and drawing ----
@@ -357,7 +427,7 @@ impl TerminalTab {
                     s.client.terminal_resize(&id, cols, rows);
                 }
             }
-            i.dirty.set(true);
+            self.changed();
         }
         self.maybe_open();
     }
@@ -366,11 +436,19 @@ impl TerminalTab {
         let i = &self.inner;
         let mut r = i.renderer.borrow_mut();
         let Some(r) = r.as_mut() else { return };
-        let grid = i.term.borrow_mut().snapshot();
+        let mut grid = i.term.borrow_mut().snapshot();
+        let (rows, up) = (grid.rows, i.up.get());
+        if let Some((cells, cursor)) = (up > 0).then(|| i.term.borrow_mut().row_below()).flatten() {
+            grid.cells.extend(cells);
+            grid.rows += 1;
+            grid.cursor = grid.cursor.or(cursor);
+        }
         let (w, h) = i.px.get();
         let vi = i.term.borrow().is_vi();
         let pal = i.palette.borrow();
-        unsafe { r.draw(&grid, &pal, i.focused.get(), !vi, w, h) };
+        unsafe { r.draw(&grid, &pal, i.focused.get(), !vi, w, h, rows, up) };
+        grid.rows = rows;
+        grid.cells.truncate(rows as usize * grid.cols as usize);
         *i.grid.borrow_mut() = Some(grid);
         drop(pal);
         if vi {
@@ -431,7 +509,10 @@ impl TerminalTab {
                 }
                 ViOutcome::Exit | ViOutcome::None => {}
             }
-            i.dirty.set(true);
+            // Its cursor moves by rows, and must not end up cut off.
+            i.scroll.cancel();
+            i.up.set(0);
+            self.changed();
             self.refresh_vi_ui();
             return true;
         }
@@ -441,16 +522,21 @@ impl TerminalTab {
             self.maybe_open();
             return true;
         }
+        self.type_key(&tk);
+        true
+    }
+
+    fn type_key(&self, key: &TermKey) {
         let bytes = {
-            let mut t = i.term.borrow_mut();
+            let mut t = self.inner.term.borrow_mut();
             t.scroll_to_bottom();
-            t.encode_key(&tk)
+            t.encode_key(key)
         };
         if !bytes.is_empty() {
             self.send(&bytes);
         }
-        i.dirty.set(true);
-        true
+        self.inner.scroll.cancel();
+        self.changed();
     }
 
     fn paste(&self) {
@@ -472,7 +558,9 @@ impl TerminalTab {
     pub fn toggle_vi(&self) -> bool {
         let on = self.inner.term.borrow_mut().toggle_vi();
         *self.inner.flash.borrow_mut() = None;
-        self.inner.dirty.set(true);
+        self.inner.scroll.cancel();
+        self.inner.up.set(0);
+        self.changed();
         self.refresh_vi_ui();
         on
     }
@@ -536,7 +624,6 @@ impl TerminalTab {
 
     fn update_vi_left(&self) {
         let i = &self.inner;
-        eprintln!("DBG root {} area {} bar {} vis {} mapped {} bar_y {:?}", i.root.height(), i.area.height(), i.vi_bar.height(), i.vi_bar.is_visible(), i.vi_bar.is_mapped(), i.vi_bar.compute_bounds(&i.root));
         if let Some(s) = self.status_text() {
             if self.inner.vi_left.text() != s {
                 self.inner.vi_left.set_text(&s);

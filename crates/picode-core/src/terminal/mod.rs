@@ -5,6 +5,7 @@
 //! [`Terminal::feed`], bytes the terminal wants to answer with (DA, DSR, colour
 //! queries) come out of [`Terminal::take_pty_replies`].
 
+mod shell;
 mod vi;
 
 pub use vi::{ViOutcome, ViSearch, ViView};
@@ -195,6 +196,7 @@ pub struct Terminal {
     palette: TerminalPalette,
     pub(crate) row_cache: RefCell<HashMap<u32, Rc<RowData>>>,
     pub(crate) vi: Option<vi::Vi>,
+    shell: shell::ShellMode,
 }
 
 impl Terminal {
@@ -263,6 +265,7 @@ impl Terminal {
                 palette: palette.clone(),
                 row_cache: RefCell::new(HashMap::new()),
                 vi: None,
+                shell: Default::default(),
             };
             t.apply_palette();
             t
@@ -309,6 +312,7 @@ impl Terminal {
         if data.is_empty() {
             return;
         }
+        self.shell.output(data);
         let pinned = self.vi.is_some().then(|| self.scrollbar().offset);
         unsafe { ghostty_terminal_vt_write(self.term, data.as_ptr(), data.len()) };
         if let Some(top) = pinned {
@@ -331,7 +335,7 @@ impl Terminal {
         unsafe { std::mem::take(&mut *self.replies) }
     }
 
-    pub(crate) fn scrollbar(&self) -> Scrollbar {
+    pub fn scrollbar(&self) -> Scrollbar {
         unsafe {
             let mut sb: GhosttyTerminalScrollbar = std::mem::zeroed();
             ghostty_terminal_get(self.term, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &mut sb as *mut _ as *mut c_void);
@@ -443,6 +447,7 @@ impl Terminal {
     /// Bytes for a key press, following the terminal's current modes
     /// (application cursor keys, kitty keyboard flags, ...).
     pub fn encode_key(&mut self, key: &TermKey) -> Vec<u8> {
+        self.shell.key(key);
         let ch = key.single_char();
         let (gk, unshifted) = match key_code(&key.name) {
             Some(k) => (k, None),
@@ -546,6 +551,35 @@ impl Terminal {
         let data = Rc::new(RowData { cells, wrapped });
         self.row_cache.borrow_mut().insert(y, data.clone());
         Some(data)
+    }
+
+    /// The output fed so far was a replay of what happened before.
+    pub fn replayed(&mut self) {
+        self.shell.replayed();
+    }
+
+    /// At the prompt of a shell with vi keys, in its normal mode.
+    pub fn shell_is_normal(&self) -> bool {
+        self.shell.is_normal() && !self.alt_screen()
+    }
+
+    /// The same, with Escape just pressed: another would do nothing there.
+    pub fn shell_is_idle(&self) -> bool {
+        self.shell.is_idle() && !self.alt_screen()
+    }
+
+    /// The row under the viewport, and the cursor if it is on it: what shows at
+    /// the bottom while the view stands between two rows.
+    pub fn row_below(&mut self) -> Option<(Vec<Cell>, Option<Cursor>)> {
+        if self.scrollbar().from_bottom == 0 {
+            return None;
+        }
+        self.scroll_viewport(1);
+        let mut below = self.snapshot();
+        self.scroll_viewport(-1);
+        let last = below.rows.checked_sub(1)?;
+        let cells = below.cells.split_off(last as usize * below.cols as usize);
+        Some((cells, below.cursor.filter(|c| c.row == last).map(|c| Cursor { row: below.rows, ..c })))
     }
 
     /// The viewport with every colour resolved, ready to paint.

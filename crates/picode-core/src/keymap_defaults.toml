@@ -184,6 +184,17 @@
 # After the keys were released.
 "i" = "terminal.focus"
 "Enter" = "terminal.focus"
+"v" = "terminal.vi_toggle"
+"j" = "list.down"
+"k" = "list.up"
+"gg" = "list.top"
+"G" = "list.bottom"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"
+
+# A shell with vi keys, already in its normal mode, after an Escape.
+[panel.terminal.idle]
+"Escape" = "keys.release"
 
 [panel.browser]
 "i" = "browser.focus"

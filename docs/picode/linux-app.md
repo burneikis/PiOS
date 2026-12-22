@@ -94,7 +94,8 @@ impl Panel {
   the shell handles first: Alt-h/l (tab), Alt-j/k (session),
   Ctrl-\ (keys back to picode: terminal stays visible, mode becomes Normal;
   `i` or Enter gives keys back to the shell), Ctrl-Shift-Space (vi mode). In vi mode keys go to `Terminal::vi_key`,
-  `ViOutcome::Copy` puts the text on the GDK clipboard. The PTY lives on the
+  `ViOutcome::Copy` puts the text on the GDK clipboard. Scrolling is by the pixel through `SmoothScroll`
+  over an adjustment of its own; between two rows the grid gets one more (`Terminal::row_below`). The PTY lives on the
   daemon: closing the app leaves the shell running; reopening attaches to it.
 - **Git tab.** Through `Client::http` on the daemon's git routes
   (`/git/status`, `/git/diff` incl. `mergeBase=1`, `/git/log`,

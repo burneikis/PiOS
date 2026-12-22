@@ -13,6 +13,7 @@
  - why is my cursor so large when using picode?
  - can we add support for the typing/selecting cursor for when hovering text etc?
  - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for thigns that arent picode's concern into picode yet
+ - allow minimise sidebar sections
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested

@@ -579,6 +579,7 @@ impl Panel {
     pub fn contexts(&self) -> Vec<Context> {
         match self.active_kind().as_deref() {
             Some("git") => [self.inner.git.contexts(), vec![Context::Panel]].concat(),
+            Some("terminal") if self.inner.terminal.shell_is_idle() => vec![Context::PanelTerminalIdle, Context::PanelTerminal, Context::Panel],
             Some("terminal") => vec![Context::PanelTerminal, Context::Panel],
             Some("browser") => vec![Context::PanelBrowser, Context::Panel],
             Some(_) => vec![self.active_viewer().map_or(Context::PanelView, |v| v.context()), Context::Panel],
@@ -609,7 +610,11 @@ impl Panel {
         if let Some(viewer) = self.active_viewer() {
             return Some(viewer.scroll());
         }
-        if self.active_kind().as_deref() == Some("git") { self.inner.git.line_scroll() } else { None }
+        match self.active_kind().as_deref() {
+            Some("git") => self.inner.git.line_scroll(),
+            Some("terminal") => Some(self.inner.terminal.scroll()),
+            _ => None,
+        }
     }
 
     pub fn handle_action(&self, action: &str) -> bool {
@@ -645,8 +650,18 @@ impl Panel {
                 i.terminal.grab_focus();
             }
             "terminal.focus" => {
+                i.terminal.start_typing();
                 self.show_tab("terminal");
-                i.terminal.grab_focus();
+            }
+            a if a.starts_with("list.") && self.active_kind().as_deref() == Some("terminal") => {
+                let scroll = i.terminal.scroll();
+                match a {
+                    "list.half_down" => scroll.half_page(true),
+                    "list.half_up" => scroll.half_page(false),
+                    "list.top" => scroll.top(),
+                    "list.bottom" => scroll.bottom(),
+                    _ => return false,
+                }
             }
             a if a.starts_with("browser.") => {
                 if !i.browser.handle_action(a) {
@@ -725,9 +740,10 @@ impl Panel {
                 const SECTION: Hint = Bind(&["git.status", "git.files", "git.branches", "git.commits", "git.stash"], "section");
                 &[Bind(&["git.leave_diff"], "list"), CHAT, SECTION, CLOSE, TAB, SESSION, KEYS]
             }
-            (Some("terminal" | "browser"), _) => {
-                &[CHAT, Bind(&["terminal.focus"], "type here"), Bind(&["browser.focus"], "type here"), CLOSE, TAB, SESSION, KEYS]
+            (Some("terminal"), _) => {
+                &[Bind(&["terminal.focus"], "type here"), SCROLL, Bind(&["terminal.vi_toggle"], "select"), CHAT, CLOSE, TAB, SESSION, KEYS]
             }
+            (Some("browser"), _) => &[CHAT, Bind(&["browser.focus"], "type here"), CLOSE, TAB, SESSION, KEYS],
             (_, Mode::Modal | Mode::Passthrough) => {
                 &[CHAT, Vim("i", "insert"), Vim(":w", "save"), Vim(":q", "close"), Bind(&["panel.files"], "file"), TAB, RELEASE]
             }

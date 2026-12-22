@@ -40,6 +40,7 @@ pub struct Renderer {
     inst: u32,
     tex: u32,
     view_loc: i32,
+    up_loc: i32,
     pub fonts: Fonts,
     atlas: Atlas,
     insts: Vec<Inst>,
@@ -52,10 +53,11 @@ layout(location=2) in vec2 isize;
 layout(location=3) in vec4 iuv;
 layout(location=4) in vec4 icol;
 uniform vec2 view;
+uniform float up;
 out vec2 uv;
 out vec4 col;
 void main() {
-    vec2 p = ipos + corner * isize;
+    vec2 p = ipos + corner * isize - vec2(0.0, up);
     gl_Position = vec4(p.x / view.x * 2.0 - 1.0, 1.0 - p.y / view.y * 2.0, 0.0, 1.0);
     uv = mix(iuv.xy, iuv.zw, corner);
     col = icol;
@@ -130,6 +132,7 @@ impl Renderer {
         gl::AttachShader(prog, compile(gl::FRAGMENT_SHADER, FS));
         gl::LinkProgram(prog);
         let view_loc = gl::GetUniformLocation(prog, b"view\0".as_ptr() as _);
+        let up_loc = gl::GetUniformLocation(prog, b"up\0".as_ptr() as _);
 
         let (mut vao, mut quad, mut inst, mut tex) = (0, 0, 0, 0);
         gl::GenVertexArrays(1, &mut vao);
@@ -172,6 +175,7 @@ impl Renderer {
             inst,
             tex,
             view_loc,
+            up_loc,
             fonts: Fonts::new(font_px),
             atlas: Atlas { map: HashMap::new(), cx: 2, cy: 0, row_h: 2, full: false },
             insts: Vec::new(),
@@ -325,8 +329,10 @@ impl Renderer {
         }
     }
 
-    /// Draws `grid` into the bound framebuffer of `w` x `h` device pixels.
-    pub unsafe fn draw(&mut self, grid: &Grid, pal: &TerminalPalette, focused: bool, show_cursor: bool, w: i32, h: i32) {
+    /// Draws `grid`, moved up by `up` pixels, into the bound framebuffer of `w` x `h`
+    /// device pixels. Only `rows` rows of it show: the grid has one more while between two.
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn draw(&mut self, grid: &Grid, pal: &TerminalPalette, focused: bool, show_cursor: bool, w: i32, h: i32, rows: u16, up: i32) {
         self.build(grid, pal, focused, show_cursor);
         let bg = pal.bg;
         gl::Viewport(0, 0, w, h);
@@ -339,6 +345,10 @@ impl Renderer {
         gl::BlendFunc(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
         gl::UseProgram(self.prog);
         gl::Uniform2f(self.view_loc, w as f32, h as f32);
+        gl::Uniform1f(self.up_loc, up as f32);
+        let shown = rows as i32 * self.fonts.metrics.cell_h as i32;
+        gl::Enable(gl::SCISSOR_TEST);
+        gl::Scissor(0, h - shown, w, shown);
         gl::ActiveTexture(gl::TEXTURE0);
         gl::BindTexture(gl::TEXTURE_2D, self.tex);
         gl::BindVertexArray(self.vao);
@@ -346,5 +356,6 @@ impl Renderer {
         let bytes = self.insts.len() * std::mem::size_of::<Inst>();
         gl::BufferData(gl::ARRAY_BUFFER, bytes as isize, self.insts.as_ptr() as _, gl::STREAM_DRAW);
         gl::DrawArraysInstanced(gl::TRIANGLE_STRIP, 0, 4, self.insts.len() as i32);
+        gl::Disable(gl::SCISSOR_TEST);
     }
 }

@@ -255,12 +255,12 @@ pub const ACTIONS: &[(&str, &str)] = &[
 /// Actions that still work while a widget owns the keyboard (Insert, terminal, webview).
 const ESCAPE_ACTIONS: &[&str] = &[
     "focus.left", "focus.down", "focus.up", "focus.right", "mode.normal", "keys.release",
-    "terminal.vi_toggle", "queue.edit",
+    "queue.edit",
 ];
 
 /// Actions that work there too, but only on a chord: their plain keys are text.
 const CHORD_ESCAPE_ACTIONS: &[&str] =
-    &["session.next", "session.prev", "tab.next", "tab.prev", "editor.line_down", "editor.line_up"];
+    &["session.next", "session.prev", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
 
 fn reaches_past_typing((seq, action): &Bind) -> bool {
     let is_chord = seq.first().is_some_and(|k| k.ctrl || k.alt || k.super_);
@@ -317,13 +317,15 @@ pub enum Context {
     PanelGitDiff,
     PanelGitCommit,
     PanelTerminal,
+    /// On top of `PanelTerminal` while its shell has no use for Escape.
+    PanelTerminalIdle,
     PanelBrowser,
     PanelView,
     PanelEditor,
 }
 
 impl Context {
-    pub const ALL: [Context; 21] = [
+    pub const ALL: [Context; 22] = [
         Context::Global,
         Context::Hosts,
         Context::Inbox,
@@ -342,6 +344,7 @@ impl Context {
         Context::PanelGitDiff,
         Context::PanelGitCommit,
         Context::PanelTerminal,
+        Context::PanelTerminalIdle,
         Context::PanelBrowser,
         Context::PanelView,
         Context::PanelEditor,
@@ -367,6 +370,7 @@ impl Context {
             Context::PanelGitDiff => "panel.git.diff",
             Context::PanelGitCommit => "panel.git.commit",
             Context::PanelTerminal => "panel.terminal",
+            Context::PanelTerminalIdle => "panel.terminal.idle",
             Context::PanelBrowser => "panel.browser",
             Context::PanelView => "panel.view",
             Context::PanelEditor => "panel.editor",
@@ -921,6 +925,21 @@ mod tests {
         let f = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
         assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
         assert_eq!(ks.feed(k("Ctrl-l"), &f), Outcome::Unhandled);
+    }
+
+    #[test]
+    fn escape_leaves_the_terminal_only_when_the_shell_is_done_with_it() {
+        let mut ks = state();
+        let typing = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
+        let idle = focus(&[Context::PanelTerminalIdle, Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
+        assert_eq!(ks.feed(k("Escape"), &typing), Outcome::Unhandled);
+        assert_eq!(ks.feed(k("Escape"), &idle), act("keys.release"));
+        for shell in ["j", "v", "i", "g", "G", "Ctrl-d", "Ctrl-u"] {
+            assert_eq!(ks.feed(k(shell), &idle), Outcome::Unhandled, "{shell}");
+        }
+        let left = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
+        assert_eq!(ks.feed(k("j"), &left), act("list.down"));
+        assert_eq!(ks.feed(k("v"), &left), act("terminal.vi_toggle"));
     }
 
     #[test]

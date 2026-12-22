@@ -104,24 +104,36 @@ struct Motion {
 
 #[derive(Clone)]
 pub struct SmoothScroll {
-    scroller: gtk::ScrolledWindow,
+    widget: gtk::Widget,
+    adjustment: gtk::Adjustment,
     motion: Rc<Motion>,
 }
 
 impl SmoothScroll {
     pub fn new(scroller: &gtk::ScrolledWindow) -> SmoothScroll {
-        let smooth = SmoothScroll { scroller: scroller.clone(), motion: Rc::default() };
+        SmoothScroll::over(scroller, &scroller.vadjustment(), true)
+    }
+
+    /// For a widget that draws what `adjustment` says itself.
+    pub fn drawn_by(widget: &impl IsA<gtk::Widget>, adjustment: &gtk::Adjustment) -> SmoothScroll {
+        SmoothScroll::over(widget, adjustment, false)
+    }
+
+    fn over(widget: &impl IsA<gtk::Widget>, adjustment: &gtk::Adjustment, gtk_scrolls: bool) -> SmoothScroll {
+        let smooth = SmoothScroll { widget: widget.clone().upcast(), adjustment: adjustment.clone(), motion: Rc::default() };
         let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let motion = smooth.motion.clone();
+        let (motion, adjustment) = (smooth.motion.clone(), adjustment.clone());
         wheel.connect_scroll(move |c, _, dy| {
-            let Some(scroller) = c.widget().and_downcast::<gtk::ScrolledWindow>() else {
-                return glib::Propagation::Proceed;
-            };
-            let smooth = SmoothScroll { scroller, motion: motion.clone() };
+            let Some(widget) = c.widget() else { return glib::Propagation::Proceed };
+            let smooth = SmoothScroll { widget, adjustment: adjustment.clone(), motion: motion.clone() };
             if c.unit() != gtk::gdk::ScrollUnit::Wheel {
                 smooth.cancel();
-                return glib::Propagation::Proceed;
+                if gtk_scrolls {
+                    return glib::Propagation::Proceed;
+                }
+                smooth.adjustment.set_value(smooth.adjustment.value() + dy);
+                return glib::Propagation::Stop;
             }
             // Shift turns the wheel sideways, which GTK handles.
             let sideways = c.current_event_state().contains(gtk::gdk::ModifierType::SHIFT_MASK);
@@ -129,10 +141,10 @@ impl SmoothScroll {
                 return glib::Propagation::Proceed;
             }
             // The step GTK itself uses for a wheel click.
-            smooth.by(dy * smooth.scroller.vadjustment().page_size().powf(2.0 / 3.0));
+            smooth.by(dy * smooth.adjustment.page_size().powf(2.0 / 3.0));
             glib::Propagation::Stop
         });
-        scroller.add_controller(wheel);
+        smooth.widget.add_controller(wheel);
         smooth
     }
 
@@ -151,7 +163,7 @@ impl SmoothScroll {
 
     /// Where the view is, or will be once the current glide ends.
     pub fn destination(&self) -> f64 {
-        let value = self.scroller.vadjustment().value();
+        let value = self.adjustment.value();
         value + self.motion.goal.get().map_or(0.0, |g| g.remaining(value, self.max()))
     }
 
@@ -160,13 +172,13 @@ impl SmoothScroll {
     }
 
     pub fn by(&self, px: f64) {
-        let value = self.scroller.vadjustment().value();
+        let value = self.adjustment.value();
         self.start(Goal::plus(self.motion.goal.get(), px.round(), value, self.max()));
     }
 
     /// Scrolls for as long as the key stays down; its repeats change nothing.
     pub fn hold(&self, down: bool, keycode: u32) {
-        let mut owed = self.destination() - self.scroller.vadjustment().value();
+        let mut owed = self.destination() - self.adjustment.value();
         match self.motion.goal.get() {
             Some(Goal::Held(h)) if h.keycode == keycode => return,
             Some(Goal::Held(h)) => owed = h.left_after_release(),
@@ -193,13 +205,13 @@ impl SmoothScroll {
     }
 
     pub fn half_page(&self, down: bool) {
-        let half = self.scroller.vadjustment().page_size() / 2.0;
+        let half = self.adjustment.page_size() / 2.0;
         self.by(if down { half } else { -half });
     }
 
     pub fn to(&self, y: f64) {
         self.cancel();
-        self.by(y - self.scroller.vadjustment().value());
+        self.by(y - self.adjustment.value());
     }
 
     pub fn top(&self) {
@@ -212,12 +224,12 @@ impl SmoothScroll {
 
     /// Scrolls just enough to show `child`, a descendant of the content.
     pub fn into_view(&self, child: &impl IsA<gtk::Widget>) {
-        let Some(outer) = self.scroller.child() else { return };
+        let Some(outer) = self.widget.downcast_ref::<gtk::ScrolledWindow>().and_then(|s| s.child()) else { return };
         // Content that can't scroll itself sits in a viewport GTK added.
         let content = outer.downcast_ref::<gtk::Viewport>().and_then(|v| v.child()).unwrap_or(outer);
         let Some(b) = child.compute_bounds(&content) else { return };
         let (top, bottom) = (b.y() as f64, (b.y() + b.height()) as f64);
-        let adj = self.scroller.vadjustment();
+        let adj = &self.adjustment;
         let heading_for = self.destination();
         if top < heading_for {
             self.to(top - VIEW_MARGIN);
@@ -227,7 +239,7 @@ impl SmoothScroll {
     }
 
     fn max(&self) -> f64 {
-        let a = self.scroller.vadjustment();
+        let a = &self.adjustment;
         (a.upper() - a.page_size()).max(0.0)
     }
 
@@ -239,7 +251,7 @@ impl SmoothScroll {
         if let Some(f) = self.motion.on_start.borrow().as_ref() {
             f(goal == Goal::Bottom);
         }
-        let adj = self.scroller.vadjustment();
+        let adj = &self.adjustment;
         let remaining = goal.remaining(adj.value(), self.max());
         let furthest = adj.page_size() * MAX_GLIDE_PAGES;
         if matches!(goal, Goal::Top | Goal::Bottom) && remaining.abs() > furthest {
@@ -251,16 +263,15 @@ impl SmoothScroll {
     }
 
     fn tick(&self) {
-        let motion = self.motion.clone();
+        let (motion, adj) = (self.motion.clone(), self.adjustment.clone());
         let last_frame = Cell::new(None);
-        self.scroller.add_tick_callback(move |scroller, clock| {
+        self.widget.add_tick_callback(move |widget, clock| {
             let Some(goal) = motion.goal.get() else {
                 motion.ticking.set(false);
                 return glib::ControlFlow::Break;
             };
             let now = clock.frame_time();
             let secs = last_frame.replace(Some(now)).map_or(FIRST_FRAME_SECS, |t: i64| (now - t) as f64 / 1e6).min(MAX_FRAME_SECS);
-            let adj = scroller.vadjustment();
             let max = (adj.upper() - adj.page_size()).max(0.0);
             if let Goal::Held(hold) = goal {
                 let next = Hold { secs: hold.secs + secs, ..hold };
@@ -277,7 +288,7 @@ impl SmoothScroll {
                 return glib::ControlFlow::Continue;
             }
             let remaining = goal.remaining(adj.value(), max);
-            let step = if scroller.settings().is_gtk_enable_animations() { eased(remaining, secs) } else { remaining };
+            let step = if widget.settings().is_gtk_enable_animations() { eased(remaining, secs) } else { remaining };
             adj.set_value(adj.value() + step);
             motion.goal.set(match goal {
                 _ if step == remaining => None,

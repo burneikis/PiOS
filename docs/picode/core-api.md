@@ -63,7 +63,7 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
   not fatal. The value `"none"` unbinds.
 - Contexts: `global hosts inbox chat composer new new.composer ask ask.multi
   ask.input picker confirm help panel panel.git panel.git.diff panel.git.commit
-  panel.terminal panel.browser panel.view panel.editor`. All binds of the text
+  panel.terminal panel.terminal.idle panel.browser panel.view panel.editor`. All binds of the text
   fields (`composer new.composer ask.input picker panel.git.commit`) work while
   typing; elsewhere only the actions that leave it do. `keymap.toml` sections use the same names.
 - `Keymap::load(&Paths) -> (Keymap, Vec<Warning>)`: defaults, then overrides
