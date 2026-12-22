@@ -1,4 +1,5 @@
  - add pause option
+ - git status in session header
  - git integration / line hints similar to in my nvim (i think its called gitsigns)
  - simplify / clean ui
  - hide key hints by default, show with ?
