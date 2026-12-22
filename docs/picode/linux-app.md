@@ -128,3 +128,12 @@ impl Panel {
   browser loads localhost on this machine only." Built without the `browser`
   feature it says so. The shell's capture-phase controller takes Ctrl-h/l,
   Alt-h/j/k/l and Ctrl-\ before the page sees them (spike S1 proved this).
+
+## After M1: batched `ask_user` (M1.1, not built yet)
+
+Spec: `reference/ask-user-batch.md`. Nothing below is built; M1's single-question `ask_user` above is what runs today.
+
+- **Ask card** walks the questions one at a time: a step row (one segment per question plus Review, with a check once answered), "Question 2 of 3 · pick one", option rows with number keys, Other as the last row (a text box in place, INSERT in the status bar), a note under a picked option, Skip, and a Review step with Edit on each answer and "Submit 3 answers".
+- Each change sends a draft, so the card can be finished on another device; Esc closes it and keeps the draft.
+- Keys come from the `[ask]` context in core, like every other bind (`docs/picode/core-api.md`).
+- Boards: `desktop-App.dc.html` with `chat=batch` and `askStep` q1, other, back, review.

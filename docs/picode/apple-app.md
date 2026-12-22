@@ -177,3 +177,12 @@ than absolutes):
    environment. A hardware keyboard gives the full keymap; touch works for everything visible
    (rows, cards, tabs, options).
 3. Local phone-and-daemon check without a device: the x86Sim recipe above.
+
+## After M1: batched `ask_user` (M1.1, not built yet)
+
+Spec: `reference/ask-user-batch.md`. Nothing below is built; M1's single-question `ask_user` above is what runs today.
+
+- **Ask card** on macOS as on Linux (step row, Other in place, note, Skip, Review, Submit), keys from core.
+- **On iPhone** one question per screen titled "pi is asking": a segment row, large question, full-width option rows, Other with a Back / Next bar above the keyboard, Back and Next buttons with "Skip this question", and a "Check your answers" review screen.
+- Drafts sync as they change, so an answer started on the phone can be finished on the desktop.
+- Boards: `iphone-Phone.dc.html` with `screen=batch` and `askStep` q1, other, review. The web app (`apps/web`) needs the same screen for the phone path.

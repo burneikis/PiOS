@@ -78,3 +78,26 @@ each names where it lives.
 - **Alt-j and Alt-k move lines in the editor**, as in Alex's nvim, not sessions as everywhere else. Unbind them under `[panel.editor]` to have sessions back.
 - **A file tab is always the editor**, in Normal mode, so there is no separate viewer to leave. Markdown opens rendered; `e` there opens its source.
 - **Saving never overwrites what the editor hasn't seen.** A file the agent changed reloads by itself while there are no unsaved changes, and otherwise waits for `:e!` or `:w!`.
+
+## After M1: batched `ask_user` (M1.1, not built yet)
+
+Spec: `reference/ask-user-batch.md`. Nothing below is built; M1's single-question `ask_user` above is what runs today.
+
+Defaults to take from the spec when M1.1 starts, and the M1 lines above that they replace:
+
+| Question | Answer | Where |
+|---|---|---|
+| Questions per call | 1 to 5; more is an error telling the agent to split or trim | `packages/picode-harness` |
+| `ask_user` schema size | Under ~250 tokens; measure it and replace the ~60-token row above | `packages/picode-harness/index.ts` |
+| Timeout | 24 h for the whole batch, not per question; unanswered questions return `(no answer)` | `packages/picode-harness` |
+| Skipping | Allowed, returns `(skipped)` | ask card |
+| Custom answer | On by default (`custom: true`): every question with options gets an Other row | ask card |
+| Partial answers | None: the agent gets all answers on Submit or timeout | daemon |
+| Drafts | Kept in memory and the session's state dir, dropped when the request resolves | daemon |
+
+- **The batch goes over the harness's socket**, not through pi: pi's extension UI offers fixed dialogs (`select`, `input`, `confirm`, `editor`), so the harness sends an `ask_user` frame to the daemon, as `agent` and `panel` do, and the daemon shows it to clients as an `extension_ui_request` with method `picode.ask`. Check pi's extension UI first; if it can carry a custom method, keep the frame anyway so the harness and daemon agree on one route.
+- **Needs you (ask vs dialog)** then knows an ask from the frame itself; the `picode-ask` status key stays only for the fallback below.
+- **`ask_user` with `multi`**: the " (pick any)" marker stays only for the fallback. A `picode.ask` request carries `multi` per question.
+- **Fallback**: when the socket can't be reached, or no connected client knows `picode.ask`, the harness asks each question as its own `select` or `input`, with an Other option, and still returns the batch's text format.
+- **New frame names**, snake_case like the rest: harness `ask_user` and its `ask_user_result`; client `extension_ui_draft`; answers still go in `extension_ui_response`.
+- **`i` types an Other answer**, as on M1's card, not the spec draft's `o`, which opens a tool call in the panel from the chat.

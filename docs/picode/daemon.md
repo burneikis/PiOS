@@ -87,6 +87,16 @@ changed since, the answer is 409 and nothing is written. Over the local
 socket a path may lead anywhere; a paired device stays inside the session's
 folder.
 
+## After M1: batched `ask_user` (M1.1, not built yet)
+
+Spec: `reference/ask-user-batch.md`. Nothing below is built; M1's single-question `ask_user` above is what runs today.
+
+- Takes the harness's `ask_user` frame over the local socket, holds it as the session's pending request (`needs_you`, `needsReason: "ask"`), and sends it to clients as `extension_ui_request` with method `picode.ask`.
+- Stores the latest `extension_ui_draft` with the request and broadcasts it; drops it when the request resolves.
+- Checks an `extension_ui_response` against the request's question ids, then sends `extension_ui_closed` to clients and `ask_user_result` to the harness.
+- Answers the harness that it should fall back when no connected client knows `picode.ask`.
+- One push per batch: the session title, the first question, and "and N more" when there are more.
+
 ## Optional: a systemd user unit (not installed)
 
 `~/.config/systemd/user/picode-daemon.service`:

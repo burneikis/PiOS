@@ -48,3 +48,9 @@ sandbox daemon with the stub pi (`pnpm picode:sandbox`); "real pi" means
   to the push store), not delivered to your iPhone.
 - **An evening on real pi**: only the harness test ran real pi; the UI was
   always on the stub, as the repo rules require.
+
+## After M1
+
+| Milestone | State | Spec |
+|---|---|---|
+| M1.1 batched `ask_user` | not started; waits for M1 to merge | `reference/ask-user-batch.md`, checks in `m1.1-checklist.md` |

@@ -272,3 +272,12 @@ its own at the end (the client adds the file's back on saving).
 - Checked against nvim with random keys; it differs on purpose in keeping the
   selection after `>`, in looking ahead for a bracket only on the same line,
   and in `aw` on an empty line.
+
+## After M1: batched `ask_user` (M1.1, not built yet)
+
+Spec: `reference/ask-user-batch.md`. Nothing below is built; M1's single-question `ask_user` above is what runs today.
+
+- **Dialogs.** A `picode.ask` request becomes a batch `UiRequest`: questions (`id`, `question`, `options`, `multi`, `custom`), the latest draft and its step. A new `UiDraft` event carries another client's draft. The client sends `draft(session, request, answers)` and `answer_batch(session, request, answers)`; answers are per question `picks`, `text` or `skipped`.
+- **Formatting and checks** in core, unit-tested: the text the tool returns (`q1 Which database? -> Postgres`, `Other: "..."`, `+ note: "..."`, `(skipped)`, `(no answer)`), and rejecting answers whose ids don't match the request.
+- **keymap** `[ask]` gains `Tab`, `Shift-Tab`, `a` (note), `s` (skip), `Ctrl-Enter` (review, then submit); `1-9` on Review edits that answer. `i`, `y`, `n`, `Esc` keep their M1 meaning.
+- **CLI**: `picode-core-cli answer ID` takes a batch answer as JSON, and `asks` lists every question of a batch.
