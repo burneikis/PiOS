@@ -27,8 +27,17 @@ pub const INBOX_MIN_WIDTH: i32 = 200;
 #[derive(Clone, Debug, PartialEq)]
 enum Stop {
     Session(String),
+    /// A session not started yet.
+    Draft(String),
     /// The heading of a folded group.
     Heading(InboxState),
+}
+
+#[derive(Clone, Debug, Hash, PartialEq)]
+pub struct DraftRow {
+    pub id: String,
+    pub title: String,
+    pub sub: String,
 }
 
 pub struct InboxView {
@@ -43,11 +52,12 @@ pub struct InboxView {
     body: gtk::Box,
     rows: RefCell<Vec<(Stop, gtk::Widget)>>,
     cursor: RefCell<Option<Stop>>,
-    opened: RefCell<Option<String>>,
-    draft: RefCell<Option<String>>,
+    opened: RefCell<Option<Stop>>,
+    drafts: RefCell<Vec<DraftRow>>,
     on_click: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
     on_resolve: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
     on_fold: Rc<RefCell<Option<Rc<dyn Fn(InboxState)>>>>,
+    on_draft: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
     fingerprint: Cell<u64>,
 }
 
@@ -93,10 +103,11 @@ impl InboxView {
             rows: RefCell::new(vec![]),
             cursor: RefCell::new(None),
             opened: RefCell::new(None),
-            draft: RefCell::new(None),
+            drafts: RefCell::default(),
             on_click: Rc::new(RefCell::new(None)),
             on_resolve: Rc::new(RefCell::new(None)),
             on_fold: Rc::new(RefCell::new(None)),
+            on_draft: Rc::new(RefCell::new(None)),
             fingerprint: Cell::new(0),
         }
     }
@@ -123,14 +134,24 @@ impl InboxView {
         *self.on_fold.borrow_mut() = Some(Rc::new(f));
     }
 
-    /// A "New session" row shown while the new-session prompt is open.
-    pub fn set_draft(&self, text: Option<String>) {
-        *self.draft.borrow_mut() = text;
-        self.fingerprint.set(0);
+    pub fn connect_draft(&self, f: impl Fn(String) + 'static) {
+        *self.on_draft.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// Shown with the next `set_model`.
+    pub fn set_drafts(&self, drafts: Vec<DraftRow>) {
+        *self.drafts.borrow_mut() = drafts;
+    }
+
+    pub fn set_opened_draft(&self, id: &str) {
+        let stop = Some(Stop::Draft(id.to_string()));
+        *self.opened.borrow_mut() = stop.clone();
+        *self.cursor.borrow_mut() = stop;
+        self.mark();
     }
 
     pub fn set_opened(&self, id: Option<&str>) {
-        *self.opened.borrow_mut() = id.map(String::from);
+        *self.opened.borrow_mut() = id.map(|id| Stop::Session(id.to_string()));
         self.mark();
     }
 
@@ -145,12 +166,12 @@ impl InboxView {
 
     pub fn set_model(&self, model: &InboxModel) {
         let groups = model.groups();
-        let draft = self.draft.borrow().clone();
+        let drafts = self.drafts.borrow().clone();
         // Rebuild only when something drawn changed; age text is refreshed on rebuild.
         let fp = {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
-            draft.hash(&mut h);
+            drafts.hash(&mut h);
             for g in &groups {
                 (g.label, g.count, g.is_folded).hash(&mut h);
                 for r in &g.rows {
@@ -171,10 +192,20 @@ impl InboxView {
             self.body.remove(&c);
         }
         let mut rows = vec![];
-        if let Some(d) = &draft {
-            self.body.append(&group_head("Draft", None, false));
+        if !drafts.is_empty() {
+            self.body.append(&group_head("Drafts", Some(drafts.len()), false));
+        }
+        for d in &drafts {
             let w = draft_row(d);
+            let (f, id) = (self.on_draft.clone(), d.id.clone());
+            super::on_click(&w, move || {
+                let f = f.borrow().clone();
+                if let Some(f) = f {
+                    f(id.clone());
+                }
+            });
             self.body.append(&w);
+            rows.push((Stop::Draft(d.id.clone()), w.upcast::<gtk::Widget>()));
         }
         for g in &groups {
             let head = group_head(g.label, Some(g.count), g.is_folded);
@@ -195,7 +226,7 @@ impl InboxView {
                 rows.push((Stop::Session(r.id.clone()), w.upcast::<gtk::Widget>()));
             }
         }
-        if groups.is_empty() && draft.is_none() {
+        if groups.is_empty() && drafts.is_empty() {
             self.body.append(&label("No sessions yet. Space n starts one.", &["muted", "empty-note"]));
         }
         *self.rows.borrow_mut() = rows;
@@ -206,7 +237,7 @@ impl InboxView {
             .is_some_and(|c| self.rows.borrow().iter().any(|r| &r.0 == c));
         if !cur_ok {
             let first = self.rows.borrow().first().map(|r| r.0.clone());
-            *self.cursor.borrow_mut() = self.opened.borrow().clone().map(Stop::Session).filter(|o| self.rows.borrow().iter().any(|r| &r.0 == o)).or(first);
+            *self.cursor.borrow_mut() = self.opened.borrow().clone().filter(|o| self.rows.borrow().iter().any(|r| &r.0 == o)).or(first);
         }
         self.mark();
     }
@@ -324,7 +355,7 @@ impl InboxView {
             } else {
                 w.remove_css_class("cursor");
             }
-            if open.as_ref().is_some_and(|o| is_session(id, o)) {
+            if Some(id) == open.as_ref() {
                 w.add_css_class("open");
             } else {
                 w.remove_css_class("open");
@@ -339,6 +370,13 @@ impl InboxView {
         }
     }
 
+    pub fn cursor_draft(&self) -> Option<String> {
+        match &*self.cursor.borrow() {
+            Some(Stop::Draft(id)) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
     pub fn is_on_heading(&self) -> bool {
         matches!(*self.cursor.borrow(), Some(Stop::Heading(_)))
     }
@@ -346,6 +384,7 @@ impl InboxView {
     pub fn cursor_group(&self, model: &InboxModel) -> Option<InboxState> {
         match self.cursor.borrow().as_ref()? {
             Stop::Session(id) => model.group_of(id),
+            Stop::Draft(_) => None,
             Stop::Heading(group) => Some(*group),
         }
     }
@@ -428,20 +467,20 @@ fn group_head(name: &str, count: Option<usize>, is_folded: bool) -> gtk::Box {
     h
 }
 
-fn draft_row(text: &str) -> gtk::Box {
+fn draft_row(draft: &DraftRow) -> gtk::Box {
     let row = hbox(10);
     row.add_css_class("inbox-row");
-    row.add_css_class("open");
     let d = dot(None, false);
     d.set_valign(gtk::Align::Start);
     d.set_margin_top(5);
-    let t = vbox(2);
-    t.append(&label("New session", &["row-title", "strong"]));
-    let sub = label(text, &["row-sub"]);
-    sub.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    sub.set_max_width_chars(30);
-    t.append(&sub);
+    let text = vbox(2);
+    for (line, class, chars) in [(&draft.title, "row-title", 24), (&draft.sub, "row-sub", 30)] {
+        let l = label(line, &[class]);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        l.set_max_width_chars(chars);
+        text.append(&l);
+    }
     row.append(&d);
-    row.append(&t);
+    row.append(&text);
     row
 }

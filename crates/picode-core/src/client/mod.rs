@@ -129,7 +129,7 @@ pub struct ModelChoice {
 }
 
 /// An image sent with a prompt.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PromptImage {
     /// Base64.
     pub data: String,

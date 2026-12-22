@@ -12,7 +12,6 @@
    - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
  - disable vim mode setting, settings menu in general
- - keep draft prompts from chat input, dont close drafts from session picker immediately if they have a prompt typed in them, store them
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested

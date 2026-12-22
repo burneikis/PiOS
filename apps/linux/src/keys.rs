@@ -345,22 +345,19 @@ impl App {
                 true
             }
             "session.next" => {
-                if view == View::Session {
+                if view != View::Hosts {
                     self.step_session(true, pane);
                 }
                 true
             }
             "session.prev" => {
-                if view == View::Session {
+                if view != View::Hosts {
                     self.step_session(false, pane);
                 }
                 true
             }
             "session.new" => {
-                // Already writing one: starting over would lose what is typed.
-                if view != View::New || pane == Pane::Inbox {
-                    self.open_new(pane == Pane::Inbox);
-                }
+                self.open_new(pane == Pane::Inbox);
                 true
             }
             "session.mode" => {
@@ -446,6 +443,8 @@ impl App {
             "inbox.open" => {
                 if self.inbox.is_on_heading() {
                     self.toggle_cursor_group();
+                } else if let Some(id) = self.inbox.cursor_draft() {
+                    self.open_draft(&id);
                 } else if let Some(id) = self.inbox.cursor_id() {
                     self.open_session(&id);
                     self.focus_pane(Pane::Chat);
@@ -469,6 +468,12 @@ impl App {
                     if c.toggle_agents(&id) {
                         self.refresh_inbox();
                     }
+                }
+                true
+            }
+            "session.archive" if pane == Pane::Inbox && self.inbox.cursor_draft().is_some() => {
+                if let Some(id) = self.inbox.cursor_draft() {
+                    self.ask_to_discard_draft(&id);
                 }
                 true
             }

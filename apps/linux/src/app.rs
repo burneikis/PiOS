@@ -29,9 +29,10 @@ use crate::ui::git_summary::GitSummary;
 use crate::ui::scroll::SmoothScroll;
 use crate::ui::{
     self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillNote, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
-    hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewState, newsession::NewView,
+    hosts::HostsView, inbox::mode_name, inbox::DraftRow, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewState, newsession::NewView,
     picker::Item, picker::Picker, split::Side, split::Split, statusbar::StatusBar, usage, usage::PlanUsage, whichkey::WhichKey,
 };
+use crate::drafts::{Drafts, NewDraft};
 use crate::folds::Folds;
 use crate::widths::Widths;
 
@@ -144,7 +145,8 @@ pub struct App {
     /// What a line key set moving, to stop when it is let go.
     pub held_scroll: RefCell<Option<SmoothScroll>>,
     /// What was typed but not sent in the sessions that aren't open.
-    drafts: RefCell<HashMap<String, Draft>>,
+    drafts: RefCell<Drafts>,
+    drafts_changed: Cell<bool>,
     /// The session whose draft the composer shows.
     draft_session: RefCell<Option<String>>,
     /// Quitting was confirmed.
@@ -290,7 +292,8 @@ impl App {
             which_gen: Cell::new(0),
             pressed_keycode: Cell::new(0),
             held_scroll: RefCell::default(),
-            drafts: RefCell::default(),
+            drafts: RefCell::new(Drafts::load(&paths)),
+            drafts_changed: Cell::new(false),
             draft_session: RefCell::default(),
             leaving: Cell::new(false),
             themes: RefCell::new(themes),
@@ -378,6 +381,12 @@ impl App {
                 if app.st.borrow().flash.is_some() {
                     app.update_status();
                 }
+                if app.drafts_changed.replace(false) {
+                    app.save_drafts();
+                    if app.view() == View::New {
+                        app.refresh_inbox();
+                    }
+                }
                 glib::ControlFlow::Continue
             });
         }
@@ -451,7 +460,23 @@ impl App {
                 }
             }
         });
+        self.inbox.connect_draft({
+            let w = w.clone();
+            move |id| {
+                if let Some(a) = w.upgrade() {
+                    a.open_draft(&id);
+                }
+            }
+        });
         for (composer, pane) in [(&self.chat.composer, Pane::Composer), (&self.newv.composer, Pane::NewComposer)] {
+            composer.connect_changed({
+                let w = w.clone();
+                move || {
+                    if let Some(a) = w.upgrade() {
+                        a.drafts_changed.set(true);
+                    }
+                }
+            });
             composer.completions.connect_search({
                 let w = w.clone();
                 move |trigger| {
@@ -511,6 +536,7 @@ impl App {
             let w = w.clone();
             move |window| {
                 let Some(a) = w.upgrade() else { return glib::Propagation::Proceed };
+                a.save_drafts();
                 let unsaved = a.panel.unsaved_files();
                 if unsaved == 0 || a.leaving.get() {
                     return glib::Propagation::Proceed;
@@ -768,6 +794,7 @@ impl App {
     }
 
     fn leave_session_view(&self) {
+        self.put_new_draft_away();
         let (host, session) = {
             let mut s = self.st.borrow_mut();
             (s.host, s.session.take())
@@ -798,6 +825,7 @@ impl App {
         let Some(c) = self.cur_client() else { return };
         let mut m = c.inbox();
         m.set_folded(&self.folds.borrow().groups);
+        self.inbox.set_drafts(self.draft_rows());
         self.inbox.set_model(&m);
         *self.model.borrow_mut() = m;
         self.update_header();
@@ -830,7 +858,7 @@ impl App {
             match pane {
                 Pane::Panel => self.panel.rest_focus(),
                 // What is typed stays behind, with its session.
-                Pane::Composer | Pane::AskInput => self.focus_pane(Pane::Chat),
+                Pane::Composer | Pane::AskInput | Pane::New | Pane::NewComposer | Pane::Picker => self.focus_pane(Pane::Chat),
                 _ => {}
             }
         }
@@ -864,6 +892,7 @@ impl App {
         if let Some(p) = prev {
             client.close_session(&p);
         }
+        self.put_new_draft_away();
         {
             let mut s = self.st.borrow_mut();
             s.session = Some(id.to_string());
@@ -873,7 +902,6 @@ impl App {
             s.trace_blocks = Some(t0);
             s.pending_create = None;
         }
-        self.inbox.set_draft(None);
         self.show_draft_of(Some(id));
         client.open_session(id);
         client.set_activity(self.window.is_active(), vec![id.to_string()]);
@@ -937,7 +965,7 @@ impl App {
         if before.as_deref() == session {
             return;
         }
-        let mut drafts = self.drafts.borrow_mut();
+        let drafts = &mut self.drafts.borrow_mut().sessions;
         let next = session.and_then(|id| drafts.remove(id)).unwrap_or_default();
         let left = self.chat.composer.swap(next);
         if let Some(id) = before.filter(|_| !left.is_empty()) {
@@ -1095,9 +1123,10 @@ impl App {
         drop(kept);
         draft.text = texts.join("\n\n");
         if self.cur_session().as_deref() != Some(session) {
-            let mut drafts = self.drafts.borrow_mut();
+            let drafts = &mut self.drafts.borrow_mut().sessions;
             let typed = drafts.remove(session).unwrap_or_default();
             drafts.insert(session.to_string(), draft.followed_by(typed));
+            self.drafts_changed.set(true);
             return;
         }
         self.chat.composer.prepend(draft);
@@ -1128,7 +1157,7 @@ impl App {
     }
 
     pub fn resolve_target(&self, from_inbox: bool) -> Option<String> {
-        if from_inbox && self.inbox.is_on_heading() {
+        if from_inbox && (self.inbox.is_on_heading() || self.inbox.cursor_draft().is_some()) {
             return None;
         }
         if from_inbox { self.inbox.cursor_id().or_else(|| self.cur_session()) } else { self.cur_session() }
@@ -1191,7 +1220,11 @@ impl App {
     /// In the folder of the session one comes from: the one in use, or the one
     /// the inbox cursor is on.
     pub fn open_new(self: &Rc<Self>, from_inbox: bool) {
-        let folder = self.resolve_target(from_inbox).and_then(|id| self.model.borrow().get(&id).map(|r| r.cwd.clone()));
+        let folder = if self.view() == View::New && !from_inbox {
+            Some(self.newv.st.borrow().folder.clone())
+        } else {
+            self.resolve_target(from_inbox).and_then(|id| self.model.borrow().get(&id).map(|r| r.cwd.clone()))
+        };
         if self.view() == View::Hosts {
             match self.hosts_view.cursor_host() {
                 Some(h) => self.open_host(h),
@@ -1205,16 +1238,108 @@ impl App {
             return;
         }
         let folder = folder.unwrap_or_else(|| self.default_folder());
-        *self.newv.st.borrow_mut() = NewState::in_folder(folder.clone());
-        self.newv.composer.clear();
+        self.put_new_draft_away();
+        self.show_new(NewState::in_folder(folder), Draft::default());
+    }
+
+    fn show_new(&self, state: NewState, draft: Draft) {
+        let (id, folder) = (state.id.clone(), state.folder.clone());
+        *self.newv.st.borrow_mut() = state;
+        self.newv.composer.swap(draft);
         self.newv.refresh();
         self.st.borrow_mut().view = View::New;
         self.right_stack.set_visible_child_name("new");
-        self.inbox.set_draft(Some(format!("{} \u{b7} not started", ui::tilde(&folder))));
         self.refresh_inbox();
+        self.inbox.set_opened_draft(&id);
         self.fetch_branches(&folder);
         self.focus_pane(Pane::NewComposer);
         self.update_status();
+    }
+
+    /// The new session being written, while one is.
+    fn new_draft(&self) -> Option<NewDraft> {
+        let host = self.st.borrow().host.filter(|_| self.view() == View::New)?;
+        let s = self.newv.st.borrow();
+        Some(NewDraft {
+            id: s.id.clone(),
+            host: self.hosts[host].name.clone(),
+            folder: s.folder.clone(),
+            branch: s.branch.clone(),
+            mode: s.mode.clone(),
+            draft: self.newv.composer.draft(),
+        })
+    }
+
+    /// Keeps the new session being written for later, if anything was. Call
+    /// before the view changes.
+    fn put_new_draft_away(&self) {
+        let Some(draft) = self.new_draft() else { return };
+        self.newv.picker.close();
+        self.newv.composer.clear();
+        if !draft.draft.is_empty() {
+            self.drafts.borrow_mut().new.insert(0, draft);
+        }
+        self.drafts_changed.set(true);
+    }
+
+    pub fn open_draft(&self, id: &str) {
+        if self.view() == View::New && self.newv.st.borrow().id == id {
+            return self.focus_pane(Pane::NewComposer);
+        }
+        self.put_new_draft_away();
+        let found = {
+            let new = &mut self.drafts.borrow_mut().new;
+            new.iter().position(|d| d.id == id).map(|at| new.remove(at))
+        };
+        let Some(d) = found else { return };
+        let state = NewState { id: d.id, branch: d.branch, mode: d.mode, ..NewState::in_folder(d.folder) };
+        self.show_new(state, d.draft);
+    }
+
+    pub fn ask_to_discard_draft(self: &Rc<Self>, id: &str) {
+        let is_blank = self.new_draft().is_some_and(|d| d.id == id && d.draft.is_empty());
+        let (w, id) = (self.weak(), id.to_string());
+        let discard = move || {
+            let Some(a) = w.upgrade() else { return };
+            if a.view() == View::New && a.newv.st.borrow().id == id {
+                a.newv.composer.clear();
+                a.leave_new();
+                a.focus_pane(Pane::Inbox);
+            } else {
+                a.drafts.borrow_mut().new.retain(|d| d.id != id);
+                a.drafts_changed.set(true);
+                a.refresh_inbox();
+            }
+        };
+        if is_blank {
+            return discard();
+        }
+        self.confirm.ask("Discard this draft?", Box::new(move |yes| if yes { discard() }));
+    }
+
+    fn draft_rows(&self) -> Vec<DraftRow> {
+        let open = self.new_draft();
+        let host = self.st.borrow().host.map(|h| self.hosts[h].name.clone());
+        let drafts = self.drafts.borrow();
+        let here = drafts.new.iter().filter(|d| Some(&d.host) == host.as_ref());
+        let row = |d: &NewDraft| {
+            let first = d.draft.text.lines().map(str::trim).find(|l| !l.is_empty());
+            DraftRow { id: d.id.clone(), title: first.unwrap_or("New session").to_string(), sub: ui::project_name(&d.folder) }
+        };
+        open.iter().chain(here).map(row).collect()
+    }
+
+    /// Everything typed and not sent, on disk.
+    fn save_drafts(&self) {
+        let mut all = self.drafts.borrow().clone();
+        let typed = self.chat.composer.draft();
+        if let Some(id) = self.draft_session.borrow().clone().filter(|_| !typed.is_empty()) {
+            all.sessions.insert(id, typed);
+        }
+        if let Some(d) = self.new_draft().filter(|d| !d.draft.is_empty()) {
+            all.new.insert(0, d);
+        }
+        all.save(&self.paths);
     }
 
     fn default_folder(&self) -> String {
@@ -1539,6 +1664,7 @@ impl App {
 
     pub fn new_set_mode(&self, m: SessionMode) {
         self.newv.st.borrow_mut().mode = m;
+        self.drafts_changed.set(true);
         self.newv.refresh();
         self.update_status();
     }
@@ -1602,7 +1728,6 @@ impl App {
                         s.current_branch = None;
                         s.branches.clear();
                     }
-                    a.inbox.set_draft(Some(format!("{} \u{b7} not started", ui::tilde(&it.value))));
                     a.refresh_inbox();
                     a.fetch_branches(&it.value);
                     a.after_pick();
@@ -1696,6 +1821,7 @@ impl App {
 
     pub fn close_picker(&self) {
         self.newv.picker.close();
+        self.drafts_changed.set(true);
         self.focus_pane(Pane::NewComposer);
         self.update_status();
     }
@@ -1744,12 +1870,9 @@ impl App {
     }
 
     pub fn leave_new(self: &Rc<Self>) {
-        self.newv.picker.close();
-        self.inbox.set_draft(None);
-        {
-            let mut s = self.st.borrow_mut();
-            s.view = View::Session;
-        }
+        self.put_new_draft_away();
+        self.st.borrow_mut().view = View::Session;
+        self.inbox.set_opened(self.cur_session().as_deref());
         self.right_stack.set_visible_child_name("chat");
         self.refresh_inbox();
         self.focus_pane(if self.cur_session().is_some() { Pane::Chat } else { Pane::Inbox });

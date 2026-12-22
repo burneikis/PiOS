@@ -65,7 +65,7 @@ pub enum SendKey {
     AltEnter,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Draft {
     pub text: String,
     pub images: Vec<PromptImage>,
@@ -224,7 +224,7 @@ impl Composer {
         if !self.typing.get() && vim_command_open(&self.vim) {
             return false;
         }
-        let draft = Draft { text: self.text(), images: self.attachments.images() };
+        let draft = self.draft();
         let on_send = self.on_send.borrow().clone();
         if let Some(on_send) = on_send.filter(|_| !draft.text.trim().is_empty() || !draft.images.is_empty()) {
             on_send(draft, key);
@@ -265,13 +265,25 @@ impl Composer {
     pub fn swap(&self, draft: Draft) -> Draft {
         // Vim inserting is inside an undo step; losing that under it crashes GTK.
         self.start_typing();
-        let before = Draft { text: self.text(), images: self.attachments.images() };
+        let before = self.draft();
         self.clear();
         self.prepend(draft);
         let buffer = self.view.buffer();
         buffer.set_enable_undo(false);
         buffer.set_enable_undo(true);
         before
+    }
+
+    pub fn draft(&self) -> Draft {
+        Draft { text: self.text(), images: self.attachments.images() }
+    }
+
+    /// Typed, pasted or sent: what is in it is no longer the same.
+    pub fn connect_changed(&self, f: impl Fn() + 'static) {
+        let f = Rc::new(f);
+        let on_text = f.clone();
+        self.view.buffer().connect_changed(move |_| on_text());
+        self.attachments.connect_changed(move || f());
     }
 
     fn text(&self) -> String {

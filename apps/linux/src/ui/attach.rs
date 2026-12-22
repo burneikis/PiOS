@@ -26,13 +26,24 @@ const WHITE: u32 = 0xffffff;
 pub struct Attachments {
     pub row: gtk::Box,
     images: Rc<RefCell<Vec<(gtk::Widget, PromptImage)>>>,
+    on_change: Rc<RefCell<Option<Box<dyn Fn()>>>>,
 }
 
 impl Attachments {
     pub fn new() -> Attachments {
         let row = hbox(8);
         row.set_visible(false);
-        Attachments { row, images: Rc::default() }
+        Attachments { row, images: Rc::default(), on_change: Rc::default() }
+    }
+
+    pub fn connect_changed(&self, f: impl Fn() + 'static) {
+        *self.on_change.borrow_mut() = Some(Box::new(f));
+    }
+
+    fn changed(&self) {
+        if let Some(f) = self.on_change.borrow().as_ref() {
+            f();
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -62,6 +73,7 @@ impl Attachments {
         self.images.borrow_mut().retain(|(w, _)| w != thumbnail);
         self.row.remove(thumbnail);
         self.row.set_visible(!self.is_empty());
+        self.changed();
     }
 
     fn add(&self, pixbuf: &Pixbuf) {
@@ -103,6 +115,7 @@ impl Attachments {
         self.row.append(&picture);
         self.row.set_visible(true);
         self.images.borrow_mut().push((picture.upcast(), image));
+        self.changed();
     }
 
     /// Takes files or an image from the clipboard. False when it holds neither.

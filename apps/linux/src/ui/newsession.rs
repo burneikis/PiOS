@@ -7,13 +7,14 @@ use gtk4 as gtk;
 use gtk::prelude::*;
 use picode_core::keymap::Context;
 use picode_protocol::SessionMode;
+use serde::{Deserialize, Serialize};
 
 use super::composer::{Composer, PillKind, Setting};
 use super::picker::Picker;
 use super::{project_name, tilde, vbox};
 use crate::keys::hint;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum BranchChoice {
     Current,
     Existing(String),
@@ -21,6 +22,8 @@ pub enum BranchChoice {
 }
 
 pub struct NewState {
+    /// Tells its draft from others.
+    pub id: String,
     pub folder: String,
     pub branch: BranchChoice,
     /// None until the daemon said, and where there is no git.
@@ -31,7 +34,8 @@ pub struct NewState {
 
 impl NewState {
     pub fn in_folder(folder: String) -> NewState {
-        NewState { folder, branch: BranchChoice::Current, current_branch: None, branches: vec![], mode: SessionMode::Full }
+        let id = uuid::Uuid::new_v4().to_string();
+        NewState { id, folder, branch: BranchChoice::Current, current_branch: None, branches: vec![], mode: SessionMode::Full }
     }
 
     fn branch_text(&self) -> Option<String> {

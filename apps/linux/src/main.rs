@@ -2,6 +2,7 @@
 
 mod app;
 mod commands;
+mod drafts;
 mod folds;
 mod keys;
 mod markdown;
