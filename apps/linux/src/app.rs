@@ -663,7 +663,7 @@ impl App {
         self.update_status();
     }
 
-    pub fn step_session(self: &Rc<Self>, forward: bool) {
+    pub fn step_session(self: &Rc<Self>, forward: bool, pane: Pane) {
         let cur = self.cur_session().or_else(|| self.inbox.cursor_id());
         let next = {
             let m = self.model.borrow();
@@ -675,6 +675,12 @@ impl App {
         if let Some(id) = next {
             self.inbox.set_cursor(&id);
             self.open_session(&id);
+            match pane {
+                Pane::Panel => self.panel.rest_focus(),
+                // The composer is shared: Enter would send this draft to the other session.
+                Pane::Composer | Pane::AskInput => self.focus_pane(Pane::Chat),
+                _ => {}
+            }
         }
     }
 
@@ -1942,7 +1948,7 @@ impl App {
             Pane::Inbox if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
             Pane::Inbox => &[("j k", "move"), ("Enter", "open"), ("] [", "needs you"), ("J K", "session"), ("r", "resolve"), ("u", "unread"), ("Space", "keys")],
             Pane::Chat if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
-            Pane::Chat => &[("j k", "scroll"), ("Enter", "expand"), ("i", "write"), ("Esc", "abort run"), ("Ctrl-h l", "focus"), ("Space", "keys")],
+            Pane::Chat => &[("j k", "scroll"), ("Enter", "expand"), ("i", "write"), ("Esc", "abort run"), ("d u", "half page"), ("H L", "tab"), ("Ctrl-h l", "focus"), ("Space", "keys")],
             Pane::Composer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "chat")],
             Pane::NewComposer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "pills")],
             Pane::NewComposer => &[("Enter", "start"), ("Shift-Enter", "newline"), ("Tab", "pills"), ("Esc", "normal")],

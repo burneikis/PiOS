@@ -225,8 +225,12 @@ const ESCAPE_ACTIONS: &[&str] = &[
     "terminal.vi_toggle", "queue.edit",
 ];
 
-pub fn is_escape_action(id: &str) -> bool {
-    ESCAPE_ACTIONS.contains(&id)
+/// Actions that work there too, but only on a chord: their plain keys are text.
+const CHORD_ESCAPE_ACTIONS: &[&str] = &["session.next", "session.prev", "tab.next", "tab.prev"];
+
+fn reaches_past_typing((seq, action): &Bind) -> bool {
+    let is_chord = seq.first().is_some_and(|k| k.ctrl || k.alt || k.super_);
+    ESCAPE_ACTIONS.contains(&action.as_str()) || (is_chord && CHORD_ESCAPE_ACTIONS.contains(&action.as_str()))
 }
 
 pub fn action_description(id: &str) -> Option<&'static str> {
@@ -469,7 +473,7 @@ impl KeyState {
         let mut seq = std::mem::take(&mut self.pending);
         seq.push(key);
         let only_escape = focus.mode != Mode::Normal;
-        let usable = |b: &&Bind| !only_escape || is_escape_action(&b.1);
+        let usable = |b: &&Bind| !only_escape || reaches_past_typing(b);
         for ctx in &focus.contexts {
             let binds = self.keymap.slice(*ctx);
             let exact = binds.iter().filter(usable).find(|(s, _)| *s == seq);
@@ -584,7 +588,7 @@ mod tests {
             assert!(seen.insert(*a), "dup {a}");
             assert!(!d.is_empty());
         }
-        for e in ESCAPE_ACTIONS {
+        for e in ESCAPE_ACTIONS.iter().chain(CHORD_ESCAPE_ACTIONS) {
             assert!(seen.contains(e));
         }
     }
@@ -691,20 +695,34 @@ mod tests {
         for c in ["a", "j", "i", "1", "q", "Enter", "Escape"] {
             assert_eq!(ks.feed(k(c), &f), Outcome::Unhandled, "{c}");
         }
-        assert!(matches!(ks.feed(k("Ctrl-\\"), &f), Outcome::Pending { .. }));
-        assert_eq!(ks.feed(k("Ctrl-n"), &f), act("keys.release"));
+        assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
         assert_eq!(ks.feed(k("Ctrl-Shift-Space"), &f), act("terminal.vi_toggle"));
         assert_eq!(ks.feed(k("Ctrl-k"), &f), act("focus.up"));
-        // Ctrl-\ followed by something else is not a bind.
-        ks.feed(k("Ctrl-\\"), &f);
-        assert_eq!(ks.feed(k("x"), &f), Outcome::Unhandled);
-        // After release, `i` refocuses the terminal.
+        // After release, `i` or Enter refocuses the terminal.
         let n = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
         assert_eq!(ks.feed(k("i"), &n), act("terminal.focus"));
+        assert_eq!(ks.feed(k("Enter"), &n), act("terminal.focus"));
         let b = focus(&[Context::PanelBrowser, Context::Panel, Context::Global], Mode::Passthrough);
-        ks.feed(k("Ctrl-\\"), &b);
-        assert_eq!(ks.feed(k("Ctrl-n"), &b), act("keys.release"));
+        assert_eq!(ks.feed(k("Ctrl-\\"), &b), act("keys.release"));
         assert_eq!(ks.feed(k("Ctrl-o"), &b), Outcome::Unhandled);
+    }
+
+    #[test]
+    fn tabs_and_sessions_switch_while_typing_on_chords_only() {
+        let mut ks = state();
+        for f in [
+            focus(&[Context::Composer, Context::Global], Mode::Insert),
+            focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough),
+            focus(&[Context::PanelBrowser, Context::Panel, Context::Global], Mode::Passthrough),
+        ] {
+            assert_eq!(ks.feed(k("Alt-h"), &f), act("tab.prev"));
+            assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
+            assert_eq!(ks.feed(k("Alt-j"), &f), act("session.next"));
+            assert_eq!(ks.feed(k("Alt-k"), &f), act("session.prev"));
+            for plain in ["H", "L", "J", "K"] {
+                assert_eq!(ks.feed(k(plain), &f), Outcome::Unhandled, "{plain}");
+            }
+        }
     }
 
     #[test]
@@ -778,12 +796,15 @@ a = "session.new"
         has(Context::Hosts, "9", "hosts.pick_9");
         has(Context::Inbox, "Ctrl-u", "list.half_up");
         has(Context::Chat, "a", "composer.focus");
+        has(Context::Chat, "d", "list.half_down");
+        has(Context::Chat, "u", "list.half_up");
         has(Context::New, "3", "mode.bare");
         has(Context::Ask, "9", "ask.pick_9");
         has(Context::Ask, "Escape", "ask.later");
         has(Context::Panel, "5", "panel.tab_5");
         has(Context::PanelGit, "P", "git.push");
-        has(Context::PanelTerminal, "Ctrl-\\ Ctrl-n", "keys.release");
+        has(Context::PanelGit, "Ctrl-d", "list.half_down");
+        has(Context::PanelTerminal, "Ctrl-\\", "keys.release");
         has(Context::PanelBrowser, "Ctrl-o", "browser.back");
         assert_eq!(KeyState::new(Arc::new(km)).which_key_delay_ms(), 300);
     }

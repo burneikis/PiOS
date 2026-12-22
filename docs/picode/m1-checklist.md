@@ -40,9 +40,9 @@ Run `picode`. Tick each as you go; the number is the spec's acceptance item.
 - [ ] 4 Another session on a different branch: it lands in `~/.picode/worktrees/<repo>/...`, your checkout untouched (`git -C <repo> status`).
 - [ ] 4 A Bare question (3): no tools, gone from the inbox after a daemon restart.
 - [ ] 3 Streaming reply, tool calls one line each (Enter expands); Esc during a run asks, then aborts.
-- [ ] 3 Open your longest session: under a second, smooth on Ctrl-d / G / gg.
+- [ ] 3 Open your longest session: under a second, smooth on d / G / gg.
 - [ ] 5 Ask a Full session to "use ask_user to ask me which approach to take": the card appears, the row goes to Needs you; answer with 1-9, y/n or i.
-- [ ] 6 Ctrl-l to the panel; H/L and 1-9 switch tabs; Space z maximizes; quit and restart picode: tabs and the active tab come back.
+- [ ] 6 Ctrl-l to the panel; H/L switch tabs without typing into them, Alt-h/l from inside the terminal or page too; Space z maximizes; quit and restart picode: tabs and the active tab come back.
 - [ ] 7 Space t: shell in the session's folder or worktree. Run vim and lazygit. Ctrl-Shift-Space for vi mode: hjkl w b e 0 ^ $ gg G H M L Ctrl-u/d, / ? n N, v V Ctrl-v Alt-v, y (paste it somewhere), leave and land at the bottom. Ctrl-\ Ctrl-n gives keys back.
 - [ ] 7 Close picode with a command running in the terminal; reopen: still running.
 - [ ] 8 Space g: 1-5 sections, Space stages, a stages all, c commits, ]g [g hunks, gm merge-base diff, p pull; P push and d discard ask first.

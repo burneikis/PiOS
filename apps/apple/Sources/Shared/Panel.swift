@@ -28,7 +28,7 @@ final class PanelModel: ObservableObject {
     @Published var tabs: [PanelTab] = []
     @Published var active: String?
     @Published var maximized = false
-    /// Keys go to the terminal / page until the user hands them back (Ctrl-\ Ctrl-n).
+    /// Keys go to the terminal / page until the user hands them back (Ctrl-\).
     @Published var termCaptured = true
     @Published var pageCaptured = false
     @Published var termSession: TermSession?
@@ -75,7 +75,25 @@ final class PanelModel: ObservableObject {
     func nextTab(_ d: Int) {
         guard !tabs.isEmpty else { return }
         let i = tabs.firstIndex { $0.id == active } ?? 0
-        select(tabs[(i + d + tabs.count) % tabs.count].id)
+        browse(tabs[(i + d + tabs.count) % tabs.count].id)
+    }
+
+    /// Shows a tab without giving it the keyboard, so the next key still switches.
+    private func browse(_ id: String) {
+        releaseKeys()
+        active = id
+        persist()
+    }
+
+    private func releaseKeys() {
+        termCaptured = false
+        pageCaptured = false
+        git.committing = false
+        browser.addressFocus = false
+    }
+
+    func takeKeys() {
+        if activeKind == "terminal" { termCaptured = true }
     }
 
     func toggleMaximized() { maximized.toggle(); persist() }
@@ -107,13 +125,13 @@ final class PanelModel: ObservableObject {
 
     func handle(_ a: String) -> Bool {
         if a.hasPrefix("panel.tab_"), let n = Int(a.dropFirst(10)) {
-            if tabs.indices.contains(n - 1) { select(tabs[n - 1].id) }
+            if tabs.indices.contains(n - 1) { browse(tabs[n - 1].id) }
             return true
         }
         if a.hasPrefix("git.") { show("git"); return git.handle(a, app: app) }
         switch a {
         case "keys.release":
-            if activeKind == "terminal" { termCaptured = false } else { pageCaptured = false }
+            releaseKeys()
             return true
         case "terminal.focus": termCaptured = true; return true
         case "terminal.vi_toggle":

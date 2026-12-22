@@ -55,7 +55,7 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
   implied by an uppercase letter or symbol and never set for those; it is set
   for named keys (`Ctrl-Shift-Space`).
 - Bind syntax: keys separated by spaces, chords with `-`: `"Space n"`, `"Ctrl-h"`,
-  `"Ctrl-\\ Ctrl-n"`, `"g g"` and `"gg"` (a run of plain letters with no space is
+  `"Ctrl-\\"`, `"g g"` and `"gg"` (a run of plain letters with no space is
   split into keys, so `gg`, `]g`, `gm` work), `"Ctrl-Shift-Space"`. `Key::parse_seq`
   and `Key::label()` round-trip.
 - Actions are string ids with a description, registered as data
@@ -81,7 +81,8 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
   - Insert and Passthrough: only *escape actions* are considered:
     `focus.left/down/up/right`, `mode.normal`, `keys.release`,
     `terminal.vi_toggle` (an action property, so a rebound escape action stays
-    one). Everything else goes to the widget.
+    one), plus `session.next/prev` and `tab.next/prev` when their bind starts with
+    a Ctrl, Alt or Super chord (`Alt-l`, not `L`). Everything else goes to the widget.
   - `which_key_delay_ms() == 300`: the client shows `Pending.next` as a popup if
     no key arrives within that time.
 - Default binds (Alex's): see `keymap_defaults.toml`; every row of the spec's

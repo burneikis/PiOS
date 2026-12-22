@@ -67,7 +67,7 @@ impl Panel {
     /// (including vi mode); Normal otherwise.
     pub fn mode(&self) -> picode_core::keymap::Mode;
     /// Runs an action the shell resolved while the panel had focus:
-    /// `panel.tab_N`, `tab.next/prev`, `git.*`, `list.*` (in git),
+    /// `panel.tab_N`, `tab.next/prev` (both show a tab without giving it the keyboard), `git.*`, `list.*` (in git),
     /// `keys.release`, `terminal.vi_toggle`, `terminal.focus`, `browser.*`.
     /// Returns false when the action isn't the panel's.
     pub fn handle_action(&self, action: &str) -> bool;
@@ -90,9 +90,9 @@ impl Panel {
   keys from the GLArea's own key controller go through `Terminal::encode_key`
   to `Client::terminal_input`. The shell lets keys through to the focused
   GLArea whenever `KeyState` answers `Unhandled` in Passthrough. Escape keys
-  the shell handles first: Ctrl-h/j/k/l, Ctrl-\ Ctrl-n (keys back to picode:
-  terminal stays visible, mode becomes Normal; `i` gives keys back to the
-  shell), Ctrl-Shift-Space (vi mode). In vi mode keys go to `Terminal::vi_key`,
+  the shell handles first: Ctrl-h/j/k/l, Alt-h/l (tab), Alt-j/k (session),
+  Ctrl-\ (keys back to picode: terminal stays visible, mode becomes Normal;
+  `i` or Enter gives keys back to the shell), Ctrl-Shift-Space (vi mode). In vi mode keys go to `Terminal::vi_key`,
   `ViOutcome::Copy` puts the text on the GDK clipboard. The PTY lives on the
   daemon: closing the app leaves the shell running; reopening attaches to it.
 - **Git tab.** Through `Client::http` on the daemon's git routes
@@ -109,5 +109,5 @@ impl Panel {
   the tab's `state.url`), back, reload, devtools (WebKit inspector). Loads
   only when `local`; otherwise one line: "Remote browsing comes later: the
   browser loads localhost on this machine only." Built without the `browser`
-  feature it says so. The shell's capture-phase controller takes Ctrl-h/l and
-  Ctrl-\ Ctrl-n before the page sees them (spike S1 proved this).
+  feature it says so. The shell's capture-phase controller takes Ctrl-h/l,
+  Alt-h/j/k/l and Ctrl-\ before the page sees them (spike S1 proved this).

@@ -296,12 +296,32 @@ impl Panel {
         self.grab_focus();
     }
 
+    /// Shows a tab without giving it the keyboard, so the next key still switches.
+    fn browse_tab(&self, kind: &str) {
+        if self.has_focus() {
+            self.rest_focus();
+        }
+        self.show(kind);
+    }
+
+    fn has_focus(&self) -> bool {
+        self.inner.root.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
+    }
+
+    /// Focus on the panel itself, in Normal mode whichever tab is showing.
+    pub fn rest_focus(&self) {
+        let i = &self.inner;
+        i.terminal.set_released(true);
+        i.browser.set_released(true);
+        i.root.grab_focus();
+    }
+
     fn cycle(&self, delta: i32) {
         let kinds = visible_kinds(&self.inner.layout.borrow());
         let Some(cur) = self.active().and_then(|a| kinds.iter().position(|k| *k == a)) else { return };
         let n = kinds.len() as i32;
         let next = (cur as i32 + delta).rem_euclid(n) as usize;
-        self.show_tab(&kinds[next]);
+        self.browse_tab(&kinds[next]);
     }
 
     pub fn contexts(&self) -> Vec<Context> {
@@ -336,7 +356,7 @@ impl Panel {
         if let Some(n) = action.strip_prefix("panel.tab_").and_then(|n| n.parse::<usize>().ok()) {
             let kinds = visible_kinds(&i.layout.borrow());
             if let Some(k) = kinds.get(n.wrapping_sub(1)) {
-                self.show_tab(k);
+                self.browse_tab(k);
             }
             return true;
         }
@@ -344,15 +364,7 @@ impl Panel {
             "tab.next" => self.cycle(1),
             "tab.prev" => self.cycle(-1),
             "panel.maximize" => self.toggle_maximized(),
-            "keys.release" => {
-                match self.active().as_deref() {
-                    Some("terminal") => i.terminal.set_released(true),
-                    Some("browser") => i.browser.set_released(true),
-                    _ => {}
-                }
-                // Focus stays put so the tab stays visible; Normal mode keeps keys with picode.
-                i.root.grab_focus();
-            }
+            "keys.release" => self.rest_focus(),
             "terminal.vi_toggle" => {
                 if self.active().as_deref() != Some("terminal") {
                     self.show_tab("terminal");
@@ -423,9 +435,11 @@ impl Panel {
     pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
         match (self.active().as_deref(), self.mode()) {
             (Some("terminal"), Mode::Passthrough) => {
-                &[("Ctrl-h", "chat"), ("Ctrl-\\ Ctrl-n", "release keys"), ("Ctrl-Shift-Space", "vi mode")]
+                &[("Ctrl-h", "chat"), ("Alt-h l", "tab"), ("Alt-j k", "session"), ("Ctrl-\\", "stop typing"), ("Ctrl-Shift-Space", "vi mode")]
             }
-            (Some("browser"), Mode::Passthrough | Mode::Insert) => &[("Ctrl-h", "chat"), ("Ctrl-\\ Ctrl-n", "release keys")],
+            (Some("browser"), Mode::Passthrough | Mode::Insert) => {
+                &[("Ctrl-h", "chat"), ("Alt-h l", "tab"), ("Alt-j k", "session"), ("Ctrl-\\", "stop typing")]
+            }
             (Some("git"), Mode::Insert) => &[("Enter", "commit"), ("Esc", "cancel"), ("Ctrl-h", "chat")],
             (Some("git"), _) => &[("Ctrl-h", "chat"), ("1-5", "section"), ("H L", "tab"), ("J K", "session"), ("?", "keys")],
             (Some("terminal" | "browser"), _) => {

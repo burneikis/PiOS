@@ -240,13 +240,13 @@ impl App {
             }
             "session.next" => {
                 if view == View::Session {
-                    self.step_session(true);
+                    self.step_session(true, pane);
                 }
                 true
             }
             "session.prev" => {
                 if view == View::Session {
-                    self.step_session(false);
+                    self.step_session(false, pane);
                 }
                 true
             }

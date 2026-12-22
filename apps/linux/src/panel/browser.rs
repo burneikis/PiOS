@@ -212,6 +212,11 @@ impl BrowserTab {
                 }
             });
             w.add_controller(kc);
+            // Clicking into the page takes the keyboard back.
+            let fc = gtk::EventControllerFocus::new();
+            let t = self.clone();
+            fc.connect_enter(move |_| t.inner.released.set(false));
+            w.add_controller(fc);
             w.set_vexpand(true);
             i.stack.add_named(&w, Some("web"));
             i.stack.set_visible_child_name("web");

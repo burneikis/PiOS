@@ -446,7 +446,7 @@ final class AppModel: ObservableObject {
     private func focusRight() {
         switch pane {
         case .inbox: pane = selected != nil || newSession != nil ? .chat : .inbox
-        case .chat, .composer: if panel != nil { pane = .panel }
+        case .chat, .composer: if let p = panel { p.takeKeys(); pane = .panel }
         case .panel: break
         }
     }

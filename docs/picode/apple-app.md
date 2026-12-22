@@ -55,8 +55,8 @@ Screens match the Linux app (docs/picode/linux-app.md):
   controller (above any focused field in the responder chain). While a text field has the keyboard
   only Escape and Ctrl/Alt combos are registered, so typing is never intercepted; the set is
   swapped when `AppModel.typing` changes.
-- Terminal: in Passthrough keys go to `Terminal.encode_key`; `Ctrl-\ Ctrl-n` hands them back,
-  `i` takes them again, `Ctrl-Shift-Space` toggles vi mode (copy goes to the system clipboard).
+- Terminal: in Passthrough keys go to `Terminal.encode_key`; `Ctrl-\` hands them back,
+  `i` or Enter takes them again, `Ctrl-Shift-Space` toggles vi mode (copy goes to the system clipboard).
   iOS has no soft keyboard for the terminal; it needs a hardware keyboard.
 
 ### Terminal renderer

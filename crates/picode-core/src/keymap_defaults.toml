@@ -9,6 +9,11 @@
 "K" = "session.prev"
 "H" = "tab.prev"
 "L" = "tab.next"
+# The same moves while typing, in a terminal or in a page.
+"Alt-j" = "session.next"
+"Alt-k" = "session.prev"
+"Alt-h" = "tab.prev"
+"Alt-l" = "tab.next"
 "Space n" = "session.new"
 "Space m" = "session.mode"
 "Space h" = "hosts.show"
@@ -52,14 +57,14 @@
 "r" = "session.resolve"
 "u" = "session.mark_unread"
 
-# j k gg G Ctrl-d Ctrl-u scroll the transcript.
+# j k gg G d u scroll the transcript.
 [chat]
 "j" = "list.down"
 "k" = "list.up"
 "gg" = "list.top"
 "G" = "list.bottom"
-"Ctrl-d" = "list.half_down"
-"Ctrl-u" = "list.half_up"
+"d" = "list.half_down"
+"u" = "list.half_up"
 "i" = "composer.focus"
 "a" = "composer.focus"
 "r" = "session.resolve"
@@ -118,6 +123,8 @@
 "k" = "list.up"
 "gg" = "list.top"
 "G" = "list.bottom"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"
 "Enter" = "git.open"
 "Space" = "git.stage"
 "a" = "git.stage_all"
@@ -130,14 +137,16 @@
 "gm" = "git.merge_base"
 
 [panel.terminal]
-"Ctrl-\\ Ctrl-n" = "keys.release"
+"Ctrl-\\" = "keys.release"
 "Ctrl-Shift-Space" = "terminal.vi_toggle"
 # After the keys were released.
 "i" = "terminal.focus"
+"Enter" = "terminal.focus"
 
 [panel.browser]
-"Ctrl-\\ Ctrl-n" = "keys.release"
+"Ctrl-\\" = "keys.release"
 "i" = "browser.focus"
+"Enter" = "browser.focus"
 "o" = "browser.address"
 "r" = "browser.reload"
 "Ctrl-o" = "browser.back"
