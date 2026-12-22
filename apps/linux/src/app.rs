@@ -10,8 +10,8 @@ use gtk4 as gtk;
 use gtk::glib;
 use gtk::prelude::*;
 use picode_core::client::{
-    Client, ClientEvent, ClientListener, ConnectionState, CreateSession, HostKind, HostList, UiRequest,
-    UiResponse,
+    Block, BlockKind, Client, ClientEvent, ClientListener, ConnectionState, CreateSession, HostKind, HostList, ModelChoice,
+    SlashCommand, UiRequest, UiResponse,
 };
 use picode_core::config::{Config, ConfigWatcher, MidRun};
 use picode_core::inbox::InboxModel;
@@ -19,11 +19,13 @@ use picode_core::keymap::{Key, KeyState, Keymap, WhichKeyEntry};
 use picode_core::paths::Paths;
 use picode_core::theme::ThemeSet;
 use picode_protocol::{PanelLayout, SessionMode};
+use serde_json::json;
 
 use crate::panel::{Panel, PanelCtx};
+use crate::commands::{self, Line, Native};
 use crate::theme;
 use crate::ui::{
-    self, chat::ChatView, composer::Draft, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
+    self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
     picker::Item, split::Side, split::Split, statusbar::StatusBar, whichkey::WhichKey,
 };
@@ -35,7 +37,10 @@ pub enum Msg {
     Client(usize, ClientEvent),
     Config(Config),
     /// Matches for an `@` being typed, for the composer that asked.
-    Files { pane: Pane, query: String, files: Vec<String> },
+    Files { pane: Pane, trigger: Trigger, files: Vec<String> },
+    Commands { session: String, commands: Vec<SlashCommand> },
+    Models { session: String, models: Vec<ModelChoice> },
+    Flash(String),
     Branches { folder: String, current: Option<String>, branches: Vec<String> },
 }
 
@@ -120,6 +125,8 @@ pub struct App {
     widths: RefCell<Widths>,
     default_widths: Cell<(u32, u32)>,
     enter_while_running: Cell<MidRun>,
+    pi_commands: RefCell<Option<Listed<SlashCommand>>>,
+    pi_models: RefCell<Option<Listed<ModelChoice>>>,
     chat_col: gtk::Box,
     host_pill: gtk::Box,
     pill_name: gtk::Label,
@@ -272,6 +279,8 @@ impl App {
             widths: RefCell::new(Widths::load(&paths)),
             default_widths: Cell::new((config.inbox_width, config.panel_width)),
             enter_while_running: Cell::new(config.enter_while_running),
+            pi_commands: RefCell::default(),
+            pi_models: RefCell::default(),
             chat_col,
             host_pill,
             pill_name,
@@ -365,9 +374,9 @@ impl App {
         for (composer, pane) in [(&self.chat.composer, Pane::Composer), (&self.newv.composer, Pane::NewComposer)] {
             composer.completions.connect_search({
                 let w = w.clone();
-                move |query| {
+                move |trigger| {
                     if let Some(a) = w.upgrade() {
-                        a.find_files(pane, query);
+                        a.complete(pane, trigger);
                     }
                 }
             });
@@ -788,7 +797,10 @@ impl App {
         }
     }
 
-    pub fn send_prompt(&self, draft: Draft, key: SendKey) {
+    pub fn send_prompt(self: &Rc<Self>, draft: Draft, key: SendKey) {
+        if self.run_command_line(&draft.text) {
+            return self.chat.composer.clear();
+        }
         let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
         let enter = self.enter_while_running.get();
         c.prompt(&id, &draft.text, draft.images, if key == SendKey::Enter { enter } else { enter.other() });
@@ -918,7 +930,157 @@ impl App {
         std::env::var("HOME").unwrap_or_else(|_| "/".into())
     }
 
-    fn find_files(&self, pane: Pane, query: String) {
+    fn composer(&self, pane: Pane) -> &Composer {
+        if pane == Pane::NewComposer { &self.newv.composer } else { &self.chat.composer }
+    }
+
+    fn search_again(&self) {
+        for pane in [Pane::Composer, Pane::NewComposer] {
+            self.composer(pane).completions.search();
+        }
+    }
+
+    fn complete(&self, pane: Pane, trigger: Trigger) {
+        let choices = match &trigger {
+            Trigger::File(query) => return self.find_files(pane, query.clone(), trigger),
+            Trigger::Command(query) => {
+                self.refresh_pi_commands(pane);
+                let listed = self.pi_commands.borrow();
+                let session = self.cur_session().filter(|_| pane == Pane::Composer);
+                // A new session has no pi to ask yet, but global commands are the same everywhere.
+                let known: Vec<SlashCommand> = listed
+                    .iter()
+                    .flat_map(|l| l.items.iter().map(|c| (l.session.as_str(), c)))
+                    .filter(|(from, c)| session.as_deref() == Some(*from) || !c.project_only)
+                    .map(|(_, c)| c.clone())
+                    .collect();
+                commands::command_choices(query, &known)
+            }
+            Trigger::Argument { command, typed } if command == "model" && pane == Pane::Composer => {
+                self.refresh_pi_models();
+                let listed = self.pi_models.borrow();
+                let models = listed.as_ref().filter(|l| Some(&l.session) == self.cur_session().as_ref());
+                commands::model_choices(typed, models.map_or(&[], |l| &l.items))
+            }
+            Trigger::Argument { command, typed } if command == "thinking" && pane == Pane::Composer => {
+                let info = self.cur_client().zip(self.cur_session()).and_then(|(c, id)| c.session_info(&id));
+                commands::level_choices(typed, &info.map(|i| i.thinking_levels).unwrap_or_default())
+            }
+            Trigger::Argument { .. } => Vec::new(),
+        };
+        self.composer(pane).completions.set_choices(&trigger, choices);
+    }
+
+    /// Extensions and prompts come and go, so an old list is asked for again.
+    fn refresh_pi_commands(&self, pane: Pane) {
+        let (Some(c), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        if pane != Pane::Composer || self.pi_commands.borrow().as_ref().is_some_and(|l| l.is_fresh(&session)) {
+            return;
+        }
+        // Counts as asked, so typing on doesn't ask once per key.
+        let known = self.pi_commands.borrow_mut().take().filter(|l| l.session == session);
+        *self.pi_commands.borrow_mut() = Some(Listed::now(session.clone(), known.map(|l| l.items).unwrap_or_default()));
+        let tx = self.tx.clone();
+        c.slash_commands(&session.clone(), move |r| {
+            let _ = tx.send_blocking(match r {
+                Ok(commands) => Msg::Commands { session, commands },
+                Err(e) => Msg::Flash(format!("Slash commands: {e}")),
+            });
+        });
+    }
+
+    fn refresh_pi_models(&self) {
+        let (Some(c), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        if self.pi_models.borrow().as_ref().is_some_and(|l| l.is_fresh(&session)) {
+            return;
+        }
+        let known = self.pi_models.borrow_mut().take().filter(|l| l.session == session);
+        *self.pi_models.borrow_mut() = Some(Listed::now(session.clone(), known.map(|l| l.items).unwrap_or_default()));
+        let tx = self.tx.clone();
+        c.models(&session.clone(), move |r| {
+            let _ = tx.send_blocking(match r {
+                Ok(models) => Msg::Models { session, models },
+                Err(e) => Msg::Flash(format!("Models: {e}")),
+            });
+        });
+    }
+
+    /// True when the text was a command for picode, not a prompt for pi.
+    fn run_command_line(self: &Rc<Self>, text: &str) -> bool {
+        match commands::parse(text) {
+            Line::Prompt => return false,
+            Line::TuiOnly(name) => self.flash(&format!("/{name} only works in pi's own TUI")),
+            Line::Native(command, argument) => self.run_native(command, argument),
+        }
+        true
+    }
+
+    fn run_native(self: &Rc<Self>, command: Native, argument: &str) {
+        match command {
+            Native::New => return self.open_new(),
+            Native::Resume => return self.focus_pane(Pane::Inbox),
+            Native::Hotkeys => return self.help.toggle(),
+            Native::Quit => return self.window.close(),
+            _ => {}
+        }
+        let session = self.cur_session().filter(|_| self.view() == View::Session);
+        let (Some(c), Some(id)) = (self.cur_client(), session) else {
+            return self.flash("That needs an open session");
+        };
+        let missing = match command {
+            Native::Name => "a name",
+            Native::Model => "a model",
+            Native::Thinking => "a level",
+            _ => "",
+        };
+        if argument.is_empty() && !missing.is_empty() {
+            return self.flash(&format!("Add {missing} after the command"));
+        }
+        let (kind, mut fields, done) = match command {
+            Native::Copy => return self.copy_last_answer(),
+            Native::Compact if argument.is_empty() => ("compact", json!({}), "Compacting"),
+            Native::Compact => ("compact", json!({ "customInstructions": argument }), "Compacting"),
+            Native::Export if argument.is_empty() => ("export_session", json!({}), "Exported"),
+            Native::Export => ("export_session", json!({ "outputPath": argument }), "Exported"),
+            Native::Reload => ("reload_session", json!({}), "Reloaded"),
+            Native::Name => ("set_session_name", json!({ "name": argument }), "Renamed"),
+            Native::Thinking => ("set_thinking_level", json!({ "level": argument }), "Thinking level set"),
+            Native::Model => {
+                let Some((provider, model)) = argument.split_once('/') else {
+                    return self.flash("Name the model as provider/model");
+                };
+                ("set_model", json!({ "provider": provider, "modelId": model }), "Model set")
+            }
+            Native::New | Native::Resume | Native::Hotkeys | Native::Quit => return,
+        };
+        fields["sessionId"] = json!(id);
+        if command == Native::Reload {
+            *self.pi_commands.borrow_mut() = None;
+        }
+        let tx = self.tx.clone();
+        c.request(kind, fields, move |r| {
+            let _ = tx.send_blocking(Msg::Flash(match r {
+                Ok(v) => match v["path"].as_str() {
+                    Some(path) => format!("{done} to {path}"),
+                    None => done.into(),
+                },
+                Err(e) => e,
+            }));
+        });
+    }
+
+    fn copy_last_answer(&self) {
+        let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
+        match last_answer(&c.blocks(&id)) {
+            Some(text) => {
+                self.window.clipboard().set_text(&text);
+                self.flash("Copied the last answer");
+            }
+            None => self.flash("There is no answer to copy yet"),
+        }
+    }
+
+    fn find_files(&self, pane: Pane, query: String, trigger: Trigger) {
         let Some(c) = self.cur_client() else { return };
         let project = match (pane, self.cur_session()) {
             (Pane::NewComposer, _) => format!("cwd={}", urlencode(&self.newv.st.borrow().folder)),
@@ -928,7 +1090,7 @@ impl App {
         let tx = self.tx.clone();
         c.http(
             "GET",
-            &format!("/files?{project}&q={}", urlencode(&query)),
+            &format!("/files?{project}&limit=100&q={}", urlencode(&query)),
             None,
             Box::new(move |res| {
                 let files = res
@@ -936,7 +1098,7 @@ impl App {
                     .and_then(|r| serde_json::from_slice::<serde_json::Value>(&r.body).ok())
                     .and_then(|v| serde_json::from_value(v["files"].clone()).ok())
                     .unwrap_or_default();
-                let _ = tx.send_blocking(Msg::Files { pane, query, files });
+                let _ = tx.send_blocking(Msg::Files { pane, trigger, files });
             }),
         );
     }
@@ -1116,6 +1278,9 @@ impl App {
     }
 
     fn start_session(self: &Rc<Self>, draft: Draft) {
+        if self.run_command_line(&draft.text) {
+            return self.newv.composer.clear();
+        }
         let Some(c) = self.cur_client() else { return };
         let (cwd, branch, worktree, mode) = {
             let s = self.newv.st.borrow();
@@ -1269,10 +1434,19 @@ impl App {
                     }
                 }
                 Msg::Config(c) => self.apply_config(&c),
-                Msg::Files { pane, query, files } => {
-                    let composer = if pane == Pane::NewComposer { &self.newv.composer } else { &self.chat.composer };
-                    composer.completions.set_files(&query, files);
+                Msg::Files { pane, trigger, files } => {
+                    let choices = files.iter().map(|f| Choice::file(f)).collect();
+                    self.composer(pane).completions.set_choices(&trigger, choices);
                 }
+                Msg::Commands { session, commands } => {
+                    *self.pi_commands.borrow_mut() = Some(Listed::now(session, commands));
+                    self.search_again();
+                }
+                Msg::Models { session, models } => {
+                    *self.pi_models.borrow_mut() = Some(Listed::now(session, models));
+                    self.search_again();
+                }
+                Msg::Flash(m) => self.flash(&m),
                 Msg::Branches { folder, current, branches } => {
                     let same = self.newv.st.borrow().folder == folder;
                     if same {
@@ -1573,6 +1747,35 @@ impl App {
     }
 }
 
+/// What pi listed for a session, and when.
+struct Listed<T> {
+    session: String,
+    items: Vec<T>,
+    at: Instant,
+}
+
+impl<T> Listed<T> {
+    fn now(session: String, items: Vec<T>) -> Listed<T> {
+        Listed { session, items, at: Instant::now() }
+    }
+
+    fn is_fresh(&self, session: &str) -> bool {
+        self.session == session && self.at.elapsed() < Duration::from_secs(15)
+    }
+}
+
+/// The prose and code after the last tool call or prompt, as markdown.
+fn last_answer(blocks: &[Block]) -> Option<String> {
+    let is_answer = |b: &&Block| matches!(b.kind, BlockKind::Assistant | BlockKind::Code { .. });
+    let end = blocks.iter().rposition(|b| is_answer(&b))? + 1;
+    let start = blocks[..end].iter().rposition(|b| !is_answer(&b)).map_or(0, |i| i + 1);
+    let part = |b: &Block| match &b.kind {
+        BlockKind::Code { lang } => format!("```{}\n{}\n```", lang.as_deref().unwrap_or(""), b.text),
+        _ => b.text.clone(),
+    };
+    Some(blocks[start..end].iter().map(part).collect::<Vec<_>>().join("\n\n"))
+}
+
 fn empty_layout() -> PanelLayout {
     PanelLayout { tabs: vec![], active: None, maximized: false }
 }
@@ -1620,6 +1823,21 @@ mod tests {
     fn branch_names_are_slugs() {
         let n = new_branch_name("Fix the flaky test!");
         assert!(n.starts_with("picode/fix-the-flaky-test"));
+    }
+
+    #[test]
+    fn the_last_answer_keeps_its_code_and_stops_at_a_tool() {
+        let block = |kind, text: &str| Block { id: text.into(), kind, text: text.into(), live: false };
+        let tool = BlockKind::Notice { error: false };
+        let blocks = [
+            block(BlockKind::Assistant, "before"),
+            block(tool.clone(), "tool"),
+            block(BlockKind::Assistant, "Here:"),
+            block(BlockKind::Code { lang: Some("sh".into()) }, "ls"),
+            block(tool, "interrupted"),
+        ];
+        assert_eq!(last_answer(&blocks).unwrap(), "Here:\n\n```sh\nls\n```");
+        assert_eq!(last_answer(&blocks[1..2]), None);
     }
 
     #[test]

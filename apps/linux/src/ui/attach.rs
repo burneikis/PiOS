@@ -12,8 +12,8 @@ use gtk::glib;
 use gtk::prelude::*;
 use picode_core::client::PromptImage;
 
+use super::complete::insert_mention;
 use super::hbox;
-use super::mention;
 
 /// Models scale anything larger down to this, and the outbox stores every byte.
 const MAX_EDGE: i32 = 1568;
@@ -132,7 +132,7 @@ impl Attachments {
             match pixbuf {
                 // Phones store photos on their side and a flag that says so.
                 Some(p) => self.add(&p.apply_embedded_orientation().unwrap_or(p)),
-                None => mention::insert(&view.buffer(), &path.to_string_lossy()),
+                None => insert_mention(&view.buffer(), &path.to_string_lossy()),
             }
         }
     }

@@ -1,6 +1,6 @@
 //! Prompt composer: pills on top, a growing text view, a hint line. The keys
 //! handled here are Enter and Alt-Enter (send), Shift-Enter (newline), Tab to
-//! the pills, Ctrl-V, and moving in the `@` list. The text itself is edited
+//! the pills, Ctrl-V, and moving in the completion list. The text itself is edited
 //! with GtkSourceView's vim emulation; the rest comes from the keymap.
 
 use std::cell::{Cell, RefCell};
@@ -14,7 +14,7 @@ use sourceview5::VimIMContext;
 use picode_core::client::PromptImage;
 
 use super::attach::Attachments;
-use super::mention::Completions;
+use super::complete::Completions;
 use super::{hbox, label, spacer, vbox};
 
 /// What Escape means to the composer right now.
@@ -116,21 +116,29 @@ impl Composer {
                 }
             });
         }
-        let (files, images) = (completions.clone(), attachments.clone());
+        let (list, images) = (completions.clone(), attachments.clone());
         keys.connect_key_pressed(move |_, key, _, state| {
             use gtk::gdk::Key;
             let shift = state.contains(gtk::gdk::ModifierType::SHIFT_MASK);
             let ctrl = state.contains(gtk::gdk::ModifierType::CONTROL_MASK);
-            if files.is_open() {
+            if list.is_open() {
+                let enter = matches!(key, Key::Return | Key::KP_Enter) && !shift;
                 match key {
-                    Key::Down => files.step(true),
-                    Key::Up => files.step(false),
-                    Key::n if ctrl => files.step(true),
-                    Key::p if ctrl => files.step(false),
-                    Key::Tab | Key::Return | Key::KP_Enter => files.accept(),
+                    Key::Down => list.step(true),
+                    Key::Up => list.step(false),
+                    Key::n if ctrl => list.step(true),
+                    Key::p if ctrl => list.step(false),
+                    Key::Tab => {
+                        list.accept();
+                    }
+                    // A command that needs nothing more goes at once.
+                    _ if enter && list.accept() => {}
+                    _ if enter => return gtk::glib::Propagation::Stop,
                     _ => return gtk::glib::Propagation::Proceed,
                 }
-                return gtk::glib::Propagation::Stop;
+                if !enter {
+                    return gtk::glib::Propagation::Stop;
+                }
             }
             match key {
                 Key::v | Key::V if ctrl => {

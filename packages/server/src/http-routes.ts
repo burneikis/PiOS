@@ -9,7 +9,8 @@ import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
 import { AuthStore, bearerToken } from "./auth.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
-import { invalidateFileIndex, searchFiles } from "./file-index.ts";
+import { invalidateFileIndex } from "./file-index.ts";
+import { searchMentions } from "./file-mentions.ts";
 import { MAX_EDIT_BYTES, readTextFile, writeTextFile } from "./file-edit.ts";
 import { containedPath } from "./paths.ts";
 import { IMAGE_CONTENT_TYPES, type ImageStore } from "./image-store.ts";
@@ -428,22 +429,20 @@ async function gitRoute(
 }
 
 /**
- * Fuzzy file search inside a session's cwd, for the composer's `@` picker.
- *
- * Scoped to the session rather than to home: what is being completed is an
- * argument the agent will read, and the agent works in one directory.
+ * Fuzzy path search for the composer's `@` picker, relative to the session's
+ * cwd: what is being completed is an argument the agent will read from there.
  */
 async function findFiles(ctx: RouteContext, url: URL, res: ServerResponse): Promise<void> {
   const root = await projectRoot(ctx, url);
   if (!root) return json(res, 404, { error: "unknown_session" });
 
   const limit = Number(url.searchParams.get("limit") ?? 30);
-  const files = await searchFiles(
+  const files = await searchMentions(
     root,
     url.searchParams.get("q") ?? "",
     Number.isFinite(limit) ? Math.min(Math.max(limit, 1), 100) : 30,
   );
-  json(res, 200, { cwd: root, files: files.map((match) => match.path) });
+  json(res, 200, { cwd: root, files });
 }
 
 async function serveFile(ctx: RouteContext, url: URL, res: ServerResponse): Promise<void> {

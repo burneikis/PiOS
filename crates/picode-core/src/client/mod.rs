@@ -87,6 +87,8 @@ pub struct SessionInfo {
     /// `running` while the agent works (prompts then steer or queue).
     pub running: bool,
     pub model: Option<String>,
+    /// What the model accepts, lowest first.
+    pub thinking_levels: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,6 +96,25 @@ pub struct HttpResponse {
     pub status: u16,
     pub content_type: Option<String>,
     pub body: Vec<u8>,
+}
+
+/// One of pi's own slash commands: sent as a prompt, `/name args`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SlashCommand {
+    /// Without the slash.
+    pub name: String,
+    pub description: String,
+    /// `extension`, `prompt` or `skill`.
+    pub source: String,
+    /// Only in the project it was listed for.
+    pub project_only: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelChoice {
+    pub provider: String,
+    pub id: String,
+    pub name: String,
 }
 
 /// An image sent with a prompt.
@@ -427,6 +448,36 @@ impl Client {
         done: Box<dyn FnOnce(Result<HttpResponse, String>) + Send>,
     ) {
         self.post(actor::Cmd::Http { method: method.to_uppercase(), path: path.to_string(), body, done });
+    }
+    /// What the session's pi offers after a `/`. Wakes a sleeping session.
+    pub fn slash_commands(&self, session_id: &str, done: impl FnOnce(Result<Vec<SlashCommand>, String>) + Send + 'static) {
+        self.request("list_commands", json!({ "sessionId": session_id }), move |r| {
+            let text = |c: &Value, k: &str| c[k].as_str().unwrap_or_default().to_string();
+            done(r.map(|v| {
+                let commands = v["commands"].as_array().into_iter().flatten();
+                commands
+                    .map(|c| SlashCommand {
+                        name: text(c, "name"),
+                        description: text(c, "description"),
+                        source: text(c, "source"),
+                        project_only: c["scope"] == "project",
+                    })
+                    .collect()
+            }))
+        });
+    }
+    pub fn models(&self, session_id: &str, done: impl FnOnce(Result<Vec<ModelChoice>, String>) + Send + 'static) {
+        self.request("list_models", json!({ "sessionId": session_id }), move |r| {
+            let text = |m: &Value, k: &str| m[k].as_str().unwrap_or_default().to_string();
+            done(r.map(|v| {
+                let models = v["models"].as_array().into_iter().flatten();
+                models.map(|m| ModelChoice { provider: text(m, "provider"), id: text(m, "modelId"), name: text(m, "name") }).collect()
+            }))
+        });
+    }
+    /// A frame that is answered once and never queued: offline is an error.
+    pub fn request(&self, kind: &str, fields: Value, done: impl FnOnce(Result<Value, String>) + Send + 'static) {
+        self.post(actor::Cmd::Request { frame: actor::frame(kind, fields), done: Box::new(done) });
     }
     pub fn terminal_open(&self, terminal_id: &str, cwd: &str, cols: u16, rows: u16) {
         self.post(actor::Cmd::Term(actor::TermCmd::Open {

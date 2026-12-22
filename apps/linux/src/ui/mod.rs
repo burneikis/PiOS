@@ -4,12 +4,12 @@
 pub mod ask;
 pub mod attach;
 pub mod chat;
+pub mod complete;
 pub mod composer;
 pub mod confirm;
 pub mod help;
 pub mod hosts;
 pub mod inbox;
-pub mod mention;
 pub mod newsession;
 pub mod picker;
 pub mod scroll;

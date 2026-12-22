@@ -1,6 +1,7 @@
 //! picode for Linux. See docs/picode/linux-app.md.
 
 mod app;
+mod commands;
 mod keys;
 mod markdown;
 mod panel;

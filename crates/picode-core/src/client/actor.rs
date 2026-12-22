@@ -32,6 +32,8 @@ const TERMINAL_INPUT_CHUNK: usize = 64 * 1024;
 
 pub type HttpDone = Box<dyn FnOnce(Result<HttpResponse, String>) + Send>;
 
+pub type RequestDone = Box<dyn FnOnce(Result<Value, String>) + Send>;
+
 pub enum TermCmd {
     Open { id: String, cwd: String, cols: u16, rows: u16 },
     Input { id: String, data: Vec<u8> },
@@ -47,6 +49,8 @@ pub enum Cmd {
     /// Fire and forget; dropped when offline (answers, never queued).
     Send(Value),
     Activity(Value),
+    /// One frame, one answer: whatever comes back with its `commandId`.
+    Request { frame: Value, done: RequestDone },
     Http { method: String, path: String, body: Option<String>, done: HttpDone },
     Term(TermCmd),
     Shutdown,
@@ -122,6 +126,7 @@ pub struct Actor {
     sent: HashSet<String>,
     entry_reqs: HashMap<String, (String, EntryReq)>,
     http: HashMap<String, HttpDone>,
+    requests: HashMap<String, RequestDone>,
     terms: HashMap<String, Term>,
     activity: Option<Value>,
     shutdown: bool,
@@ -147,6 +152,7 @@ impl Actor {
             sent: HashSet::new(),
             entry_reqs: HashMap::new(),
             http: HashMap::new(),
+            requests: HashMap::new(),
             terms: HashMap::new(),
             activity: None,
             shutdown: false,
@@ -167,8 +173,10 @@ impl Actor {
                 if matches!(cmd, Cmd::Shutdown) {
                     return;
                 }
-                if let Cmd::Http { done, .. } = cmd {
-                    done(Err("relay: use the web app for now".into()));
+                match cmd {
+                    Cmd::Http { done, .. } => done(Err("relay: use the web app for now".into())),
+                    Cmd::Request { done, .. } => done(Err("relay: use the web app for now".into())),
+                    _ => {}
                 }
             }
             return;
@@ -373,6 +381,9 @@ impl Actor {
         for (_, done) in self.http.drain() {
             done(Err("connection lost".into()));
         }
+        for (_, done) in self.requests.drain() {
+            done(Err("connection lost".into()));
+        }
     }
 
     fn set_state(&mut self, state: ConnectionState) {
@@ -424,6 +435,13 @@ impl Actor {
             Cmd::Activity(f) => {
                 self.activity = Some(f.clone());
                 self.send(f);
+            }
+            Cmd::Request { frame, done } => {
+                if self.tx.is_none() {
+                    return done(Err("offline".into()));
+                }
+                self.requests.insert(s(&frame, "commandId"), done);
+                self.send(frame);
             }
             Cmd::Http { method, path, body, done } => {
                 if self.tx.is_none() {
@@ -569,6 +587,11 @@ impl Actor {
             log::warn!("frame without a type: {}", truncate(line, 200));
             return;
         };
+        if kind != "error" {
+            if let Some(done) = v.get("commandId").and_then(Value::as_str).and_then(|id| self.requests.remove(id)) {
+                done(Ok(v.clone()));
+            }
+        }
         match kind {
             "ack" => {
                 if let Some(id) = v.get("commandId").and_then(Value::as_str) {
@@ -622,6 +645,10 @@ impl Actor {
                 done(Err(message.clone()));
             }
             self.entry_reqs.remove(id);
+            // Whoever asked says what went wrong.
+            if let Some(done) = self.requests.remove(id) {
+                return done(Err(message));
+            }
         }
         self.events.push(ClientEvent::Error { command_id, message });
     }
@@ -683,6 +710,12 @@ impl Actor {
                 cwd: s(summary, "cwd"),
                 running,
                 model: summary.pointer("/model/modelId").and_then(Value::as_str).map(str::to_string),
+                thinking_levels: summary["thinkingLevels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|l| l.as_str().map(str::to_string))
+                    .collect(),
             };
             let changes = doc.transcript.set_running(running);
             let event = (doc.info.as_ref() != Some(&info)).then(|| info.clone());
