@@ -200,7 +200,8 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
         BlockKind::User => {
             let row = hbox(0);
             row.append(&spacer());
-            let l = wrapped(&b.text, &["bubble"]);
+            let l = wrapped("", &["bubble"]);
+            l.set_markup(&markdown::linkify(&b.text));
             l.set_max_width_chars(64);
             l.set_halign(gtk::Align::End);
             row.append(&l);
@@ -217,7 +218,8 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
             v.append(&head);
             let limit = if expanded { usize::MAX } else { CODE_LINES };
             let (t, more) = capped(&b.text, limit);
-            let l = mono_label(&t, &["code"]);
+            let l = mono_label("", &["code"]);
+            l.set_markup(&markdown::linkify(&t));
             l.set_wrap(true);
             l.set_wrap_mode(gtk::pango::WrapMode::Char);
             v.append(&l);
@@ -278,7 +280,8 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
                     if more > 0 {
                         t.push_str(&format!("\n\u{2026} {more} more lines"));
                     }
-                    let l = mono_label(&t, &["tool-detail"]);
+                    let l = mono_label("", &["tool-detail"]);
+                    l.set_markup(&markdown::linkify(&t));
                     l.set_wrap(true);
                     l.set_wrap_mode(gtk::pango::WrapMode::Char);
                     v.append(&l);
@@ -373,7 +376,13 @@ impl Transcript {
                 holder.add_css_class("blockrow");
                 let g = gtk::GestureClick::new();
                 let (li2, ex) = (li.clone(), expanded.clone());
-                g.connect_released(move |_, _, _, _| toggle_item(&ex, &li2));
+                g.connect_released(move |g, _, x, y| {
+                    let under = g.widget().and_then(|w| w.pick(x, y, gtk::PickFlags::DEFAULT));
+                    let on_link = under.and_downcast::<gtk::Label>().is_some_and(|l| l.current_uri().is_some());
+                    if !on_link {
+                        toggle_item(&ex, &li2);
+                    }
+                });
                 holder.add_controller(g);
                 li.set_child(Some(&holder));
                 li.set_activatable(false);

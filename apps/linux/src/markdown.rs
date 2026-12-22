@@ -2,7 +2,7 @@
 //! can draw: Pango markup for text, structure for lists, quotes and tables.
 
 use gtk4::glib::markup_escape_text;
-use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMergeStream};
 
 use crate::theme::hex;
 
@@ -30,11 +30,57 @@ pub fn parse(text: &str) -> Vec<Piece> {
     let (indent, text) = dedent(text);
     let mut b = Builder { base_depth: indent / 2, ..Builder::default() };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    for event in Parser::new_ext(&text, options) {
+    // Merged, since the parser cuts text at every character that might be markup.
+    for event in TextMergeStream::new(Parser::new_ext(&text, options)) {
         b.event(event);
     }
     b.flush();
     b.pieces
+}
+
+/// Escaped text with its web addresses as links.
+pub fn linkify(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = next_url(rest) {
+        let url = &rest[start..][..url_len(&rest[start..])];
+        out.push_str(&markup_escape_text(&rest[..start]));
+        let shown = markup_escape_text(url);
+        out.push_str(&format!("<a href=\"{shown}\">{shown}</a>"));
+        rest = &rest[start + url.len()..];
+    }
+    out.push_str(&markup_escape_text(rest));
+    out
+}
+
+/// Where the next address starts: a scheme that begins a word, with a host after it.
+fn next_url(text: &str) -> Option<usize> {
+    text.match_indices("http").map(|(i, _)| i).find(|&i| {
+        let host = text[i..].strip_prefix("https://").or_else(|| text[i..].strip_prefix("http://"));
+        let begins_word = !text[..i].ends_with(char::is_alphanumeric);
+        begins_word && host.is_some_and(|h| h.starts_with(|c: char| c.is_alphanumeric() || c == '['))
+    })
+}
+
+/// Without the punctuation of the sentence around it. A bracket belongs to the
+/// address only when it was opened there.
+fn url_len(text: &str) -> usize {
+    let ends = |c: char| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '`' | '|' | '\\' | '{' | '}');
+    let mut url = &text[..text.find(ends).unwrap_or(text.len())];
+    while let Some(last) = url.chars().last() {
+        let unopened = |open: char| url.matches(last).count() > url.matches(open).count();
+        let around = match last {
+            '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*' | '\u{2026}' => true,
+            ')' => unopened('('),
+            ']' => unopened('['),
+            _ => false,
+        };
+        if !around {
+            break;
+        }
+        url = &url[..url.len() - last.len_utf8()];
+    }
+    url.len()
 }
 
 /// The transcript splits replies on blank lines, so a nested list item can arrive
@@ -63,11 +109,12 @@ impl Builder {
         match event {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
+            Event::Text(t) if self.link_ends.is_empty() => self.markup.push_str(&linkify(&t)),
             Event::Text(t) | Event::Html(t) | Event::InlineHtml(t) => self.markup.push_str(&markup_escape_text(&t)),
             Event::Code(t) => self.markup.push_str(&format!(
                 "<span font_family=\"JetBrains Mono, monospace\" size=\"92%\" background=\"{}\">{CODE_PADDING}{}{CODE_PADDING}</span>",
                 hex("raised"),
-                markup_escape_text(&t)
+                if self.link_ends.is_empty() { linkify(&t) } else { markup_escape_text(&t).to_string() }
             )),
             Event::SoftBreak | Event::HardBreak => self.markup.push('\n'),
             Event::Rule => {
@@ -227,7 +274,7 @@ mod tests {
     fn unterminated_markup_stays_literal_while_streaming() {
         assert_eq!(kinds("**open"), [text("**open")]);
         assert_eq!(kinds("`open"), [text("`open")]);
-        assert_eq!(kinds("[label](http://x"), [text("[label](http://x")]);
+        assert_eq!(kinds("[label](notes.md"), [text("[label](notes.md")]);
     }
 
     #[test]
@@ -253,6 +300,34 @@ mod tests {
     fn only_web_and_mail_links_open() {
         assert_eq!(kinds("[a](https://x.y/?a=1&b=2)"), [text("<a href=\"https://x.y/?a=1&amp;b=2\">a</a>")]);
         assert_eq!(kinds("[a](src/main.rs)"), [text("<u>a</u>")]);
+    }
+
+    #[test]
+    fn bare_addresses_are_links_without_the_sentence_around_them() {
+        let link = |url: &str| format!("<a href=\"{url}\">{url}</a>");
+        let cases = [
+            ("see https://a.b/c.", format!("see {}.", link("https://a.b/c"))),
+            ("(http://localhost:3000)", format!("({})", link("http://localhost:3000"))),
+            ("https://en.wiki/Rope_(data)", link("https://en.wiki/Rope_(data)")),
+            ("http://[::1]:80/ ok", format!("{} ok", link("http://[::1]:80/"))),
+            ("https://a.b/?x=1&y=2", link("https://a.b/?x=1&amp;y=2")),
+            ("'https://a.b', then https://c.d", format!("&apos;{}&apos;, then {}", link("https://a.b"), link("https://c.d"))),
+        ];
+        for (text, markup) in cases {
+            assert_eq!(linkify(text).replace("&#39;", "&apos;"), markup, "{text}");
+        }
+        for plain in ["https://", "xhttps://a.b", "http is a protocol", "https:// a"] {
+            assert_eq!(linkify(plain), plain);
+        }
+    }
+
+    #[test]
+    fn addresses_in_markdown_are_whole_and_linked_once() {
+        assert_eq!(kinds("https://a.b/c_d_e*f"), [text("<a href=\"https://a.b/c_d_e*f\">https://a.b/c_d_e*f</a>")]);
+        assert_eq!(kinds("[https://a.b](https://a.b)"), [text("<a href=\"https://a.b\">https://a.b</a>")]);
+        assert_eq!(kinds("**https://a.b**"), [text("<b><a href=\"https://a.b\">https://a.b</a></b>")]);
+        let PieceKind::Text(code) = &kinds("`http://localhost:80`")[0] else { panic!() };
+        assert!(code.contains("<a href=\"http://localhost:80\">"), "{code}");
     }
 
     #[test]
