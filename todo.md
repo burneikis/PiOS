@@ -2,7 +2,6 @@
  - git status in session header
  - git integration / line hints similar to in my nvim (i think its called gitsigns)
  - simplify / clean ui
- - hide key hints by default, show with ?
  - simplify keybind setup / flow, make more global / obvious / clear, we have too many layers / exceptions currently
  - chat alacritty-like copy mode
  - file viewer/editor
@@ -11,9 +10,15 @@
  - check how we handle subagent thread/session statuses, they are always under the parent prob?
  - new session open flow, open from current dir, unless changed, make easier for keyboard use, rather than requiring naving, just pop questions for settings quickly with sane defaults
  - why is my cursor so large when using picode?
+   - only on the work machine (Ubuntu, sway); on sponge-pc sway draws it at 24px. Guess: older GTK draws it itself from the GNOME settings
+   - check there: `WAYLAND_DEBUG=1 picode 2>&1 | grep -E 'set_shape|set_cursor'`; `set_cursor` means GTK draws it
+   - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
  - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for thigns that arent picode's concern into picode yet
  - allow minimise sidebar sections
+ - terminal bell / window urgent when a session is done / needs user input
+ - when closing sidebar, dont move focus to chat list, move focus to chat
+ - ctrl +hjkl work, but so should + arrow keys
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested

@@ -11,7 +11,7 @@ use picode_protocol::{InboxState, SessionMode, SessionRow};
 
 use super::{age, dot, hbox, kbd, label, project_name, spacer, vbox};
 use super::scroll::SmoothScroll;
-use crate::keys::hint;
+use crate::keys::{hint, only_with_hints};
 
 pub fn mode_name(m: &SessionMode) -> &'static str {
     match m {
@@ -47,8 +47,11 @@ impl InboxView {
         head.add_css_class("pane-head");
         head.append(&label("Inbox", &["pane-title"]));
         head.append(&spacer());
-        head.append(&kbd(&hint(Context::Inbox, &["session.next", "session.prev"])));
-        head.append(&label("move", &["muted"]));
+        let keys = hbox(8);
+        keys.append(&kbd(&hint(Context::Inbox, &["session.next", "session.prev"])));
+        keys.append(&label("move", &["muted"]));
+        only_with_hints(&keys);
+        head.append(&keys);
         let focus = gtk::ScrolledWindow::new();
         focus.set_focusable(true);
         focus.set_vexpand(true);

@@ -29,7 +29,8 @@
 ">" = "pane.wider"
 "<" = "pane.narrower"
 "=" = "pane.reset"
-"?" = "keys.show"
+"?" = "hints.toggle"
+"Space ?" = "keys.show"
 
 [hosts]
 "j" = "list.down"

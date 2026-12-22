@@ -60,6 +60,7 @@ final class AppModel: ObservableObject {
     @Published var newSession: NewSession?
     @Published var whichKey: WhichKeyState?
     @Published var showKeys = false
+    @Published var showHints = false
     @Published var confirm: ConfirmRequest?
     @Published var toast: String?
     @Published var askTyping = false
@@ -379,6 +380,7 @@ final class AppModel: ObservableObject {
             else if pane == .chat { pane = .inbox }
             else if case .host = screen, a == "view.back" || a == "view.close" { showHosts() }
         case "keys.show": showKeys = true
+        case "hints.toggle": showHints.toggle()
         case "list.down": listMove(1)
         case "list.up": listMove(-1)
         case "list.top": listJump(top: true)

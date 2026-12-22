@@ -67,7 +67,7 @@ struct TopBar: View {
                     Circle().fill(model.conn?.isConnected == true ? p.ok : p.muted).frame(width: 8, height: 8)
                     Text(model.hostLabel).font(Fonts.ui(13, .semibold))
                     if let g = model.hostGroup { Text(g).font(Fonts.ui(12)).foregroundStyle(p.muted) }
-                    KeyCap(text: "Space h")
+                    if model.showHints { KeyCap(text: "Space h") }
                 }
                 .padding(.horizontal, 10).frame(height: 32)
                 .card(p)
@@ -223,8 +223,10 @@ struct InboxView: View {
                 Spacer()
                 Button { model.startNew() } label: { Image(systemName: "square.and.pencil") }
                     .buttonStyle(.plain).accessibilityIdentifier("new-session")
-                KeyCap(text: "J K")
-                Text("move").font(Fonts.ui(12)).foregroundStyle(p.muted)
+                if model.showHints {
+                    KeyCap(text: "J K")
+                    Text("move").font(Fonts.ui(12)).foregroundStyle(p.muted)
+                }
             }
             .padding(.horizontal, 16).frame(height: 46)
             ScrollViewReader { proxy in
@@ -311,10 +313,11 @@ struct StatusBar: View {
     }
     var hints: String {
         if model.statusHint != "" { return model.statusHint }
+        if !model.showHints { return model.modeBadge == "INSERT" ? "" : "? keys" }
         switch model.modeBadge {
         case "ASK": return "1-9 pick   y n confirm   i type   Esc later"
         case "INSERT": return "Enter send   Esc normal"
-        default: return model.screen == .hosts ? "j k move   Enter open" : "? keys   Space leader"
+        default: return model.screen == .hosts ? "j k move   Enter open" : "Space ? all keys   Space leader"
         }
     }
 }

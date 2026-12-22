@@ -16,7 +16,7 @@ use serde::Deserialize;
 use super::code_view::CodeView;
 use super::diff;
 use super::ui::{enc, hint_row, http_json};
-use crate::keys::{hints, Hint};
+use crate::keys::{hints, only_with_hints, Hint};
 use crate::ui::entry_focused;
 use crate::ui::scroll::SmoothScroll;
 
@@ -292,7 +292,8 @@ struct Inner {
     diff_badge: gtk::Label,
     diff: CodeView,
     commit_entry: gtk::Entry,
-    bottom: gtk::Stack,
+    commit_bar: gtk::Box,
+    list_keys: gtk::Box,
     notice: gtk::Label,
     progress: gtk::Box,
     progress_text: gtk::Label,
@@ -385,10 +386,7 @@ impl GitTab {
         body.append(&diff_frame);
 
         let commit_entry = gtk::Entry::new();
-        let typing = Focus { contexts: vec![Context::PanelGitCommit], mode: Mode::Insert };
-        let keys = hints(&typing, &[Hint::Bind(&["git.commit_send"], "commit"), Hint::Bind(&["git.commit_cancel"], "cancel")]);
-        let keys: String = keys.iter().map(|(key, text)| format!("   {key} {text}")).collect();
-        commit_entry.set_placeholder_text(Some(&format!("Commit message{keys}")));
+        commit_entry.set_placeholder_text(Some("Commit message"));
         commit_entry.add_css_class("commit-entry");
         let listing = Focus { contexts: vec![Context::PanelGit], mode: Mode::Normal };
         let hints = hint_row(&hints(&listing, &[
@@ -399,10 +397,17 @@ impl GitTab {
             Hint::Bind(&["git.next_hunk", "git.prev_hunk"], "hunks"),
             Hint::Bind(&["git.merge_base"], "vs merge base"),
         ]));
-        let bottom = gtk::Stack::new();
-        bottom.add_css_class("git-bottom");
-        bottom.add_named(&hints, Some("hints"));
-        bottom.add_named(&commit_entry, Some("commit"));
+        let hint_bar = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        hint_bar.add_css_class("git-bottom");
+        hint_bar.append(&hints);
+        only_with_hints(&hint_bar);
+        // Its own box, as the hints' visibility isn't ours to set.
+        let list_keys = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        list_keys.append(&hint_bar);
+        let commit_bar = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        commit_bar.add_css_class("git-bottom");
+        commit_bar.append(&commit_entry);
+        commit_bar.set_visible(false);
         let notice = gtk::Label::new(None);
         notice.add_css_class("git-notice");
         notice.set_xalign(0.0);
@@ -421,7 +426,8 @@ impl GitTab {
         progress.append(&progress_text);
         root.append(&progress);
         root.append(&notice);
-        root.append(&bottom);
+        root.append(&list_keys);
+        root.append(&commit_bar);
 
         let (tx, rx) = async_channel::unbounded::<Msg>();
         let inner = Rc::new(Inner {
@@ -432,7 +438,8 @@ impl GitTab {
             diff_badge,
             diff,
             commit_entry,
-            bottom,
+            commit_bar,
+            list_keys,
             notice,
             progress,
             progress_text,
@@ -1114,7 +1121,8 @@ impl GitTab {
 
     fn open_commit_entry(&self) {
         let i = &self.inner;
-        i.bottom.set_visible_child_name("commit");
+        i.list_keys.set_visible(false);
+        i.commit_bar.set_visible(true);
         i.commit_entry.set_text("");
         i.commit_entry.grab_focus();
     }
@@ -1122,14 +1130,15 @@ impl GitTab {
     fn close_commit_entry(&self) {
         let i = &self.inner;
         let had = entry_focused(&i.commit_entry);
-        i.bottom.set_visible_child_name("hints");
+        i.commit_bar.set_visible(false);
+        i.list_keys.set_visible(true);
         if had {
             i.root.grab_focus();
         }
     }
 
     pub fn commit_open(&self) -> bool {
-        self.inner.bottom.visible_child_name().as_deref() == Some("commit")
+        self.inner.commit_bar.is_visible()
     }
 
     pub fn grab_focus(&self) {

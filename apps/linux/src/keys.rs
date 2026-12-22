@@ -2,7 +2,7 @@
 //! actions. A capture-phase controller returning Stop takes the key before
 //! any widget (text view, terminal, webview) sees it; Unhandled lets it through.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -98,6 +98,28 @@ pub fn key_from_gdk(keyval: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
 
 thread_local! {
     static KEYMAP: RefCell<Arc<Keymap>> = RefCell::new(Arc::new(Keymap::defaults()));
+    static HINTS_SHOWN: Cell<bool> = const { Cell::new(false) };
+    static HINT_WIDGETS: RefCell<Vec<glib::WeakRef<gtk::Widget>>> = const { RefCell::new(Vec::new()) };
+}
+
+pub fn hints_shown() -> bool {
+    HINTS_SHOWN.get()
+}
+
+/// Shows a widget only while key hints are on. Its visibility is then ours.
+pub fn only_with_hints(w: &impl IsA<gtk::Widget>) {
+    w.set_visible(hints_shown());
+    HINT_WIDGETS.with_borrow_mut(|all| {
+        all.retain(|w| w.upgrade().is_some());
+        all.push(w.upcast_ref::<gtk::Widget>().downgrade());
+    });
+}
+
+fn toggle_hints() {
+    let on = !hints_shown();
+    HINTS_SHOWN.set(on);
+    let all: Vec<_> = HINT_WIDGETS.with_borrow(|all| all.iter().filter_map(|w| w.upgrade()).collect());
+    all.iter().for_each(|w| w.set_visible(on));
 }
 
 /// Call before building widgets: they put its keys in their labels.
@@ -380,6 +402,11 @@ impl App {
                 } else {
                     self.close_view();
                 }
+                true
+            }
+            "hints.toggle" => {
+                toggle_hints();
+                self.update_status();
                 true
             }
             "keys.show" => {

@@ -15,7 +15,7 @@ use picode_core::theme::Theme;
 
 use super::term_gl::{load_gl, Renderer};
 use super::ui::hint_line;
-use crate::keys::hint;
+use crate::keys::{hint, only_with_hints};
 use crate::ui::scroll::SmoothScroll;
 
 /// Font size in logical px; the renderer scales it by the widget's scale factor.
@@ -108,7 +108,9 @@ impl TerminalTab {
         vi_left.set_width_chars(18);
         vi_left.add_css_class("mono");
         vi_bar.append(&vi_left);
-        vi_bar.append(&hint_line(&[("y".into(), "copy"), ("/".into(), "search"), (hint(Context::PanelTerminal, &["terminal.vi_toggle"]), "leave")]));
+        let vi_keys = hint_line(&[("y".into(), "copy"), ("/".into(), "search"), (hint(Context::PanelTerminal, &["terminal.vi_toggle"]), "leave")]);
+        only_with_hints(&vi_keys);
+        vi_bar.append(&vi_keys);
         vi_bar.set_visible(false);
 
         root.append(&head);

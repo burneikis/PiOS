@@ -144,6 +144,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("pane.reset", "default pane widths"),
     ("view.close", "close view"),
     ("keys.show", "all keys"),
+    ("hints.toggle", "show or hide key hints"),
     ("view.back", "back"),
     ("list.down", "down"),
     ("list.up", "up"),
@@ -779,6 +780,7 @@ mod tests {
                 ("b", "browser panel"),
                 ("e", "open a file"),
                 ("z", "maximize panel"),
+                ("?", "all keys"),
             ]
         );
         assert_eq!(next[0].action, "session.new");
@@ -1036,7 +1038,8 @@ a = "session.new"
             assert!(km.binds_for(ctx).iter().any(|(s, a)| *s == seq && a == action), "{ctx:?} {keys} {action}");
         };
         has(Context::Global, "Space b", "panel.browser");
-        has(Context::Global, "?", "keys.show");
+        has(Context::Global, "?", "hints.toggle");
+        has(Context::Global, "Space ?", "keys.show");
         has(Context::Hosts, "9", "hosts.pick_9");
         has(Context::Inbox, "Ctrl-u", "list.half_up");
         has(Context::Chat, "i", "composer.focus");

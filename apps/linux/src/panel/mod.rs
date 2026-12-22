@@ -27,7 +27,7 @@ use picode_core::theme::Theme;
 use picode_protocol::{PanelLayout, PanelTab};
 use viewer::{TabEvent, Viewer};
 
-use crate::keys::{hint, Hint};
+use crate::keys::{hint, only_with_hints, Hint};
 use crate::ui::scroll::SmoothScroll;
 
 pub struct PanelCtx {
@@ -137,6 +137,7 @@ impl Panel {
             l.add_css_class("kbd");
             tab_keys.append(&l);
         }
+        only_with_hints(&tab_keys);
         let strip_scroller = gtk::ScrolledWindow::new();
         strip_scroller.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
         strip_scroller.set_hexpand(true);
@@ -736,7 +737,7 @@ impl Panel {
         const SCROLL: Hint = Bind(&["list.down", "list.up"], "scroll");
         const COPY: Hint = Bind(&["view.copy"], "copy");
         const CLOSE: Hint = Bind(&["panel.close_tab"], "close");
-        const KEYS: Hint = Bind(&["keys.show"], "keys");
+        const KEYS: Hint = Bind(&["keys.show"], "all keys");
         match (self.active_kind().as_deref(), self.mode()) {
             (Some("terminal"), Mode::Passthrough) => &[RELEASE, TAB, SESSION, Bind(&["terminal.vi_toggle"], "vi mode")],
             (Some("browser"), Mode::Passthrough | Mode::Insert) => &[CHAT, TAB, SESSION, RELEASE],

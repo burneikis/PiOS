@@ -24,7 +24,7 @@ use super::images::Images;
 use super::scroll::SmoothScroll;
 use super::select::{Selection, NOT_TEXT};
 use super::{clickable, hbox, label, spacer, vbox};
-use crate::keys::hint;
+use crate::keys::{hint, only_with_hints};
 use crate::markdown::{self, PieceKind};
 
 mod obj {
@@ -732,7 +732,9 @@ impl ChatView {
             self.waiting.append(&label(&more, &["muted"]));
         }
         if !prompts.is_empty() {
-            self.waiting.append(&label(&format!("{} to edit", hint(Context::Chat, &["queue.edit"])), &["muted", "waiting-hint"]));
+            let edit = label(&format!("{} to edit", hint(Context::Chat, &["queue.edit"])), &["muted", "waiting-hint"]);
+            only_with_hints(&edit);
+            self.waiting.append(&edit);
         }
         self.waiting.set_visible(!prompts.is_empty());
         *self.shown_waiting.borrow_mut() = prompts;

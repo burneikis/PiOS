@@ -244,7 +244,9 @@ impl App {
         host_pill.append(&pill_dot);
         host_pill.append(&pill_name);
         host_pill.append(&pill_group);
-        host_pill.append(&ui::kbd(&hint(Context::Inbox, &["hosts.show"])));
+        let host_key = ui::kbd(&hint(Context::Inbox, &["hosts.show"]));
+        crate::keys::only_with_hints(&host_key);
+        host_pill.append(&host_key);
         host_pill.set_visible(false);
         top.append(&host_pill);
         top.append(&ui::spacer());
@@ -2082,7 +2084,7 @@ impl App {
         const HOSTS: &[&str] = &["hosts.pick_1", "hosts.pick_2", "hosts.pick_3", "hosts.pick_4", "hosts.pick_5", "hosts.pick_6", "hosts.pick_7", "hosts.pick_8", "hosts.pick_9"];
         const MOVE: Hint = Bind(&["list.down", "list.up"], "move");
         const SESSION: Hint = Bind(&["session.next", "session.prev"], "session");
-        const KEYS: Hint = Bind(&["keys.show"], "keys");
+        const KEYS: Hint = Bind(&["keys.show"], "all keys");
         const NEWLINE: Hint = Bind(&["composer.newline"], "newline");
         const NORMAL: Hint = Bind(&["mode.normal"], "normal");
         const SEND: &[&str] = &["composer.send"];
@@ -2133,6 +2135,7 @@ impl App {
             Pane::Picker => PICKER,
             Pane::Panel => self.panel.hints(),
         };
+        let wanted = if crate::keys::hints_shown() { wanted } else { &[Bind(&["hints.toggle"], "keys")] };
         let hints = crate::keys::hints(&crate::keys::focus_for(self, pane), wanted);
         let right = match self.st.borrow().host.and_then(|i| self.hosts.get(i)) {
             Some(h) if self.view() != View::Hosts => {

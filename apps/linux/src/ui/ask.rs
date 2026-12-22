@@ -10,7 +10,7 @@ use picode_core::client::{UiRequest, UiResponse};
 use picode_core::keymap::Context;
 
 use super::{dot, hbox, label, vbox};
-use crate::keys::hint;
+use crate::keys::{hint, only_with_hints};
 
 type AnswerCb = Rc<RefCell<Option<Rc<dyn Fn(UiRequest, UiResponse)>>>>;
 
@@ -140,7 +140,9 @@ impl AskCard {
                 format!("{} {text}", hint(*context, &actions))
             })
             .collect();
-        self.root.append(&label(&hints.join(" \u{b7} "), &["muted", "ask-hint"]));
+        let hints = label(&hints.join(" \u{b7} "), &["muted", "ask-hint"]);
+        only_with_hints(&hints);
+        self.root.append(&hints);
         self.root.set_visible(true);
     }
 
