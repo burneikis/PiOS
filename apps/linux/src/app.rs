@@ -15,7 +15,7 @@ use picode_core::client::{
 };
 use picode_core::config::{Config, ConfigWatcher, MidRun};
 use picode_core::inbox::{has_new_waiting, InboxModel};
-use picode_core::keymap::{Context, Key, KeyState, Keymap, WhichKeyEntry};
+use picode_core::keymap::{Key, KeyState, Keymap, WhichKeyEntry};
 use picode_core::paths::Paths;
 use picode_core::theme::ThemeSet;
 use picode_protocol::{InboxState, PanelLayout, SessionMode};
@@ -23,12 +23,12 @@ use serde_json::json;
 
 use crate::panel::{Panel, PanelCtx};
 use crate::commands::{self, Line, Native};
-use crate::keys::{hint, Hint};
+use crate::keys::Hint;
 use crate::theme;
 use crate::ui::git_summary::GitSummary;
 use crate::ui::scroll::SmoothScroll;
 use crate::ui::{
-    self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
+    self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillNote, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
     picker::Item, picker::Picker, split::Side, split::Split, statusbar::StatusBar, usage, usage::PlanUsage, whichkey::WhichKey,
 };
@@ -85,6 +85,18 @@ pub struct HostEntry {
     pub last_seen: Cell<Option<SystemTime>>,
     /// Who waited on the user when last looked at; None before the first inbox.
     waiting: RefCell<Option<HashMap<String, InboxState>>>,
+}
+
+impl HostEntry {
+    /// Why its sessions can't be reached; None while they can.
+    fn trouble(&self) -> Option<&'static str> {
+        match &*self.conn.borrow() {
+            ConnectionState::Connected => None,
+            ConnectionState::Connecting => Some("connecting"),
+            ConnectionState::Offline { .. } => Some("offline"),
+            ConnectionState::Unsupported { .. } => Some("unsupported"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -160,17 +172,12 @@ pub struct App {
     pi_commands: RefCell<Option<Listed<SlashCommand>>>,
     pi_models: RefCell<Option<Listed<ModelChoice>>>,
     chat_col: gtk::Box,
-    host_pill: gtk::Box,
-    plan: gtk::Box,
     /// What the context shown was asked for, so it is asked once per change.
     context_asked: RefCell<Option<ContextKey>>,
     recent_folders: RefCell<Vec<Item>>,
     /// By session, so coming back to one shows what was last known.
     git: RefCell<HashMap<String, GitSummary>>,
     git_asked: RefCell<Option<(String, Instant)>>,
-    pill_name: gtk::Label,
-    pill_group: gtk::Label,
-    top_right: gtk::Label,
     pub status: StatusBar,
     pub whichkey: WhichKey,
     pub confirm: Confirm,
@@ -236,38 +243,16 @@ impl App {
         right_stack.set_hexpand(true);
         right_stack.add_named(&panel_split.paned, Some("chat"));
         right_stack.add_named(&newv.root, Some("new"));
+        // As wide as the page on show needs, not the widest one.
+        right_stack.set_hhomogeneous(false);
         let inbox = InboxView::new();
         let inbox_split = Split::new(&inbox.root, &right_stack, Side::Start, INBOX_MIN_WIDTH);
         let hosts_view = HostsView::new();
         let main_stack = gtk::Stack::new();
         main_stack.set_vexpand(true);
+        main_stack.set_hhomogeneous(false);
         main_stack.add_named(&hosts_view.root, Some("hosts"));
         main_stack.add_named(&inbox_split.paned, Some("session"));
-
-        let top = ui::hbox(14);
-        top.add_css_class("topbar");
-        top.append(&ui::label("\u{25a3}  picode", &["logo"]));
-        let host_pill = ui::hbox(8);
-        host_pill.add_css_class("host-pill");
-        let pill_dot = ui::dot(None, false);
-        pill_dot.remove_css_class("dot-idle");
-        pill_dot.add_css_class("dot-online");
-        let pill_name = ui::label("", &["strong"]);
-        let pill_group = ui::label("", &["muted"]);
-        host_pill.append(&pill_dot);
-        host_pill.append(&pill_name);
-        host_pill.append(&pill_group);
-        let host_key = ui::kbd(&hint(Context::Inbox, &["hosts.show"]));
-        crate::keys::only_with_hints(&host_key);
-        host_pill.append(&host_key);
-        host_pill.set_visible(false);
-        top.append(&host_pill);
-        top.append(&ui::spacer());
-        let plan = ui::hbox(16);
-        plan.set_visible(false);
-        top.append(&plan);
-        let top_right = ui::label("", &["muted"]);
-        top.append(&top_right);
 
         let status = StatusBar::new();
         let whichkey = WhichKey::new();
@@ -276,7 +261,6 @@ impl App {
         help.fill(&keymap);
 
         let body = ui::vbox(0);
-        body.append(&top);
         body.append(&main_stack);
         body.append(&status.root);
         let overlay = gtk::Overlay::new();
@@ -341,15 +325,10 @@ impl App {
             pi_commands: RefCell::default(),
             pi_models: RefCell::default(),
             chat_col,
-            host_pill,
-            plan,
             context_asked: RefCell::default(),
             recent_folders: RefCell::default(),
             git: RefCell::default(),
             git_asked: RefCell::default(),
-            pill_name,
-            pill_group,
-            top_right,
             status,
             whichkey,
             confirm,
@@ -735,7 +714,7 @@ impl App {
             });
         }
         self.hosts_view.set(rows);
-        self.update_top();
+        self.update_host();
         self.update_status();
     }
 
@@ -749,7 +728,7 @@ impl App {
         }
         self.hosts_view.root.grab_focus();
         self.report_activity();
-        self.update_top();
+        self.update_host();
         self.update_status();
     }
 
@@ -765,7 +744,7 @@ impl App {
             let same_plan = self.plan_host() == idx;
             self.st.borrow_mut().host = Some(idx);
             if !same_plan {
-                usage::show_plan(&self.plan, None);
+                usage::show_plan(&self.status.plan, None);
                 self.refresh_plan();
             }
             self.inbox.clear();
@@ -783,7 +762,7 @@ impl App {
         self.right_stack.set_visible_child_name("chat");
         self.inbox.focus.grab_focus();
         self.report_activity();
-        self.update_top();
+        self.update_host();
         self.update_status();
     }
 
@@ -821,7 +800,7 @@ impl App {
         self.inbox.set_model(&m);
         *self.model.borrow_mut() = m;
         self.update_header();
-        self.update_top();
+        self.update_host();
         self.update_status();
     }
 
@@ -1008,16 +987,19 @@ impl App {
             Some(r) => (r.cwd.clone(), r.branch.clone(), Some(mode_name(&r.mode))),
             None => (String::new(), None, None),
         };
-        let mut pills = vec![PillSpec { kind: PillKind::Folder, text: ui::tilde(&cwd), locked: true, note: None }];
+        // The locked ones last: they come and go, and the others stay put.
+        let mut pills = vec![];
         // git's own answer is the fresher one, once it is there.
         let git = self.git.borrow().get(&id).cloned();
         if let Some(b) = git.as_ref().and_then(|g| g.place().map(String::from)).or(branch) {
             pills.push(PillSpec { kind: PillKind::Branch, text: b, locked: false, note: git.map(|g| g.note()) });
         }
+        pills.push(PillSpec { kind: PillKind::Model, text: model.unwrap_or_else(|| "default model".into()), locked: false, note: None });
+        let path = PillNote { tooltip: ui::tilde(&cwd), ..Default::default() };
+        pills.push(PillSpec { kind: PillKind::Folder, text: ui::project_name(&cwd), locked: true, note: Some(path) });
         if let Some(mo) = mode {
             pills.push(PillSpec { kind: PillKind::Mode, text: mo.into(), locked: true, note: None });
         }
-        pills.push(PillSpec { kind: PillKind::Model, text: model.unwrap_or_else(|| "default model".into()), locked: false, note: None });
         self.chat.composer.set_pills(&pills);
     }
 
@@ -1405,7 +1387,7 @@ impl App {
                 }
             });
         };
-        on_click(&self.host_pill, Rc::new(|a| a.show_hosts()));
+        on_click(&self.inbox.host, Rc::new(|a| a.show_hosts()));
         on_click(&self.confirm.yes, Rc::new(|a| a.confirm.answer(true)));
         on_click(&self.confirm.no, Rc::new(|a| a.confirm.answer(false)));
         let app = self.weak();
@@ -1450,7 +1432,7 @@ impl App {
         self.flash("Copied");
     }
 
-    /// The machine whose Claude login the top bar shows.
+    /// The machine whose Claude login the status bar shows.
     fn plan_host(&self) -> usize {
         self.st.borrow().host.unwrap_or(0)
     }
@@ -1945,7 +1927,7 @@ impl App {
                 }
                 Msg::Plan { host, usage } => {
                     if host == self.plan_host() {
-                        usage::show_plan(&self.plan, usage.as_ref());
+                        usage::show_plan(&self.status.plan, usage.as_ref());
                     }
                 }
                 Msg::Git { session, summary } => self.git_answered(session, summary),
@@ -2081,23 +2063,15 @@ impl App {
         self.update_status();
     }
 
-    fn update_top(&self) {
-        let in_hosts = self.view() == View::Hosts;
-        self.host_pill.set_visible(!in_hosts && self.st.borrow().host.is_some());
-        let Some(h) = self.st.borrow().host.and_then(|i| self.hosts.get(i)) else {
-            self.top_right.set_text(if in_hosts { "online" } else { "" });
-            return;
+    fn update_host(&self) {
+        let Some(h) = self.st.borrow().host.and_then(|i| self.hosts.get(i)) else { return };
+        let how = match h.kind {
+            HostKind::Local { .. } => "local socket",
+            HostKind::Direct { .. } => "direct",
+            HostKind::Relay { .. } => "relay",
         };
-        self.pill_name.set_text(&h.name);
-        self.pill_group.set_text(&h.group);
-        let t = match (&*h.conn.borrow(), &h.kind) {
-            (ConnectionState::Connected, HostKind::Local { .. }) => "local socket",
-            (ConnectionState::Connected, _) => "connected",
-            (ConnectionState::Connecting, _) => "connecting",
-            (ConnectionState::Offline { .. }, _) => "offline",
-            (ConnectionState::Unsupported { .. }, _) => "unsupported",
-        };
-        self.top_right.set_text(if in_hosts { "online" } else { t });
+        let trouble = h.trouble();
+        self.inbox.set_host(&h.name, trouble, &format!("{} \u{b7} {}\nClick for the host list", h.group, trouble.unwrap_or(how)));
     }
 
     fn wire_widths(self: &Rc<Self>) {
@@ -2143,13 +2117,16 @@ impl App {
 
     fn mark_focused_pane(&self, pane: Pane) {
         let panel = self.panel.widget();
-        let frames: [(&gtk::Widget, bool); 6] = [
+        self.chat.composer.set_active(pane == Pane::Composer);
+        // One at a time: the pane, or within it the box being typed in.
+        let frames: [(&gtk::Widget, bool); 7] = [
             (self.inbox.root.upcast_ref(), pane == Pane::Inbox),
-            (self.chat_col.upcast_ref(), matches!(pane, Pane::Chat | Pane::Composer | Pane::AskInput)),
-            (self.newv.root.upcast_ref(), matches!(pane, Pane::NewPills | Pane::NewComposer | Pane::Picker)),
+            (self.chat_col.upcast_ref(), pane == Pane::Chat),
+            (self.newv.root.upcast_ref(), matches!(pane, Pane::NewPills | Pane::Picker)),
             (&panel, pane == Pane::Panel),
             (self.chat.composer.root.upcast_ref(), pane == Pane::Composer),
             (self.newv.composer.root.upcast_ref(), pane == Pane::NewComposer),
+            (self.chat.ask.root.upcast_ref(), pane == Pane::AskInput),
         ];
         for (frame, focused) in frames {
             if focused {
@@ -2276,7 +2253,10 @@ impl App {
         let right = match self.st.borrow().host.and_then(|i| self.hosts.get(i)) {
             Some(h) if self.view() != View::Hosts => {
                 let c = self.model.borrow().counts();
-                format!("{} \u{b7} {} running \u{b7} {} need you", h.name, c.running, c.needs_you)
+                match h.trouble() {
+                    Some(trouble) => format!("{} {trouble}", h.name),
+                    None => format!("{} running \u{b7} {} need you", c.running, c.needs_you),
+                }
             }
             _ => format!("{} hosts", self.hosts.len()),
         };

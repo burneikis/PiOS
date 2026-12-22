@@ -1,5 +1,5 @@
 //! How much is used up: the session's context in the composer, and the Claude
-//! plan in the top bar.
+//! plan in the status bar.
 
 use gtk4 as gtk;
 use gtk::glib;
@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use super::{hbox, label};
 
-const PLAN_BAR_WIDTH: i32 = 44;
+const PLAN_BAR_WIDTH: i32 = 28;
 const CONTEXT_BAR_WIDTH: i32 = 24;
 /// The windows always shown, and their short names. Others only when they matter.
 const PLAN_WINDOWS: [(&str, &str); 2] = [("session", "5h"), ("weekly_all", "Week")];
@@ -37,7 +37,7 @@ impl PlanWindow {
 }
 
 impl PlanUsage {
-    /// Short name and window, for the ones worth a place in the top bar.
+    /// Short name and window, for the ones worth a place in the status bar.
     fn shown(&self) -> Vec<(&str, &PlanWindow)> {
         let short = |w: &PlanWindow| PLAN_WINDOWS.iter().find(|(key, _)| *key == w.key).map(|(_, name)| *name);
         let mut shown: Vec<_> = self.windows.iter().filter_map(|w| Some((short(w)?, w))).collect();
@@ -156,7 +156,8 @@ pub fn show_plan(row: &gtk::Box, usage: Option<&PlanUsage>) {
         one.append(&label(name, &["muted"]));
         one.append(&bar(window.percent, PLAN_BAR_WIDTH));
         one.append(&label(&format!("{:.0}%", window.percent), &["plan-percent"]));
-        if let Some(left) = window.time_left(unix_now()) {
+        // When it is nearly used up, how long until it isn't is the question.
+        if let Some(left) = window.time_left(unix_now()).filter(|_| window.percent >= HIGH) {
             one.append(&label(&left, &["muted"]));
         }
         if let Some(u) = usage {

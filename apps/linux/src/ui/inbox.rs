@@ -33,6 +33,11 @@ enum Stop {
 
 pub struct InboxView {
     pub root: gtk::Box,
+    /// Whose sessions these are; leads back to the host list.
+    pub host: gtk::Box,
+    host_dot: gtk::Box,
+    host_name: gtk::Label,
+    host_note: gtk::Label,
     pub focus: gtk::ScrolledWindow,
     scroll: SmoothScroll,
     body: gtk::Box,
@@ -54,13 +59,20 @@ impl InboxView {
         root.set_hexpand(false);
         let head = hbox(8);
         head.add_css_class("pane-head");
-        head.append(&label("Inbox", &["pane-title"]));
-        head.append(&spacer());
-        let keys = hbox(8);
-        keys.append(&kbd(&hint(Context::Inbox, &["session.next", "session.prev"])));
-        keys.append(&label("move", &["muted"]));
-        only_with_hints(&keys);
-        head.append(&keys);
+        let host = hbox(8);
+        host.add_css_class("inbox-host");
+        let host_dot = dot(None, false);
+        host_dot.remove_css_class("dot-idle");
+        let host_name = label("", &["pane-title"]);
+        host_name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let host_note = label("", &["inbox-host-note"]);
+        let host_key = kbd(&hint(Context::Inbox, &["hosts.show"]));
+        only_with_hints(&host_key);
+        host.append(&host_dot);
+        host.append(&host_name);
+        host.append(&host_note);
+        host.append(&host_key);
+        head.append(&host);
         let focus = gtk::ScrolledWindow::new();
         focus.set_focusable(true);
         focus.set_vexpand(true);
@@ -71,6 +83,10 @@ impl InboxView {
         root.append(&focus);
         InboxView {
             root,
+            host,
+            host_dot,
+            host_name,
+            host_note,
             scroll: SmoothScroll::new(&focus),
             focus,
             body,
@@ -83,6 +99,16 @@ impl InboxView {
             on_fold: Rc::new(RefCell::new(None)),
             fingerprint: Cell::new(0),
         }
+    }
+
+    /// `trouble` says why its sessions can't be reached, if they can't.
+    pub fn set_host(&self, name: &str, trouble: Option<&str>, tooltip: &str) {
+        self.host_name.set_text(name);
+        self.host_note.set_text(trouble.unwrap_or_default());
+        self.host.set_tooltip_text(Some(tooltip));
+        let (on, off) = if trouble.is_none() { ("dot-online", "dot-offline") } else { ("dot-offline", "dot-online") };
+        self.host_dot.add_css_class(on);
+        self.host_dot.remove_css_class(off);
     }
 
     pub fn connect_click(&self, f: impl Fn(String) + 'static) {

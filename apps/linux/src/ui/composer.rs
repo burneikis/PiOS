@@ -91,6 +91,8 @@ pub struct Composer {
     pills: gtk::Box,
     pub context: gtk::Box,
     shown_pills: RefCell<Vec<PillSpec>>,
+    /// Locked pills only tell, so they show while one writes.
+    is_active: Cell<bool>,
     on_pill: PillCb,
     on_send: SendCb,
     attachments: Attachments,
@@ -192,7 +194,7 @@ impl Composer {
         let vim_keys = gtk::EventControllerKey::new();
         vim_keys.set_im_context(Some(&vim));
         view.add_controller(vim_keys.clone());
-        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, context, shown_pills: RefCell::default(), on_pill: Rc::default(), on_send, attachments, completions };
+        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, context, shown_pills: RefCell::default(), is_active: Cell::new(false), on_pill: Rc::default(), on_send, attachments, completions };
         composer.start_typing();
         composer
     }
@@ -323,6 +325,22 @@ impl Composer {
                 });
             }
             self.pills.append(&p);
+        }
+        self.show_locked_pills();
+    }
+
+    pub fn set_active(&self, is_active: bool) {
+        if self.is_active.replace(is_active) != is_active {
+            self.show_locked_pills();
+        }
+    }
+
+    fn show_locked_pills(&self) {
+        let mut next = self.pills.first_child();
+        for spec in self.shown_pills.borrow().iter() {
+            let Some(pill) = next else { return };
+            pill.set_visible(!spec.locked || self.is_active.get());
+            next = pill.next_sibling();
         }
     }
 

@@ -1,9 +1,10 @@
-//! Bottom bar: mode badge, focused pane, key hints, right-hand host summary.
+//! Bottom bar: mode badge, focused pane, key hints; at the right what the
+//! sessions are up to and how much of the plan is used.
 
 use gtk4 as gtk;
 use gtk::prelude::*;
 
-use super::{hbox, label, spacer};
+use super::{hbox, label};
 
 pub struct StatusBar {
     pub root: gtk::Box,
@@ -12,6 +13,7 @@ pub struct StatusBar {
     hints: gtk::Box,
     extra: gtk::Label,
     right: gtk::Label,
+    pub plan: gtk::Box,
 }
 
 impl StatusBar {
@@ -25,11 +27,20 @@ impl StatusBar {
         let right = label("", &["status-right"]);
         root.append(&badge);
         root.append(&pane);
-        root.append(&hints);
-        root.append(&extra);
-        root.append(&spacer());
+        let middle = hbox(14);
+        middle.append(&hints);
+        middle.append(&extra);
+        // Cut off when there is no room, rather than keeping the window wide.
+        let clip = gtk::ScrolledWindow::new();
+        clip.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        clip.set_hexpand(true);
+        clip.set_child(Some(&middle));
+        let plan = hbox(14);
+        plan.set_visible(false);
+        root.append(&clip);
         root.append(&right);
-        StatusBar { root, badge, pane, hints, extra, right }
+        root.append(&plan);
+        StatusBar { root, badge, pane, hints, extra, right, plan }
     }
 
     pub fn set(&self, mode: &str, pane: &str, hints: &[(String, &str)], extra: Option<&str>, right: &str) {

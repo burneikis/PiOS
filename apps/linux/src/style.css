@@ -31,10 +31,7 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .clickable:active { background-image: linear-gradient(alpha(@text, 0.13), alpha(@text, 0.13)); }
 paned > separator:hover { background-color: @accent; }
 
-/* top bar and status bar */
-.topbar { background-color: @bg; border-bottom: 1px solid @line; min-height: 43px; padding: 0 14px; }
-.logo { font-weight: 600; }
-.host-pill { border: 1px solid @line2; border-radius: 6px; padding: 5px 10px; background-color: @surface; }
+/* status bar */
 .kbd { border: 1px solid @line2; border-radius: 4px; padding: 1px 6px; color: @muted; background-color: @bg; font-size: 11px; }
 
 .statusbar { background-color: @bg; border-top: 1px solid @line; min-height: 25px; padding: 0 12px; }
@@ -80,6 +77,8 @@ paned > separator:hover { background-color: @accent; }
 .inbox { background-color: @bg; }
 .pane-head { padding: 12px 16px; }
 .pane-title { font-weight: 600; font-size: 14px; }
+.inbox-host { padding: 3px 8px; margin: -3px 0 -3px -8px; border-radius: 6px; }
+.inbox-host-note { color: @needs; font-size: 12px; }
 .group-head-row { padding: 4px 8px 0 8px; margin: 12px 8px 6px 8px; border-radius: 6px; }
 .group-head-row.cursor { background-color: @raised; }
 .group-count { color: @muted; font-size: 11px; }
@@ -169,7 +168,7 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .ask-head { font-weight: 600; font-size: 12px; }
 .ask-title { font-size: 14px; font-weight: 500; margin: 2px 0 4px 0; }
 .ask-option { padding: 10px 12px; border: 1px solid @line2; border-radius: 6px; background-color: @surface; }
-.ask-option:hover, .mode-card:hover, .pill.clickable:hover, .host-pill:hover { border-color: @muted; }
+.ask-option:hover, .mode-card:hover, .pill.clickable:hover { border-color: @muted; }
 .ask-option.picked { border-color: @accent; background-color: @accent_soft; }
 .ask-key { color: @muted; min-width: 14px; }
 .ask-hint { font-size: 12px; margin-top: 2px; }
@@ -204,7 +203,7 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .card-title { font-size: 15px; font-weight: 600; }
 .card-flags { color: @muted; font-size: 11px; margin-top: 4px; }
 .new-view .composer { margin: 12px 0 0 0; border-color: @text2; }
-.composer.pane-focused { border-color: @accent; }
+.composer.pane-focused, .ask-card.pane-focused { border-color: @accent; }
 
 /* GTK's dashed scroll-edge hints look like stray borders. */
 scrolledwindow undershoot.top,

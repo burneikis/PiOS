@@ -22,7 +22,4 @@
  - update docs/picode/status.md: it predates the editor, agent and panel tools, triggers and the Done state
 
 ## UI (from the Dec 22 review)
- - drop the top bar: host name in the inbox header, plan usage at the right of the status bar
- - composer: folder name not full path, locked pills hidden until it has focus
  - git tab: one list with section headings instead of five boxes, diff only when a file is open
- - one focus marker, not a pane border plus a composer border
