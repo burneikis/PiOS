@@ -1,3 +1,4 @@
  - session context usage
  - claude plan usage
  - chat alacritty-like copy mode
+ - file viewer/editor
