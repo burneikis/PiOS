@@ -51,13 +51,76 @@ pub struct GStatus {
     pub default_remote: Option<String>,
 }
 
-#[derive(Deserialize, Default, Clone, Debug)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct GBranch {
     pub name: String,
-    pub remote: bool,
     pub current: bool,
-    pub sha: String,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    /// Its upstream was deleted.
+    pub gone: bool,
+}
+
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct GBranches {
+    pub local: Vec<GBranch>,
+    /// Named `origin/main`.
+    pub remote: Vec<GBranch>,
+    pub remotes: Vec<String>,
+}
+
+#[derive(Debug, PartialEq)]
+enum BranchRow<'a> {
+    Local(&'a GBranch),
+    Remote { name: &'a str, branches: usize },
+    RemoteBranch { name: &'a str, short: &'a str },
+}
+
+impl GBranches {
+    fn rows(&self, remotes: bool) -> Vec<BranchRow<'_>> {
+        if !remotes {
+            return self.local.iter().map(BranchRow::Local).collect();
+        }
+        let mut rows = Vec::new();
+        for remote in &self.remotes {
+            let of_remote = |b: &'_ GBranch| b.name.strip_prefix(remote.as_str()).is_some_and(|r| r.starts_with('/'));
+            let branches: Vec<&GBranch> = self.remote.iter().filter(|b| of_remote(b)).collect();
+            rows.push(BranchRow::Remote { name: remote, branches: branches.len() });
+            rows.extend(branches.iter().map(|b| BranchRow::RemoteBranch { name: &b.name, short: &b.name[remote.len() + 1..] }));
+        }
+        rows
+    }
+}
+
+impl GBranches {
+    /// The branch to check out for a row, and what to create it from. A remote
+    /// branch means the local one that tracks it, never a detached HEAD.
+    fn checkout(&self, remotes: bool, row: usize) -> Option<(String, Option<String>)> {
+        match self.rows(remotes).get(row)? {
+            BranchRow::Local(b) if b.current => None,
+            BranchRow::Local(b) => Some((b.name.clone(), None)),
+            BranchRow::Remote { .. } => None,
+            BranchRow::RemoteBranch { name, short } => match self.local.iter().find(|b| b.name == *short) {
+                Some(b) if b.current => None,
+                Some(b) => Some((b.name.clone(), None)),
+                None => Some((short.to_string(), Some(name.to_string()))),
+            },
+        }
+    }
+}
+
+/// Where a branch stands against its upstream, as lazygit marks it, and the mark's class.
+fn sync_mark(b: &GBranch) -> Option<(String, &'static str)> {
+    b.upstream.as_ref()?;
+    let count = |arrow: char, n: u32| if n > 0 { format!("{arrow}{n}") } else { String::new() };
+    Some(match (b.gone, b.ahead, b.behind) {
+        (true, ..) => ("gone".into(), "git-unpushed"),
+        (_, 0, 0) => ("\u{2713}".into(), "git-merged"),
+        (_, ahead, behind) => (format!("{}{}", count('\u{2191}', ahead), count('\u{2193}', behind)), "git-pushed"),
+    })
 }
 
 #[derive(Deserialize, Default, Clone, Debug)]
@@ -65,6 +128,19 @@ pub struct GBranch {
 pub struct GCommit {
     pub sha: String,
     pub subject: String,
+    /// `unpushed`, `pushed` or `merged`; empty from an older daemon.
+    pub reach: String,
+}
+
+impl GCommit {
+    fn sha_class(&self) -> &'static str {
+        match self.reach.as_str() {
+            "unpushed" => "git-unpushed",
+            "pushed" => "git-pushed",
+            "merged" => "git-merged",
+            _ => "git-sha",
+        }
+    }
 }
 
 #[derive(Deserialize, Default, Clone, Debug)]
@@ -129,7 +205,7 @@ struct RenderedDiff {
 
 enum Msg {
     Status(u64, Result<Option<GStatus>, String>),
-    Branches(u64, Result<Vec<GBranch>, String>),
+    Branches(u64, Result<GBranches, String>),
     Log(u64, Result<Vec<GCommit>, String>),
     Stashes(u64, Result<Vec<GStash>, String>),
     Diff(u64, String, Result<RenderedDiff, String>),
@@ -138,6 +214,7 @@ enum Msg {
 
 struct Section {
     frame: gtk::Box,
+    title: gtk::Label,
     list: gtk::ListBox,
     scroll: SmoothScroll,
 }
@@ -146,7 +223,7 @@ struct Section {
 struct Data {
     status: Option<GStatus>,
     has_status: bool,
-    branches: Vec<GBranch>,
+    branches: GBranches,
     commits: Vec<GCommit>,
     stashes: Vec<GStash>,
 }
@@ -259,6 +336,8 @@ struct Inner {
     diff_req: Cell<u64>,
     merge_base: Cell<bool>,
     diff_focus: Cell<bool>,
+    /// The Branches box shows remotes instead of local branches.
+    remotes_shown: Cell<bool>,
     hunks: RefCell<Vec<usize>>,
     notice_gen: Cell<u64>,
     confirm: RefCell<Option<Rc<dyn Fn(&str, Box<dyn FnOnce(bool)>)>>>,
@@ -307,7 +386,7 @@ impl GitTab {
             frame.append(&sw);
             frame.set_vexpand(matches!(i, 1 | 2 | 3));
             left.append(&frame);
-            sections.push(Section { frame, list, scroll: SmoothScroll::new(&sw) });
+            sections.push(Section { frame, title, list, scroll: SmoothScroll::new(&sw) });
         }
 
         let diff_frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -396,6 +475,7 @@ impl GitTab {
             diff_req: Cell::new(0),
             merge_base: Cell::new(false),
             diff_focus: Cell::new(false),
+            remotes_shown: Cell::new(false),
             hunks: RefCell::new(Vec::new()),
             notice_gen: Cell::new(0),
             confirm: RefCell::new(None),
@@ -403,6 +483,8 @@ impl GitTab {
         });
         let tab = GitTab { inner };
         tab.wire();
+        tab.wire();
+        tab.draw_branches_title();
         tab.set_focus(1);
 
         let weak: Weak<Inner> = Rc::downgrade(&tab.inner);
@@ -533,19 +615,12 @@ impl GitTab {
             serde_json::from_slice::<R>(b).map(|r| r.status).map_err(|e| e.to_string())
         }, Msg::Status);
         self.get("/git/branches", |b| {
-            #[derive(Deserialize, Default)]
-            #[serde(default)]
-            struct Bs {
-                local: Vec<GBranch>,
-                remote: Vec<GBranch>,
-            }
             #[derive(Deserialize)]
             struct R {
-                branches: Option<Bs>,
+                branches: Option<GBranches>,
             }
             let r: R = serde_json::from_slice(b).map_err(|e| e.to_string())?;
-            let b = r.branches.unwrap_or_default();
-            Ok(b.local.into_iter().chain(b.remote).collect())
+            Ok(r.branches.unwrap_or_default())
         }, Msg::Branches);
         self.get("/git/log?limit=60", |b| {
             #[derive(Deserialize)]
@@ -722,16 +797,34 @@ impl GitTab {
                 }
             }
             2 => {
-                for b in &d.branches {
-                    let l = row_label(&format!("{} {}", if b.current { "*" } else { " " }, b.name), if b.remote { "muted" } else { "git-branch" });
-                    add(l.upcast_ref());
+                for b in d.branches.rows(i.remotes_shown.get()) {
+                    let r = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                    match b {
+                        BranchRow::Local(b) => {
+                            r.append(&row_label(&format!("{} {}", if b.current { "*" } else { " " }, b.name), "git-branch"));
+                            if let Some((mark, class)) = sync_mark(b) {
+                                let mark = row_label(&mark, class);
+                                mark.set_ellipsize(gtk::pango::EllipsizeMode::None);
+                                r.append(&mark);
+                            }
+                        }
+                        BranchRow::Remote { name, branches } => {
+                            r.append(&row_label(name, "git-remote"));
+                            r.append(&row_label(&format!("{branches}"), "muted"));
+                        }
+                        BranchRow::RemoteBranch { short, .. } => r.append(&row_label(&format!("  {short}"), "git-branch")),
+                    }
+                    add(r.upcast_ref());
                     count += 1;
+                }
+                if count == 0 && i.remotes_shown.get() {
+                    add(row_label("no remotes", "muted").upcast_ref());
                 }
             }
             3 => {
                 for c in &d.commits {
                     let r = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-                    r.append(&row_label(&c.sha.chars().take(7).collect::<String>(), "git-sha"));
+                    r.append(&row_label(&c.sha.chars().take(7).collect::<String>(), c.sha_class()));
                     r.append(&row_label(&c.subject, "git-subject"));
                     add(r.upcast_ref());
                     count += 1;
@@ -760,7 +853,7 @@ impl GitTab {
         let d = self.inner.data.borrow();
         match n {
             1 => d.status.as_ref().map(|s| s.files.len()).unwrap_or(0),
-            2 => d.branches.len(),
+            2 => d.branches.rows(self.inner.remotes_shown.get()).len(),
             3 => d.commits.len(),
             4 => d.stashes.len(),
             _ => 0,
@@ -785,6 +878,23 @@ impl GitTab {
         }
         i.diff_frame.remove_css_class("focused");
         self.preview();
+    }
+
+    /// `3` again, as lazygit's box number goes on to the box's next tab.
+    fn toggle_remotes(&self) {
+        let i = &self.inner;
+        i.remotes_shown.set(!i.remotes_shown.get());
+        self.draw_branches_title();
+        i.sections[2].list.unselect_all();
+        self.rebuild(2);
+        self.preview_if(&[2]);
+    }
+
+    fn draw_branches_title(&self) {
+        let tab = |name: &str, on: bool| if on { name.to_string() } else { format!("<span alpha=\"50%\">{name}</span>") };
+        let remotes = self.inner.remotes_shown.get();
+        let title = format!("3 {} \u{b7} {}", tab("Branches", !remotes), tab("Remotes", remotes));
+        self.inner.sections[2].title.set_markup(&title);
     }
 
     fn set_diff_focus(&self, on: bool) {
@@ -823,6 +933,9 @@ impl GitTab {
 
     fn preview(&self) {
         let i = &self.inner;
+        // Before anything else, so a slow answer can't replace an empty preview.
+        let req = i.diff_req.get() + 1;
+        i.diff_req.set(req);
         let n = i.focus.get();
         let mb = i.merge_base.get();
         let base = if mb { "/git/diff?mergeBase=1".to_string() } else { "/git/diff?context=3".to_string() };
@@ -838,8 +951,12 @@ impl GitTab {
                     return;
                 }
             },
-            2 => match self.selected(2).map(|k| d.branches[k].clone()) {
-                Some(b) if !mb => (format!("{base}&commit={}", enc(&b.name)), b.name),
+            2 => match self.selected(2).and_then(|k| match d.branches.rows(i.remotes_shown.get()).swap_remove(k) {
+                BranchRow::Local(b) => Some(b.name.clone()),
+                BranchRow::RemoteBranch { name, .. } => Some(name.to_string()),
+                BranchRow::Remote { .. } => None,
+            }) {
+                Some(name) if !mb => (format!("{base}&commit={}", enc(&name)), name),
                 _ if mb => (base, "branch changes".to_string()),
                 _ => (String::new(), String::new()),
             },
@@ -859,8 +976,6 @@ impl GitTab {
             self.show_diff("", &[]);
             return;
         }
-        let req = i.diff_req.get() + 1;
-        i.diff_req.set(req);
         let Some((client, full)) = self.url(&url) else { return };
         let tx = i.tx.clone();
         client.http(
@@ -1030,6 +1145,7 @@ impl GitTab {
         match a {
             "git.status" => self.set_focus(0),
             "git.files" => self.set_focus(1),
+            "git.branches" if i.focus.get() == 2 && !dfocus => self.toggle_remotes(),
             "git.branches" => self.set_focus(2),
             "git.commits" => self.set_focus(3),
             "git.stash" => self.set_focus(4),
@@ -1087,15 +1203,15 @@ impl GitTab {
                 self.action(serde_json::json!({"type": t, "paths": [f.path]}));
             }
             2 => {
-                let Some(b) = self.selected(2).map(|k| i.data.borrow().branches[k].clone()) else { return };
-                if b.current {
-                    return;
+                let Some(k) = self.selected(2) else { return };
+                let Some((branch, from)) = i.data.borrow().branches.checkout(i.remotes_shown.get(), k) else { return };
+                let mut body = serde_json::json!({"type": "checkout", "branch": branch});
+                if let Some(from) = from {
+                    body["create"] = true.into();
+                    body["from"] = from.into();
                 }
-                let name = b.name.clone();
-                self.confirm(&format!("Check out {name}?"), {
-                    let t = self.clone();
-                    move || t.action(serde_json::json!({"type": "checkout", "branch": name}))
-                });
+                let t = self.clone();
+                self.confirm(&format!("Check out {branch}?"), move || t.action(body));
             }
             4 => {
                 let Some(s) = self.selected(4).map(|k| i.data.borrow().stashes[k].clone()) else { return };
@@ -1160,6 +1276,39 @@ fn http_json(r: Result<HttpResponse, String>) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_branches_sit_under_their_remote() {
+        let branch = |name: &str| GBranch { name: name.into(), ..Default::default() };
+        let b = GBranches {
+            local: vec![branch("main")],
+            remote: vec![branch("origin/main"), branch("fork/main"), branch("origin/feat/x"), branch("origin-old/main")],
+            remotes: vec!["fork".into(), "origin".into(), "empty".into()],
+        };
+        assert_eq!(b.rows(false), [BranchRow::Local(&branch("main"))]);
+        let shown: Vec<String> = b
+            .rows(true)
+            .iter()
+            .map(|r| match r {
+                BranchRow::Remote { name, branches } => format!("{name} {branches}"),
+                BranchRow::RemoteBranch { short, .. } => format!("- {short}"),
+                BranchRow::Local(_) => unreachable!(),
+            })
+            .collect();
+        assert_eq!(b.checkout(true, 4), Some(("feat/x".into(), Some("origin/feat/x".into()))));
+        assert_eq!(b.checkout(true, 1), Some(("main".into(), None)), "the local one that exists");
+        assert_eq!(b.checkout(true, 0), None);
+        assert_eq!(shown, ["fork 1", "- main", "origin 2", "- main", "- feat/x", "empty 0"]);
+    }
+
+    #[test]
+    fn branches_are_marked_against_their_upstream() {
+        let b = |ahead, behind, gone| GBranch { upstream: Some("origin/x".into()), ahead, behind, gone, ..Default::default() };
+        assert_eq!(sync_mark(&GBranch::default()), None);
+        assert_eq!(sync_mark(&b(0, 0, false)).unwrap().0, "\u{2713}");
+        assert_eq!(sync_mark(&b(2, 1, false)).unwrap().0, "\u{2191}2\u{2193}1");
+        assert_eq!(sync_mark(&b(0, 0, true)).unwrap().0, "gone");
+    }
 
     #[test]
     fn status_summary() {

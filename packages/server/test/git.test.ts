@@ -448,3 +448,24 @@ test("aborting a conflicted merge puts the tree back", async () => {
   assert.equal((await gitLog(dir, { limit: 1 }))![0]!.subject, "ours");
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("each commit says whether it is only here, pushed, or in main", async () => {
+  const dir = repo();
+  const remote = mkdtempSync(join(tmpdir(), "pios-git-remote-"));
+  const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  const commit = (message: string) => run("commit", "--quiet", "--allow-empty", "-m", message);
+  const reaches = async () => (await gitLog(dir))!.map((c) => [c.subject, c.reach]);
+  assert.deepEqual(await reaches(), [["root", "unpushed"]], "nowhere to have pushed it");
+
+  execFileSync("git", ["init", "--quiet", "--bare", remote], { stdio: "ignore" });
+  run("remote", "add", "origin", remote);
+  run("push", "--quiet", "origin", "main");
+  run("checkout", "--quiet", "-b", "feature");
+  commit("shared");
+  run("push", "--quiet", "origin", "feature");
+  commit("local");
+  assert.deepEqual(await reaches(), [["local", "unpushed"], ["shared", "pushed"], ["root", "merged"]]);
+  assert.deepEqual((await gitLog(dir, { skip: 1, limit: 1 }))!.map((c) => c.reach), ["pushed"]);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(remote, { recursive: true, force: true });
+});

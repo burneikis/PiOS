@@ -38,6 +38,10 @@
 .git-untracked { color: @muted; }
 .git-path, .git-subject, .git-branch { color: @text; }
 .git-sha { color: @num; }
+.git-unpushed { color: @danger; }
+.git-pushed { color: @needs; }
+.git-merged { color: @ok; }
+.git-remote { color: @text; font-weight: bold; }
 .git-diff-title { font-family: "JetBrains Mono", monospace; font-size: 12px; color: @text2; padding: 0 6px 6px 6px; }
 .git-diff-view, .git-diff-view text { background: transparent; color: @text; font-family: "JetBrains Mono", monospace; font-size: 12px; }
 .git-diff scrolledwindow { background: transparent; }

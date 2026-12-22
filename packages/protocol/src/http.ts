@@ -56,7 +56,14 @@ export interface GitLogEntry {
   at: number;
   /** Branch and tag names pointing here, for the history rail. */
   refs: string[];
+  /**
+   * How far it has got: only here, on some remote, or in the main branch.
+   * What lazygit shows as a red, yellow or green hash.
+   */
+  reach: GitReach;
 }
+
+export type GitReach = "unpushed" | "pushed" | "merged";
 
 export interface GitBranch {
   name: string;

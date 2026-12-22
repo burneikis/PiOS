@@ -7,6 +7,7 @@ import type {
   GitBranches,
   GitFile,
   GitLogEntry,
+  GitReach,
   GitOperation,
   GitStash,
   GitStatus,
@@ -421,15 +422,22 @@ export async function gitDiff(
  * there is one, else a local main or master. Null on the base itself.
  */
 async function mergeBase(root: string): Promise<{ ref: string; sha: string } | null> {
-  const candidates: string[] = [];
-  const originHead = await git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).catch(() => "");
-  if (originHead.trim()) candidates.push(originHead.trim());
-  candidates.push("origin/main", "origin/master", "main", "master");
-  for (const ref of candidates) {
+  for (const ref of [...(await originHead(root)), "origin/main", "origin/master", "main", "master"]) {
     const sha = await git(root, ["merge-base", "HEAD", ref]).catch(() => "");
     if (sha.trim()) return { ref, sha: sha.trim() };
   }
   return null;
+}
+
+async function originHead(root: string): Promise<string[]> {
+  const ref = await git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).catch(() => "");
+  return ref.trim() ? [ref.trim()] : [];
+}
+
+/** The main branch as the remote has it. */
+async function mainRefs(root: string): Promise<string[]> {
+  const known = await git(root, ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/main", "refs/remotes/origin/master"]);
+  return [...new Set([...(await originHead(root)), ...known.split("\n").filter(Boolean)])];
 }
 
 function clampContext(value: number | undefined): number {
@@ -489,8 +497,24 @@ export async function gitLog(
     "--no-color",
     "--format=%h%x1f%s%x1f%an%x1f%at%x1f%D%x1e",
   ];
-  if (options.ref) args.push(checkRef(options.ref));
-  const out = await git(root, args).catch(() => "");
+  const ref = options.ref ? checkRef(options.ref) : "HEAD";
+  if (options.ref) args.push(ref);
+  const mains = await mainRefs(root);
+  // A filtered walk keeps the log's order, so nothing on this page can be
+  // missing from the first `skip + count` of it.
+  const without = async (exclude: string[]) => {
+    const page = ["rev-list", "--abbrev-commit", `--max-count=${skip + count}`, ref, "--not", ...exclude];
+    return new Set((await git(root, page).catch(() => "")).split("\n"));
+  };
+  const [out, unpushed, unmerged] = await Promise.all([
+    git(root, args).catch(() => ""),
+    without(["--remotes"]),
+    without(mains),
+  ]);
+  const reach = (sha: string): GitReach => {
+    if (unpushed.has(sha)) return "unpushed";
+    return mains.length === 0 || unmerged.has(sha) ? "pushed" : "merged";
+  };
 
   return out
     .split("\x1e")
@@ -504,6 +528,7 @@ export async function gitLog(
         author,
         at: Number(at) * 1000,
         refs: refs.split(", ").map((r) => r.replace(/^HEAD -> /, "")).filter(Boolean),
+        reach: reach(sha),
       };
     });
 }
