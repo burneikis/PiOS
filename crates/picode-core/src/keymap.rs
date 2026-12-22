@@ -872,6 +872,8 @@ mod tests {
         ] {
             assert_eq!(ks.feed(k("Alt-h"), &f), act("tab.prev"));
             assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
+            assert_eq!(ks.feed(k("Ctrl-Tab"), &f), act("tab.next"));
+            assert_eq!(ks.feed(k("Ctrl-Shift-Tab"), &f), act("tab.prev"));
             assert_eq!(ks.feed(k("Alt-j"), &f), act("session.next"));
             assert_eq!(ks.feed(k("Alt-k"), &f), act("session.prev"));
             for plain in ["H", "L", "J", "K"] {

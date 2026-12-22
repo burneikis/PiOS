@@ -14,6 +14,8 @@
 "Alt-k" = "session.prev"
 "Alt-h" = "tab.prev"
 "Alt-l" = "tab.next"
+"Ctrl-Tab" = "tab.next"
+"Ctrl-Shift-Tab" = "tab.prev"
 # Out of whatever is being typed in.
 "Ctrl-\\" = "keys.release"
 "Space n" = "session.new"
