@@ -56,3 +56,5 @@ each names where it lives.
 - **Slash commands.** pi reports only the ones it runs from a prompt; `apps/linux/src/commands.rs` runs picode's equals of the TUI's own, and refuses the rest rather than sending them to the model as text.
 - **Commit hashes** are coloured as in lazygit: red is only here, yellow (`needs`) is on a remote, green is in the remote's main branch. "Pushed" means on any remote, not just the upstream, so a branch without one is still answered. `3` again swaps Branches for Remotes.
 - **Alt-Up edits waiting prompts** as in pi's TUI: all of them come back to the composer as one, ahead of what is typed (`clear_queue`). pi returns text only, so the client puts back the images it sent.
+- **Selecting chat text** is our own (`apps/linux/src/ui/select.rs`): GTK selects within one label, and every paragraph is a row. Copies are the text as shown, not its markdown; `/copy` gives markdown.
+- **Hover** is one style, on what can be clicked and only that; key hints like `J K` stay plain.

@@ -6,6 +6,10 @@ use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEn
 
 use crate::theme::hex;
 
+/// Room inside inline code's background. Not a plain space, so that copying can
+/// tell it from the text.
+pub const CODE_PADDING: &str = "\u{2060}\u{a0}";
+
 #[derive(Debug, PartialEq)]
 pub struct Piece {
     pub quoted: bool,
@@ -61,7 +65,7 @@ impl Builder {
             Event::End(tag) => self.end(tag),
             Event::Text(t) | Event::Html(t) | Event::InlineHtml(t) => self.markup.push_str(&markup_escape_text(&t)),
             Event::Code(t) => self.markup.push_str(&format!(
-                "<span font_family=\"JetBrains Mono, monospace\" size=\"92%\" background=\"{}\"> {} </span>",
+                "<span font_family=\"JetBrains Mono, monospace\" size=\"92%\" background=\"{}\">{CODE_PADDING}{}{CODE_PADDING}</span>",
                 hex("raised"),
                 markup_escape_text(&t)
             )),

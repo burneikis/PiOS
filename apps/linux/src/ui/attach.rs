@@ -99,6 +99,7 @@ impl Attachments {
             }
         });
         picture.add_controller(click);
+        super::clickable(&picture);
         self.row.append(&picture);
         self.row.set_visible(true);
         self.images.borrow_mut().push((picture.upcast(), image));

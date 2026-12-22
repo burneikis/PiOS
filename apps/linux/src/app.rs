@@ -25,7 +25,7 @@ use crate::panel::{Panel, PanelCtx};
 use crate::commands::{self, Line, Native};
 use crate::theme;
 use crate::ui::{
-    self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
+    self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
     picker::Item, split::Side, split::Split, statusbar::StatusBar, whichkey::WhichKey,
 };
@@ -451,6 +451,7 @@ impl App {
                 }
             }
         });
+        self.wire_clicks();
         // Pane focus by click.
         for (root, target) in [
             (self.inbox.root.clone().upcast::<gtk::Widget>(), self.inbox.focus.clone().upcast::<gtk::Widget>()),
@@ -788,14 +789,14 @@ impl App {
             Some(r) => (r.cwd.clone(), r.branch.clone(), Some(mode_name(&r.mode))),
             None => (String::new(), None, None),
         };
-        let mut pills = vec![PillSpec { text: ui::tilde(&cwd), locked: true }];
+        let mut pills = vec![PillSpec { kind: PillKind::Folder, text: ui::tilde(&cwd), locked: true }];
         if let Some(b) = branch {
-            pills.push(PillSpec { text: b, locked: false });
+            pills.push(PillSpec { kind: PillKind::Branch, text: b, locked: false });
         }
         if let Some(mo) = mode {
-            pills.push(PillSpec { text: mo.into(), locked: true });
+            pills.push(PillSpec { kind: PillKind::Mode, text: mo.into(), locked: true });
         }
-        pills.push(PillSpec { text: format!("Model: {}", model.as_deref().unwrap_or("default")), locked: false });
+        pills.push(PillSpec { kind: PillKind::Model, text: format!("Model: {}", model.as_deref().unwrap_or("default")), locked: false });
         self.chat.composer.set_pills(&pills);
     }
 
@@ -1126,6 +1127,55 @@ impl App {
                 Err(e) => e,
             }));
         });
+    }
+
+    /// What the keyboard does, for the pointer.
+    fn wire_clicks(self: &Rc<Self>) {
+        let on_click = |w: &gtk::Box, f: Rc<dyn Fn(&Rc<App>)>| {
+            let app = self.weak();
+            ui::on_click(w, move || {
+                if let Some(a) = app.upgrade() {
+                    f(&a);
+                }
+            });
+        };
+        on_click(&self.host_pill, Rc::new(|a| a.show_hosts()));
+        on_click(&self.confirm.yes, Rc::new(|a| a.confirm.answer(true)));
+        on_click(&self.confirm.no, Rc::new(|a| a.confirm.answer(false)));
+        on_click(&self.chat.waiting, Rc::new(|a| a.edit_waiting()));
+        for (card, (mode, ..)) in self.newv.cards.iter().zip(ui::newsession::MODES) {
+            on_click(card, Rc::new(move |a| a.new_set_mode(mode.clone())));
+        }
+        let app = self.weak();
+        self.newv.composer.connect_pill(move |kind| {
+            if let Some(a) = app.upgrade() {
+                a.new_focus_pills(Some(kind as usize));
+                a.open_pill();
+            }
+        });
+        let app = self.weak();
+        self.chat.composer.connect_pill(move |kind| {
+            let Some(a) = app.upgrade() else { return };
+            match kind {
+                PillKind::Branch => {
+                    a.panel.show_tab("git");
+                    a.focus_pane(Pane::Panel);
+                }
+                PillKind::Model if !a.chat.composer.start_command("/model ") => {
+                    a.flash("Send or clear the prompt first, then pick a model");
+                }
+                _ => {}
+            }
+        });
+    }
+
+    pub fn copy_selection(&self) {
+        let text = self.chat.transcript.selection.text();
+        if text.is_empty() {
+            return self.flash("Select some text first");
+        }
+        self.window.clipboard().set_text(&text);
+        self.flash("Copied");
     }
 
     fn fetch_image(&self, name: String) {

@@ -4,9 +4,10 @@
 //! Rows are one block each (a paragraph, a code block, a tool line) so that
 //! streaming only re-lays-out the last small row (spike S1).
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk4 as gtk;
 use gtk::gio;
@@ -20,7 +21,8 @@ use super::ask::AskCard;
 use super::composer::Composer;
 use super::images::Images;
 use super::scroll::SmoothScroll;
-use super::{hbox, label, spacer, vbox};
+use super::select::{Selection, NOT_TEXT};
+use super::{clickable, hbox, label, spacer, vbox};
 use crate::markdown::{self, PieceKind};
 
 mod obj {
@@ -83,6 +85,7 @@ pub use obj::BlockObj;
 const CODE_LINES: usize = 24;
 const DETAIL_LINES: usize = 60;
 const LIST_INDENT: i32 = 20;
+const COPIED_SHOWN: Duration = Duration::from_millis(1500);
 const MAX_WAITING_SHOWN: usize = 5;
 
 fn expandable(b: &Block) -> bool {
@@ -207,9 +210,11 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
         BlockKind::Code { lang } => {
             let v = vbox(4);
             v.add_css_class("codeblock");
-            if let Some(lang) = lang.as_ref().filter(|l| !l.is_empty()) {
-                v.append(&mono_label(lang, &["code-lang"]));
-            }
+            let head = hbox(8);
+            head.append(&mono_label(lang.as_deref().unwrap_or(""), &["code-lang", NOT_TEXT]));
+            head.append(&spacer());
+            head.append(&copy_button(&b.text));
+            v.append(&head);
             let limit = if expanded { usize::MAX } else { CODE_LINES };
             let (t, more) = capped(&b.text, limit);
             let l = mono_label(&t, &["code"]);
@@ -217,7 +222,7 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
             l.set_wrap_mode(gtk::pango::WrapMode::Char);
             v.append(&l);
             if more > 0 {
-                v.append(&mono_label(&format!("\u{2026} {more} more lines (Enter or click)"), &["muted"]));
+                v.append(&mono_label(&format!("\u{2026} {more} more lines (Enter or click)"), &["muted", NOT_TEXT]));
             }
             v.upcast()
         }
@@ -225,7 +230,7 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
             let v = vbox(2);
             v.add_css_class("thinking");
             let head = hbox(8);
-            head.append(&label(if expanded { "\u{25be} thinking" } else { "\u{25b8} thinking" }, &["muted", "thinking-head"]));
+            head.append(&label(if expanded { "\u{25be} thinking" } else { "\u{25b8} thinking" }, &["muted", "thinking-head", NOT_TEXT]));
             if !expanded {
                 let first = b.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
                 let l = label(first, &["muted", "thinking-line"]);
@@ -264,7 +269,7 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
                     "tool-ok",
                 ),
             };
-            top.append(&mono_label(&txt, &[cls]));
+            top.append(&mono_label(&txt, &[cls, NOT_TEXT]));
             v.append(&top);
             if expanded {
                 if let Some(d) = detail.as_ref().filter(|d| !d.trim().is_empty()) {
@@ -291,13 +296,33 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
     }
 }
 
+/// Copies the whole block, folded or not.
+fn copy_button(code: &str) -> gtk::Button {
+    let button = gtk::Button::with_label("Copy");
+    button.add_css_class("copy-code");
+    button.set_focusable(false);
+    clickable(&button);
+    let code = code.to_string();
+    button.connect_clicked(move |b| {
+        b.clipboard().set_text(&code);
+        b.set_label("Copied");
+        let b = b.downgrade();
+        glib::timeout_add_local_once(COPIED_SHOWN, move || {
+            if let Some(b) = b.upgrade() {
+                b.set_label("Copy");
+            }
+        });
+    });
+    button
+}
+
 fn working_row() -> gtk::Box {
     let row = hbox(8);
     row.add_css_class("working");
     let spinner = gtk::Spinner::new();
     spinner.start();
     row.append(&spinner);
-    row.append(&label("Working\u{2026}", &["muted"]));
+    row.append(&label("Working\u{2026}", &["muted", NOT_TEXT]));
     row
 }
 
@@ -313,6 +338,7 @@ pub struct Transcript {
     expanded: Rc<RefCell<HashSet<String>>>,
     items: Rc<RefCell<Vec<glib::WeakRef<gtk::ListItem>>>>,
     pub images: Images,
+    pub selection: Selection,
 }
 
 fn toggle_item(expanded: &Rc<RefCell<HashSet<String>>>, li: &gtk::ListItem) {
@@ -336,6 +362,8 @@ impl Transcript {
         let expanded: Rc<RefCell<HashSet<String>>> = Rc::default();
         let items: Rc<RefCell<Vec<glib::WeakRef<gtk::ListItem>>>> = Rc::default();
         let images = Images::default();
+        // Rows are drawn by the factory, which the list, and so the selection, needs first.
+        let selection: Rc<OnceCell<Selection>> = Rc::default();
         let factory = gtk::SignalListItemFactory::new();
         {
             let (expanded, items) = (expanded.clone(), items.clone());
@@ -356,13 +384,14 @@ impl Transcript {
             });
         }
         {
-            let (expanded, images) = (expanded.clone(), images.clone());
+            let (expanded, images, selection) = (expanded.clone(), images.clone(), selection.clone());
             factory.connect_bind(move |_, o| {
                 let li = o.downcast_ref::<gtk::ListItem>().unwrap();
                 let Some(obj) = li.item().and_downcast::<BlockObj>() else { return };
                 let holder = li.child().and_downcast::<gtk::Box>().unwrap();
                 let draw = {
                     let (holder, obj, expanded, images) = (holder.clone(), obj.clone(), expanded.clone(), images.clone());
+                    let selection = selection.clone();
                     move || {
                         while let Some(c) = holder.first_child() {
                             holder.remove(&c);
@@ -370,14 +399,20 @@ impl Transcript {
                         let Some(b) = obj.block() else {
                             holder.append(&working_row());
                             holder.remove_css_class("expandable");
+                            holder.set_cursor(None);
                             return;
                         };
                         let open = expanded.borrow().contains(&b.id);
                         holder.append(&build(&b, open, &images));
                         if expandable(&b) {
                             holder.add_css_class("expandable");
+                            holder.set_cursor_from_name(Some("pointer"));
                         } else {
                             holder.remove_css_class("expandable");
+                            holder.set_cursor_from_name(Some("text"));
+                        }
+                        if let Some(s) = selection.get().filter(|s| !s.is_empty()) {
+                            s.paint();
                         }
                     }
                 };
@@ -415,6 +450,15 @@ impl Transcript {
             let f = follow.clone();
             scroll.connect_start(move |to_bottom| f.set(to_bottom));
         }
+        let shown = {
+            let (store, expanded, images) = (store.clone(), expanded.clone(), images.clone());
+            move |row: usize| {
+                let b = store.item(row as u32).and_downcast::<BlockObj>()?.block()?;
+                let open = expanded.borrow().contains(&b.id);
+                (!matches!(b.kind, BlockKind::Image { .. })).then(|| build(&b, open, &images))
+            }
+        };
+        let selection = selection.get_or_init(|| Selection::new(&list, items.clone(), scroll.clone(), shown)).clone();
         let adj = scroller.vadjustment();
         {
             // The list re-estimates its height while rows get measured, which
@@ -433,8 +477,9 @@ impl Transcript {
         }
         {
             let (f, p, a, s) = (follow.clone(), programmatic.clone(), adj.clone(), scroll.clone());
+            let sel = selection.clone();
             scroller.add_tick_callback(move |_, _| {
-                if f.get() && !s.is_moving() {
+                if f.get() && !s.is_moving() && !sel.is_dragging() {
                     let target = (a.upper() - a.page_size()).max(0.0);
                     if (a.value() - target).abs() > 0.5 {
                         p.set(true);
@@ -445,7 +490,7 @@ impl Transcript {
                 glib::ControlFlow::Continue
             });
         }
-        Transcript { scroller, scroll, list, store, tail, follow, programmatic, expanded, items, images }
+        Transcript { scroller, scroll, list, store, tail, follow, programmatic, expanded, items, images, selection }
     }
 
     pub fn image_loaded(&self, name: &str, texture: Option<gtk::gdk::Texture>) {
@@ -502,6 +547,7 @@ impl Transcript {
         }
         let fresh: Vec<BlockObj> = blocks[p..blocks.len() - s].iter().cloned().map(BlockObj::new).collect();
         if old - p - s > 0 || !fresh.is_empty() {
+            self.selection.rows_changed(p, old - p - s, fresh.len());
             self.store.splice(p as u32, (old - p - s) as u32, &fresh);
         }
     }
@@ -509,6 +555,7 @@ impl Transcript {
     pub fn reset(&self) {
         self.scroll.cancel();
         self.images.forget_failures();
+        self.selection.clear();
         self.store.remove_all();
         self.expanded.borrow_mut().clear();
         self.follow.set(true);
@@ -559,7 +606,7 @@ pub struct ChatView {
     title: gtk::Label,
     sub: gtk::Label,
     pub transcript: Transcript,
-    waiting: gtk::Box,
+    pub waiting: gtk::Box,
     shown_waiting: RefCell<Vec<WaitingPrompt>>,
     pub ask: Rc<AskCard>,
     pub composer: Composer,
@@ -592,6 +639,7 @@ impl ChatView {
         let transcript = Transcript::new();
         let waiting = vbox(4);
         waiting.add_css_class("waiting");
+        clickable(&waiting);
         waiting.set_visible(false);
         let ask = AskCard::new();
         let composer = Composer::new();

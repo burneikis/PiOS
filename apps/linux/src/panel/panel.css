@@ -28,6 +28,8 @@
 .git-box-title { color: @text2; font-weight: 600; font-size: 12.5px; padding: 0 6px 4px 6px; }
 .git-box.focused .git-box-title { color: @text; }
 .git-list, .git-list row { background: transparent; }
+.git-list row:hover { background-image: linear-gradient(alpha(@text, 0.07), alpha(@text, 0.07)); }
+.addr-entry:hover, .commit-entry:hover { border-color: @muted; }
 .git-list row { padding: 1px 6px; border-radius: 4px; min-height: 0; }
 .git-list row:selected { background: transparent; color: @text; }
 .git-box.focused .git-list row:selected { background: @sel; }

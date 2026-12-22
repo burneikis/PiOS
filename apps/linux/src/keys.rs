@@ -365,6 +365,14 @@ impl App {
                 self.edit_waiting();
                 true
             }
+            "chat.copy" => {
+                self.copy_selection();
+                true
+            }
+            "chat.abort" if !self.chat.transcript.selection.is_empty() => {
+                self.chat.transcript.selection.clear();
+                true
+            }
             "chat.abort" => {
                 self.abort_run();
                 true

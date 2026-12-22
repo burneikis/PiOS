@@ -373,6 +373,8 @@ impl GitTab {
             list.add_css_class("git-list");
             list.set_selection_mode(if i == 0 { gtk::SelectionMode::None } else { gtk::SelectionMode::Single });
             list.set_focusable(false);
+            // Nothing to pick in the status box, so its rows don't light up.
+            list.set_can_target(i != 0);
             list.set_activate_on_single_click(false);
             let sw = gtk::ScrolledWindow::new();
             sw.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);

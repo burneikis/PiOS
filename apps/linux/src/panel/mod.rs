@@ -257,6 +257,7 @@ impl Panel {
             let (p, k) = (self.clone(), kind.clone());
             click.connect_pressed(move |_, _, _, _| p.show_tab(&k));
             l.add_controller(click);
+            crate::ui::clickable(&l);
             i.tab_strip.append(&l);
         }
     }

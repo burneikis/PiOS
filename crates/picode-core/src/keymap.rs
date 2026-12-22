@@ -167,6 +167,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("composer.focus", "write a prompt"),
     ("chat.abort", "abort run"),
     ("queue.edit", "edit waiting prompts"),
+    ("chat.copy", "copy selected text"),
     ("mode.normal", "normal mode"),
     ("mode.full", "full mode"),
     ("mode.plain", "plain mode"),

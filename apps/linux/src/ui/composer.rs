@@ -15,7 +15,7 @@ use picode_core::client::PromptImage;
 
 use super::attach::Attachments;
 use super::complete::Completions;
-use super::{hbox, label, vbox};
+use super::{hbox, label, on_click, vbox};
 
 /// What Escape means to the composer right now.
 #[derive(Clone, Copy, PartialEq)]
@@ -26,7 +26,18 @@ pub enum Escape {
     Leave,
 }
 
+/// In the order the new-session row has them.
+#[derive(Clone, Copy, PartialEq)]
+pub enum PillKind {
+    Folder,
+    Branch,
+    Mode,
+    Model,
+}
+
+#[derive(Clone, PartialEq)]
 pub struct PillSpec {
+    pub kind: PillKind,
     pub text: String,
     pub locked: bool,
 }
@@ -43,6 +54,7 @@ pub struct Draft {
 }
 
 type SendCb = Rc<RefCell<Option<Rc<dyn Fn(Draft, SendKey)>>>>;
+type PillCb = Rc<RefCell<Option<Rc<dyn Fn(PillKind)>>>>;
 type TabCb = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 pub struct Composer {
@@ -54,6 +66,8 @@ pub struct Composer {
     typing: Rc<Cell<bool>>,
     on_vim_status: Rc<RefCell<Box<dyn Fn()>>>,
     pills: gtk::Box,
+    shown_pills: RefCell<Vec<PillSpec>>,
+    on_pill: PillCb,
     on_send: SendCb,
     on_tab: TabCb,
     attachments: Attachments,
@@ -191,7 +205,7 @@ impl Composer {
         let vim_keys = gtk::EventControllerKey::new();
         vim_keys.set_im_context(Some(&vim));
         view.add_controller(vim_keys.clone());
-        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, on_send, on_tab, attachments, completions };
+        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, shown_pills: RefCell::default(), on_pill: Rc::default(), on_send, on_tab, attachments, completions };
         composer.start_typing();
         composer
     }
@@ -228,7 +242,26 @@ impl Composer {
         b.text(&b.start_iter(), &b.end_iter(), false).to_string()
     }
 
+    pub fn connect_pill(&self, f: impl Fn(PillKind) + 'static) {
+        *self.on_pill.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// Starts a command in an empty composer; false when there is text in the way.
+    pub fn start_command(&self, command: &str) -> bool {
+        let empty = self.view.buffer().char_count() == 0;
+        self.grab();
+        if empty {
+            self.view.buffer().insert_at_cursor(command);
+        }
+        empty
+    }
+
     pub fn set_pills(&self, specs: &[PillSpec]) {
+        // Rebuilding under the pointer would drop its hover and half a click.
+        if *self.shown_pills.borrow() == specs {
+            return;
+        }
+        *self.shown_pills.borrow_mut() = specs.to_vec();
         while let Some(c) = self.pills.first_child() {
             self.pills.remove(&c);
         }
@@ -247,6 +280,15 @@ impl Composer {
             l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
             l.set_max_width_chars(26);
             p.append(&l);
+            if !s.locked {
+                let (cb, kind) = (self.on_pill.clone(), s.kind);
+                on_click(&p, move || {
+                    let f = cb.borrow().clone();
+                    if let Some(f) = f {
+                        f(kind);
+                    }
+                });
+            }
             self.pills.append(&p);
         }
     }

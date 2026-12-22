@@ -135,6 +135,7 @@ impl HostsView {
             }
         });
         row.add_controller(click);
+        super::clickable(&row);
         let _ = pos;
         row
     }

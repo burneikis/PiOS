@@ -48,6 +48,7 @@ fn icon_button(icon: &str, tip: &str) -> gtk::Button {
     b.add_css_class("nav-btn");
     b.set_tooltip_text(Some(tip));
     b.set_focusable(false);
+    crate::ui::clickable(&b);
     b
 }
 

@@ -229,6 +229,7 @@ impl Completions {
                 me.accept();
             });
             row.add_controller(click);
+            super::clickable(&row);
             self.root.append(&row);
         }
         if choices.len() > MAX_ROWS {

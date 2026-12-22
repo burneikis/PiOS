@@ -193,6 +193,7 @@ impl InboxView {
             }
         });
         row.add_controller(click);
+        super::clickable(&row);
         row
     }
 

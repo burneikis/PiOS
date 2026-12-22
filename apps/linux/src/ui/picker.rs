@@ -114,6 +114,21 @@ impl Picker {
             gtk::glib::Propagation::Stop
         });
         entry.add_controller(keys);
+        let click = gtk::GestureClick::new();
+        let (st, list, root) = (self.st.clone(), self.list.clone(), self.root.clone());
+        click.connect_released(move |_, _, x, y| {
+            let Some(mut row) = list.pick(x, y, gtk::PickFlags::DEFAULT) else { return };
+            while row.parent().is_some_and(|p| &p != list.upcast_ref::<gtk::Widget>()) {
+                row = row.parent().expect("checked above");
+            }
+            let index = std::iter::successors(row.prev_sibling(), |r| r.prev_sibling()).count();
+            if index < st.borrow().shown.len() {
+                st.borrow_mut().cursor = index;
+                pick(&st);
+                root.set_visible(false);
+            }
+        });
+        self.list.add_controller(click);
     }
 
     pub fn open(&self, title: &str, items: Vec<Item>, on_pick: impl Fn(Item) + 'static) {
@@ -199,6 +214,7 @@ fn refilter(st: &Rc<RefCell<State>>, list: &gtk::Box, scroll: &SmoothScroll, q: 
             let it = &s.items[*i];
             let row = hbox(10);
             row.add_css_class("picker-row");
+            super::clickable(&row);
             let l = label(&it.label, &["picker-label"]);
             l.set_hexpand(true);
             l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);

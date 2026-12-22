@@ -9,6 +9,8 @@ use super::{hbox, label, vbox};
 
 pub struct Confirm {
     pub root: gtk::Box,
+    pub yes: gtk::Box,
+    pub no: gtk::Box,
     text: gtk::Label,
     cb: RefCell<Option<Box<dyn FnOnce(bool)>>>,
 }
@@ -23,7 +25,7 @@ impl Confirm {
         let text = label("", &["confirm-text"]);
         text.set_wrap(true);
         text.set_max_width_chars(48);
-        let hints = hbox(18);
+        let hints = hbox(8);
         let yes = hbox(6);
         yes.append(&label("y", &["kbd"]));
         yes.append(&label("confirm", &["muted"]));
@@ -34,7 +36,10 @@ impl Confirm {
         hints.append(&no);
         root.append(&text);
         root.append(&hints);
-        Confirm { root, text, cb: RefCell::new(None) }
+        for choice in [&yes, &no] {
+            choice.add_css_class("confirm-choice");
+        }
+        Confirm { root, yes, no, text, cb: RefCell::new(None) }
     }
 
     pub fn ask(&self, msg: &str, cb: Box<dyn FnOnce(bool)>) {

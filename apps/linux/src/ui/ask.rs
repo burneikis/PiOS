@@ -150,9 +150,7 @@ impl AskCard {
         if marked {
             r.append(&label("\u{2713}", &["muted"]));
         }
-        let g = gtk::GestureClick::new();
-        g.connect_released(move |_, _, _, _| on());
-        r.add_controller(g);
+        super::on_click(&r, on);
         r
     }
 

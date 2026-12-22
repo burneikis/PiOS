@@ -14,6 +14,7 @@ pub mod inbox;
 pub mod newsession;
 pub mod picker;
 pub mod scroll;
+pub mod select;
 pub mod split;
 pub mod statusbar;
 pub mod whichkey;
@@ -43,6 +44,19 @@ pub fn spacer() -> gtk::Box {
     let b = hbox(0);
     b.set_hexpand(true);
     b
+}
+
+/// Marks a widget as something to click: the pointer and the hover style.
+pub fn clickable(w: &impl IsA<gtk::Widget>) {
+    w.add_css_class("clickable");
+    w.set_cursor_from_name(Some("pointer"));
+}
+
+pub fn on_click(w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
+    clickable(w);
+    let click = gtk::GestureClick::new();
+    click.connect_released(move |_, _, _, _| f());
+    w.add_controller(click);
 }
 
 /// A small keycap, as in the mockups ("Space h", "J K").

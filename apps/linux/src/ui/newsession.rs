@@ -6,7 +6,7 @@ use gtk4 as gtk;
 use gtk::prelude::*;
 use picode_protocol::SessionMode;
 
-use super::composer::{Composer, PillSpec};
+use super::composer::{Composer, PillKind, PillSpec};
 use super::picker::Picker;
 use super::{label, tilde, vbox, hbox};
 
@@ -30,7 +30,7 @@ pub struct NewView {
     pub root: gtk::Overlay,
     pub focus: gtk::Box,
     title: gtk::Label,
-    cards: Vec<gtk::Box>,
+    pub cards: Vec<gtk::Box>,
     pub composer: Composer,
     pub picker: Picker,
     pub st: RefCell<NewState>,
@@ -127,10 +127,10 @@ impl NewView {
             }
         }
         let specs = [
-            PillSpec { text: tilde(&s.folder), locked: false },
-            PillSpec { text: String::new(), locked: false },
-            PillSpec { text: MODES[sel].1.into(), locked: false },
-            PillSpec { text: "Model: default".into(), locked: false },
+            PillSpec { kind: PillKind::Folder, text: tilde(&s.folder), locked: false },
+            PillSpec { kind: PillKind::Branch, text: String::new(), locked: false },
+            PillSpec { kind: PillKind::Mode, text: MODES[sel].1.into(), locked: false },
+            PillSpec { kind: PillKind::Model, text: "Model: default".into(), locked: false },
         ];
         let pill = s.pill;
         drop(s);

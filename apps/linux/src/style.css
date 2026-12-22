@@ -24,6 +24,13 @@ listview > row { padding: 0; margin: 0; }
 listview > row:hover, listview > row:selected, listview > row:focus { background: transparent; outline: none; }
 *:focus { outline: none; }
 
+/* Drawn over whatever colour a widget has, so a selected row lights up too. */
+.clickable:hover, .expandable:hover .toolrow, .expandable:hover .codeblock, .expandable:hover .thinking {
+  background-image: linear-gradient(alpha(@text, 0.07), alpha(@text, 0.07));
+}
+.clickable:active { background-image: linear-gradient(alpha(@text, 0.13), alpha(@text, 0.13)); }
+paned > separator:hover { background-color: @accent; }
+
 /* top bar and status bar */
 .topbar { background-color: @bg; border-bottom: 1px solid @line; min-height: 43px; padding: 0 14px; }
 .logo { font-weight: 600; }
@@ -92,6 +99,7 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .bubble { background-color: @raised; border-radius: 8px; padding: 10px 14px; }
 .assistant { line-height: 1.45; color: @reply; }
 .blockrow link { color: @accent; text-decoration: underline; }
+.blockrow link:hover { color: @text; }
 .md-quote { border-left: 2px solid @line2; padding-left: 12px; }
 .md-quote label { color: @text2; }
 .md-table { border: 1px solid @line; border-radius: 6px; }
@@ -101,6 +109,9 @@ listview > row:hover, listview > row:selected, listview > row:focus { background
 .md-rule { background-color: @line2; margin: 6px 0; }
 .codeblock { background-color: @surface; border-radius: 6px; padding: 8px 12px; }
 .code { color: @code; }
+.copy-code { min-height: 0; min-width: 0; padding: 1px 8px; border: 1px solid @line2; border-radius: 4px; background-color: @bg; background-image: none; box-shadow: none; }
+.copy-code label { color: @muted; font-size: 11px; }
+.copy-code:hover label { color: @text; }
 .code-lang { color: @muted; font-size: 10px; }
 label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .thinking-head { font-style: italic; }
@@ -115,16 +126,18 @@ label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .tool-error { color: @danger; }
 .tool-detail { color: @aside; margin-top: 6px; padding-top: 6px; border-top: 1px solid @line; }
 .working spinner { color: @accent; min-width: 14px; min-height: 14px; }
-.waiting { padding: 6px 20px 2px 20px; }
+.waiting { margin: 4px 14px 0 14px; padding: 4px 6px; border-radius: 6px; }
 .waiting-hint { font-size: 11px; }
 .notice { color: @muted; font-size: 12px; font-style: italic; }
 .notice-error { color: @danger; }
 
 /* composer + pills */
 .composer { margin: 8px 20px 16px 20px; padding: 10px 12px 8px 12px; background-color: @surface; border: 1px solid @line2; border-radius: 8px; }
+.composer:hover, .ask-entry:hover, .ask-text-wrap:hover { border-color: @muted; }
 .composer-text, .composer-text text { background: transparent; color: @text; caret-color: @text; }
 .inline-image { border: 1px solid @line2; border-radius: 6px; background-color: @surface; }
 .thumbnail { border: 1px solid @line2; border-radius: 6px; }
+.inline-image:hover, .thumbnail:hover { border-color: @accent; }
 .completions { border-bottom: 1px solid @line2; padding-bottom: 6px; }
 .completion { padding: 3px 8px; border-radius: 4px; color: @text2; }
 .completion.cursor { background-color: @raised; color: @text; }
@@ -139,7 +152,7 @@ label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .ask-head { font-weight: 600; font-size: 12px; }
 .ask-title { font-size: 14px; font-weight: 500; margin: 2px 0 4px 0; }
 .ask-option { padding: 10px 12px; border: 1px solid @line2; border-radius: 6px; background-color: @surface; }
-.ask-option:hover { border-color: @gutter; }
+.ask-option:hover, .mode-card:hover, .pill.clickable:hover, .host-pill:hover { border-color: @muted; }
 .ask-option.picked { border-color: @accent; background-color: @accent_soft; }
 .ask-key { color: @muted; min-width: 14px; }
 .ask-hint { font-size: 12px; margin-top: 2px; }
@@ -154,6 +167,7 @@ label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .wk-group { color: @text; font-weight: 600; }
 .confirm { padding: 18px 22px; }
 .confirm-text { font-size: 14px; }
+.confirm-choice { padding: 5px 10px; border-radius: 6px; border: 1px solid @line2; }
 .help { padding: 18px 22px; }
 .help-title { font-size: 16px; font-weight: 600; }
 .help-ctx { color: @text2; font-weight: 700; font-size: 11px; letter-spacing: 1px; margin-bottom: 4px; }
@@ -162,7 +176,7 @@ label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .picker-head { padding: 10px 14px; border-bottom: 1px solid @line; }
 .picker-entry, .picker-entry text { background: transparent; border: 0; box-shadow: none; color: @text; caret-color: @text; padding: 0; min-height: 18px; }
 .picker-row { padding: 7px 14px; }
-.picker-row.cursor { background-color: @sel; }
+.picker-row.cursor { background-color: @raised; }
 .picker-label { color: @text; }
 
 /* new session */
