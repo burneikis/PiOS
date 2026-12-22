@@ -27,6 +27,8 @@ use picode_core::theme::Theme;
 use picode_protocol::{PanelLayout, PanelTab};
 use viewer::{TabEvent, Viewer};
 
+use crate::ui::scroll::SmoothScroll;
+
 pub struct PanelCtx {
     pub client: Arc<Client>,
     pub session_id: String,
@@ -578,6 +580,14 @@ impl Panel {
             }
             _ => self.active_viewer().map_or(Mode::Normal, |v| v.mode()),
         }
+    }
+
+    /// What the line keys scroll in the active tab, if they scroll there.
+    pub fn line_scroll(&self) -> Option<SmoothScroll> {
+        if let Some(viewer) = self.active_viewer() {
+            return Some(viewer.scroll());
+        }
+        if self.active_kind().as_deref() == Some("git") { self.inner.git.line_scroll() } else { None }
     }
 
     pub fn handle_action(&self, action: &str) -> bool {

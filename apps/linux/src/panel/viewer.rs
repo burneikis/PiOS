@@ -25,7 +25,6 @@ pub const KINDS: [&str; 5] = ["markdown", "file", "diff", "image", "output"];
 
 /// Every paragraph is a widget; past this a document is shown as its source.
 const MAX_DOCUMENT_BLOCKS: usize = 1500;
-const LINES_PER_KEY: f64 = 3.0;
 
 #[derive(Deserialize)]
 struct Item {
@@ -457,17 +456,21 @@ impl Viewer {
         *self.inner.theme.borrow_mut() = Some(theme.clone());
     }
 
+    pub fn scroll(&self) -> SmoothScroll {
+        let i = &self.inner;
+        if self.shows("document") {
+            return i.document_scroll.clone();
+        }
+        i.editor.borrow().as_ref().map_or(&i.code, EditorView::code).scroll.clone()
+    }
+
     pub fn handle_action(&self, action: &str) -> bool {
         let i = &self.inner;
-        let editor = i.editor.borrow().clone();
-        let code = editor.as_ref().map_or(&i.code, EditorView::code);
-        let scroll = if self.shows("document") { &i.document_scroll } else { &code.scroll };
+        let scroll = self.scroll();
         match action {
             "editor.line_down" => return self.key(&alt("j")),
             "editor.line_up" => return self.key(&alt("k")),
             "view.edit" => self.open_file(&i.path.text()),
-            "list.down" => self.scroll_lines(LINES_PER_KEY),
-            "list.up" => self.scroll_lines(-LINES_PER_KEY),
             "list.half_down" => scroll.half_page(true),
             "list.half_up" => scroll.half_page(false),
             "list.top" => scroll.top(),
@@ -482,18 +485,6 @@ impl Viewer {
 
     fn shows(&self, page: &str) -> bool {
         self.inner.stack.visible_child_name().as_deref() == Some(page)
-    }
-
-    fn scroll_lines(&self, lines: f64) {
-        let i = &self.inner;
-        if self.shows("document") {
-            i.document_scroll.by(lines * i.document_scroller.vadjustment().step_increment().max(16.0));
-        } else {
-            match i.editor.borrow().as_ref() {
-                Some(editor) => editor.code().scroll_lines(lines),
-                None => i.code.scroll_lines(lines),
-            }
-        }
     }
 
     /// The selection, or everything there is without one.

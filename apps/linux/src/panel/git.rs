@@ -1078,6 +1078,11 @@ impl GitTab {
 
     // ---- actions ----
 
+    /// The diff's, while it has the keys; elsewhere they move a selection.
+    pub fn line_scroll(&self) -> Option<SmoothScroll> {
+        self.inner.diff_focus.get().then(|| self.inner.diff.scroll.clone())
+    }
+
     pub fn handle_action(&self, a: &str) -> bool {
         let i = &self.inner;
         let dfocus = i.diff_focus.get();
@@ -1088,8 +1093,6 @@ impl GitTab {
             "git.branches" => self.set_focus(2),
             "git.commits" => self.set_focus(3),
             "git.stash" => self.set_focus(4),
-            "list.down" if dfocus => i.diff.scroll_lines(3.0),
-            "list.up" if dfocus => i.diff.scroll_lines(-3.0),
             "list.half_down" if dfocus => i.diff.scroll.half_page(true),
             "list.half_up" if dfocus => i.diff.scroll.half_page(false),
             "list.top" if dfocus => i.diff.scroll.top(),

@@ -15,6 +15,7 @@ use picode_protocol::SessionMode;
 
 use crate::app::{App, Pane, View};
 use crate::ui::composer::Escape;
+use crate::ui::scroll::SmoothScroll;
 
 pub fn install(app: &Rc<App>) {
     let c = gtk::EventControllerKey::new();
@@ -30,14 +31,18 @@ pub fn install(app: &Rc<App>) {
     let weak = Rc::downgrade(app);
     c.connect_key_released(move |_, _, keycode, _| {
         if let Some(app) = weak.upgrade() {
-            app.chat.transcript.scroll.release(keycode);
+            if let Some(scroll) = app.held_scroll.borrow().as_ref() {
+                scroll.release(keycode);
+            }
         }
     });
     // The release of a key held while the window loses focus goes elsewhere.
     let weak = Rc::downgrade(app);
     app.window.connect_is_active_notify(move |_| {
         if let Some(app) = weak.upgrade() {
-            app.chat.transcript.scroll.release_any();
+            if let Some(scroll) = app.held_scroll.borrow().as_ref() {
+                scroll.release_any();
+            }
         }
     });
     app.window.add_controller(c);
@@ -238,8 +243,14 @@ impl App {
     }
 
     pub fn run_action(self: &Rc<Self>, action: &str, pane: Pane) -> bool {
-        if pane == Pane::Panel && self.panel.handle_action(action) {
-            return true;
+        if pane == Pane::Panel {
+            if let ("list.down" | "list.up", Some(scroll)) = (action, self.panel.line_scroll()) {
+                self.hold_scroll(&scroll, action == "list.down");
+                return true;
+            }
+            if self.panel.handle_action(action) {
+                return true;
+            }
         }
         let view = self.view();
         match action {
@@ -473,6 +484,14 @@ impl App {
         }
     }
 
+    fn hold_scroll(&self, scroll: &SmoothScroll, down: bool) {
+        let before = self.held_scroll.replace(Some(scroll.clone()));
+        if let Some(other) = before.filter(|b| !b.is(scroll)) {
+            other.release_any();
+        }
+        scroll.hold(down, self.pressed_keycode.get());
+    }
+
     fn list_action(&self, action: &str, pane: Pane) {
         let step = match action {
             "list.down" => 1,
@@ -495,8 +514,8 @@ impl App {
             Pane::Chat => {
                 let t = &self.chat.transcript.scroll;
                 match action {
-                    "list.down" => t.hold(true, self.pressed_keycode.get()),
-                    "list.up" => t.hold(false, self.pressed_keycode.get()),
+                    "list.down" => self.hold_scroll(t, true),
+                    "list.up" => self.hold_scroll(t, false),
                     "list.top" => t.top(),
                     "list.bottom" => t.bottom(),
                     "list.half_down" => t.half_page(true),

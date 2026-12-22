@@ -108,7 +108,8 @@ impl Panel {
 - **Viewer tabs** (`panel/viewer.rs`, context `panel.view`). One per item the
   daemon keeps: markdown drawn with the chat's own rows, files and tool output
   in `panel/code_view.rs` (shared with the git tab's diff), diffs, images.
-  j k d u gg G scroll, `]g` `[g` changes, `y` copies the selection or
+  j k d u gg G scroll (held, j and k follow the key itself as in the chat:
+  `App::hold_scroll`), `]g` `[g` changes, `y` copies the selection or
   everything, `x` closes. `Panel::update_layout` merges a layout the daemon
   changed under an open session.
 - **Editor** (`panel/editor.rs`, context `panel.editor`). A file tab is

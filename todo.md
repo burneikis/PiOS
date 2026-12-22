@@ -12,7 +12,6 @@
  - done -> resolved, not idle
  - are there some threads that we never need to pay attention to in the sidebar? maybe keep them seperate/auto-resolve?
  - check how we handle subagent thread/session statuses, they are always under the parent prob?
- - fix jk slowed scroll start, no buffer, just start scrolling, no key-repeat delay
  - new session open flow, open from current dir, unless changed, make easier for keyboard use, rather than requiring naving, just pop questions for settings quickly with sane defaults
  - sometimes git side panel doesnt live update annoyingly and I have to reopen the tab
 

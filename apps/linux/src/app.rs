@@ -24,6 +24,7 @@ use serde_json::json;
 use crate::panel::{Panel, PanelCtx};
 use crate::commands::{self, Line, Native};
 use crate::theme;
+use crate::ui::scroll::SmoothScroll;
 use crate::ui::{
     self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
@@ -119,6 +120,8 @@ pub struct App {
     pub pending_keys: RefCell<Option<(Vec<Key>, Vec<WhichKeyEntry>)>>,
     pub which_gen: Cell<u64>,
     pub pressed_keycode: Cell<u32>,
+    /// What a line key set moving, to stop when it is let go.
+    pub held_scroll: RefCell<Option<SmoothScroll>>,
     /// Quitting was confirmed.
     leaving: Cell<bool>,
     pub themes: RefCell<ThemeSet>,
@@ -280,6 +283,7 @@ impl App {
             pending_keys: RefCell::new(None),
             which_gen: Cell::new(0),
             pressed_keycode: Cell::new(0),
+            held_scroll: RefCell::default(),
             leaving: Cell::new(false),
             themes: RefCell::new(themes),
             hosts,

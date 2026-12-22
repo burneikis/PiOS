@@ -15,10 +15,10 @@ const MAX_FRAME_SECS: f64 = 1.0 / 30.0;
 /// Further than this is jumped, so `gg` in a long chat needn't lay out every row.
 const MAX_GLIDE_PAGES: f64 = 2.0;
 const VIEW_MARGIN: f64 = 8.0;
-/// What a tapped line key scrolls, however long the tap up to `TAP_SECS`.
+/// The least a line key scrolls, however short the tap.
 const LINE_PX: f64 = 56.0;
+/// Let go within this, a line key stops where it is instead of running out.
 const TAP_SECS: f64 = 0.15;
-const SPEED_UP_SECS: f64 = 0.1;
 const HELD_PX_PER_SEC: f64 = 1800.0;
 
 /// Distances are what is left to go, not a position: a list view moves its own
@@ -46,26 +46,17 @@ impl Hold {
         if self.down { 1.0 } else { -1.0 }
     }
 
-    fn speed(&self) -> f64 {
-        let tap = LINE_PX / TAP_SECS;
-        tap + (HELD_PX_PER_SEC - tap) * ((self.secs - TAP_SECS) / SPEED_UP_SECS).clamp(0.0, 1.0)
-    }
-
     /// Pixels since the key went down, without direction.
     fn travelled(&self) -> f64 {
-        let tap = LINE_PX / TAP_SECS;
-        let speeding = (self.secs - TAP_SECS).clamp(0.0, SPEED_UP_SECS);
-        let full = (self.secs - TAP_SECS - SPEED_UP_SECS).max(0.0);
-        let gained = (HELD_PX_PER_SEC - tap) * speeding * speeding / (2.0 * SPEED_UP_SECS);
-        tap * (self.secs - full) + gained + HELD_PX_PER_SEC * full
+        HELD_PX_PER_SEC * self.secs
     }
 
-    /// A tap finishes its line; a hold runs out from the speed it had.
+    /// A tap finishes its line, if it hasn't yet; a hold runs out from its speed.
     fn left_after_release(&self) -> f64 {
         if self.secs <= TAP_SECS {
-            self.owed + self.direction() * (LINE_PX - self.travelled().round())
+            self.owed + self.direction() * (LINE_PX - self.travelled().round()).max(0.0)
         } else {
-            self.direction() * (self.speed() * TIME_CONSTANT_SECS).round()
+            self.direction() * (HELD_PX_PER_SEC * TIME_CONSTANT_SECS).round()
         }
     }
 }
@@ -148,6 +139,10 @@ impl SmoothScroll {
     /// Called as a scroll starts, with whether it ends at the bottom.
     pub fn connect_start(&self, f: impl Fn(bool) + 'static) {
         *self.motion.on_start.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn is(&self, other: &SmoothScroll) -> bool {
+        Rc::ptr_eq(&self.motion, &other.motion)
     }
 
     pub fn is_moving(&self) -> bool {
@@ -311,15 +306,15 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_is_one_line_and_a_hold_is_soon_at_full_speed() {
+    fn a_line_key_is_at_full_speed_at_once_and_a_tap_is_at_least_a_line() {
         let hold = |secs, down| Hold { keycode: 1, down, secs, owed: 0.0 };
-        for secs in [0.0, 0.05, 0.1, TAP_SECS] {
+        assert_eq!(hold(0.05, true).travelled(), HELD_PX_PER_SEC * 0.05);
+        for secs in [0.0, 0.01, 0.03] {
             let h = hold(secs, false);
             assert_eq!(h.left_after_release() - h.travelled().round(), -LINE_PX);
         }
-        let full = TAP_SECS + SPEED_UP_SECS;
-        assert_eq!(hold(full, true).speed(), HELD_PX_PER_SEC);
-        assert!((hold(full + 1.0, true).travelled() - hold(full, true).travelled() - HELD_PX_PER_SEC).abs() < 1e-6);
+        assert_eq!(hold(TAP_SECS, true).left_after_release(), 0.0, "past its line already");
+        assert!(hold(TAP_SECS + 0.01, true).left_after_release() > 0.0);
     }
 
     #[test]

@@ -288,8 +288,4 @@ impl CodeView {
             self.scroll.to(self.view.line_yrange(&at).0 as f64);
         }
     }
-
-    pub fn scroll_lines(&self, lines: f64) {
-        self.scroll.by(lines * self.line_height());
-    }
 }
