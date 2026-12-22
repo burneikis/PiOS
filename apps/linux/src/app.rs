@@ -812,6 +812,22 @@ impl App {
 
     // ----- ask -----
 
+    /// The agent itself is busy: not waiting on an answer, and not a stale
+    /// state from before the connection dropped.
+    fn agent_working(&self) -> bool {
+        let connected = self
+            .st
+            .borrow()
+            .host
+            .and_then(|i| self.hosts.get(i))
+            .is_some_and(|h| *h.conn.borrow() == ConnectionState::Connected);
+        let waiting = match (self.cur_client(), self.cur_session()) {
+            (Some(c), Some(id)) => !c.pending_ui(&id).is_empty(),
+            _ => false,
+        };
+        connected && !waiting && self.session_running()
+    }
+
     pub fn refresh_ask(&self) {
         let req = match (self.cur_client(), self.cur_session()) {
             (Some(c), Some(id)) => {
@@ -1422,6 +1438,7 @@ impl App {
     pub fn update_status(&self) {
         let pane = self.pane();
         self.mark_focused_pane(pane);
+        self.chat.set_working(self.agent_working());
         let pending = !self.keystate.borrow().pending().is_empty();
         let vim = match pane {
             Pane::Composer => Some(self.chat.composer.vim_status()),

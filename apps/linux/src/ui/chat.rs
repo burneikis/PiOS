@@ -497,6 +497,8 @@ pub struct ChatView {
     title: gtk::Label,
     sub: gtk::Label,
     pub transcript: Transcript,
+    working: gtk::Box,
+    spinner: gtk::Spinner,
     pub ask: Rc<AskCard>,
     pub composer: Composer,
     pub focus: gtk::Box,
@@ -526,21 +528,33 @@ impl ChatView {
         head.append(&title);
         head.append(&sub);
         let transcript = Transcript::new();
+        let working = hbox(8);
+        working.add_css_class("working");
+        let spinner = gtk::Spinner::new();
+        working.append(&spinner);
+        working.append(&label("Working\u{2026}", &["muted"]));
+        working.set_visible(false);
         let ask = AskCard::new();
         let composer = Composer::new("Enter send");
         col.append(&head);
         col.append(&transcript.scroller);
+        col.append(&working);
         col.append(&ask.root);
         col.append(&composer.root);
         root.add_named(&col, Some("session"));
         root.set_visible_child_name("empty");
         root.set_hexpand(true);
-        ChatView { root, title, sub, transcript, ask, composer, focus: col }
+        ChatView { root, title, sub, transcript, working, spinner, ask, composer, focus: col }
     }
 
     pub fn set_header(&self, title: &str, sub: &str) {
         self.title.set_text(title);
         self.sub.set_text(sub);
+    }
+
+    pub fn set_working(&self, on: bool) {
+        self.working.set_visible(on);
+        self.spinner.set_spinning(on);
     }
 
     pub fn show_session(&self, on: bool) {
