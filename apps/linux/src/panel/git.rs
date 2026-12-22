@@ -1,6 +1,7 @@
 //! Git tab: lazygit-style boxes on the left, the diff on the right. All data
 //! comes from the daemon's /git routes through `Client::http`.
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -194,6 +195,41 @@ fn diff_path(base: &str, f: &GFile) -> String {
     format!("{base}&path={}{}", enc(&f.path), if staged_only { "&staged=1" } else { "" })
 }
 
+fn push_target(s: &GStatus) -> String {
+    let upstream = s.upstream.as_ref().map(|u| u.name.clone());
+    upstream.or(s.default_remote.clone()).unwrap_or_else(|| "the remote".into())
+}
+
+/// An action slow enough to wait for: what to say while it runs, and after.
+#[derive(Clone, Debug, PartialEq)]
+struct Task {
+    doing: String,
+    /// None when the lists already show that it worked.
+    done: Option<String>,
+}
+
+impl Task {
+    fn of(action: &serde_json::Value, status: Option<&GStatus>) -> Option<Task> {
+        let branch = status.and_then(|s| s.branch.clone()).unwrap_or_else(|| "HEAD".into());
+        let remote = status.map_or_else(|| "the remote".into(), push_target);
+        let (doing, done) = match action["type"].as_str()? {
+            "push" => (format!("Pushing {branch} to {remote}"), Some(format!("Pushed {branch} to {remote}"))),
+            "pull" => (format!("Pulling {branch} from {remote}"), Some(format!("Pulled {branch} from {remote}"))),
+            "commit" => ("Committing".into(), None),
+            "checkout" => (format!("Checking out {}", action["branch"].as_str().unwrap_or("")), None),
+            _ => return None,
+        };
+        Some(Task { doing, done })
+    }
+}
+
+/// A session's latest task. Kept while another session is shown, so coming
+/// back finds it still running, or how it ended.
+enum Progress {
+    Running(Task),
+    Ended { text: String, failed: bool },
+}
+
 // ---- widget ----
 
 const SECTIONS: [&str; 5] = ["Status", "Files", "Branches", "Commits", "Stash"];
@@ -209,7 +245,7 @@ enum Msg {
     Log(u64, Result<Vec<GCommit>, String>),
     Stashes(u64, Result<Vec<GStash>, String>),
     Diff(u64, String, Result<RenderedDiff, String>),
-    Action(u64, Result<Option<GStatus>, String>),
+    Action { session: String, task: Option<Task>, result: Result<(), String> },
 }
 
 struct Section {
@@ -327,6 +363,9 @@ struct Inner {
     commit_entry: gtk::Entry,
     bottom: gtk::Stack,
     notice: gtk::Label,
+    progress: gtk::Box,
+    progress_text: gtk::Label,
+    tasks: RefCell<HashMap<String, Progress>>,
     tags: DiffTags,
     focus: Cell<usize>,
     populating: Cell<bool>,
@@ -452,6 +491,16 @@ impl GitTab {
         notice.set_visible(false);
 
         root.append(&body);
+        let progress = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        progress.add_css_class("git-progress");
+        progress.set_visible(false);
+        let spinner = gtk::Spinner::new();
+        spinner.start();
+        let progress_text = gtk::Label::new(None);
+        progress_text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        progress.append(&spinner);
+        progress.append(&progress_text);
+        root.append(&progress);
         root.append(&notice);
         root.append(&bottom);
 
@@ -468,6 +517,9 @@ impl GitTab {
             commit_entry,
             bottom,
             notice,
+            progress,
+            progress_text,
+            tasks: RefCell::default(),
             tags,
             focus: Cell::new(1),
             populating: Cell::new(false),
@@ -573,8 +625,14 @@ impl GitTab {
         i.merge_base.set(false);
         i.diff_focus.set(false);
         let has = s.is_some();
+        let before = self.session_id();
         *i.session.borrow_mut() = s;
         self.close_commit_entry();
+        // Opening a session sets it twice; a notice from the first time stays.
+        if self.session_id() != before {
+            i.notice.set_visible(false);
+        }
+        self.show_progress();
         self.rebuild_all();
         self.show_diff("", &[]);
         if has {
@@ -642,29 +700,79 @@ impl GitTab {
 
     fn action(&self, body: serde_json::Value) {
         let Some((client, url)) = self.url("/git/action") else { return };
-        let (tx, gen) = (self.inner.tx.clone(), self.inner.gen.get());
+        let Some(session) = self.session_id() else { return };
+        let task = Task::of(&body, self.inner.data.borrow().status.as_ref());
+        if let Some(task) = &task {
+            let running = match self.inner.tasks.borrow().get(&session) {
+                Some(Progress::Running(t)) => Some(t.doing.clone()),
+                _ => None,
+            };
+            if let Some(doing) = running {
+                return self.notify(&format!("Still busy: {doing}"), true);
+            }
+            self.inner.notice.set_visible(false);
+            self.inner.tasks.borrow_mut().insert(session.clone(), Progress::Running(task.clone()));
+            self.show_progress();
+        }
+        let tx = self.inner.tx.clone();
         client.http(
             "POST",
             &url,
             Some(body.to_string()),
             Box::new(move |r| {
-                let res = http_json(r).and_then(|b| {
-                    #[derive(Deserialize)]
-                    struct R {
-                        status: Option<GStatus>,
-                    }
-                    serde_json::from_slice::<R>(&b).map(|r| r.status).map_err(|e| e.to_string())
-                });
-                let _ = tx.send_blocking(Msg::Action(gen, res));
+                let _ = tx.send_blocking(Msg::Action { session, task, result: http_json(r).map(|_| ()) });
             }),
         );
+    }
+
+    fn session_id(&self) -> Option<String> {
+        self.inner.session.borrow().as_ref().map(|(_, id)| id.clone())
+    }
+
+    /// The shown session's task: running, or a result nobody has seen yet.
+    fn show_progress(&self) {
+        let Some(session) = self.session_id() else { return self.inner.progress.set_visible(false) };
+        let mut tasks = self.inner.tasks.borrow_mut();
+        let running = match tasks.get(&session) {
+            Some(Progress::Running(t)) => Some(format!("{}\u{2026}", t.doing)),
+            _ => None,
+        };
+        self.inner.progress.set_visible(running.is_some());
+        if let Some(text) = running {
+            self.inner.progress_text.set_text(&text);
+        } else if let Some(Progress::Ended { text, failed }) = tasks.remove(&session) {
+            drop(tasks);
+            self.notify(&text, failed);
+        }
+    }
+
+    fn action_ended(&self, session: String, task: Option<Task>, result: Result<(), String>) {
+        let shown = self.session_id().as_deref() == Some(&session);
+        if let Some(task) = task {
+            let ended = match result {
+                Ok(()) => task.done.map(|text| Progress::Ended { text, failed: false }),
+                Err(e) => Some(Progress::Ended { text: e, failed: true }),
+            };
+            let mut tasks = self.inner.tasks.borrow_mut();
+            tasks.remove(&session);
+            if let Some(ended) = ended {
+                tasks.insert(session, ended);
+            }
+            drop(tasks);
+            self.show_progress();
+        } else if let (true, Err(e)) = (shown, result) {
+            self.notify(&e, true);
+        }
+        if shown {
+            self.refresh();
+        }
     }
 
     fn on_msg(&self, m: Msg) {
         let i = &self.inner;
         let gen = match &m {
-            Msg::Status(g, _) | Msg::Branches(g, _) | Msg::Log(g, _) | Msg::Stashes(g, _) | Msg::Action(g, _) => *g,
-            Msg::Diff(..) => i.gen.get(),
+            Msg::Status(g, _) | Msg::Branches(g, _) | Msg::Log(g, _) | Msg::Stashes(g, _) => *g,
+            Msg::Diff(..) | Msg::Action { .. } => i.gen.get(),
         };
         if gen != i.gen.get() {
             return;
@@ -704,13 +812,7 @@ impl GitTab {
                     self.preview_if(&[4]);
                 }
             }
-            Msg::Action(_, r) => {
-                match r {
-                    Ok(_) => {}
-                    Err(e) => self.notify(&e, true),
-                }
-                self.refresh();
-            }
+            Msg::Action { session, task, result } => self.action_ended(session, task, result),
             Msg::Diff(req, title, r) => {
                 if req != i.diff_req.get() {
                     return;
@@ -1226,7 +1328,7 @@ impl GitTab {
     fn push(&self) {
         let st = self.inner.data.borrow().status.clone();
         let Some(s) = st else { return };
-        let target = s.upstream.as_ref().map(|u| u.name.clone()).or(s.default_remote.clone()).unwrap_or_else(|| "the remote".into());
+        let target = push_target(&s);
         let branch = s.branch.clone().unwrap_or_default();
         let mut body = serde_json::json!({"type": "push"});
         if s.upstream.is_none() {
@@ -1310,6 +1412,16 @@ mod tests {
         assert_eq!(sync_mark(&b(0, 0, false)).unwrap().0, "\u{2713}");
         assert_eq!(sync_mark(&b(2, 1, false)).unwrap().0, "\u{2191}2\u{2193}1");
         assert_eq!(sync_mark(&b(0, 0, true)).unwrap().0, "gone");
+    }
+
+    #[test]
+    fn only_slow_actions_are_waited_for() {
+        let status = GStatus { branch: Some("main".into()), default_remote: Some("origin".into()), ..Default::default() };
+        let task = |action: &str| Task::of(&serde_json::json!({ "type": action, "branch": "x" }), Some(&status));
+        assert_eq!(task("push").unwrap().doing, "Pushing main to origin");
+        assert_eq!(task("push").unwrap().done.unwrap(), "Pushed main to origin");
+        assert_eq!(task("checkout").unwrap(), Task { doing: "Checking out x".into(), done: None });
+        assert_eq!(task("stage"), None);
     }
 
     #[test]
