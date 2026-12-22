@@ -6,6 +6,26 @@ use serde::Deserialize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+/// How a prompt sent while the agent runs goes in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MidRun {
+    /// After the current tool calls.
+    #[default]
+    Steer,
+    /// When the run is over.
+    FollowUp,
+}
+
+impl MidRun {
+    pub fn other(self) -> MidRun {
+        match self {
+            MidRun::Steer => MidRun::FollowUp,
+            MidRun::FollowUp => MidRun::Steer,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -14,11 +34,13 @@ pub struct Config {
     /// Desktop pane widths in px, until the user drags a divider.
     pub inbox_width: u32,
     pub panel_width: u32,
+    /// What Enter does while the agent runs; Alt-Enter does the other.
+    pub enter_while_running: MidRun,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { theme: "minimal".into(), ask_user_timeout_hours: 24, inbox_width: 296, panel_width: 580 }
+        Self { theme: "minimal".into(), ask_user_timeout_hours: 24, inbox_width: 296, panel_width: 580, enter_while_running: MidRun::Steer }
     }
 }
 
@@ -132,6 +154,8 @@ mod tests {
         std::fs::write(paths.config(), "theme = \"nord\"\n").unwrap();
         let c = Config::load(&paths);
         assert_eq!((c.theme.as_str(), c.ask_user_timeout_hours), ("nord", 24));
+        std::fs::write(paths.config(), "enter_while_running = \"follow-up\"\n").unwrap();
+        assert_eq!(Config::load(&paths).enter_while_running, MidRun::FollowUp);
         std::fs::write(paths.config(), "theme = [").unwrap();
         let (c, err) = Config::load_checked(&paths);
         assert_eq!(c, Config::default());

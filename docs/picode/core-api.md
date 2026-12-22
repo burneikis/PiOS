@@ -14,7 +14,7 @@ Paths: `Paths::from_env()` roots everything at `$PICODE_HOME`, default
 `Config::load(&Paths) -> Config` reads `config.toml` (missing file or parse error
 = defaults, error logged; `Config::load_checked` also returns the error text):
 `theme = "minimal"`, `ask_user_timeout_hours = 24`, `inbox_width = 296`,
-`panel_width = 580`. `ConfigWatcher::spawn(paths,
+`panel_width = 580`, `enter_while_running = "steer"` (or `"follow-up"`). `ConfigWatcher::spawn(paths,
 callback)` watches the file (`notify`) and calls back with the new `Config` on
 change (debounced ~100 ms, only when the parsed value differs; a file that fails
 to parse keeps the last good config), so a theme switch applies live. It watches

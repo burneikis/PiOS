@@ -1,5 +1,5 @@
 //! Prompt composer: pills on top, a growing text view, a hint line.
-//! Enter sends, Shift-Enter inserts a newline; these two and Tab-to-pills are
+//! Enter and Alt-Enter send, Shift-Enter inserts a newline; these and Tab-to-pills are
 //! the only keys handled here. The text itself is edited with GtkSourceView's
 //! vim emulation; everything else comes from the keymap.
 
@@ -27,7 +27,13 @@ pub struct PillSpec {
     pub locked: bool,
 }
 
-type SendCb = Rc<RefCell<Option<Rc<dyn Fn(String)>>>>;
+#[derive(Clone, Copy, PartialEq)]
+pub enum SendKey {
+    Enter,
+    AltEnter,
+}
+
+type SendCb = Rc<RefCell<Option<Rc<dyn Fn(String, SendKey)>>>>;
 type TabCb = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 pub struct Composer {
@@ -92,7 +98,8 @@ impl Composer {
                     if !text.trim().is_empty() {
                         let f = s.borrow().clone();
                         if let Some(f) = f {
-                            f(text);
+                            let alt = state.contains(gtk::gdk::ModifierType::ALT_MASK);
+                            f(text, if alt { SendKey::AltEnter } else { SendKey::Enter });
                         }
                     }
                     gtk::glib::Propagation::Stop
@@ -120,7 +127,7 @@ impl Composer {
         composer
     }
 
-    pub fn connect_send(&self, f: impl Fn(String) + 'static) {
+    pub fn connect_send(&self, f: impl Fn(String, SendKey) + 'static) {
         *self.on_send.borrow_mut() = Some(Rc::new(f));
     }
 

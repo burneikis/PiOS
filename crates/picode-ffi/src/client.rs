@@ -568,7 +568,7 @@ impl Client {
         self.inner.pending_ui(&session_id).into_iter().map(Into::into).collect()
     }
     pub fn prompt(&self, session_id: String, text: String) {
-        self.inner.prompt(&session_id, &text)
+        self.inner.prompt(&session_id, &text, picode_core::config::MidRun::Steer)
     }
     pub fn abort(&self, session_id: String) {
         self.inner.abort(&session_id)

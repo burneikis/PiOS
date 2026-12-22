@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::config::MidRun;
 use crate::inbox::InboxModel;
 use crate::paths::Paths;
 pub use blocks::{Block, BlockKind, SessionChange, ToolStatus};
@@ -83,7 +84,7 @@ pub struct SessionInfo {
     pub id: String,
     pub title: String,
     pub cwd: String,
-    /// `running` while the agent works (prompts then queue as follow-ups).
+    /// `running` while the agent works (prompts then steer or queue).
     pub running: bool,
     pub model: Option<String>,
 }
@@ -319,8 +320,8 @@ impl Client {
     pub fn is_synced(&self, session_id: &str) -> bool {
         self.shared.lock().sessions.get(session_id).is_some_and(|d| d.is_synced())
     }
-    /// Through the outbox; queued as a follow-up while the agent runs.
-    pub fn prompt(&self, session_id: &str, text: &str) {
+    /// Through the outbox; `mid_run` only matters while the agent runs.
+    pub fn prompt(&self, session_id: &str, text: &str, mid_run: MidRun) {
         let running = {
             let st = self.shared.lock();
             match st.sessions.get(session_id).and_then(|d| d.info.as_ref()) {
@@ -335,7 +336,10 @@ impl Client {
             "images": [],
         });
         if running {
-            fields["streamingBehavior"] = json!("followUp");
+            fields["streamingBehavior"] = json!(match mid_run {
+                MidRun::Steer => "steer",
+                MidRun::FollowUp => "followUp",
+            });
         }
         self.queue("prompt", fields);
     }

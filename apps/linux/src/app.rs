@@ -13,7 +13,7 @@ use picode_core::client::{
     Client, ClientEvent, ClientListener, ConnectionState, CreateSession, HostKind, HostList, UiRequest,
     UiResponse,
 };
-use picode_core::config::{Config, ConfigWatcher};
+use picode_core::config::{Config, ConfigWatcher, MidRun};
 use picode_core::inbox::InboxModel;
 use picode_core::keymap::{Key, KeyState, Keymap, WhichKeyEntry};
 use picode_core::paths::Paths;
@@ -23,7 +23,7 @@ use picode_protocol::{PanelLayout, SessionMode};
 use crate::panel::{Panel, PanelCtx};
 use crate::theme;
 use crate::ui::{
-    self, chat::ChatView, composer::PillSpec, confirm::Confirm, help::Help, hosts::HostRowData,
+    self, chat::ChatView, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
     picker::Item, split::Side, split::Split, statusbar::StatusBar, whichkey::WhichKey,
 };
@@ -117,6 +117,7 @@ pub struct App {
     inbox_split: Rc<Split>,
     widths: RefCell<Widths>,
     default_widths: Cell<(u32, u32)>,
+    enter_while_running: Cell<MidRun>,
     chat_col: gtk::Box,
     host_pill: gtk::Box,
     pill_name: gtk::Label,
@@ -268,6 +269,7 @@ impl App {
             inbox_split,
             widths: RefCell::new(Widths::load(&paths)),
             default_widths: Cell::new((config.inbox_width, config.panel_width)),
+            enter_while_running: Cell::new(config.enter_while_running),
             chat_col,
             host_pill,
             pill_name,
@@ -368,9 +370,9 @@ impl App {
         }
         self.chat.composer.connect_send({
             let w = w.clone();
-            move |text| {
+            move |text, key| {
                 if let Some(a) = w.upgrade() {
-                    a.send_prompt(&text);
+                    a.send_prompt(&text, key);
                 }
             }
         });
@@ -384,7 +386,7 @@ impl App {
         });
         self.newv.composer.connect_send({
             let w = w.clone();
-            move |text| {
+            move |text, _| {
                 if let Some(a) = w.upgrade() {
                     a.start_session(&text);
                 }
@@ -776,9 +778,10 @@ impl App {
         }
     }
 
-    pub fn send_prompt(&self, text: &str) {
+    pub fn send_prompt(&self, text: &str, key: SendKey) {
         let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
-        c.prompt(&id, text);
+        let enter = self.enter_while_running.get();
+        c.prompt(&id, text, if key == SendKey::Enter { enter } else { enter.other() });
         self.chat.composer.clear();
         self.chat.transcript.jump_to_bottom();
     }
@@ -1294,6 +1297,7 @@ impl App {
         theme::apply(&th);
         self.panel.set_theme(&th);
         *self.themes.borrow_mut() = set;
+        self.enter_while_running.set(c.enter_while_running);
         let defaults = (c.inbox_width, c.panel_width);
         if self.default_widths.replace(defaults) != defaults {
             self.reset_widths();
@@ -1439,6 +1443,11 @@ impl App {
         let pane = self.pane();
         self.mark_focused_pane(pane);
         self.chat.set_working(self.agent_working());
+        self.chat.composer.set_hint(match (self.session_running(), self.enter_while_running.get()) {
+            (false, _) => "Enter send",
+            (true, MidRun::Steer) => "Enter steer \u{b7} Alt-Enter follow-up",
+            (true, MidRun::FollowUp) => "Enter follow-up \u{b7} Alt-Enter steer",
+        });
         self.chat.set_waiting(match (self.cur_client(), self.cur_session()) {
             (Some(c), Some(id)) => c.waiting_prompts(&id),
             _ => Vec::new(),

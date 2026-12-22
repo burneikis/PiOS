@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use picode_core::client::*;
+use picode_core::config::MidRun;
 use picode_core::paths::Paths;
 use picode_protocol::{InboxState, SessionMode};
 
@@ -277,7 +278,7 @@ fn prompt_streams_into_tail_blocks_and_entries_replace_live_ones() {
     let before = rig.client.blocks(&id);
     let marker = rig.events.all().len();
 
-    rig.client.prompt(&id, "a longer second prompt so the reply streams in several deltas");
+    rig.client.prompt(&id, "a longer second prompt so the reply streams in several deltas", MidRun::FollowUp);
     rig.wait("second reply", |r| {
         r.texts(&id).iter().any(|(_, t)| t == "echo: a longer second prompt so the reply streams in several deltas")
     });
@@ -391,8 +392,8 @@ fn outbox_replays_after_the_daemon_is_killed_and_restarted() {
     rig.wait("offline", |r| matches!(r.client.state(), ConnectionState::Offline { .. }));
 
     // While it is down: two prompts and a whole new session.
-    rig.client.prompt(&id, "offline one");
-    rig.client.prompt(&id, "offline two");
+    rig.client.prompt(&id, "offline one", MidRun::FollowUp);
+    rig.client.prompt(&id, "offline two", MidRun::FollowUp);
     let new_id = rig.client.create_session(CreateSession {
         cwd: repo.to_string_lossy().into_owned(),
         branch: None,
@@ -545,7 +546,7 @@ fn relay_hosts_are_unsupported_and_never_dialled() {
     std::thread::sleep(Duration::from_millis(100));
     assert!(events.all().contains(&ClientEvent::Connection(want)));
     // Commands are harmless.
-    client.prompt("s", "x");
+    client.prompt("s", "x", MidRun::FollowUp);
     let (tx, rx) = std::sync::mpsc::channel();
     client.http("GET", "/x", None, Box::new(move |r| tx.send(r).unwrap()));
     assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().is_err());
@@ -557,8 +558,12 @@ fn a_prompt_sent_mid_run_waits_and_a_client_that_joins_later_sees_it() {
     let id = create(&rig, &daemon.repo, SessionMode::Plain, "TOOL_STORM 4");
     rig.open(&id);
     rig.wait("running", |r| r.client.session_info(&id).is_some_and(|i| i.running));
-    rig.client.prompt(&id, "and then this");
-    let expected = [WaitingPrompt { text: "and then this".into(), waiting_for: WaitingFor::RunEnd }];
+    rig.client.prompt(&id, "and then this", MidRun::FollowUp);
+    rig.client.prompt(&id, "no, this way", MidRun::Steer);
+    let expected = [
+        WaitingPrompt { text: "no, this way".into(), waiting_for: WaitingFor::NextStep },
+        WaitingPrompt { text: "and then this".into(), waiting_for: WaitingFor::RunEnd },
+    ];
     rig.wait("the follow-up to wait", |r| r.client.waiting_prompts(&id) == expected);
 
     let late = Rig::with_dir(rig.paths.root.parent().unwrap(), None);
@@ -567,5 +572,5 @@ fn a_prompt_sent_mid_run_waits_and_a_client_that_joins_later_sees_it() {
     assert_eq!(late.client.waiting_prompts(&id), expected);
 
     rig.wait("its reply", |r| r.texts(&id).iter().any(|(_, t)| t == "echo: and then this"));
-    assert!(rig.client.waiting_prompts(&id).is_empty());
+    rig.wait("nothing left waiting", |r| r.client.waiting_prompts(&id).is_empty());
 }

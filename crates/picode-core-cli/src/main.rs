@@ -129,7 +129,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "prompt" => {
             let [id, text] = rest else { return Err("usage: prompt ID TEXT".into()) };
             s.ready()?;
-            s.client.prompt(id, text);
+            s.client.prompt(id, text, picode_core::config::MidRun::Steer);
             s.wait("the daemon to take the prompt", |c| c.outbox_pending() == 0)?;
             println!("sent");
         }
