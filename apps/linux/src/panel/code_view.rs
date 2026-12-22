@@ -10,6 +10,7 @@ use picode_core::theme::Theme;
 use sourceview5::prelude::*;
 
 use super::diff::{self, Line, LineKind, Token};
+use super::marked_view::MarkedView;
 use super::ui::rgba;
 use crate::ui::scroll::SmoothScroll;
 
@@ -111,7 +112,7 @@ fn mix(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA, t: f32) -> gtk::gdk::RGBA {
 pub struct CodeView {
     pub scroller: gtk::ScrolledWindow,
     pub scroll: SmoothScroll,
-    view: sourceview5::View,
+    view: MarkedView,
     tags: DiffTags,
     hunks: RefCell<Vec<usize>>,
     /// Counts them, so that a new one ends the one before.
@@ -125,14 +126,15 @@ impl CodeView {
         let buffer = sourceview5::Buffer::new(Some(&table));
         // Its own colours would hide the theme's.
         buffer.set_style_scheme(None);
-        let view = sourceview5::View::with_buffer(&buffer);
+        let view = MarkedView::new(&buffer);
         view.set_editable(false);
         view.set_cursor_visible(false);
         view.set_focusable(false);
         view.set_monospace(true);
         view.set_wrap_mode(gtk::WrapMode::None);
         view.set_left_margin(8);
-        view.set_right_margin(8);
+        // Room to scroll to for a cursor at the end of the longest line.
+        view.set_right_margin(SIDE_MARGIN as i32);
         view.set_top_margin(4);
         view.set_bottom_margin(4);
         view.add_css_class("git-diff-view");
@@ -143,7 +145,7 @@ impl CodeView {
         CodeView { scroll: SmoothScroll::new(&scroller), scroller, view, tags, hunks: RefCell::default(), reveals: Rc::default() }
     }
 
-    pub fn view(&self) -> &sourceview5::View {
+    pub fn view(&self) -> &MarkedView {
         &self.view
     }
 
@@ -228,18 +230,19 @@ impl CodeView {
 
     /// Scrolls no more than it takes to have `margin` lines around a position.
     pub fn keep_in_view(&self, pos: usize, margin: usize) {
+        let across = self.scroller.hadjustment();
         self.scroll_until_still(move |view, adjustment| {
+            // Sideways too, as a line just typed in gets its width late as well.
+            let x = view.iter_location(&view.buffer().iter_at_offset(pos as i32)).x() as f64;
+            across.clamp_page(x - SIDE_MARGIN, x + SIDE_MARGIN);
             let (y, height) = view.line_yrange(&view.buffer().iter_at_offset(pos as i32));
             let (y, height, page) = (y as f64, height as f64, adjustment.page_size());
             let margin = (margin as f64 * height).min((page - height) / 2.0).max(0.0);
             Some(adjustment.value().max(y + height + margin - page).min(y - margin))
         });
-        let place = self.view.iter_location(&self.view.buffer().iter_at_offset(pos as i32));
-        let (x, across) = (place.x() as f64, self.scroller.hadjustment());
-        across.clamp_page(x - SIDE_MARGIN, x + SIDE_MARGIN);
     }
 
-    fn scroll_until_still(&self, target: impl Fn(&sourceview5::View, &gtk::Adjustment) -> Option<f64> + 'static) {
+    fn scroll_until_still(&self, target: impl Fn(&MarkedView, &gtk::Adjustment) -> Option<f64> + 'static) {
         self.scroll.cancel();
         let (adjustment, scroll) = (self.scroller.vadjustment(), self.scroll.clone());
         let turn = self.reveals.get() + 1;

@@ -113,7 +113,7 @@ impl Panel {
   changed under an open session.
 - **Editor** (`panel/editor.rs`, context `panel.editor`). A file tab is
   `picode_core::editor` drawn by a read-only GtkSourceView that mirrors its
-  edits; the cursor and the `s` labels are widgets laid over the text. While
+  edits; `MarkedView` paints the cursor and the `s` labels over the text. While
   it has the keyboard the panel's mode is `Modal`: Space, Ctrl-h/j/k/l,
   Alt-h/l and Ctrl-\ are picode's, the rest vim's. `:w` posts to
   `/panel/item`; a 409 means the file changed since it was read. Tabs with

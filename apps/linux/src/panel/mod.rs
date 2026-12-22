@@ -6,6 +6,7 @@ mod code_view;
 mod diff;
 mod editor;
 mod git;
+mod marked_view;
 mod term_font;
 mod term_gl;
 mod terminal;

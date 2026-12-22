@@ -13,12 +13,12 @@ use sourceview5::prelude::*;
 
 use super::code_view::CodeView;
 use super::diff::{self, Line};
+use super::marked_view::{Mark, Shape};
 use super::ui::rgba;
 
 const RECOLOUR_AFTER: Duration = Duration::from_millis(120);
 /// Room for four digits.
 const NUMBERS_WIDTH: i32 = 44;
-const INSERT_CURSOR_WIDTH: i32 = 2;
 
 /// What the editor can't do itself.
 pub enum Request {
@@ -28,6 +28,14 @@ pub enum Request {
     Reload,
     /// Whether there are unsaved changes is no longer what it was.
     ModifiedChanged,
+}
+
+/// Colours of what is painted over the text.
+#[derive(Clone, Copy)]
+struct Ink {
+    text: gtk::gdk::RGBA,
+    background: gtk::gdk::RGBA,
+    label: gtk::gdk::RGBA,
 }
 
 struct Tags {
@@ -50,14 +58,12 @@ struct Inner {
     numbers: sourceview5::GutterRendererText,
     tags: Tags,
     editor: RefCell<Editor>,
-    cursor: gtk::Label,
+    ink: Cell<Option<Ink>>,
     cursor_line: Rc<Cell<usize>>,
     path: String,
     coloured: RefCell<Vec<Line>>,
     touched: Cell<Option<Touched>>,
     version: Cell<u64>,
-    /// Kept and reused: GTK has no way to take one off a text view again.
-    labels: RefCell<Vec<gtk::Label>>,
     was_modified: Cell<bool>,
     on_request: Box<dyn Fn(Request)>,
     colours: async_channel::Sender<(u64, Vec<Line>)>,
@@ -74,14 +80,6 @@ impl EditorView {
         let code = CodeView::new();
         let view = code.view().clone();
         view.set_focusable(true);
-        // GTK's own is a line that blinks, and gone on an empty line.
-        let cursor = gtk::Label::new(None);
-        cursor.add_css_class("editor-cursor");
-        cursor.set_can_target(false);
-        view.add_overlay(&cursor, 0, 0);
-        view.connect_has_focus_notify(glib::clone!(#[weak] cursor, move |view| {
-            cursor.set_css_classes(if view.has_focus() { &["editor-cursor", "focused"] } else { &["editor-cursor"] });
-        }));
         view.buffer().set_enable_undo(false);
         code.set_lines(&lines);
 
@@ -123,13 +121,12 @@ impl EditorView {
                 numbers,
                 tags,
                 editor: RefCell::new(Editor::new(text)),
-                cursor,
+                ink: Cell::default(),
                 cursor_line,
                 path: path.into(),
                 coloured: RefCell::new(lines),
                 touched: Cell::new(None),
                 version: Cell::new(0),
-                labels: RefCell::default(),
                 was_modified: Cell::new(false),
                 on_request: Box::new(on_request),
                 colours,
@@ -158,6 +155,10 @@ impl EditorView {
         let colour = |name: &str| theme.color(name).map(rgba);
         i.tags.selected.set_background_rgba(colour("sel").as_ref());
         i.tags.found.set_background_rgba(colour("raised").as_ref());
+        if let (Some(text), Some(background), Some(label)) = (colour("text"), colour("bg"), colour("accent")) {
+            i.ink.set(Some(Ink { text, background, label }));
+        }
+        self.draw_marks();
     }
 
     // ---- state ----
@@ -376,9 +377,6 @@ impl EditorView {
                 buffer.apply_tag(tag, &at(range.start), &at(range.end));
             }
         }
-        self.draw_cursor(&at(editor.cursor()), editor.mode() == Mode::Insert);
-        self.draw_labels(&editor.labels());
-
         let (line, column) = editor.cursor_place();
         if i.cursor_line.replace(line) != line {
             i.numbers.queue_draw();
@@ -395,42 +393,28 @@ impl EditorView {
         i.right.set_text(&format!("{unsaved}{}:{}", line + 1, column + 1));
         let modified = editor.is_modified();
         drop(editor);
+        self.draw_marks();
         if i.was_modified.replace(modified) != modified {
             (i.on_request)(Request::ModifiedChanged);
         }
     }
 
-    /// A block with its character in it, or a bar while inserting.
-    fn draw_cursor(&self, at: &gtk::TextIter, inserting: bool) {
-        let (view, cursor) = (self.inner.code.view(), &self.inner.cursor);
-        let place = view.iter_location(at);
-        let under = if at.ends_line() { ' ' } else { at.char() };
-        let shown = if inserting { String::new() } else { under.to_string() };
-        let blank = view.create_pango_layout(Some(" ")).pixel_size().0;
-        let width = if inserting { INSERT_CURSOR_WIDTH } else { place.width().max(blank) };
-        cursor.set_text(&shown);
-        cursor.set_size_request(width, place.height());
-        view.move_overlay(cursor, place.x(), place.y());
-    }
-
-    /// The keys `s` jumps by, laid over the text they jump to.
-    fn draw_labels(&self, labels: &[(usize, char)]) {
-        let view = self.inner.code.view();
-        let mut pool = self.inner.labels.borrow_mut();
-        while pool.len() < labels.len() {
-            let label = gtk::Label::new(None);
-            label.add_css_class("jump-label");
-            view.add_overlay(&label, 0, 0);
-            pool.push(label);
-        }
-        for (n, label) in pool.iter().enumerate() {
-            label.set_visible(n < labels.len());
-            if let Some((pos, key)) = labels.get(n) {
-                let place = view.iter_location(&view.buffer().iter_at_offset(*pos as i32));
-                label.set_text(&key.to_string());
-                view.move_overlay(label, place.x(), place.y());
-            }
-        }
+    /// The cursor, and the keys `s` jumps by over the text they jump to.
+    fn draw_marks(&self) {
+        let i = &self.inner;
+        let Some(ink) = i.ink.get() else { return };
+        let editor = i.editor.borrow();
+        let shape = if editor.mode() == Mode::Insert { Shape::Bar } else { Shape::Block };
+        let cursor = Mark { pos: editor.cursor(), text: None, shape, fill: ink.text, ink: ink.background, needs_focus: true };
+        let labels = editor.labels().into_iter().map(|(pos, key)| Mark {
+            pos,
+            text: Some(key),
+            shape: Shape::Block,
+            fill: ink.label,
+            ink: ink.background,
+            needs_focus: false,
+        });
+        i.code.view().set_marks(std::iter::once(cursor).chain(labels).collect());
     }
 
     // ---- scrolling ----
