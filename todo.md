@@ -12,3 +12,5 @@
  - new session open flow, open from current dir, unless changed, make easier for keyboard use, rather than requiring naving, just pop questions for settings quickly with sane defaults
  - why is my cursor so large when using picode?
  - can we add support for the typing/selecting cursor for when hovering text etc?
+ - require actual resolving of done sessions, we should have, done, then click, or keybind resolve.
+ - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for thigns that arent picode's concern into picode yet
