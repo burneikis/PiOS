@@ -30,6 +30,12 @@ pub struct PlanUsage {
     pub windows: Vec<PlanWindow>,
 }
 
+impl PlanWindow {
+    fn time_left(&self, now: i64) -> Option<String> {
+        self.resets_at.as_deref().and_then(unix_time).map(|at| duration(at - now))
+    }
+}
+
 impl PlanUsage {
     /// Short name and window, for the ones worth a place in the top bar.
     fn shown(&self) -> Vec<(&str, &PlanWindow)> {
@@ -42,11 +48,15 @@ impl PlanUsage {
 
     fn details(&self, now: i64) -> String {
         let line = |w: &PlanWindow| {
-            let reset = w.resets_at.as_deref().and_then(unix_time).map(|at| format!(", resets in {}", duration(at - now)));
+            let reset = w.time_left(now).map(|left| format!(", resets in {left}"));
             format!("{}: {:.0}% used{}", w.label, w.percent, reset.unwrap_or_default())
         };
         self.windows.iter().map(line).collect::<Vec<_>>().join("\n")
     }
+}
+
+fn unix_now() -> i64 {
+    glib::DateTime::now_utc().map_or(0, |t| t.to_unix())
 }
 
 fn unix_time(iso: &str) -> Option<i64> {
@@ -132,6 +142,7 @@ fn set_level(w: &impl IsA<gtk::Widget>, percent: f64) {
     }
 }
 
+/// Call again as time passes: it shows how long until each window resets.
 pub fn show_plan(row: &gtk::Box, usage: Option<&PlanUsage>) {
     while let Some(c) = row.first_child() {
         row.remove(&c);
@@ -145,13 +156,15 @@ pub fn show_plan(row: &gtk::Box, usage: Option<&PlanUsage>) {
         one.append(&label(name, &["muted"]));
         one.append(&bar(window.percent, PLAN_BAR_WIDTH));
         one.append(&label(&format!("{:.0}%", window.percent), &["plan-percent"]));
+        if let Some(left) = window.time_left(unix_now()) {
+            one.append(&label(&left, &["muted"]));
+        }
         if let Some(u) = usage {
             // Worked out on hover, so the time left is never old.
             let u = u.clone();
             one.set_has_tooltip(true);
             one.connect_query_tooltip(move |_, _, _, _, tooltip| {
-                let now = glib::DateTime::now_utc().map_or(0, |t| t.to_unix());
-                tooltip.set_text(Some(&format!("Claude plan\n{}", u.details(now))));
+                tooltip.set_text(Some(&format!("Claude plan\n{}", u.details(unix_now()))));
                 true
             });
         }
