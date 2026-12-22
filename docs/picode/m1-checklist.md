@@ -22,10 +22,6 @@ Build libghostty-vt into `~/.local/opt/ghostty-vt` before the cargo build
 `source ~/.wk6/env.sh` before building or running (it uses a local copy with
 WebKit's sandbox off).
 
-If the terminal tab says "Unable to create a GL context", GTK picked NVIDIA's
-EGL. On a machine with a Mesa GPU too, force Mesa:
-`__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json picode`.
-
 Try it on the stub first (no tokens, temp dirs): `pnpm picode:sandbox` prints
 `picode --home <dir>`; run that.
 

@@ -77,7 +77,9 @@ impl TerminalTab {
         head.append(&vi_note);
 
         let area = gtk::GLArea::new();
-        area.set_required_version(3, 3);
+        // 3.0 admits GLES. NVIDIA can't share a desktop GL context with GTK's GLES one,
+        // so asking for 3.3 leaves no context at all there.
+        area.set_required_version(3, 0);
         area.set_has_depth_buffer(false);
         area.set_auto_render(false);
         area.set_focusable(true);

@@ -46,8 +46,7 @@ pub struct Renderer {
     white: [f32; 4],
 }
 
-const VS: &str = r#"#version 330 core
-layout(location=0) in vec2 corner;
+const VS: &str = r#"layout(location=0) in vec2 corner;
 layout(location=1) in vec2 ipos;
 layout(location=2) in vec2 isize;
 layout(location=3) in vec4 iuv;
@@ -61,8 +60,7 @@ void main() {
     uv = mix(iuv.xy, iuv.zw, corner);
     col = icol;
 }"#;
-const FS: &str = r#"#version 330 core
-in vec2 uv;
+const FS: &str = r#"in vec2 uv;
 in vec4 col;
 uniform sampler2D atlas;
 out vec4 o;
@@ -86,7 +84,19 @@ pub fn load_gl() {
     });
 }
 
-unsafe fn compile(kind: u32, src: &str) -> u32 {
+/// GTK hands out desktop GL or GLES depending on the driver; the shader bodies suit both.
+unsafe fn shader_header() -> &'static str {
+    let v = gl::GetString(gl::VERSION);
+    let es = !v.is_null() && std::ffi::CStr::from_ptr(v as *const _).to_bytes().starts_with(b"OpenGL ES");
+    if es {
+        "#version 300 es\nprecision highp float;\n"
+    } else {
+        "#version 330 core\n"
+    }
+}
+
+unsafe fn compile(kind: u32, body: &str) -> u32 {
+    let src = format!("{}{body}", shader_header());
     let s = gl::CreateShader(kind);
     let p = src.as_ptr() as *const i8;
     let l = src.len() as i32;
