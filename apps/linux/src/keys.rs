@@ -358,6 +358,13 @@ impl App {
                 }
                 true
             }
+            "queue.edit" => {
+                if !matches!(pane, Pane::Chat | Pane::Composer) {
+                    return false;
+                }
+                self.edit_waiting();
+                true
+            }
             "chat.abort" => {
                 self.abort_run();
                 true

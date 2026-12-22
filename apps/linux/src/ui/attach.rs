@@ -65,10 +65,22 @@ impl Attachments {
     }
 
     fn add(&self, pixbuf: &Pixbuf) {
-        let image = match encode(pixbuf) {
-            Ok(i) => i,
-            Err(e) => return log::warn!("attach image: {e}"),
-        };
+        match encode(pixbuf) {
+            Ok(image) => self.show(pixbuf, image),
+            Err(e) => log::warn!("attach image: {e}"),
+        }
+    }
+
+    /// Puts back one that was attached before.
+    pub fn restore(&self, image: PromptImage) {
+        let bytes = glib::Bytes::from_owned(glib::base64_decode(&image.data));
+        match Pixbuf::from_stream(&gio::MemoryInputStream::from_bytes(&bytes), gio::Cancellable::NONE) {
+            Ok(p) => self.show(&p, image),
+            Err(e) => log::warn!("restore image: {e}"),
+        }
+    }
+
+    fn show(&self, pixbuf: &Pixbuf, image: PromptImage) {
         let (w, h) = fit(pixbuf.width(), pixbuf.height(), THUMBNAIL_PX * 2);
         let small = pixbuf.scale_simple(w, h, InterpType::Bilinear).unwrap_or_else(|| pixbuf.clone());
         #[allow(deprecated)]

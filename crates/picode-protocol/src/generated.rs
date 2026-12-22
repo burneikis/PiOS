@@ -5756,6 +5756,33 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///          "additionalProperties": false
 ///        },
 ///        {
+///          "title": "WireClientClearQueue",
+///          "type": "object",
+///          "required": [
+///            "commandId",
+///            "sessionId",
+///            "type",
+///            "v"
+///          ],
+///          "properties": {
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "clear_queue"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
 ///          "title": "WireClientRunBash",
 ///          "type": "object",
 ///          "required": [
@@ -6681,6 +6708,46 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///            "type": {
 ///              "type": "string",
 ///              "const": "models"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
+///          "title": "WireServerQueueCleared",
+///          "type": "object",
+///          "required": [
+///            "followUp",
+///            "sessionId",
+///            "steering",
+///            "type",
+///            "v"
+///          ],
+///          "properties": {
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "followUp": {
+///              "type": "array",
+///              "items": {
+///                "type": "string"
+///              }
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "steering": {
+///              "type": "array",
+///              "items": {
+///                "type": "string"
+///              }
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "queue_cleared"
 ///            },
 ///            "v": {
 ///              "type": "number",
@@ -8138,6 +8205,33 @@ impl ::std::convert::From<&Wire> for Wire {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireClientClearQueue",
+///      "type": "object",
+///      "required": [
+///        "commandId",
+///        "sessionId",
+///        "type",
+///        "v"
+///      ],
+///      "properties": {
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "clear_queue"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireClientRunBash",
 ///      "type": "object",
 ///      "required": [
@@ -9030,6 +9124,15 @@ pub enum WireClient {
     ///WireClientInterrupt
     #[serde(rename = "interrupt")]
     Interrupt {
+        #[serde(rename = "commandId")]
+        command_id: ::std::string::String,
+        #[serde(rename = "sessionId")]
+        session_id: ::std::string::String,
+        v: f64,
+    },
+    ///WireClientClearQueue
+    #[serde(rename = "clear_queue")]
+    ClearQueue {
         #[serde(rename = "commandId")]
         command_id: ::std::string::String,
         #[serde(rename = "sessionId")]
@@ -10502,6 +10605,46 @@ impl<'de> ::serde::Deserialize<'de> for WireClientTerminalResizeTerminalId {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireServerQueueCleared",
+///      "type": "object",
+///      "required": [
+///        "followUp",
+///        "sessionId",
+///        "steering",
+///        "type",
+///        "v"
+///      ],
+///      "properties": {
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "followUp": {
+///          "type": "array",
+///          "items": {
+///            "type": "string"
+///          }
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "steering": {
+///          "type": "array",
+///          "items": {
+///            "type": "string"
+///          }
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "queue_cleared"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireServerCommands",
 ///      "type": "object",
 ///      "required": [
@@ -11428,6 +11571,22 @@ pub enum WireServer {
         models: ::std::vec::Vec<ModelOption>,
         #[serde(rename = "sessionId")]
         session_id: ::std::string::String,
+        v: f64,
+    },
+    ///WireServerQueueCleared
+    #[serde(rename = "queue_cleared")]
+    QueueCleared {
+        #[serde(
+            rename = "commandId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        command_id: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "followUp")]
+        follow_up: ::std::vec::Vec<::std::string::String>,
+        #[serde(rename = "sessionId")]
+        session_id: ::std::string::String,
+        steering: ::std::vec::Vec<::std::string::String>,
         v: f64,
     },
     ///WireServerCommands

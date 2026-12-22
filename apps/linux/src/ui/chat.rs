@@ -639,6 +639,9 @@ impl ChatView {
             let more = format!("\u{2026} {} more", prompts.len() - MAX_WAITING_SHOWN);
             self.waiting.append(&label(&more, &["muted"]));
         }
+        if !prompts.is_empty() {
+            self.waiting.append(&label("Alt-Up to edit", &["muted", "waiting-hint"]));
+        }
         self.waiting.set_visible(!prompts.is_empty());
         *self.shown_waiting.borrow_mut() = prompts;
     }

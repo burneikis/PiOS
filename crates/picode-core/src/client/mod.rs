@@ -129,6 +129,12 @@ fn images_json(images: Vec<PromptImage>) -> Value {
     images.into_iter().map(|i| json!({ "type": "image", "data": i.data, "mimeType": i.mime_type })).collect()
 }
 
+fn images_from(images: &Value) -> Vec<PromptImage> {
+    let text = |i: &Value, k: &str| i[k].as_str().unwrap_or("").to_string();
+    let images = images.as_array().into_iter().flatten();
+    images.map(|i| PromptImage { data: text(i, "data"), mime_type: text(i, "mimeType") }).collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct CreateSession {
     pub cwd: String,
@@ -402,6 +408,25 @@ impl Client {
             .chain(waiting(follow_ups, WaitingFor::RunEnd))
             .chain(waiting(unsent, WaitingFor::Connection))
             .collect()
+    }
+    /// Takes back every prompt still waiting, to edit: all of `waiting_prompts`.
+    /// Images come back only for unsent ones; pi returns text.
+    pub fn recall_prompts(
+        &self,
+        session_id: &str,
+        done: impl FnOnce(Result<Vec<(String, Vec<PromptImage>)>, String>) + Send + 'static,
+    ) {
+        if self.state() != ConnectionState::Connected {
+            let taken = self.shared.lock().outbox.take_prompts(session_id);
+            self.post(actor::Cmd::Flush);
+            return done(Ok(taken.iter().map(|e| (e["text"].as_str().unwrap_or("").to_string(), images_from(&e["images"]))).collect()));
+        }
+        self.request("clear_queue", json!({ "sessionId": session_id }), move |r| {
+            done(r.map(|v| {
+                let texts = [&v["steering"], &v["followUp"]].into_iter().filter_map(Value::as_array).flatten();
+                texts.filter_map(Value::as_str).map(|t| (t.to_string(), Vec::new())).collect()
+            }))
+        });
     }
     pub fn abort(&self, session_id: &str) {
         self.queue("interrupt", json!({ "sessionId": session_id }));

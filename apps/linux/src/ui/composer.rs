@@ -206,6 +206,18 @@ impl Composer {
         self.attachments.clear();
     }
 
+    /// Puts a draft before what is already typed, ready to edit.
+    pub fn prepend(&self, draft: Draft) {
+        let b = self.view.buffer();
+        let gap = if b.char_count() > 0 && !draft.text.is_empty() { "\n\n" } else { "" };
+        b.insert(&mut b.start_iter(), &format!("{}{gap}", draft.text));
+        b.place_cursor(&b.iter_at_offset(draft.text.chars().count() as i32));
+        self.completions.close();
+        for image in draft.images {
+            self.attachments.restore(image);
+        }
+    }
+
     pub fn text(&self) -> String {
         let b = self.view.buffer();
         b.text(&b.start_iter(), &b.end_iter(), false).to_string()

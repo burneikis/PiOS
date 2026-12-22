@@ -620,6 +620,32 @@
         },
         "type": {
           "type": "string",
+          "const": "clear_queue"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type"
+      ],
+      "title": "ClientFrameClearQueue"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "run_bash"
         },
         "command": {

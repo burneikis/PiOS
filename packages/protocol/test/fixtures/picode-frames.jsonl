@@ -1,7 +1,7 @@
 {"dir":"client","frame":{"v":2,"type":"hello","commandId":"c1","deviceToken":"","clientVersion":"picode-gtk/0.1.0"}}
 {"dir":"client","frame":{"v":2,"type":"inbox_subscribe","commandId":"c2","includeArchived":false}}
 {"dir":"client","frame":{"v":2,"type":"session_create","commandId":"c3","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","cwd":"/home/sponge/Code/picode","branch":"picode/0d7a1e9c","worktree":true,"mode":"full","prompt":"Sort the inbox by what needs me","messageId":"m1"}}
-{"dir":"client","frame":{"v":2,"type":"session_create","commandId":"c3b","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a11","cwd":"/home/sponge/Code/picode","mode":"plain","prompt":"","images":[{"type":"image","data":"iVBORw0KGgo=","mimeType":"image/png"}],"messageId":"m1b"}}
+{"dir":"client","frame":{"v":2,"type":"session_create","commandId":"c3b","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a11","cwd":"/home/sponge/Code/picode","worktree":false,"mode":"plain","prompt":"","images":[{"type":"image","data":"iVBORw0KGgo=","mimeType":"image/png"}],"messageId":"m1b"}}
 {"dir":"client","frame":{"v":2,"type":"session_open","commandId":"c4","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
 {"dir":"client","frame":{"v":2,"type":"prompt","commandId":"c5","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","messageId":"m2","text":"also keep TUI sessions","images":[],"streamingBehavior":"followUp"}}
 {"dir":"client","frame":{"v":2,"type":"extension_ui_response","commandId":"c6","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","requestId":"r1","value":"Last activity"}}
@@ -21,3 +21,5 @@
 {"dir":"server","frame":{"v":2,"type":"http_response","commandId":"c10","status":200,"contentType":"application/json","body":"{\"status\":null}","base64":false}}
 {"dir":"server","frame":{"v":2,"type":"ack","commandId":"c5","duplicate":false}}
 {"dir":"server","frame":{"v":2,"type":"error","commandId":"c7","code":"unknown_session","message":"no session x"}}
+{"dir":"client","frame":{"v":2,"type":"clear_queue","commandId":"c90","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
+{"dir":"server","frame":{"v":2,"type":"queue_cleared","commandId":"c90","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","steering":["use the other file"],"followUp":[]}}

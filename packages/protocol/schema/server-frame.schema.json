@@ -283,6 +283,46 @@
         },
         "type": {
           "type": "string",
+          "const": "queue_cleared"
+        },
+        "steering": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "followUp": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "v",
+        "sessionId",
+        "type",
+        "steering",
+        "followUp"
+      ],
+      "additionalProperties": false,
+      "title": "ServerFrameQueueCleared"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "commands"
         },
         "commands": {

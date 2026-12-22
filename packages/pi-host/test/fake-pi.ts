@@ -184,6 +184,10 @@ async function rateLimited(failures: number): Promise<boolean> {
 /** Prompts sent mid-turn, reported whole on every change as pi does. */
 const waiting = { steering: [] as string[], followUp: [] as string[] };
 
+function isWaiting(text: string): boolean {
+  return waiting.steering.includes(text) || waiting.followUp.includes(text);
+}
+
 function dequeue(text: string) {
   for (const list of [waiting.steering, waiting.followUp]) {
     const at = list.indexOf(text);
@@ -614,7 +618,8 @@ function handle(command: Record<string, any>) {
         waiting[command.streamingBehavior === "steer" ? "steering" : "followUp"].push(command.message);
         write({ type: "queue_update", ...waiting });
       }
-      queue = queue.then(() => runTurn(command.message, command.images));
+      const queued = streaming;
+      queue = queue.then(() => (queued && !isWaiting(command.message) ? undefined : runTurn(command.message, command.images)));
       return;
     }
 
@@ -627,6 +632,13 @@ function handle(command: Record<string, any>) {
         followUp: command.type === "follow_up" ? [command.message] : [],
       });
       return;
+
+    case "clear_queue": {
+      const cleared = { steering: waiting.steering.splice(0), followUp: waiting.followUp.splice(0) };
+      respond({ success: true, data: cleared });
+      write({ type: "queue_update", ...waiting });
+      return;
+    }
 
     case "abort":
       aborted = true;

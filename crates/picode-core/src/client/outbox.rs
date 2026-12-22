@@ -85,6 +85,17 @@ impl Outbox {
         removed
     }
 
+    /// Removes and returns a session's prompts, oldest first.
+    pub fn take_prompts(&mut self, session_id: &str) -> Vec<Value> {
+        let is_its_prompt = |e: &Value| e["type"] == "prompt" && e["sessionId"] == session_id;
+        let (taken, kept) = std::mem::take(&mut self.entries).into_iter().partition(is_its_prompt);
+        self.entries = kept;
+        if !Vec::is_empty(&taken) {
+            self.save();
+        }
+        taken
+    }
+
     fn save(&self) {
         let Some(path) = &self.path else { return };
         if let Err(e) = write_atomic(path, &json!({ "version": OUTBOX_VERSION, "entries": self.entries })) {
@@ -174,6 +185,18 @@ mod tests {
         o.push(layout("l3", "s1"));
         let ids: Vec<_> = o.entries().iter().map(|e| e["commandId"].as_str().unwrap()).collect();
         assert_eq!(ids, ["l2", "l3"]);
+    }
+
+    #[test]
+    fn taking_prompts_leaves_other_sessions_and_other_frames() {
+        let mut o = Outbox::memory();
+        o.push(prompt("a", "one"));
+        o.push(json!({ "type": "interrupt", "commandId": "b", "sessionId": "s1" }));
+        o.push(json!({ "type": "prompt", "commandId": "c", "sessionId": "s2", "text": "other" }));
+        o.push(prompt("d", "two"));
+        let texts: Vec<Value> = o.take_prompts("s1").iter().map(|e| e["text"].clone()).collect();
+        assert_eq!(texts, ["one", "two"]);
+        assert_eq!(o.len(), 2);
     }
 
     #[test]

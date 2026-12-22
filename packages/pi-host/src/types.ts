@@ -150,6 +150,8 @@ export interface PiSession {
   branch(entryId: string): Promise<BranchResult>;
 
   interrupt(): Promise<void>;
+  /** Empties the queue and returns what waited in it. */
+  clearQueue(): Promise<{ steering: string[]; followUp: string[] }>;
   dispose(): Promise<void>;
 
   /**

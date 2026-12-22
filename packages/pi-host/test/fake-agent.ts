@@ -156,6 +156,11 @@ export class FakeAgentSession implements AgentSessionLike {
     this.emit({ type: "queue_update", steering: [], followUp: [text] });
   }
 
+  clearQueue(): { steering: string[]; followUp: string[] } {
+    this.emit({ type: "queue_update", steering: [], followUp: [] });
+    return { steering: [], followUp: [] };
+  }
+
   async abort(): Promise<void> {
     this.aborted = true;
     this.isStreaming = false;

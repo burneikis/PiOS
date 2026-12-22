@@ -201,6 +201,12 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   }),
   Envelope({ type: z.literal("interrupt"), sessionId: z.string() }),
   /**
+   * Takes back every prompt still waiting for the agent, to edit and send
+   * again. Answered with `queue_cleared`. Never queued: by the time a replay
+   * arrived it would take back something else.
+   */
+  Envelope({ type: z.literal("clear_queue"), sessionId: z.string() }),
+  /**
    * One shell command in the session cwd, as pi's `!` does. Not a terminal:
    * there is no PTY, so anything interactive hangs until `abort_bash`.
    *
@@ -489,6 +495,13 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
      * picker and calls it a scope.
      */
     all: z.boolean().default(false),
+  }),
+  /** Reply to `clear_queue`: what was waiting, as text. pi keeps no images for it. */
+  ServerEnvelope({
+    type: z.literal("queue_cleared"),
+    sessionId: z.string(),
+    steering: z.array(z.string()),
+    followUp: z.array(z.string()),
   }),
   ServerEnvelope({
     type: z.literal("commands"),

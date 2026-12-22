@@ -10,7 +10,7 @@ use gtk4 as gtk;
 use gtk::glib;
 use gtk::prelude::*;
 use picode_core::client::{
-    Block, BlockKind, Client, ClientEvent, ClientListener, ConnectionState, CreateSession, HostKind, HostList, ModelChoice,
+    Block, BlockKind, Client, ClientEvent, ClientListener, ConnectionState, CreateSession, HostKind, HostList, ModelChoice, PromptImage,
     SlashCommand, UiRequest, UiResponse,
 };
 use picode_core::config::{Config, ConfigWatcher, MidRun};
@@ -41,6 +41,7 @@ pub enum Msg {
     Commands { session: String, commands: Vec<SlashCommand> },
     Models { session: String, models: Vec<ModelChoice> },
     Flash(String),
+    Recalled { session: String, prompts: Vec<(String, Vec<PromptImage>)> },
     Image { name: String, texture: Option<gtk::gdk::Texture> },
     Branches { folder: String, current: Option<String>, branches: Vec<String> },
 }
@@ -126,6 +127,8 @@ pub struct App {
     widths: RefCell<Widths>,
     default_widths: Cell<(u32, u32)>,
     enter_while_running: Cell<MidRun>,
+    /// Images of prompts sent mid-run, by session and text, in case they are taken back.
+    queued_images: RefCell<Vec<(String, String, Vec<PromptImage>)>>,
     pi_commands: RefCell<Option<Listed<SlashCommand>>>,
     pi_models: RefCell<Option<Listed<ModelChoice>>>,
     chat_col: gtk::Box,
@@ -280,6 +283,7 @@ impl App {
             widths: RefCell::new(Widths::load(&paths)),
             default_widths: Cell::new((config.inbox_width, config.panel_width)),
             enter_while_running: Cell::new(config.enter_while_running),
+            queued_images: RefCell::default(),
             pi_commands: RefCell::default(),
             pi_models: RefCell::default(),
             chat_col,
@@ -812,9 +816,55 @@ impl App {
         }
         let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
         let enter = self.enter_while_running.get();
+        if self.session_running() && !draft.images.is_empty() {
+            let waiting = c.waiting_prompts(&id);
+            let mut kept = self.queued_images.borrow_mut();
+            kept.retain(|(s, text, _)| *s != id || waiting.iter().any(|w| w.text == *text));
+            kept.push((id.clone(), draft.text.clone(), draft.images.clone()));
+        }
         c.prompt(&id, &draft.text, draft.images, if key == SendKey::Enter { enter } else { enter.other() });
         self.chat.composer.clear();
         self.chat.transcript.jump_to_bottom();
+    }
+
+    /// Every waiting prompt goes back to the composer as one, as in pi's TUI.
+    pub fn edit_waiting(&self) {
+        let (Some(c), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        if c.waiting_prompts(&session).is_empty() {
+            return self.flash("No prompts are waiting");
+        }
+        let tx = self.tx.clone();
+        c.recall_prompts(&session.clone(), move |r| {
+            let _ = tx.send_blocking(match r {
+                Ok(prompts) => Msg::Recalled { session, prompts },
+                Err(e) => Msg::Flash(format!("Could not take the prompts back: {e}")),
+            });
+        });
+    }
+
+    fn put_back(&self, session: &str, prompts: Vec<(String, Vec<PromptImage>)>) {
+        let mut draft = Draft { text: String::new(), images: Vec::new() };
+        let mut texts = Vec::new();
+        let mut kept = self.queued_images.borrow_mut();
+        for (text, images) in prompts {
+            let had_images = !images.is_empty();
+            draft.images.extend(images);
+            // pi gives back text alone, so the images are the ones sent with it.
+            if let Some(at) = kept.iter().position(|(s, t, _)| s == session && *t == text) {
+                let sent = kept.remove(at).2;
+                if !had_images {
+                    draft.images.extend(sent);
+                }
+            }
+            if !text.is_empty() {
+                texts.push(text);
+            }
+        }
+        kept.retain(|(s, ..)| s != session);
+        drop(kept);
+        draft.text = texts.join("\n\n");
+        self.chat.composer.prepend(draft);
+        self.focus_pane(Pane::Composer);
     }
 
     pub fn session_running(&self) -> bool {
@@ -1472,6 +1522,7 @@ impl App {
                     self.search_again();
                 }
                 Msg::Flash(m) => self.flash(&m),
+                Msg::Recalled { session, prompts } => self.put_back(&session, prompts),
                 Msg::Image { name, texture } => self.chat.transcript.image_loaded(&name, texture),
                 Msg::Branches { folder, current, branches } => {
                     let same = self.newv.st.borrow().folder == folder;

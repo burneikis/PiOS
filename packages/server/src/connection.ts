@@ -213,6 +213,8 @@ export class Connection {
         return this.prompt(frame);
       case "interrupt":
         return this.interrupt(frame);
+      case "clear_queue":
+        return this.clearQueue(frame);
       case "run_bash":
         return this.runBash(frame);
       case "abort_bash":
@@ -720,6 +722,23 @@ export class Connection {
     if (!session) return;
     await session.interrupt();
     this.ack(frame.commandId);
+  }
+
+  private async clearQueue(frame: FrameOf<"clear_queue">): Promise<void> {
+    // Nothing can wait in a session without a process, so none is started.
+    const session = this.deps.registry.get(frame.sessionId);
+    try {
+      const cleared = session?.pendingQueue ? await session.clearQueue() : { steering: [], followUp: [] };
+      this.send({
+        v: WIRE_VERSION,
+        type: "queue_cleared",
+        commandId: frame.commandId,
+        sessionId: frame.sessionId,
+        ...cleared,
+      });
+    } catch (error) {
+      this.fail(frame.commandId, "internal", errorMessage(error));
+    }
   }
 
   private async runBash(frame: FrameOf<"run_bash">): Promise<void> {

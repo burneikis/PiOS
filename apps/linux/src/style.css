@@ -116,6 +116,7 @@ label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .tool-detail { color: @aside; margin-top: 6px; padding-top: 6px; border-top: 1px solid @line; }
 .working spinner { color: @accent; min-width: 14px; min-height: 14px; }
 .waiting { padding: 6px 20px 2px 20px; }
+.waiting-hint { font-size: 11px; }
 .notice { color: @muted; font-size: 12px; font-style: italic; }
 .notice-error { color: @danger; }
 

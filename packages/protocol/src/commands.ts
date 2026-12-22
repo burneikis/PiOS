@@ -6,6 +6,9 @@ import { AgentMessageSchema, ImageContentSchema, SessionEntrySchema } from "./me
 export const StreamingBehaviorSchema = z.enum(["steer", "followUp"]);
 export type StreamingBehavior = z.infer<typeof StreamingBehaviorSchema>;
 
+/** What pi answers `clear_queue` with. */
+export const ClearedQueueSchema = z.object({ steering: z.array(z.string()), followUp: z.array(z.string()) });
+
 const withId = <T extends z.ZodRawShape>(shape: T) =>
   z.object({ id: z.string().optional(), ...shape });
 
@@ -27,6 +30,7 @@ export const RpcCommandSchema = z.discriminatedUnion("type", [
     images: z.array(ImageContentSchema).optional(),
   }),
   withId({ type: z.literal("abort") }),
+  withId({ type: z.literal("clear_queue") }),
   withId({ type: z.literal("get_state") }),
   withId({ type: z.literal("get_messages") }),
   withId({ type: z.literal("get_entries"), since: z.string().optional() }),

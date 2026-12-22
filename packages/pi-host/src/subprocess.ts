@@ -10,6 +10,7 @@ import type {
   SessionStats,
 } from "@pios/protocol";
 import {
+  ClearedQueueSchema,
   AgentEventSchema,
   BashResultSchema,
   ExtensionUiRequestSchema,
@@ -525,6 +526,12 @@ export class SubprocessSession extends BaseSession implements PiSession {
       return { ...full, reset: true };
     }
     throw new Error(response.error ?? "get_entries failed");
+  }
+
+  async clearQueue(): Promise<{ steering: string[]; followUp: string[] }> {
+    const response = await this.request({ type: "clear_queue" });
+    if (!response.success) throw new Error(response.error ?? "clear_queue failed");
+    return ClearedQueueSchema.parse(response.data);
   }
 
   async interrupt(): Promise<void> {

@@ -602,3 +602,21 @@ fn images_reach_pi_with_the_first_prompt_and_later_ones() {
     rig.client.prompt(&id, "", image(), MidRun::Steer);
     rig.wait("an image alone", |r| images(r) == 2);
 }
+
+#[test]
+fn waiting_prompts_can_be_taken_back_and_never_run() {
+    let (daemon, rig) = Rig::start();
+    let id = create(&rig, &daemon.repo, SessionMode::Plain, "TOOL_STORM 4");
+    rig.open(&id);
+    rig.wait("running", |r| r.client.session_info(&id).is_some_and(|i| i.running));
+    rig.client.prompt(&id, "later", Vec::new(), MidRun::FollowUp);
+    rig.client.prompt(&id, "sooner", Vec::new(), MidRun::Steer);
+    rig.wait("both to wait", |r| r.client.waiting_prompts(&id).len() == 2);
+    let (tx, rx) = std::sync::mpsc::channel();
+    rig.client.recall_prompts(&id, move |r| tx.send(r).unwrap());
+    let texts: Vec<String> = rx.recv_timeout(WAIT).unwrap().unwrap().into_iter().map(|(t, _)| t).collect();
+    assert_eq!(texts, ["sooner", "later"]);
+    rig.wait("nothing waiting", |r| r.client.waiting_prompts(&id).is_empty());
+    rig.wait("idle", |r| r.client.session_info(&id).is_some_and(|i| !i.running));
+    assert!(!rig.texts(&id).iter().any(|(_, t)| t.contains("sooner") || t.contains("later")));
+}

@@ -65,9 +65,11 @@
 "r" = "session.resolve"
 # The client asks to confirm before aborting.
 "Escape" = "chat.abort"
+"Alt-Up" = "queue.edit"
 
 [composer]
 "Escape" = "mode.normal"
+"Alt-Up" = "queue.edit"
 
 # New-session prompt with the pills focused.
 [new]

@@ -92,6 +92,7 @@ export interface AgentSessionLike {
   steer(text: string, images?: ImageContent[]): Promise<void>;
   followUp(text: string, images?: ImageContent[]): Promise<void>;
   abort(): Promise<void>;
+  clearQueue(): { steering: string[]; followUp: string[] };
   /** Emits its own `bash_execution_update` events, so nothing is forwarded here. */
   executeBash?(
     command: string,
@@ -339,6 +340,10 @@ export class InProcessSession extends BaseSession implements PiSession {
       (entry) => modelKey(entry.model.provider, entry.model.id) === wanted,
     );
     return { provider: model.provider, modelId: model.id, name: model.name, scoped };
+  }
+
+  async clearQueue(): Promise<{ steering: string[]; followUp: string[] }> {
+    return this.requireAgent().clearQueue();
   }
 
   async interrupt(): Promise<void> {

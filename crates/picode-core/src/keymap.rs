@@ -166,6 +166,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("session.mark_unread", "mark unread"),
     ("composer.focus", "write a prompt"),
     ("chat.abort", "abort run"),
+    ("queue.edit", "edit waiting prompts"),
     ("mode.normal", "normal mode"),
     ("mode.full", "full mode"),
     ("mode.plain", "plain mode"),
@@ -220,7 +221,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
 /// Actions that still work while a widget owns the keyboard (Insert, terminal, webview).
 const ESCAPE_ACTIONS: &[&str] = &[
     "focus.left", "focus.down", "focus.up", "focus.right", "mode.normal", "keys.release",
-    "terminal.vi_toggle",
+    "terminal.vi_toggle", "queue.edit",
 ];
 
 pub fn is_escape_action(id: &str) -> bool {
