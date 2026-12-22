@@ -6,7 +6,12 @@
  - file viewer/editor
  - fork/tree/rewind to messages
  - check how we handle subagent thread/session statuses, they are always under the parent prob?
- - new session open flow, open from current dir, unless changed, make easier for keyboard use, rather than requiring naving, just pop questions for settings quickly with sane defaults
+ - new session flow: build option A, "just type" (chosen Dec 22, see the picode mockups' new session section)
+   - Space n opens an empty session with the composer focused; remove the title, mode cards and pills from newsession.rs
+   - one quiet settings line in the composer: folder · branch · mode (e.g. picode · main · Full)
+   - folder defaults to the session you came from (Apple currently takes the top inbox row; fix that too)
+   - Ctrl-\ then f, b or m changes folder, branch or mode; keys live in the keymap, not hard-coded
+   - done when: Space n, type, Enter starts a session in the current folder on both apps, with no extra screen
  - why is my cursor so large when using picode?
    - only on the work machine (Ubuntu, sway); on sponge-pc sway draws it at 24px. Guess: older GTK draws it itself from the GNOME settings
    - check there: `WAYLAND_DEBUG=1 picode 2>&1 | grep -E 'set_shape|set_cursor'`; `set_cursor` means GTK draws it
