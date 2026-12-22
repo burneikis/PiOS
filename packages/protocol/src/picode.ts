@@ -11,7 +11,10 @@ export type SessionMode = z.infer<typeof SessionModeSchema>;
 export const SessionOriginSchema = z.enum(["alex", "tui", "subagent", "schedule", "hook"]);
 export type SessionOrigin = z.infer<typeof SessionOriginSchema>;
 
-/** In sort order: what needs Alex first. Archived is a flag, not a state. */
+/**
+ * In sort order: what needs Alex first. A finished run is `done_unread`, read
+ * or not, until someone resolves it to `idle`. Archived is a flag, not a state.
+ */
 export const InboxStateSchema = z.enum(["needs_you", "done_unread", "running", "idle"]);
 export type InboxState = z.infer<typeof InboxStateSchema>;
 

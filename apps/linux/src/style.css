@@ -113,6 +113,9 @@ paned > separator:hover { background-color: @accent; }
 .copy-code { min-height: 0; min-width: 0; padding: 1px 8px; border: 1px solid @line2; border-radius: 4px; background-color: @bg; background-image: none; box-shadow: none; }
 .copy-code label { color: @muted; font-size: 11px; }
 .copy-code:hover label { color: @text; }
+.row-resolve { min-height: 0; min-width: 0; padding: 0 5px; border: 1px solid @line2; border-radius: 4px; background-color: transparent; background-image: none; box-shadow: none; }
+.row-resolve label { color: @muted; font-size: 11px; }
+.row-resolve:hover label { color: @text; }
 .code-lang { color: @muted; font-size: 10px; }
 label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .thinking-head { font-style: italic; }

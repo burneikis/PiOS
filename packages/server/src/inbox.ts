@@ -49,9 +49,9 @@ interface Live {
  * Derives each session's inbox row from pi's events, the metadata store and
  * pi's session store, and tells subscribers when a row changes.
  *
- * State is never stored, only derived: needs you while a dialog waits or the
- * last run failed, running between agent_start and agent_settled, done-unread
- * when it settled after the last time anyone looked, idle otherwise.
+ * State is derived: needs you while a dialog waits or the last run failed,
+ * running between agent_start and agent_settled, done from when it settled
+ * until someone resolves it, idle otherwise.
  */
 export class Inbox {
   private readonly deps: InboxDeps;
@@ -87,6 +87,14 @@ export class Inbox {
     this.live.get(id)?.detach();
     this.live.delete(id);
     void this.refresh(id);
+  }
+
+  /** The session needs no more attention, for a failure as for a finished run. */
+  async resolve(id: string): Promise<void> {
+    const live = this.live.get(id);
+    if (live) live.failure = null;
+    this.deps.metadata.resolve(id);
+    await this.refresh(id);
   }
 
   /** Every row, newest first; archived only when asked for. */
@@ -252,9 +260,7 @@ export class Inbox {
     if (live?.failure && !meta?.parentId) return { state: "needs_you", needsReason: "error" };
     const status = session?.info.status;
     if (status === "running") return { state: "running" };
-    if (meta && (meta.unread || (meta.lastSettledAt ?? 0) > (meta.lastSeenAt ?? 0))) {
-      return { state: "done_unread" };
-    }
+    if (meta?.done) return { state: "done_unread" };
     return { state: "idle" };
   }
 

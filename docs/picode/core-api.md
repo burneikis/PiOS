@@ -101,7 +101,7 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
   `agents(id)`); one that needs you is always a row of its own. Clients toggle
   through `Client::toggle_agents`, which outlives the copies `inbox()` gives.
 - `groups() -> Vec<Group { state, label, rows }>` with labels "Needs you",
-  "Done, unread", "Running", "Resolved" (state `idle`); empty groups omitted.
+  "Done", "Running", "Resolved" (state `idle`); empty groups omitted.
 - `counts() -> Counts { needs_you, running, done_unread, idle }` (host list).
 - Navigation helpers over display order: `next(id)`, `prev(id)`,
   `next_needs_you(after: Option<&str>)` / `prev_needs_you(before: Option<&str>)` (wrapping), so J/K and ]/[
@@ -200,7 +200,7 @@ FFI compile against them).
 - **Outbox** (`outbox.rs`): `~/.picode/client/<host-id>/outbox.json`,
   `{ "version": 1, "entries": [ <client frame JSON>, ... ] }`, written before
   sending. Holds `session_create`, `prompt`, `interrupt`, `session_resolve`,
-  `session_mark_unread`, `panel_set_layout`. An entry leaves when a reply with
+  `session_archive`, `session_mark_unread`, `panel_set_layout`. An entry leaves when a reply with
   its `commandId` arrives (`ack`, `session_created`, or `error` other than
   `internal`). Replayed in order after every (re)connect; the daemon dedupes
   by `commandId` and by the client-made session id. `prompt` carries

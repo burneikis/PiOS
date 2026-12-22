@@ -450,6 +450,9 @@ impl Client {
     pub fn resolve(&self, session_id: &str) {
         self.queue("session_resolve", json!({ "sessionId": session_id }));
     }
+    pub fn archive(&self, session_id: &str) {
+        self.queue("session_archive", json!({ "sessionId": session_id }));
+    }
     pub fn mark_unread(&self, session_id: &str) {
         self.queue("session_mark_unread", json!({ "sessionId": session_id }));
     }

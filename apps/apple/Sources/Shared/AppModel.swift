@@ -395,6 +395,7 @@ final class AppModel: ObservableObject {
         case "inbox.toggle_agents":
             if let c = cursor, conn?.client.toggleAgents(sessionId: c) == true { conn?.refreshInbox() }
         case "session.resolve": if let s = selected ?? cursor { conn?.client.resolve(sessionId: s) }
+        case "session.archive": if let s = selected ?? cursor { conn?.client.archive(sessionId: s) }
         case "session.mark_unread": if let s = selected ?? cursor { conn?.client.markUnread(sessionId: s) }
         case "composer.focus": pane = .composer
         case "chat.abort":

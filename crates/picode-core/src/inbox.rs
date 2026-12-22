@@ -19,7 +19,7 @@ pub struct Counts {
 
 const ORDER: [(InboxState, &str); 4] = [
     (InboxState::NeedsYou, "Needs you"),
-    (InboxState::DoneUnread, "Done, unread"),
+    (InboxState::DoneUnread, "Done"),
     (InboxState::Running, "Running"),
     (InboxState::Idle, "Resolved"),
 ];
@@ -284,7 +284,7 @@ mod tests {
         let mut m = sample();
         let g = m.groups();
         let labels: Vec<_> = g.iter().map(|g| (g.label, g.rows.len())).collect();
-        assert_eq!(labels, [("Needs you", 2), ("Done, unread", 2), ("Running", 2), ("Resolved", 2)]);
+        assert_eq!(labels, [("Needs you", 2), ("Done", 2), ("Running", 2), ("Resolved", 2)]);
         assert_eq!(m.counts(), Counts { needs_you: 2, running: 2, done_unread: 2, idle: 2 });
         for id in ["i1", "i2"] {
             m.remove(id);

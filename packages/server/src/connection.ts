@@ -250,7 +250,9 @@ export class Connection {
         this.unsubscribe(frame.sessionId);
         return this.ack(frame.commandId);
       case "session_resolve":
-        return this.resolveSession(frame);
+        return this.resolveSession(frame, false);
+      case "session_archive":
+        return this.resolveSession(frame, true);
       case "session_mark_unread":
         return this.markSession(frame, (meta, id) => meta.setUnread(id, true));
       case "panel_set_layout":
@@ -411,13 +413,18 @@ export class Connection {
     await picode.inbox.refresh(frame.sessionId);
   }
 
-  private async resolveSession(frame: FrameOf<"session_resolve">): Promise<void> {
-    await this.markSession(frame, (meta, id) => meta.setArchived(id, true));
+  private async resolveSession(
+    frame: FrameOf<"session_resolve"> | FrameOf<"session_archive">,
+    archive: boolean,
+  ): Promise<void> {
+    await this.markSession(frame, (meta, id) => archive && meta.setArchived(id, true));
     const picode = this.deps.picode;
+    if (!picode?.metadata.get(frame.sessionId)) return;
+    await picode.inbox.resolve(frame.sessionId);
     // Its agents were only listed under it.
-    for (const child of picode?.metadata.childrenOf(frame.sessionId) ?? []) {
-      picode!.metadata.setArchived(child.id, true);
-      await picode!.inbox.refresh(child.id);
+    for (const child of picode.metadata.childrenOf(frame.sessionId)) {
+      if (archive) picode.metadata.setArchived(child.id, true);
+      await picode.inbox.resolve(child.id);
     }
   }
 

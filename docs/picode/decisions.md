@@ -68,12 +68,12 @@ each names where it lives.
 - **The `agent` tool** is a frame the harness sends over the local socket, so a child is started by the daemon like any session. It runs in the parent's folder on the parent's model, Plain unless asked otherwise. Children can't start agents, whatever their mode.
 - **Interrupting a parent that waits on an agent stops the agent too.** One started with `wait: false` keeps going; the parent only learns its answer by asking.
 - **A subagent's failure isn't "needs you", and its settling sends no push**: both go to the parent. A question or dialog still does both, and puts the agent at the top of the inbox instead of under its parent.
-- **`o` in the inbox** lists a session's agents under it, or folds them. Resolving a session resolves its agents.
+- **`o` in the inbox** lists a session's agents under it, or folds them. Resolving or archiving a session does the same to its agents.
 - **Several tabs of a kind.** Git, terminal and browser stay one each; everything shown through `panel` is a tab of its own, known by id. A file shown twice goes back to its tab. `kind` is told from the path when left out.
 - **A tab an agent opens comes forward only while the keyboard is elsewhere.** With the panel in use it waits in the tab bar.
 - **Open tabs follow their file** by asking every two seconds while visible, with an etag so that an unchanged one costs a `stat`. A diff against HEAD runs git each time.
 - **The panel is only there while it has a tab.** A new session has none; Space g/t/b/e, `o` or an agent showing something opens it, `x` closes a tab, and each session keeps its own. Closing the terminal tab leaves its shell running.
-- **Resolved, not idle.** The inbox calls finished sessions you have seen Resolved; the state on the wire is still `idle`. `r` hides a session, so it is labelled archive, though the action keeps the name `session.resolve` for existing keymaps.
+- **Done stays until you resolve it.** Opening a finished session only reads it; `r` or the tick on its row resolves it, a failed one too, and `x` archives (hides) it. On the wire the states are still `done_unread` and `idle`. An agent resolves when its parent reads the answer.
 - **`o` in the chat** opens the last tool call in view in the panel: the file for read, edit and write, the output for the rest.
 - **Patterns in the editor are Rust's regex**, not vim's: `(\w+)`, not `\(\w\+\)`. What doesn't parse is searched for literally. `:s` takes vim's `&` and `\1` in the replacement.
 - **`:w` drops trailing blanks**, and the indent follows the file, two spaces when it doesn't say: the first is Alex's nvim config, the second its better half.

@@ -6,6 +6,7 @@
 {"dir":"client","frame":{"v":2,"type":"prompt","commandId":"c5","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","messageId":"m2","text":"also keep TUI sessions","images":[],"streamingBehavior":"followUp"}}
 {"dir":"client","frame":{"v":2,"type":"extension_ui_response","commandId":"c6","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","requestId":"r1","value":"Last activity"}}
 {"dir":"client","frame":{"v":2,"type":"session_resolve","commandId":"c7","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
+{"dir":"client","frame":{"v":2,"type":"session_archive","commandId":"c7b","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
 {"dir":"client","frame":{"v":2,"type":"session_mark_unread","commandId":"c8","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}
 {"dir":"client","frame":{"v":2,"type":"panel_set_layout","commandId":"c9","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","layout":{"tabs":[{"id":"terminal","kind":"terminal"},{"id":"browser","kind":"browser","state":{"url":"http://localhost:5173/"}}],"active":"browser","maximized":true}}}
 {"dir":"client","frame":{"v":2,"type":"http_request","commandId":"c10","request":{"method":"GET","path":"/git/status?session=0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10"}}}

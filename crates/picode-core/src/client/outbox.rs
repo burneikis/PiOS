@@ -11,7 +11,7 @@ pub const OUTBOX_VERSION: u64 = 1;
 /// Frame types that may wait here. Everything else is stale by the time a
 /// reconnect could send it (dialog answers, terminal input, http).
 pub const QUEUED_TYPES: &[&str] =
-    &["session_create", "prompt", "interrupt", "session_resolve", "session_mark_unread", "panel_set_layout"];
+    &["session_create", "prompt", "interrupt", "session_resolve", "session_archive", "session_mark_unread", "panel_set_layout"];
 
 pub struct Outbox {
     path: Option<PathBuf>,

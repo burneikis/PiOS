@@ -36,6 +36,8 @@ export interface SessionMeta {
   trusted: boolean | null;
   unread: boolean;
   archived: boolean;
+  /** A run finished and nobody resolved it yet. */
+  done: boolean;
   lastSettledAt: number | null;
   lastSeenAt: number | null;
   panelLayout: PanelLayout | null;
@@ -98,6 +100,10 @@ const MIGRATIONS: string[] = [
      updated_at INTEGER NOT NULL
    );
    CREATE INDEX panel_items_by_session ON panel_items (session_id)`,
+  // Until now, looking at a finished session was resolving it.
+  `ALTER TABLE sessions ADD COLUMN done INTEGER NOT NULL DEFAULT 0;
+   UPDATE sessions SET done = 1
+     WHERE unread = 1 OR COALESCE(last_settled_at, 0) > COALESCE(last_seen_at, 0)`,
 ];
 
 interface Row {
@@ -113,6 +119,7 @@ interface Row {
   trusted: number | null;
   unread: number;
   archived: number;
+  done: number;
   last_settled_at: number | null;
   last_seen_at: number | null;
   panel_layout: string | null;
@@ -245,11 +252,15 @@ export class MetadataStore {
   }
 
   setUnread(id: string, unread: boolean): void {
-    this.update(id, "unread = ?", unread ? 1 : 0);
+    this.update(id, unread ? "unread = 1, done = 1" : "unread = 0");
   }
 
   settled(id: string, at = this.now()): void {
-    this.update(id, "last_settled_at = ?", at);
+    this.update(id, "last_settled_at = ?, done = 1", at);
+  }
+
+  resolve(id: string, at = this.now()): void {
+    this.update(id, "done = 0, unread = 0, last_seen_at = ?", at);
   }
 
   /** Opening a session reads it: the explicit unread mark goes too. */
@@ -334,6 +345,7 @@ function fromRow(row: Row): SessionMeta {
     trusted: row.trusted === null ? null : row.trusted === 1,
     unread: row.unread === 1,
     archived: row.archived === 1,
+    done: row.done === 1,
     lastSettledAt: row.last_settled_at,
     lastSeenAt: row.last_seen_at,
     panelLayout: parseLayout(row.panel_layout),

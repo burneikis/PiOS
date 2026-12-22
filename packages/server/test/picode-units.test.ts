@@ -43,7 +43,7 @@ test("modes: a broken file keeps every default and says why", () => {
 test("metadata: a fresh store is at the latest schema and round-trips a row", () => {
   let now = 1000;
   const store = new MetadataStore(join(tmp(), "picode.db"), { now: () => now });
-  assert.equal(store.version, 4);
+  assert.equal(store.version, 5);
   store.create({ id: "a", origin: "alex", mode: "full", cwd: "/p", branch: "main", trusted: true });
   now = 2000;
   store.settled("a");
@@ -55,6 +55,9 @@ test("metadata: a fresh store is at the latest schema and round-trips a row", ()
   store.setUnread("a", true);
   store.seen("a", 3000);
   assert.equal(store.get("a")!.unread, false);
+  assert.equal(store.get("a")!.done, true, "seen is not resolved");
+  store.resolve("a");
+  assert.equal(store.get("a")!.done, false);
   store.close();
 });
 
@@ -65,13 +68,16 @@ test("metadata: a v1 database migrates forward without losing rows", () => {
     worktree_path TEXT, unread INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, last_settled_at INTEGER,
     last_seen_at INTEGER, panel_layout TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
     INSERT INTO sessions (id, origin, mode, archived, panel_layout, created_at, updated_at) VALUES ('old', 'alex', 'plain', 1, 'not json', 1, 1);
+    INSERT INTO sessions (id, origin, mode, last_settled_at, last_seen_at, created_at, updated_at)
+      VALUES ('seen', 'alex', 'plain', 5, 6, 1, 1), ('unseen', 'alex', 'plain', 6, 5, 1, 1);
     PRAGMA user_version = 1;`);
   db.close();
   const store = new MetadataStore(path);
-  assert.equal(store.version, 4);
+  assert.equal(store.version, 5);
   const row = store.get("old")!;
   assert.equal(row.archived, true);
   assert.equal(row.cwd, null);
+  assert.deepEqual(["seen", "unseen"].map((id) => store.get(id)!.done), [false, true]);
   // A layout that no longer parses falls back rather than breaking the open.
   assert.deepEqual(layoutOrDefault(row), DEFAULT_PANEL_LAYOUT);
   store.close();

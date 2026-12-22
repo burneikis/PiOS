@@ -1457,6 +1457,33 @@
             },
             "type": {
               "type": "string",
+              "const": "session_archive"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "sessionId",
+            "type"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientSessionArchive"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
               "const": "session_mark_unread"
             }
           },

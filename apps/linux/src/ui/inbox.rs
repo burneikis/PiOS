@@ -31,6 +31,7 @@ pub struct InboxView {
     opened: RefCell<Option<String>>,
     draft: RefCell<Option<String>>,
     on_click: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
+    on_resolve: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
     fingerprint: Cell<u64>,
 }
 
@@ -64,12 +65,17 @@ impl InboxView {
             opened: RefCell::new(None),
             draft: RefCell::new(None),
             on_click: Rc::new(RefCell::new(None)),
+            on_resolve: Rc::new(RefCell::new(None)),
             fingerprint: Cell::new(0),
         }
     }
 
     pub fn connect_click(&self, f: impl Fn(String) + 'static) {
         *self.on_click.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub fn connect_resolve(&self, f: impl Fn(String) + 'static) {
+        *self.on_resolve.borrow_mut() = Some(Rc::new(f));
     }
 
     /// A "New session" row shown while the new-session prompt is open.
@@ -169,6 +175,9 @@ impl InboxView {
         }
         top.append(&title);
         top.append(&label(&age(r.updated_at), &["row-age"]));
+        if r.state == InboxState::DoneUnread {
+            top.append(&self.resolve_button(&r.id));
+        }
         let sub = hbox(6);
         let mut where_ = project_name(&r.cwd);
         if let Some(b) = &r.branch {
@@ -206,6 +215,31 @@ impl InboxView {
         row.add_controller(click);
         super::clickable(&row);
         row
+    }
+
+    fn resolve_button(&self, id: &str) -> gtk::Button {
+        let button = gtk::Button::with_label("\u{2713}");
+        button.add_css_class("row-resolve");
+        button.set_focusable(false);
+        button.set_tooltip_text(Some("Resolve"));
+        super::clickable(&button);
+        let (f, id) = (self.on_resolve.clone(), id.to_string());
+        button.connect_clicked(move |_| {
+            let f = f.borrow().clone();
+            if let Some(f) = f {
+                f(id.clone());
+            }
+        });
+        button
+    }
+
+    /// Moves on from a row about to go elsewhere, so the next can be dealt with.
+    pub fn leave(&self, id: &str) {
+        let at = self.rows.borrow().iter().position(|r| r.0 == id);
+        let last = self.rows.borrow().len().saturating_sub(1);
+        if self.cursor_id().as_deref() == Some(id) {
+            self.move_by(if at == Some(last) { -1 } else { 1 });
+        }
     }
 
     fn mark(&self) {

@@ -391,8 +391,10 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   }),
   /** Unsubscribes. pi keeps running. */
   Envelope({ type: z.literal("session_close"), sessionId: z.string() }),
-  /** Archives. A later prompt brings it back. */
+  /** Whatever finished or failed is dealt with, until the next run ends. */
   Envelope({ type: z.literal("session_resolve"), sessionId: z.string() }),
+  /** Resolves and hides. A later prompt brings it back. */
+  Envelope({ type: z.literal("session_archive"), sessionId: z.string() }),
   Envelope({ type: z.literal("session_mark_unread"), sessionId: z.string() }),
   Envelope({
     type: z.literal("panel_set_layout"),

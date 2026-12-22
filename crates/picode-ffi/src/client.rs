@@ -579,6 +579,9 @@ impl Client {
     pub fn resolve(&self, session_id: String) {
         self.inner.resolve(&session_id)
     }
+    pub fn archive(&self, session_id: String) {
+        self.inner.archive(&session_id)
+    }
     pub fn toggle_agents(&self, session_id: String) -> bool {
         self.inner.toggle_agents(&session_id)
     }

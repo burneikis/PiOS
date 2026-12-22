@@ -120,11 +120,11 @@ test("a session reaches only its own children, and children have none", async ()
   assert.deepEqual((await report({ parentId: stranger, action: "status" })).agents, []);
 });
 
-test("resolving a parent resolves its children", async () => {
+test("archiving a parent archives its children", async () => {
   parentId = await startSession();
   const { sessionId } = await spawn("tidy");
   await report({ action: "result", sessionId, wait: true });
-  await client.reply(client.send({ type: "session_resolve", sessionId: parentId }));
+  await client.reply(client.send({ type: "session_archive", sessionId: parentId }));
   await client.waitFor((f) => f.type === "inbox_remove" && f.sessionId === sessionId);
   assert.equal(h.server.metadata!.get(sessionId)!.archived, true);
 });

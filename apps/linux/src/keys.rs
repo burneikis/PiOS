@@ -376,12 +376,15 @@ impl App {
                 }
                 true
             }
-            "session.resolve" | "session.mark_unread" => {
+            "session.resolve" | "session.archive" | "session.mark_unread" => {
                 if let (Some(c), Some(id)) = (self.cur_client(), self.resolve_target(pane == Pane::Inbox)) {
-                    if action == "session.resolve" {
-                        c.resolve(&id);
-                    } else {
-                        c.mark_unread(&id);
+                    if action != "session.mark_unread" && pane == Pane::Inbox {
+                        self.inbox.leave(&id);
+                    }
+                    match action {
+                        "session.resolve" => c.resolve(&id),
+                        "session.archive" => c.archive(&id),
+                        _ => c.mark_unread(&id),
                     }
                 }
                 true

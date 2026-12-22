@@ -107,7 +107,7 @@ test("a create replayed from an outbox does not start a second pi", async () => 
   again.close();
 });
 
-test("inbox states: running, done unread, idle once opened, unread on request", async () => {
+test("inbox states: running, done until resolved, unread on request", async () => {
   const client = await h.connect();
   await client.hello();
   const sub = client.send({ type: "inbox_subscribe" });
@@ -132,7 +132,9 @@ test("inbox states: running, done unread, idle once opened, unread on request", 
   const layout = await client.waitFor((f) => f.type === "panel_layout" && f.sessionId === sessionId);
   assert.deepEqual(layout.type === "panel_layout" && layout.layout.tabs, []);
   await client.reply(open);
-  await client.row(sessionId, (r) => r.state === "idle" && !r.unread);
+  await client.row(sessionId, (r) => r.state === "done_unread" && !r.unread);
+  await client.reply(client.send({ type: "session_resolve", sessionId }));
+  await client.row(sessionId, (r) => r.state === "idle" && !r.archived);
 
   const mark = client.send({ type: "session_mark_unread", sessionId });
   await client.reply(mark);
@@ -140,7 +142,7 @@ test("inbox states: running, done unread, idle once opened, unread on request", 
   client.close();
 });
 
-test("a run that settles while a client watches goes straight to idle", async () => {
+test("a run that settles while a client watches is read, but still to resolve", async () => {
   const client = await h.connect();
   await client.hello();
   client.send({ type: "inbox_subscribe" });
@@ -148,10 +150,7 @@ test("a run that settles while a client watches goes straight to idle", async ()
   client.send({ type: "activity", visible: true, focused: true, appState: "active", sessionIds: [sessionId] });
   const cmd = client.send({ type: "session_create", sessionId, cwd: project, mode: "plain", prompt: "hi", worktree: false });
   await client.reply(cmd);
-  await client.row(sessionId, (r) => r.state === "running").catch(() => {});
-  await sleep(500);
-  const settled = await client.row(sessionId, (r) => r.state !== "running");
-  assert.equal(settled.state, "idle");
+  await client.row(sessionId, (r) => r.state === "done_unread" && !r.unread, 10_000);
   client.close();
 });
 
@@ -215,7 +214,19 @@ test("a run that fails after retries needs you, and the next run clears it", asy
   client.close();
 });
 
-test("resolve archives (hidden), a prompt brings it back", async () => {
+test("resolving a failed run clears it", async () => {
+  const client = await h.connect();
+  await client.hello();
+  client.send({ type: "inbox_subscribe" });
+  const sessionId = newId();
+  client.send({ type: "session_create", sessionId, cwd: project, mode: "plain", prompt: "RATE_LIMIT", worktree: false });
+  await client.row(sessionId, (r) => r.state === "needs_you", 15_000);
+  await client.reply(client.send({ type: "session_resolve", sessionId }));
+  await client.row(sessionId, (r) => r.state === "idle");
+  client.close();
+});
+
+test("archive hides, a prompt brings it back", async () => {
   const client = await h.connect();
   await client.hello();
   client.send({ type: "inbox_subscribe" });
@@ -223,7 +234,7 @@ test("resolve archives (hidden), a prompt brings it back", async () => {
   const create = client.send({ type: "session_create", sessionId, cwd: project, mode: "plain", prompt: "hi", worktree: false });
   await client.reply(create);
   await client.row(sessionId, (r) => r.state === "done_unread");
-  await client.reply(client.send({ type: "session_resolve", sessionId }));
+  await client.reply(client.send({ type: "session_archive", sessionId }));
   await client.waitFor((f) => f.type === "inbox_remove" && f.sessionId === sessionId);
   const all = await h.connect();
   await all.hello();
@@ -348,7 +359,7 @@ test("a scripted client creates, opens, prompts and resolves over the socket", a
   await client.waitFor((f) => f.type === "agent_event" && f.event.type === "agent_settled", 5000, since);
   const entries = await client.reply(client.send({ type: "get_entries", sessionId }));
   assert.ok(entries.type === "entries" && JSON.stringify(entries.entries).includes("echo: second"));
-  await client.reply(client.send({ type: "session_resolve", sessionId }));
+  await client.reply(client.send({ type: "session_archive", sessionId }));
   await client.waitFor((f) => f.type === "inbox_remove" && f.sessionId === sessionId);
   client.close();
 });

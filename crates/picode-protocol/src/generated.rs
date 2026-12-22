@@ -6802,6 +6802,33 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///          "additionalProperties": false
 ///        },
 ///        {
+///          "title": "WireClientSessionArchive",
+///          "type": "object",
+///          "required": [
+///            "commandId",
+///            "sessionId",
+///            "type",
+///            "v"
+///          ],
+///          "properties": {
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "session_archive"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
 ///          "title": "WireClientSessionMarkUnread",
 ///          "type": "object",
 ///          "required": [
@@ -9567,6 +9594,33 @@ impl ::std::convert::From<&Wire> for Wire {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireClientSessionArchive",
+///      "type": "object",
+///      "required": [
+///        "commandId",
+///        "sessionId",
+///        "type",
+///        "v"
+///      ],
+///      "properties": {
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "session_archive"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireClientSessionMarkUnread",
 ///      "type": "object",
 ///      "required": [
@@ -10195,6 +10249,15 @@ pub enum WireClient {
     ///WireClientSessionResolve
     #[serde(rename = "session_resolve")]
     SessionResolve {
+        #[serde(rename = "commandId")]
+        command_id: ::std::string::String,
+        #[serde(rename = "sessionId")]
+        session_id: ::std::string::String,
+        v: f64,
+    },
+    ///WireClientSessionArchive
+    #[serde(rename = "session_archive")]
+    SessionArchive {
         #[serde(rename = "commandId")]
         command_id: ::std::string::String,
         #[serde(rename = "sessionId")]

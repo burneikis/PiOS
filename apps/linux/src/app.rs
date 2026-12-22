@@ -414,6 +414,14 @@ impl App {
                 }
             }
         });
+        self.inbox.connect_resolve({
+            let w = w.clone();
+            move |id| {
+                if let Some(c) = w.upgrade().and_then(|a| a.cur_client()) {
+                    c.resolve(&id);
+                }
+            }
+        });
         self.inbox.connect_click({
             let w = w.clone();
             move |id| {
@@ -2078,7 +2086,7 @@ impl App {
         let hints: &[(&str, &str)] = match pane {
             Pane::Hosts => &[("j k", "move"), ("Enter", "open"), ("1-9", "pick")],
             Pane::Inbox if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
-            Pane::Inbox => &[("j k", "move"), ("Enter", "open"), ("] [", "needs you"), ("J K", "session"), ("r", "archive"), ("u", "unread"), ("Space", "keys")],
+            Pane::Inbox => &[("j k", "move"), ("Enter", "open"), ("] [", "needs you"), ("J K", "session"), ("r", "resolve"), ("x", "archive"), ("u", "unread"), ("Space", "keys")],
             Pane::Chat if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
             Pane::Chat => &[("j k", "scroll"), ("Enter", "expand"), ("i", "write"), ("Esc", "abort run"), ("d u", "half page"), ("H L", "tab"), ("Ctrl-h l", "focus"), ("Space", "keys")],
             Pane::Composer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "chat")],

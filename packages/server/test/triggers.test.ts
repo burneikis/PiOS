@@ -56,7 +56,7 @@ test("two events at once for a new key share one session", async () => {
 
 test("an archived session comes back with its next event", async () => {
   const { sessionId } = await fire({ key: "archived" });
-  await client.reply(client.send({ type: "session_resolve", sessionId }));
+  await client.reply(client.send({ type: "session_archive", sessionId }));
   assert.equal(h.server.metadata!.get(sessionId)!.archived, true);
   await fire({ key: "archived" });
   assert.equal(h.server.metadata!.get(sessionId)!.archived, false);

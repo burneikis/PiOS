@@ -128,8 +128,7 @@ export class Agents {
     const last = await this.sessions.lastAssistantMessage(id);
     const text = last ? [messageText(last).trim(), turnFailure(last)].filter(Boolean).join("\n") : "";
     // Its parent has read it, so it need not wait for the user to.
-    this.picode.metadata.seen(id);
-    await this.picode.inbox.refresh(id);
+    await this.picode.inbox.resolve(id);
     return { agents: [agent], text: text.slice(offset, offset + ANSWER_CHARS), offset, total: text.length };
   }
 

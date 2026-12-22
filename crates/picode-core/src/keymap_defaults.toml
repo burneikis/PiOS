@@ -57,6 +57,7 @@
 "[" = "inbox.prev_needs_you"
 "o" = "inbox.toggle_agents"
 "r" = "session.resolve"
+"x" = "session.archive"
 "u" = "session.mark_unread"
 
 # j k gg G d u scroll the transcript.
