@@ -50,7 +50,7 @@ each names where it lives.
 - **Space in the git tab** stages, as in lazygit, so the Space leader isn't available while the git tab has focus; Ctrl-h back to the chat first, or Alt-h/l for another tab. The spec gives both binds and says a pane's binds win.
 - **d and u in the chat** scroll half a page, not the spec's Ctrl-d Ctrl-u: nothing else in the chat wants the plain keys. The inbox keeps Ctrl-d Ctrl-u, since `u` there marks unread.
 - **Switching tabs doesn't start typing.** H L and 1-9 show a tab and leave the keyboard with picode (or in the chat); `i`, Enter, Ctrl-l, Space t/b or a click goes in. Otherwise a second `L` was typed into the shell.
-- **Alt-h/l and Alt-j/k** are H L and J K from anywhere, including the composer, terminal and page. From the composer Alt-j/k lands in the chat, since the composer's draft is shared between sessions.
+- **Alt-h/l and Alt-j/k** are H L and J K from anywhere, including the composer, terminal and page. From the composer Alt-j/k lands in the chat; what was typed waits in the composer of its own session.
 - **Ctrl-\ alone** hands keys back, not the spec's Ctrl-\ Ctrl-n: as a prefix it was already lost to the shell.
 - **Ctrl-h/j/k/l in the terminal** move focus, as the spec's "anywhere" says; the shell loses Ctrl-h (backspace), Ctrl-l (clear) and friends. Rebind `focus.*` in `keymap.toml` if that bites.
 - **Composer vim mode** is GtkSourceView's emulation (`libgtksourceview-5`), not our own. It can't start in Insert, so the composer opens as a plain text view and the first Escape attaches vim.

@@ -48,9 +48,25 @@ pub enum SendKey {
     AltEnter,
 }
 
+#[derive(Default)]
 pub struct Draft {
     pub text: String,
     pub images: Vec<PromptImage>,
+}
+
+impl Draft {
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty() && self.images.is_empty()
+    }
+
+    pub fn followed_by(mut self, later: Draft) -> Draft {
+        if !self.text.is_empty() && !later.text.is_empty() {
+            self.text.push_str("\n\n");
+        }
+        self.text.push_str(&later.text);
+        self.images.extend(later.images);
+        self
+    }
 }
 
 type SendCb = Rc<RefCell<Option<Rc<dyn Fn(Draft, SendKey)>>>>;
@@ -243,7 +259,21 @@ impl Composer {
         }
     }
 
-    pub fn text(&self) -> String {
+    /// Shows another draft and gives back the one that was here. Undo starts
+    /// over, so it can't bring back text that belongs elsewhere.
+    pub fn swap(&self, draft: Draft) -> Draft {
+        // Vim inserting is inside an undo step; losing that under it crashes GTK.
+        self.start_typing();
+        let before = Draft { text: self.text(), images: self.attachments.images() };
+        self.clear();
+        self.prepend(draft);
+        let buffer = self.view.buffer();
+        buffer.set_enable_undo(false);
+        buffer.set_enable_undo(true);
+        before
+    }
+
+    fn text(&self) -> String {
         let b = self.view.buffer();
         b.text(&b.start_iter(), &b.end_iter(), false).to_string()
     }
@@ -379,5 +409,21 @@ impl Composer {
                 (f.borrow())();
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::Draft;
+
+    #[test]
+    fn joined_drafts_have_a_blank_line_between_their_texts_only() {
+        let joined = |a: &str, b: &str| {
+            let draft = |text: &str| Draft { text: text.into(), images: Vec::new() };
+            draft(a).followed_by(draft(b)).text
+        };
+        assert_eq!(joined("a", "b"), "a\n\nb");
+        assert_eq!(joined("a", ""), "a");
+        assert_eq!(joined("", "b"), "b");
     }
 }

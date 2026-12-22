@@ -1,7 +1,7 @@
 //! Application state: hosts and their clients, the screens, and the event pump.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -122,6 +122,10 @@ pub struct App {
     pub pressed_keycode: Cell<u32>,
     /// What a line key set moving, to stop when it is let go.
     pub held_scroll: RefCell<Option<SmoothScroll>>,
+    /// What was typed but not sent in the sessions that aren't open.
+    drafts: RefCell<HashMap<String, Draft>>,
+    /// The session whose draft the composer shows.
+    draft_session: RefCell<Option<String>>,
     /// Quitting was confirmed.
     leaving: Cell<bool>,
     pub themes: RefCell<ThemeSet>,
@@ -284,6 +288,8 @@ impl App {
             which_gen: Cell::new(0),
             pressed_keycode: Cell::new(0),
             held_scroll: RefCell::default(),
+            drafts: RefCell::default(),
+            draft_session: RefCell::default(),
             leaving: Cell::new(false),
             themes: RefCell::new(themes),
             hosts,
@@ -734,6 +740,7 @@ impl App {
         };
         if let (Some(h), Some(id)) = (host, session) {
             self.hosts[h].client.close_session(&id);
+            self.show_draft_of(None);
             self.panel.set_session(None, empty_layout());
             self.chat.transcript.reset();
             self.chat.ask.set_request(None);
@@ -777,7 +784,7 @@ impl App {
             self.open_session(&id);
             match pane {
                 Pane::Panel => self.panel.rest_focus(),
-                // The composer is shared: Enter would send this draft to the other session.
+                // What is typed stays behind, with its session.
                 Pane::Composer | Pane::AskInput => self.focus_pane(Pane::Chat),
                 _ => {}
             }
@@ -822,6 +829,7 @@ impl App {
             s.pending_create = None;
         }
         self.inbox.set_draft(None);
+        self.show_draft_of(Some(id));
         client.open_session(id);
         client.set_activity(self.window.is_active(), vec![id.to_string()]);
         self.right_stack.set_visible_child_name("chat");
@@ -878,6 +886,19 @@ impl App {
             .unwrap_or_default()
     }
 
+    fn show_draft_of(&self, session: Option<&str>) {
+        let before = self.draft_session.replace(session.map(str::to_string));
+        if before.as_deref() == session {
+            return;
+        }
+        let mut drafts = self.drafts.borrow_mut();
+        let next = session.and_then(|id| drafts.remove(id)).unwrap_or_default();
+        let left = self.chat.composer.swap(next);
+        if let Some(id) = before.filter(|_| !left.is_empty()) {
+            drafts.insert(id, left);
+        }
+    }
+
     pub fn close_session(self: &Rc<Self>) {
         let (host, session) = {
             let mut s = self.st.borrow_mut();
@@ -887,6 +908,7 @@ impl App {
             self.hosts[h].client.close_session(&id);
             self.hosts[h].client.set_activity(self.window.is_active(), vec![]);
         }
+        self.show_draft_of(None);
         self.panel.set_session(None, empty_layout());
         self.chat.transcript.reset();
         self.chat.ask.set_request(None);
@@ -995,6 +1017,12 @@ impl App {
         kept.retain(|(s, ..)| s != session);
         drop(kept);
         draft.text = texts.join("\n\n");
+        if self.cur_session().as_deref() != Some(session) {
+            let mut drafts = self.drafts.borrow_mut();
+            let typed = drafts.remove(session).unwrap_or_default();
+            drafts.insert(session.to_string(), draft.followed_by(typed));
+            return;
+        }
         self.chat.composer.prepend(draft);
         self.focus_pane(Pane::Composer);
     }
