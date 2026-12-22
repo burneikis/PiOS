@@ -17,8 +17,6 @@
  - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for thigns that arent picode's concern into picode yet
  - allow minimise sidebar sections
  - terminal bell / window urgent when a session is done / needs user input
- - when closing sidebar, dont move focus to chat list, move focus to chat
- - ctrl +hjkl work, but so should + arrow keys
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested

@@ -622,7 +622,7 @@ impl App {
         }
     }
 
-    /// Ctrl-h/j/k/l: inbox | (chat over composer) | panel.
+    /// Ctrl-h/j/k/l or Ctrl-arrows: inbox | (chat over composer) | panel.
     fn move_focus(self: &Rc<Self>, dir: &str, pane: Pane) {
         if dir == "left" && pane == Pane::Panel && self.panel.is_maximized() {
             self.panel.toggle_maximized();

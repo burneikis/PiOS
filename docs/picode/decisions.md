@@ -80,6 +80,7 @@ each names where it lives.
 - **Nothing overrides Alt-h/j/k/l.** The editor used Alt-j and Alt-k to move lines, as in Alex's nvim; `editor.line_down` and `editor.line_up` still exist, without a key.
 - **One key per action where two did the same.** Gone: `a` beside `i` for the composer, `Ctrl-c` beside `y` for copying, `q` beside Esc and `x`, and 1-9 for panel tabs, which clashed with the git tab's sections. Their actions can be bound in `keymap.toml`.
 - **Hints are looked up, not written.** `Keymap::hint` names the keys that work with the current focus, so a rebound key shows as rebound and an unreachable one not at all. Vim's own keys (`i`, `:w`) are the only literal ones.
+- **Ctrl-arrows move the focus like Ctrl-h/j/k/l**, but Ctrl-Left and Ctrl-Right stay "by word" in text fields and web pages, and all four are the shell's in the terminal.
 - **Key hints are off until `?`**, which turns them on or off everywhere at once, until picode closes. The full list moved to `Space ?`. Keys that are the choice itself (an ask's 1-9, a confirm's y and n) always show.
 - **A file tab is always the editor**, in Normal mode, so there is no separate viewer to leave. Markdown opens rendered; `e` there opens its source.
 - **Saving never overwrites what the editor hasn't seen.** A file the agent changed reloads by itself while there are no unsaved changes, and otherwise waits for `:e!` or `:w!`.

@@ -268,17 +268,18 @@ fn reaches_past_typing((seq, action): &Bind) -> bool {
     ESCAPE_ACTIONS.contains(&action.as_str()) || (is_chord && CHORD_ESCAPE_ACTIONS.contains(&action.as_str()))
 }
 
-/// A shell has its own Ctrl-h (backspace), Ctrl-l (clear) and friends, so there
-/// the global focus moves on such keys give way. A bind under `[panel.terminal]` doesn't.
-fn is_the_shells(ctx: Context, (seq, action): &Bind, focus: &Focus) -> bool {
+/// The global focus moves give way to what the same keys do where one types:
+/// Ctrl-Left and Ctrl-Right go by word, and a shell has its own Ctrl-h
+/// (backspace), Ctrl-l (clear) and friends. A bind in a more specific context doesn't.
+fn is_for_typing(ctx: Context, (seq, action): &Bind, focus: &Focus) -> bool {
     let k = &seq[0];
+    let in_shell = focus.mode == Mode::Passthrough && focus.contexts.contains(&Context::PanelTerminal);
+    let is_arrow = matches!(k.name.as_str(), "Left" | "Right" | "Up" | "Down");
     ctx == Context::Global
-        && focus.mode == Mode::Passthrough
-        && focus.contexts.contains(&Context::PanelTerminal)
         && action.starts_with("focus.")
         && k.ctrl
         && !(k.alt || k.super_ || k.shift)
-        && k.name.chars().count() == 1
+        && (matches!(k.name.as_str(), "Left" | "Right") || (in_shell && (is_arrow || k.name.chars().count() == 1)))
 }
 
 fn is_usable(ctx: Context, bind: &Bind, focus: &Focus) -> bool {
@@ -286,7 +287,7 @@ fn is_usable(ctx: Context, bind: &Bind, focus: &Focus) -> bool {
         Mode::Normal => true,
         Mode::Modal => bind.0[0] == Key::plain("Space") || reaches_past_typing(bind),
         Mode::Insert | Mode::Passthrough => {
-            ctx.is_text_field() || (reaches_past_typing(bind) && !is_the_shells(ctx, bind, focus))
+            ctx.is_text_field() || (reaches_past_typing(bind) && !is_for_typing(ctx, bind, focus))
         }
     }
 }
@@ -882,6 +883,24 @@ mod tests {
                 assert_eq!(ks.feed(k(plain), &f), Outcome::Unhandled, "{plain}");
             }
         }
+    }
+
+    #[test]
+    fn ctrl_arrows_move_the_focus_except_by_word_while_typing() {
+        let mut ks = state();
+        let moves = [("Ctrl-Left", "focus.left"), ("Ctrl-Right", "focus.right"), ("Ctrl-Up", "focus.up"), ("Ctrl-Down", "focus.down")];
+        let chat = focus(&[Context::Chat, Context::Global], Mode::Normal);
+        let editor = focus(&[Context::PanelEditor, Context::Panel, Context::Global], Mode::Modal);
+        let composer = focus(&[Context::Composer, Context::Global], Mode::Insert);
+        let shell = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
+        for (key, action) in moves {
+            assert_eq!(ks.feed(k(key), &chat), act(action));
+            assert_eq!(ks.feed(k(key), &editor), act(action));
+            assert_eq!(ks.feed(k(key), &shell), Outcome::Unhandled, "{key}");
+        }
+        assert_eq!(ks.feed(k("Ctrl-Up"), &composer), act("focus.up"));
+        assert_eq!(ks.feed(k("Ctrl-Left"), &composer), Outcome::Unhandled);
+        assert_eq!(ks.feed(k("Ctrl-Right"), &composer), Outcome::Unhandled);
     }
 
     #[test]

@@ -216,9 +216,9 @@ impl Panel {
         *self.inner.on_focus_lost.borrow_mut() = Some(Rc::new(f));
     }
 
-    fn show_if_open(&self) {
+    /// `had_focus` is asked before any tab goes, as the focus goes with it.
+    fn show_if_open(&self, had_focus: bool) {
         let open = self.is_open();
-        let had_focus = self.has_focus();
         self.inner.root.set_visible(open);
         let f = self.inner.on_focus_lost.borrow().clone();
         if let Some(f) = f.filter(|_| had_focus && !open) {
@@ -260,7 +260,7 @@ impl Panel {
                 i.layout.borrow_mut().active = active.clone();
                 self.rebuild_tabs();
                 if known {
-                    self.show_if_open();
+                    self.show_if_open(self.has_focus());
                 }
                 match active {
                     Some(id) => self.show(&id),
@@ -296,7 +296,7 @@ impl Panel {
         }
         match self.active().map(|t| t.id) {
             Some(id) => self.show(&id),
-            None => self.show_if_open(),
+            None => self.show_if_open(focused),
         }
         if differs {
             self.emit();
@@ -436,7 +436,7 @@ impl Panel {
             i.stack.set_visible_child_name(&tab.kind);
         }
         self.rebuild_tabs();
-        self.show_if_open();
+        self.show_if_open(self.has_focus());
         match tab.kind.as_str() {
             "git" => i.git.refresh(),
             "terminal" => i.terminal.maybe_open(),
