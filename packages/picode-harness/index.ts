@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { registerAgentTool } from "./agent.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -29,6 +30,7 @@ export const askUserParameters = Type.Object({
 export const ASK_USER_DESCRIPTION = "Ask the user a question and wait for their answer.";
 
 export default function picodeHarness(pi: ExtensionAPI): void {
+  registerAgentTool(pi);
   pi.registerTool({
     name: "ask_user",
     label: "Ask user",

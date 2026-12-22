@@ -25,3 +25,5 @@
 {"dir":"server","frame":{"v":2,"type":"queue_cleared","commandId":"c90","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","steering":["use the other file"],"followUp":[]}}
 {"dir":"client","frame":{"v":2,"type":"trigger","commandId":"c91","source":"ci","key":"build-7","eventId":"e1","prompt":"The build failed.","cwd":"/home/a/proj","worktree":true,"mode":"full","title":"Build 7"}}
 {"dir":"server","frame":{"v":2,"type":"triggered","commandId":"c91","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","cwd":"/home/a/proj","created":true,"duplicate":false}}
+{"dir":"client","frame":{"v":2,"type":"agent","commandId":"c92","parentId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","action":"spawn","prompt":"Find the flaky test.","mode":"plain","worktree":false,"wait":false,"offset":0}}
+{"dir":"server","frame":{"v":2,"type":"agent_report","commandId":"c92","agents":[{"sessionId":"6a1f","title":"Find the flaky test.","state":"done"}],"text":"It is the third one.","offset":0,"total":20}}

@@ -27,7 +27,7 @@ export interface SessionSpec {
    * picode's own facts, written to the metadata store when the sandbox runs
    * with picode on. Without them a seeded session is a TUI session.
    */
-  picode?: { mode: "full" | "plain" | "bare"; origin?: "alex" | "tui" | "subagent" | "schedule" | "hook"; unread?: boolean; archived?: boolean };
+  picode?: { mode: "full" | "plain" | "bare"; origin?: "alex" | "tui" | "subagent" | "schedule" | "hook"; unread?: boolean; archived?: boolean; parentId?: string };
   /** Sent once the daemon is up, to put the session in a live state (running, asking). */
   prompt?: string;
 }

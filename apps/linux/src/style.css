@@ -83,6 +83,7 @@ paned > separator:hover { background-color: @accent; }
 .group-head-row { padding: 16px 16px 6px 16px; }
 .group-count { color: @muted; font-size: 11px; }
 .inbox-row { padding: 9px 12px 9px 16px; margin: 1px 8px 1px 8px; border-radius: 6px; }
+.inbox-row.nested { margin-left: 28px; }
 .inbox-row.open { background-color: @sel; }
 .inbox-row.cursor { background-color: @raised; }
 .row-title { font-size: 13px; }

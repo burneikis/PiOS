@@ -392,6 +392,8 @@ final class AppModel: ObservableObject {
             if let n = conn?.client.inboxNextNeedsYou(after: cursor) { cursor = n }
         case "inbox.prev_needs_you":
             if let n = conn?.client.inboxPrevNeedsYou(before: cursor) { cursor = n }
+        case "inbox.toggle_agents":
+            if let c = cursor, conn?.client.toggleAgents(sessionId: c) == true { conn?.refreshInbox() }
         case "session.resolve": if let s = selected ?? cursor { conn?.client.resolve(sessionId: s) }
         case "session.mark_unread": if let s = selected ?? cursor { conn?.client.markUnread(sessionId: s) }
         case "composer.focus": pane = .composer

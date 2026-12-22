@@ -342,6 +342,14 @@ impl App {
                 self.needs_you_jump(false);
                 true
             }
+            "inbox.toggle_agents" => {
+                if let (Some(c), Some(id)) = (self.cur_client(), self.inbox.cursor_id()) {
+                    if c.toggle_agents(&id) {
+                        self.refresh_inbox();
+                    }
+                }
+                true
+            }
             "session.resolve" | "session.mark_unread" => {
                 if let (Some(c), Some(id)) = (self.cur_client(), self.resolve_target(pane == Pane::Inbox)) {
                     if action == "session.resolve" {

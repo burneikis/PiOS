@@ -36,6 +36,18 @@ let model: Server;
 let daemon: PiosServer;
 const calls: ModelCall[] = [];
 
+const toolCall = (name: string, args: object) => ({
+  role: "assistant",
+  tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } }],
+});
+
+/** The model's part in the agent test: the parent delegates, the child answers. */
+function delegation(messages: ModelCall["messages"]) {
+  const said = JSON.stringify(messages);
+  if (said.includes("delegate:")) return toolCall("agent", { action: "spawn", prompt: "count the files" });
+  return said.includes("count the files") ? { role: "assistant", content: "There are 42." } : undefined;
+}
+
 before(async () => {
   if (!hasPi) return;
   dir = mkdtempSync(join(tmpdir(), "picode-harness-"));
@@ -49,20 +61,10 @@ before(async () => {
       const hasAsk = (request.tools ?? []).some((t) => t.function.name === "ask_user");
       const delta = toolResult
         ? { role: "assistant", content: `You chose ${JSON.stringify(toolResult.content)}` }
-        : hasAsk
-          ? {
-              role: "assistant",
-              tool_calls: [
-                {
-                  index: 0,
-                  id: "call_ask_1",
-                  type: "function",
-                  function: { name: "ask_user", arguments: JSON.stringify({ question: "Which colour?", options: ["red", "blue"] }) },
-                },
-              ],
-            }
-          : { role: "assistant", content: "I have no way to ask you." };
-      const finish = toolResult || !hasAsk ? "stop" : "tool_calls";
+        : delegation(request.messages) ?? (hasAsk
+          ? toolCall("ask_user", { question: "Which colour?", options: ["red", "blue"] })
+          : { role: "assistant", content: "I have no way to ask you." });
+      const finish = "tool_calls" in delta ? "tool_calls" : "stop";
       res.writeHead(200, { "content-type": "text/event-stream" });
       const chunk = (choice: unknown) =>
         res.write(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "fake", choices: [choice] })}\n\n`);
@@ -186,5 +188,26 @@ test("Plain: the model is never offered ask_user", { skip: !hasPi }, async () =>
   const last = calls.at(-1)!;
   assert.ok(!last.tools.includes("ask_user"), `tools: ${last.tools.join(", ")}`);
   assert.ok(last.tools.length > 0, "built-in tools still offered");
+  client.close();
+});
+
+test("Full: agent starts a child on its parent's model and returns its answer", { skip: !hasPi }, async () => {
+  const client = await SocketClient.connect(join(dir, "home", "run", "picode.sock"));
+  await client.hello();
+  client.send({ type: "inbox_subscribe" });
+  const sessionId = crypto.randomUUID();
+  await client.reply(
+    client.send({ type: "session_create", sessionId, cwd: join(dir, "project"), mode: "full", prompt: "delegate: the file count", worktree: false }),
+    60_000,
+  );
+  await client.reply(client.send({ type: "session_open", sessionId }), 30_000);
+  const reply = await client.waitFor(
+    (f) => f.type === "agent_event" && f.sessionId === sessionId && f.event.type === "message_end" && JSON.stringify(f.event).includes("You chose"),
+    60_000,
+  );
+  assert.match(JSON.stringify(reply), /done.*There are 42\./);
+  const [child] = daemon.metadata!.childrenOf(sessionId);
+  assert.equal(child!.mode, "plain");
+  assert.equal(daemon.registry.get(child!.id)!.info.model?.modelId, "fake");
   client.close();
 });

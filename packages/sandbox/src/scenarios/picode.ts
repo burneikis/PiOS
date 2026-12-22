@@ -120,6 +120,19 @@ export default scenario("picode", {
       prompt: "TOOL_STORM 400",
     },
     {
+      id: "pc-spike-gl",
+      name: "Read how GPUI imports textures",
+      picode: { mode: "plain", origin: "subagent", parentId: "pc-spike" },
+      entries: [user("Read how GPUI imports textures"), say("Through `wgpu`, one import per frame.")],
+    },
+    {
+      id: "pc-spike-bench",
+      name: "Benchmark frame copies",
+      picode: { mode: "plain", origin: "subagent", parentId: "pc-spike" },
+      entries: [user("Benchmark frame copies"), say("Running the first round.")],
+      prompt: "TOOL_STORM 400",
+    },
+    {
       id: "pc-long",
       name: "Long transcript (2,000 messages)",
       picode: { mode: "plain" },

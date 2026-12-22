@@ -931,6 +931,12 @@ pub fn tool_summary(name: &str, args: Option<&Value>) -> String {
                 return format!("ask_user {}", first_line(&question));
             }
         }
+        "agent" => {
+            if let Some(action) = field(&["action"]) {
+                let subject = field(&["prompt", "id"]).unwrap_or_default();
+                return format!("agent {action} {}", first_line(&subject)).trim_end().to_string();
+            }
+        }
         _ => {}
     }
     let compact = match args {
@@ -1389,5 +1395,8 @@ mod ask_summary_tests {
     fn ask_user_shows_its_question() {
         let args = serde_json::json!({"question": "Which order?\nmore", "options": ["a", "b"]});
         assert_eq!(super::tool_summary("ask_user", Some(&args)), "ask_user Which order?");
+        let args = serde_json::json!({ "action": "spawn", "prompt": "Find the test\nthat flakes", "worktree": true });
+        assert_eq!(super::tool_summary("agent", Some(&args)), "agent spawn Find the test");
+        assert_eq!(super::tool_summary("agent", Some(&serde_json::json!({ "action": "status" }))), "agent status");
     }
 }

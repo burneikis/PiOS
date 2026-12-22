@@ -1086,6 +1086,47 @@
         },
         "type": {
           "type": "string",
+          "const": "agent_report"
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AgentSummary"
+          }
+        },
+        "text": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "agents"
+      ],
+      "additionalProperties": false,
+      "title": "ServerFrameAgentReport"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "panel_layout"
         },
         "layout": {
@@ -2954,6 +2995,36 @@
         "ask",
         "dialog",
         "error"
+      ]
+    },
+    "AgentSummary": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/definitions/AgentState"
+        }
+      },
+      "required": [
+        "sessionId",
+        "title",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "AgentState": {
+      "type": "string",
+      "enum": [
+        "running",
+        "needs_user",
+        "done",
+        "failed",
+        "stopped"
       ]
     },
     "PanelLayout": {

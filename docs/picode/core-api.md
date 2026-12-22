@@ -96,7 +96,10 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
   applies `inbox_snapshot` (replace), `inbox_upsert`, `inbox_remove`.
 - `rows() -> Vec<&SessionRow>` in display order: needs_you, done_unread,
   running, idle; newest `updatedAt` first within a group; archived rows only
-  when `show_archived`.
+  when `show_archived`. A session's agents (`parentId`) are left out until
+  `toggle_agents(id)` lists them under it (`is_expanded`, `is_nested`,
+  `agents(id)`); one that needs you is always a row of its own. Clients toggle
+  through `Client::toggle_agents`, which outlives the copies `inbox()` gives.
 - `groups() -> Vec<Group { state, label, rows }>` with labels "Needs you",
   "Done, unread", "Running", "Idle"; empty groups omitted.
 - `counts() -> Counts { needs_you, running, done_unread, idle }` (host list).

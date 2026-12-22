@@ -65,3 +65,7 @@ each names where it lives.
 - **Context usage** is asked of pi only for sessions that are awake; a sleeping one shows the tokens its last reply reported, since asking would start pi for every session looked at. **Plan usage** is the daemon's `/usage`, polled each minute from a five-minute cache.
 - **Triggers are a command, not plugins.** The design doc has picode load trigger plugins and run their timers. The programs that watch things already run on their own, so picode only takes events (`picode-daemon trigger`, or the `trigger` frame) and keeps one session per `source` and `key`. No plugin loader, schedule or integration lives in the repo.
 - **Trigger sessions are Full, in a new worktree**, not the design doc's Plain: Plain has no `ask_user`, which the same doc wants them to ask through.
+- **The `agent` tool** is a frame the harness sends over the local socket, so a child is started by the daemon like any session. It runs in the parent's folder on the parent's model, Plain unless asked otherwise. Children can't start agents, whatever their mode.
+- **Interrupting a parent that waits on an agent stops the agent too.** One started with `wait: false` keeps going; the parent only learns its answer by asking.
+- **A subagent's failure isn't "needs you", and its settling sends no push**: both go to the parent. A question or dialog still does both, and puts the agent at the top of the inbox instead of under its parent.
+- **`o` in the inbox** lists a session's agents under it, or folds them. Resolving a session resolves its agents.

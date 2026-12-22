@@ -27,6 +27,7 @@ import { listenUnix, type NdjsonSocket } from "./unix-socket.ts";
 import type { FrameSocket } from "./connection.ts";
 import { SessionService, type PicodeDeps } from "./session-service.ts";
 import { Triggers } from "./triggers.ts";
+import { Agents } from "./agents.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
   authStorePath,
@@ -83,6 +84,7 @@ export class PiosServer {
   private picodeDeps: PicodeDeps | undefined;
   private readonly sessions: SessionService;
   private readonly triggers: Triggers | undefined;
+  private readonly agents: Agents | undefined;
   private unixServer: NetServer | null = null;
   private readonly unixSockets = new Set<NdjsonSocket>();
   readonly metadata: MetadataStore | undefined;
@@ -140,7 +142,8 @@ export class PiosServer {
       {
         idleMs: this.config.sessionIdleMs,
         onCreate: (session) => {
-          this.notifier.attach(session);
+          // A subagent answers to its parent, whose own settle is the news.
+          if (!this.metadata?.get(session.id)?.parentId) this.notifier.attach(session);
           this.inbox?.attach(session);
           for (const connection of this.connections) connection.attachPending(session);
         },
@@ -182,6 +185,7 @@ export class PiosServer {
       picode: this.picodeDeps,
     });
     this.triggers = this.picodeDeps && new Triggers(this.sessions, this.picodeDeps);
+    this.agents = this.picodeDeps && new Agents(this.sessions, this.picodeDeps);
 
     this.http = createServer((req, res) =>
       void handleRequest(
@@ -225,6 +229,7 @@ export class PiosServer {
       terminals: this.terminals,
       picode: this.picodeDeps,
       triggers: this.triggers,
+      agents: this.agents,
       local: local ? this.localAuth : undefined,
       host: { name: hostname(), platform: process.platform },
       httpBase: () => `http://127.0.0.1:${this.port}`,

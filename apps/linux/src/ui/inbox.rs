@@ -103,6 +103,8 @@ impl InboxView {
             for g in &groups {
                 g.label.hash(&mut h);
                 for r in &g.rows {
+                    agents_label(r, model).hash(&mut h);
+                    model.is_nested(r).hash(&mut h);
                     (&r.id, &r.title, r.unread, &r.branch, &r.last_line.to_string(), &r.cwd).hash(&mut h);
                     (format!("{:?}{:?}{:?}", r.state, r.mode, r.needs_reason), age(r.updated_at)).hash(&mut h);
                 }
@@ -123,9 +125,9 @@ impl InboxView {
             self.body.append(&w);
         }
         for g in &groups {
-            self.body.append(&group_head(g.label, Some(g.rows.len())));
+            self.body.append(&group_head(g.label, Some(g.rows.iter().filter(|r| !model.is_nested(r)).count())));
             for r in &g.rows {
-                let w = self.row(r);
+                let w = self.row(r, model);
                 self.body.append(&w);
                 rows.push((r.id.clone(), w.upcast::<gtk::Widget>()));
             }
@@ -146,9 +148,12 @@ impl InboxView {
         self.mark();
     }
 
-    fn row(&self, r: &SessionRow) -> gtk::Box {
+    fn row(&self, r: &SessionRow, model: &InboxModel) -> gtk::Box {
         let row = hbox(10);
         row.add_css_class("inbox-row");
+        if model.is_nested(r) {
+            row.add_css_class("nested");
+        }
         let d = dot(Some(&r.state), r.unread);
         d.set_valign(gtk::Align::Start);
         d.set_margin_top(5);
@@ -174,6 +179,9 @@ impl InboxView {
         w.set_max_width_chars(14);
         sub.append(&w);
         sub.append(&label(mode_name(&r.mode), &["badge"]));
+        if let Some(agents) = agents_label(r, model) {
+            sub.append(&label(&agents, &["badge"]));
+        }
         if let Some(source) = &r.source {
             sub.append(&label(source, &["badge"]));
         }
@@ -264,6 +272,17 @@ impl InboxView {
         let per = (self.focus.vadjustment().page_size() / 56.0 / 2.0).max(1.0) as i32;
         self.move_by(if down { per } else { -per });
     }
+}
+
+/// "2 agents", for a session that started some.
+fn agents_label(r: &SessionRow, model: &InboxModel) -> Option<String> {
+    let agents = model.agents(&r.id);
+    if agents.is_empty() {
+        return None;
+    }
+    let arrow = if model.is_expanded(&r.id) { "\u{25be}" } else { "\u{25b8}" };
+    let noun = if agents.len() == 1 { "agent" } else { "agents" };
+    Some(format!("{arrow} {} {noun}", agents.len()))
 }
 
 fn group_head(name: &str, count: Option<usize>) -> gtk::Box {

@@ -1,5 +1,5 @@
-import type { PiSession, SessionIndex, SessionRegistry } from "@pios/pi-host";
-import type { ImageContent, SessionMode, SessionOrigin } from "@pios/protocol";
+import { readTranscript, type PiSession, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
+import type { AgentMessage, ImageContent, SessionMode, SessionOrigin } from "@pios/protocol";
 import type { Inbox } from "./inbox.ts";
 import type { MetadataStore } from "./metadata.ts";
 import type { Modes } from "./modes.ts";
@@ -33,12 +33,17 @@ export interface StartRequest {
   title?: string;
   source?: string;
   key?: string;
+  parentId?: string;
+  /** `provider/id`; pi's default when left out. */
+  model?: string;
+  /** Overrides the folder's own project trust. */
+  trusted?: boolean;
 }
 
 /** The folder or branch asked for cannot be used; retrying will not help. */
 export class WorkspaceError extends Error {}
 
-/** Starts, wakes and prompts sessions, whoever asks: an app or a trigger. */
+/** Starts, wakes and prompts sessions, whoever asks: an app, a trigger or another session. */
 export class SessionService {
   private readonly deps: SessionServiceDeps;
 
@@ -58,7 +63,7 @@ export class SessionService {
       throw new WorkspaceError(error instanceof Error ? error.message : String(error));
     });
     const mode = picode.modes()[request.mode];
-    const trusted = this.deps.trust.isTrusted(request.cwd);
+    const trusted = request.trusted ?? this.deps.trust.isTrusted(request.cwd);
     // Bare sessions are kept in the store too, as rows that disappear with
     // their process: nothing about them outlives it.
     picode.metadata.create({
@@ -71,6 +76,7 @@ export class SessionService {
       trusted,
       source: request.source,
       key: request.key,
+      parentId: request.parentId,
     });
     let session: PiSession;
     try {
@@ -78,6 +84,7 @@ export class SessionService {
         id: request.id,
         cwd: workspace.cwd,
         name: request.title,
+        model: request.model,
         trustProject: trusted,
         extraArgs: mode.args,
         ephemeral: mode.ephemeral,
@@ -127,6 +134,20 @@ export class SessionService {
     return session;
   }
 
+  /** The session, if it has been running here; never starts one. */
+  live(sessionId: string): PiSession | undefined {
+    return this.deps.registry.get(sessionId);
+  }
+
+  /** Read from the file when there is one, so a sleeping session stays asleep. */
+  async lastAssistantMessage(sessionId: string): Promise<AgentMessage | undefined> {
+    const live = this.live(sessionId);
+    const file = live?.info.sessionFile ?? (await this.deps.index.find(sessionId))?.path;
+    const entries = (file && readTranscript(file)?.entries) || (await live?.getEntries())?.entries || [];
+    const last = entries.findLast((entry) => messageOf(entry)?.role === "assistant");
+    return last && messageOf(last);
+  }
+
   /** Throws when pi refuses the prompt. */
   async prompt(
     session: PiSession,
@@ -142,4 +163,8 @@ export class SessionService {
       await picode.inbox.refresh(session.id);
     }
   }
+}
+
+function messageOf(entry: object): AgentMessage | undefined {
+  return (entry as { message?: AgentMessage }).message;
 }

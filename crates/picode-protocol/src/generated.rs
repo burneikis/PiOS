@@ -33,6 +33,102 @@ pub mod error {
         }
     }
 }
+///`AgentAction`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "type": "string",
+///  "enum": [
+///    "spawn",
+///    "status",
+///    "result",
+///    "send",
+///    "stop"
+///  ]
+///}
+/// ```
+/// </details>
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AgentAction {
+    #[serde(rename = "spawn")]
+    Spawn,
+    #[serde(rename = "status")]
+    Status,
+    #[serde(rename = "result")]
+    Result,
+    #[serde(rename = "send")]
+    Send,
+    #[serde(rename = "stop")]
+    Stop,
+}
+impl ::std::convert::From<&Self> for AgentAction {
+    fn from(value: &AgentAction) -> Self {
+        value.clone()
+    }
+}
+impl ::std::fmt::Display for AgentAction {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Spawn => f.write_str("spawn"),
+            Self::Status => f.write_str("status"),
+            Self::Result => f.write_str("result"),
+            Self::Send => f.write_str("send"),
+            Self::Stop => f.write_str("stop"),
+        }
+    }
+}
+impl ::std::str::FromStr for AgentAction {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "spawn" => Ok(Self::Spawn),
+            "status" => Ok(Self::Status),
+            "result" => Ok(Self::Result),
+            "send" => Ok(Self::Send),
+            "stop" => Ok(Self::Stop),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for AgentAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`AgentEvent`
 ///
 /// <details><summary>JSON schema</summary>
@@ -1269,6 +1365,141 @@ impl ::std::convert::From<ToolResultMessage> for AgentMessage {
 impl ::std::convert::From<BashExecutionMessage> for AgentMessage {
     fn from(value: BashExecutionMessage) -> Self {
         Self::BashExecutionMessage(value)
+    }
+}
+///`AgentState`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "type": "string",
+///  "enum": [
+///    "running",
+///    "needs_user",
+///    "done",
+///    "failed",
+///    "stopped"
+///  ]
+///}
+/// ```
+/// </details>
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AgentState {
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "needs_user")]
+    NeedsUser,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "stopped")]
+    Stopped,
+}
+impl ::std::convert::From<&Self> for AgentState {
+    fn from(value: &AgentState) -> Self {
+        value.clone()
+    }
+}
+impl ::std::fmt::Display for AgentState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Running => f.write_str("running"),
+            Self::NeedsUser => f.write_str("needs_user"),
+            Self::Done => f.write_str("done"),
+            Self::Failed => f.write_str("failed"),
+            Self::Stopped => f.write_str("stopped"),
+        }
+    }
+}
+impl ::std::str::FromStr for AgentState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "running" => Ok(Self::Running),
+            "needs_user" => Ok(Self::NeedsUser),
+            "done" => Ok(Self::Done),
+            "failed" => Ok(Self::Failed),
+            "stopped" => Ok(Self::Stopped),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for AgentState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AgentSummary`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "type": "object",
+///  "required": [
+///    "sessionId",
+///    "state",
+///    "title"
+///  ],
+///  "properties": {
+///    "sessionId": {
+///      "type": "string"
+///    },
+///    "state": {
+///      "$ref": "#/definitions/AgentState"
+///    },
+///    "title": {
+///      "type": "string"
+///    }
+///  },
+///  "additionalProperties": false
+///}
+/// ```
+/// </details>
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
+pub struct AgentSummary {
+    #[serde(rename = "sessionId")]
+    pub session_id: ::std::string::String,
+    pub state: AgentState,
+    pub title: ::std::string::String,
+}
+impl ::std::convert::From<&AgentSummary> for AgentSummary {
+    fn from(value: &AgentSummary) -> Self {
+        value.clone()
     }
 }
 ///`AssistantContent`
@@ -6356,6 +6587,73 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///          "additionalProperties": false
 ///        },
 ///        {
+///          "title": "WireClientAgent",
+///          "type": "object",
+///          "required": [
+///            "action",
+///            "commandId",
+///            "mode",
+///            "offset",
+///            "parentId",
+///            "type",
+///            "v",
+///            "wait",
+///            "worktree"
+///          ],
+///          "properties": {
+///            "action": {
+///              "$ref": "#/definitions/AgentAction"
+///            },
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "cwd": {
+///              "type": "string"
+///            },
+///            "mode": {
+///              "default": "plain",
+///              "allOf": [
+///                {
+///                  "title": "WireClientAgentMode0",
+///                  "$ref": "#/definitions/SessionMode"
+///                }
+///              ]
+///            },
+///            "offset": {
+///              "default": 0,
+///              "type": "integer",
+///              "maximum": 9007199254740991.0,
+///              "minimum": 0.0
+///            },
+///            "parentId": {
+///              "type": "string"
+///            },
+///            "prompt": {
+///              "type": "string"
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "agent"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            },
+///            "wait": {
+///              "default": false,
+///              "type": "boolean"
+///            },
+///            "worktree": {
+///              "default": false,
+///              "type": "boolean"
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
 ///          "title": "WireClientSessionOpen",
 ///          "type": "object",
 ///          "required": [
@@ -7593,6 +7891,47 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///            "type": {
 ///              "type": "string",
 ///              "const": "triggered"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
+///          "title": "WireServerAgentReport",
+///          "type": "object",
+///          "required": [
+///            "agents",
+///            "type",
+///            "v"
+///          ],
+///          "properties": {
+///            "agents": {
+///              "type": "array",
+///              "items": {
+///                "$ref": "#/definitions/AgentSummary"
+///              }
+///            },
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "offset": {
+///              "type": "number"
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "text": {
+///              "type": "string"
+///            },
+///            "total": {
+///              "type": "number"
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "agent_report"
 ///            },
 ///            "v": {
 ///              "type": "number",
@@ -8920,6 +9259,73 @@ impl ::std::convert::From<&Wire> for Wire {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireClientAgent",
+///      "type": "object",
+///      "required": [
+///        "action",
+///        "commandId",
+///        "mode",
+///        "offset",
+///        "parentId",
+///        "type",
+///        "v",
+///        "wait",
+///        "worktree"
+///      ],
+///      "properties": {
+///        "action": {
+///          "$ref": "#/definitions/AgentAction"
+///        },
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "cwd": {
+///          "type": "string"
+///        },
+///        "mode": {
+///          "default": "plain",
+///          "allOf": [
+///            {
+///              "title": "WireClientAgentMode0",
+///              "$ref": "#/definitions/SessionMode"
+///            }
+///          ]
+///        },
+///        "offset": {
+///          "default": 0,
+///          "type": "integer",
+///          "maximum": 9007199254740991.0,
+///          "minimum": 0.0
+///        },
+///        "parentId": {
+///          "type": "string"
+///        },
+///        "prompt": {
+///          "type": "string"
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "agent"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        },
+///        "wait": {
+///          "default": false,
+///          "type": "boolean"
+///        },
+///        "worktree": {
+///          "default": false,
+///          "type": "boolean"
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireClientSessionOpen",
 ///      "type": "object",
 ///      "required": [
@@ -9555,6 +9961,30 @@ pub enum WireClient {
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         title: ::std::option::Option<::std::string::String>,
         v: f64,
+        worktree: bool,
+    },
+    ///WireClientAgent
+    #[serde(rename = "agent")]
+    Agent {
+        action: AgentAction,
+        #[serde(rename = "commandId")]
+        command_id: ::std::string::String,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        cwd: ::std::option::Option<::std::string::String>,
+        mode: SessionMode,
+        offset: i64,
+        #[serde(rename = "parentId")]
+        parent_id: ::std::string::String,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        prompt: ::std::option::Option<::std::string::String>,
+        #[serde(
+            rename = "sessionId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        session_id: ::std::option::Option<::std::string::String>,
+        v: f64,
+        wait: bool,
         worktree: bool,
     },
     ///WireClientSessionOpen
@@ -11958,6 +12388,47 @@ impl<'de> ::serde::Deserialize<'de> for WireClientTriggerSource {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireServerAgentReport",
+///      "type": "object",
+///      "required": [
+///        "agents",
+///        "type",
+///        "v"
+///      ],
+///      "properties": {
+///        "agents": {
+///          "type": "array",
+///          "items": {
+///            "$ref": "#/definitions/AgentSummary"
+///          }
+///        },
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "offset": {
+///          "type": "number"
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "text": {
+///          "type": "string"
+///        },
+///        "total": {
+///          "type": "number"
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "agent_report"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireServerPanelLayout",
 ///      "type": "object",
 ///      "required": [
@@ -12527,6 +12998,30 @@ pub enum WireServer {
         duplicate: bool,
         #[serde(rename = "sessionId")]
         session_id: ::std::string::String,
+        v: f64,
+    },
+    ///WireServerAgentReport
+    #[serde(rename = "agent_report")]
+    AgentReport {
+        agents: ::std::vec::Vec<AgentSummary>,
+        #[serde(
+            rename = "commandId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        command_id: ::std::option::Option<::std::string::String>,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        offset: ::std::option::Option<f64>,
+        #[serde(
+            rename = "sessionId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        session_id: ::std::option::Option<::std::string::String>,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        text: ::std::option::Option<::std::string::String>,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        total: ::std::option::Option<f64>,
         v: f64,
     },
     ///WireServerPanelLayout

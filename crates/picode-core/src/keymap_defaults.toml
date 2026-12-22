@@ -54,6 +54,7 @@
 "Escape" = "view.back"
 "]" = "inbox.next_needs_you"
 "[" = "inbox.prev_needs_you"
+"o" = "inbox.toggle_agents"
 "r" = "session.resolve"
 "u" = "session.mark_unread"
 

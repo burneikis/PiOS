@@ -162,6 +162,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("inbox.open", "open session"),
     ("inbox.next_needs_you", "next needing you"),
     ("inbox.prev_needs_you", "previous needing you"),
+    ("inbox.toggle_agents", "show or hide agents"),
     ("session.resolve", "resolve"),
     ("session.mark_unread", "mark unread"),
     ("composer.focus", "write a prompt"),

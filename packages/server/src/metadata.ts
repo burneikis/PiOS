@@ -193,6 +193,12 @@ export class MetadataStore {
     return row ? fromRow(row) : undefined;
   }
 
+  /** Oldest first. */
+  childrenOf(parentId: string): SessionMeta[] {
+    const rows = this.db.prepare("SELECT * FROM sessions WHERE parent_id = ? ORDER BY created_at, rowid").all(parentId);
+    return (rows as unknown as Row[]).map(fromRow);
+  }
+
   /** The session an external event already reached. */
   deliveredTo(source: string, eventId: string): string | undefined {
     const row = this.db

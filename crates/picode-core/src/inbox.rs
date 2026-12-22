@@ -1,7 +1,7 @@
 //! Inbox rows keyed by id, in display order, with navigation helpers.
 
 use picode_protocol::{InboxState, SessionRow, WireServer};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub struct Group<'a> {
     pub state: InboxState,
@@ -31,6 +31,8 @@ fn rank(s: &InboxState) -> usize {
 #[derive(Default, Clone)]
 pub struct InboxModel {
     rows: HashMap<String, SessionRow>,
+    /// Sessions whose agents are listed under them.
+    expanded: HashSet<String>,
     pub show_archived: bool,
 }
 
@@ -77,10 +79,52 @@ impl InboxModel {
         self.show_archived = show;
     }
 
-    /// Display order: state group, then newest `updatedAt`; id breaks ties for stability.
+    /// Lists a session's agents under it, or folds them away again.
+    /// Given an agent, folds the session it belongs to.
+    pub fn toggle_agents(&mut self, id: &str) -> bool {
+        let owner = self.rows.get(id).and_then(|r| self.parent(r)).unwrap_or(id).to_string();
+        if self.agents(&owner).is_empty() {
+            return false;
+        }
+        if !self.expanded.remove(&owner) {
+            self.expanded.insert(owner);
+        }
+        true
+    }
+
+    pub fn is_expanded(&self, id: &str) -> bool {
+        self.expanded.contains(id)
+    }
+
+    /// The sessions this one started, newest first.
+    pub fn agents(&self, id: &str) -> Vec<&SessionRow> {
+        let mut v: Vec<_> = self.listed().filter(|r| r.parent_id.as_deref() == Some(id)).collect();
+        v.sort_by(|a, b| b.updated_at.total_cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)));
+        v
+    }
+
+    /// Whether the row is drawn under its parent rather than on its own.
+    pub fn is_nested(&self, r: &SessionRow) -> bool {
+        r.state != InboxState::NeedsYou && self.parent(r).is_some()
+    }
+
+    fn parent<'a>(&self, r: &'a SessionRow) -> Option<&'a str> {
+        let id = r.parent_id.as_deref()?;
+        self.rows.get(id).filter(|p| self.show_archived || !p.archived).map(|_| id)
+    }
+
+    fn listed(&self) -> impl Iterator<Item = &SessionRow> {
+        self.rows.values().filter(|r| self.show_archived || !r.archived)
+    }
+
+    /// Display order: every group's rows, top to bottom.
     pub fn rows(&self) -> Vec<&SessionRow> {
-        let mut v: Vec<&SessionRow> =
-            self.rows.values().filter(|r| self.show_archived || !r.archived).collect();
+        self.groups().into_iter().flat_map(|g| g.rows).collect()
+    }
+
+    /// Rows that stand on their own: state group, then newest; id breaks ties for stability.
+    fn top_level(&self) -> Vec<&SessionRow> {
+        let mut v: Vec<&SessionRow> = self.listed().filter(|r| !self.is_nested(r)).collect();
         v.sort_by(|a, b| {
             rank(&a.state)
                 .cmp(&rank(&b.state))
@@ -91,19 +135,29 @@ impl InboxModel {
     }
 
     pub fn groups(&self) -> Vec<Group<'_>> {
-        let rows = self.rows();
+        let rows = self.top_level();
         ORDER
             .iter()
             .filter_map(|(state, label)| {
-                let rows: Vec<_> = rows.iter().copied().filter(|r| r.state == *state).collect();
+                let rows: Vec<_> =
+                    rows.iter().filter(|r| r.state == *state).flat_map(|r| self.with_agents(r)).collect();
                 (!rows.is_empty()).then_some(Group { state: *state, label, rows })
             })
             .collect()
     }
 
+    fn with_agents<'a>(&'a self, r: &'a SessionRow) -> Vec<&'a SessionRow> {
+        let mut v = vec![r];
+        if self.is_expanded(&r.id) {
+            v.extend(self.agents(&r.id).into_iter().filter(|a| self.is_nested(a)));
+        }
+        v
+    }
+
+    /// Sessions in each state; agents count only while they need you.
     pub fn counts(&self) -> Counts {
         let mut c = Counts::default();
-        for r in self.rows.values().filter(|r| self.show_archived || !r.archived) {
+        for r in self.top_level() {
             match r.state {
                 InboxState::NeedsYou => c.needs_you += 1,
                 InboxState::Running => c.running += 1,
@@ -237,6 +291,44 @@ mod tests {
         }
         assert_eq!(m.groups().len(), 3);
         assert_eq!(m.counts().idle, 0);
+    }
+
+    fn agent(id: &str, parent: &str, state: InboxState, at: f64) -> SessionRow {
+        SessionRow { parent_id: Some(parent.into()), ..row(id, state, at) }
+    }
+
+    #[test]
+    fn agents_fold_under_their_parent() {
+        use InboxState::*;
+        let mut m = InboxModel::new();
+        m.replace(vec![row("p", Running, 5.0), row("q", Running, 1.0), agent("a1", "p", Running, 1.0), agent("a2", "p", Idle, 2.0)]);
+        assert_eq!(ids(&m), ["p", "q"]);
+        assert_eq!(m.counts(), Counts { running: 2, ..Default::default() });
+        assert!(m.toggle_agents("p"));
+        assert_eq!(ids(&m), ["p", "a2", "a1", "q"]);
+        assert_eq!(m.counts(), Counts { running: 2, ..Default::default() });
+        // On an agent, the same key folds its parent.
+        assert!(m.toggle_agents("a1"));
+        assert_eq!(ids(&m), ["p", "q"]);
+        assert!(!m.toggle_agents("q"));
+    }
+
+    #[test]
+    fn an_agent_that_needs_you_stands_on_its_own() {
+        use InboxState::*;
+        let mut m = InboxModel::new();
+        m.replace(vec![row("p", Running, 5.0), agent("a", "p", NeedsYou, 1.0)]);
+        assert_eq!(ids(&m), ["a", "p"]);
+        m.toggle_agents("p");
+        assert_eq!(ids(&m), ["a", "p"]);
+        assert_eq!(m.next_needs_you(None).unwrap().id, "a");
+    }
+
+    #[test]
+    fn an_agent_without_its_parent_is_an_ordinary_row() {
+        let mut m = InboxModel::new();
+        m.replace(vec![agent("a", "gone", InboxState::Idle, 1.0)]);
+        assert_eq!(ids(&m), ["a"]);
     }
 
     #[test]

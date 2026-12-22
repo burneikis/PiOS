@@ -1194,6 +1194,68 @@
         },
         "type": {
           "type": "string",
+          "const": "agent"
+        },
+        "parentId": {
+          "type": "string"
+        },
+        "action": {
+          "$ref": "#/definitions/AgentAction"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "mode": {
+          "default": "plain",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SessionMode",
+              "title": "ClientFrameAgentMode0"
+            }
+          ]
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "worktree": {
+          "default": false,
+          "type": "boolean"
+        },
+        "wait": {
+          "default": false,
+          "type": "boolean"
+        },
+        "offset": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "parentId",
+        "action"
+      ],
+      "title": "ClientFrameAgent"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "session_open"
         },
         "sinceSeq": {
@@ -1407,6 +1469,16 @@
         "full",
         "plain",
         "bare"
+      ]
+    },
+    "AgentAction": {
+      "type": "string",
+      "enum": [
+        "spawn",
+        "status",
+        "result",
+        "send",
+        "stop"
       ]
     },
     "PanelLayout": {

@@ -5,6 +5,8 @@ import { ImageContentSchema, SessionEntrySchema } from "./messages.ts";
 import {
   HostInfoSchema,
   HttpRequestSchema,
+  AgentActionSchema,
+  AgentSummarySchema,
   PanelLayoutSchema,
   SessionModeSchema,
   SessionRowSchema,
@@ -338,6 +340,26 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     worktree: z.boolean().default(true),
     mode: SessionModeSchema.default("full"),
     title: z.string().optional(),
+  }),
+  /**
+   * The `agent` tool of a running session, acting on sessions it started.
+   * Answered with `agent_report`; `result` with `wait` only once the child
+   * has settled.
+   */
+  Envelope({
+    type: z.literal("agent"),
+    parentId: z.string(),
+    action: AgentActionSchema,
+    /** The child. Left out for `spawn`, and for the `status` of all of them. */
+    sessionId: z.string().optional(),
+    prompt: z.string().optional(),
+    mode: SessionModeSchema.default("plain"),
+    /** Relative to the parent's folder, which is the default. */
+    cwd: z.string().optional(),
+    worktree: z.boolean().default(false),
+    wait: z.boolean().default(false),
+    /** Where in a long answer to carry on reading. */
+    offset: z.number().int().min(0).default(0),
   }),
   /**
    * Subscribes like `subscribe`, marks the session seen and answers with its
@@ -691,6 +713,15 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     cwd: z.string(),
     created: z.boolean(),
     duplicate: z.boolean(),
+  }),
+  /** Reply to `agent`. The answer's fields are only there for a settled `result`. */
+  ServerEnvelope({
+    type: z.literal("agent_report"),
+    agents: z.array(AgentSummarySchema),
+    text: z.string().optional(),
+    offset: z.number().optional(),
+    /** Length of the whole answer, of which `text` is a part. */
+    total: z.number().optional(),
   }),
   /** The saved layout, sent when a session opens. */
   ServerEnvelope({

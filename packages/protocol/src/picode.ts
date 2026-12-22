@@ -43,6 +43,20 @@ export const SessionRowSchema = z.object({
 });
 export type SessionRow = z.infer<typeof SessionRowSchema>;
 
+export const AgentActionSchema = z.enum(["spawn", "status", "result", "send", "stop"]);
+export type AgentAction = z.infer<typeof AgentActionSchema>;
+
+/** How a subagent stands, as its parent is told. */
+export const AgentStateSchema = z.enum(["running", "needs_user", "done", "failed", "stopped"]);
+export type AgentState = z.infer<typeof AgentStateSchema>;
+
+export const AgentSummarySchema = z.object({
+  sessionId: z.string(),
+  title: z.string(),
+  state: AgentStateSchema,
+});
+export type AgentSummary = z.infer<typeof AgentSummarySchema>;
+
 /**
  * One tab in a session's side panel. `state` is the tab's own memory, such
  * as the browser's URL, kept opaque so new tab types need no schema change.

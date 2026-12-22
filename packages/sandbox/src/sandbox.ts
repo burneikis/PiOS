@@ -133,7 +133,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
     for (const [i, spec] of scenario.sessions.entries()) {
       if (!spec.picode) continue;
       const session = sessions[i]!;
-      server.metadata.create({ id: spec.id, origin: spec.picode.origin ?? "alex", mode: spec.picode.mode, cwd: session.cwd, trusted: true });
+      server.metadata.create({ id: spec.id, origin: spec.picode.origin ?? "alex", mode: spec.picode.mode, cwd: session.cwd, trusted: true, parentId: spec.picode.parentId });
       if (spec.picode.archived) server.metadata.setArchived(spec.id, true);
       if (spec.picode.unread) {
         server.metadata.settled(spec.id);

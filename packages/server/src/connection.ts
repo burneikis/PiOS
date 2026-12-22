@@ -18,6 +18,7 @@ import type { InboxChange } from "./inbox.ts";
 import { layoutOrDefault, type MetadataStore } from "./metadata.ts";
 import { WorkspaceError, type PicodeDeps, type SessionService } from "./session-service.ts";
 import type { Triggers } from "./triggers.ts";
+import { AgentRequestError, type Agents } from "./agents.ts";
 import type { AuthStore, DeviceRecord } from "./auth.ts";
 import type { CommandLedger } from "./dedupe.ts";
 import type { ImageStore } from "./image-store.ts";
@@ -68,6 +69,7 @@ export interface ConnectionDeps {
   terminals?: TerminalHost;
   picode?: PicodeDeps;
   triggers?: Triggers;
+  agents?: Agents;
   /**
    * Set on the local socket: `hello` needs no token, because the socket's
    * file mode already decided who may connect.
@@ -236,13 +238,15 @@ export class Connection {
         return this.createSession(frame);
       case "trigger":
         return this.trigger(frame);
+      case "agent":
+        return this.agent(frame);
       case "session_open":
         return this.openSession(frame);
       case "session_close":
         this.unsubscribe(frame.sessionId);
         return this.ack(frame.commandId);
       case "session_resolve":
-        return this.markSession(frame, (meta, id) => meta.setArchived(id, true));
+        return this.resolveSession(frame);
       case "session_mark_unread":
         return this.markSession(frame, (meta, id) => meta.setUnread(id, true));
       case "panel_set_layout":
@@ -333,7 +337,18 @@ export class Connection {
   }
 
   private failStart(commandId: string, error: unknown): void {
-    this.fail(commandId, error instanceof WorkspaceError ? "bad_request" : "internal", errorMessage(error));
+    this.fail(commandId, error instanceof WorkspaceError || error instanceof AgentRequestError ? "bad_request" : "internal", errorMessage(error));
+  }
+
+  private async agent(frame: FrameOf<"agent">): Promise<void> {
+    const agents = this.deps.agents;
+    if (!agents) return this.fail(frame.commandId, "bad_request", "this daemon has no picode inbox");
+    try {
+      const report = await agents.handle(frame);
+      this.send({ v: WIRE_VERSION, type: "agent_report", commandId: frame.commandId, ...report });
+    } catch (error) {
+      this.failStart(frame.commandId, error);
+    }
   }
 
   private async trigger(frame: FrameOf<"trigger">): Promise<void> {
@@ -372,6 +387,16 @@ export class Connection {
       sinceSeq: frame.sinceSeq,
     });
     await picode.inbox.refresh(frame.sessionId);
+  }
+
+  private async resolveSession(frame: FrameOf<"session_resolve">): Promise<void> {
+    await this.markSession(frame, (meta, id) => meta.setArchived(id, true));
+    const picode = this.deps.picode;
+    // Its agents were only listed under it.
+    for (const child of picode?.metadata.childrenOf(frame.sessionId) ?? []) {
+      picode!.metadata.setArchived(child.id, true);
+      await picode!.inbox.refresh(child.id);
+    }
   }
 
   /** A change to picode's own facts about a session, which TUI sessions get on demand. */

@@ -248,7 +248,8 @@ export class Inbox {
       const asking = session.presentation.status.some((s) => s.key === ASK_STATUS_KEY);
       return { state: "needs_you", needsReason: asking ? "ask" : "dialog" };
     }
-    if (live?.failure) return { state: "needs_you", needsReason: "error" };
+    // A subagent's failure is reported to its parent, which decides what to do.
+    if (live?.failure && !meta?.parentId) return { state: "needs_you", needsReason: "error" };
     const status = session?.info.status;
     if (status === "running") return { state: "running" };
     if (meta && (meta.unread || (meta.lastSettledAt ?? 0) > (meta.lastSeenAt ?? 0))) {

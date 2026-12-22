@@ -306,6 +306,11 @@ impl Client {
         self.shared.lock().inbox.clone()
     }
 
+    /// Lists a session's agents under it in the inbox, or folds them; false if it has none.
+    pub fn toggle_agents(&self, session_id: &str) -> bool {
+        self.shared.lock().inbox.toggle_agents(session_id)
+    }
+
     fn post(&self, cmd: actor::Cmd) {
         let _ = self.shared.tx.send(cmd);
     }

@@ -62,6 +62,15 @@ then `trigger`, one JSON object per line; the answer is `triggered`.
 
 A schedule is a cron line or systemd timer around the same command.
 
+## Agents: sessions started by other sessions
+
+A Full session has an `agent` tool (`packages/picode-harness/agent.ts`) with
+the actions `spawn`, `status`, `result`, `send` and `stop`. The harness sends
+each as an `agent` frame on the local socket (`src/agents.ts` answers with
+`agent_report`). `spawn` and `send` wait for the answer unless `wait` is
+false. An answer is the child's last message, 2,000 characters at a time;
+`result` with an `offset` reads on. A parent reaches only its own children.
+
 ## Optional: a systemd user unit (not installed)
 
 `~/.config/systemd/user/picode-daemon.service`:
