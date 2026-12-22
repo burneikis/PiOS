@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 mod browser;
+mod diff;
 mod git;
 mod term_font;
 mod term_gl;

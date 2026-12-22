@@ -30,3 +30,6 @@ uuid = { version = "1", features = ["v4"] }
 log = "0.4"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 sourceview5 = { version = "0.11.3", features = ["v5_4"] }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
+syntect = { version = "5.3.0", default-features = false, features = ["parsing", "regex-fancy"] }
+similar = "3.3.0"

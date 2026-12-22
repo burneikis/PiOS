@@ -11,6 +11,7 @@ use picode_core::client::{Client, HttpResponse};
 use picode_core::theme::Theme;
 use serde::Deserialize;
 
+use super::diff::{self, LineKind, Token};
 use super::ui::{enc, hint_row, rgba};
 use crate::ui::entry_focused;
 use crate::ui::scroll::SmoothScroll;
@@ -81,69 +82,6 @@ struct DiffResp {
     base: Option<String>,
 }
 
-// ---- diff parsing (pure) ----
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LineKind {
-    Meta,
-    Hunk,
-    Add,
-    Del,
-    Ctx,
-}
-
-pub fn classify(line: &str, in_hunk: bool) -> LineKind {
-    if line.starts_with("@@") {
-        LineKind::Hunk
-    } else if !in_hunk {
-        LineKind::Meta
-    } else if line.starts_with('+') {
-        LineKind::Add
-    } else if line.starts_with('-') {
-        LineKind::Del
-    } else {
-        LineKind::Ctx
-    }
-}
-
-/// Kind of every line; "diff --git" starts a new file's header section.
-pub fn parse_diff(text: &str) -> Vec<(LineKind, &str)> {
-    let mut in_hunk = false;
-    let mut out = Vec::new();
-    for l in text.lines() {
-        if l.starts_with("diff ") {
-            in_hunk = false;
-        }
-        let k = classify(l, in_hunk);
-        if k == LineKind::Hunk {
-            in_hunk = true;
-        }
-        out.push((k, l));
-    }
-    out
-}
-
-pub fn hunk_lines(lines: &[(LineKind, &str)]) -> Vec<usize> {
-    lines.iter().enumerate().filter(|(_, (k, _))| *k == LineKind::Hunk).map(|(i, _)| i).collect()
-}
-
-/// First hunk header below `line`.
-pub fn next_hunk(hunks: &[usize], line: usize) -> Option<usize> {
-    hunks.iter().copied().find(|h| *h > line)
-}
-
-/// Last hunk header above `line`.
-pub fn prev_hunk(hunks: &[usize], line: usize) -> Option<usize> {
-    hunks.iter().copied().rev().find(|h| *h < line)
-}
-
-/// "+52 -9" style counts of a diff.
-pub fn diff_counts(lines: &[(LineKind, &str)]) -> (usize, usize) {
-    let a = lines.iter().filter(|(k, _)| *k == LineKind::Add).count();
-    let d = lines.iter().filter(|(k, _)| *k == LineKind::Del).count();
-    (a, d)
-}
-
 /// Letter shown for one side of a porcelain code.
 fn code_char(c: &str) -> char {
     match c.chars().next() {
@@ -184,12 +122,17 @@ fn diff_path(base: &str, f: &GFile) -> String {
 
 const SECTIONS: [&str; 5] = ["Status", "Files", "Branches", "Commits", "Stash"];
 
+struct RenderedDiff {
+    lines: Vec<diff::Line>,
+    base: Option<String>,
+}
+
 enum Msg {
     Status(u64, Result<Option<GStatus>, String>),
     Branches(u64, Result<Vec<GBranch>, String>),
     Log(u64, Result<Vec<GCommit>, String>),
     Stashes(u64, Result<Vec<GStash>, String>),
-    Diff(u64, String, Result<DiffResp, String>),
+    Diff(u64, String, Result<RenderedDiff, String>),
     Action(u64, Result<Option<GStatus>, String>),
 }
 
@@ -208,12 +151,91 @@ struct Data {
     stashes: Vec<GStash>,
 }
 
-struct DiffColors {
-    add: gtk::gdk::RGBA,
-    del: gtk::gdk::RGBA,
-    hunk: gtk::gdk::RGBA,
-    meta: gtk::gdk::RGBA,
-    text: gtk::gdk::RGBA,
+/// Later tags win, so code colours come after line colours, and changed words last.
+struct DiffTags {
+    add: gtk::TextTag,
+    del: gtk::TextTag,
+    file: gtk::TextTag,
+    hunk: gtk::TextTag,
+    meta: gtk::TextTag,
+    tokens: Vec<(Token, &'static str, gtk::TextTag)>,
+    /// The usual comment colour is too faint on a changed line's background.
+    changed_comment: gtk::TextTag,
+    added_words: gtk::TextTag,
+    removed_words: gtk::TextTag,
+}
+
+impl DiffTags {
+    fn new(table: &gtk::TextTagTable) -> DiffTags {
+        let tag = || {
+            let t = gtk::TextTag::new(None);
+            table.add(&t);
+            t
+        };
+        let tags = DiffTags {
+            add: tag(),
+            del: tag(),
+            file: tag(),
+            hunk: tag(),
+            meta: tag(),
+            tokens: [
+                (Token::Keyword, "kw"),
+                (Token::Type, "type"),
+                (Token::Number, "num"),
+                (Token::Comment, "comment"),
+                (Token::String, "ok"),
+                (Token::Function, "accent"),
+            ]
+            .map(|(token, colour)| (token, colour, tag()))
+            .into(),
+            changed_comment: tag(),
+            added_words: tag(),
+            removed_words: tag(),
+        };
+        tags.file.set_weight(700);
+        tags
+    }
+
+    fn set_theme(&self, theme: &Theme) {
+        let colour = |name: &str| theme.color(name).map(rgba);
+        let stronger = |line: &str, towards: &str| Some(mix(colour(line)?, colour(towards)?, CHANGED_WORD_STRENGTH));
+        self.add.set_paragraph_background_rgba(colour("add-bg").as_ref());
+        self.del.set_paragraph_background_rgba(colour("del-bg").as_ref());
+        self.added_words.set_background_rgba(stronger("add-bg", "ok").as_ref());
+        self.removed_words.set_background_rgba(stronger("del-bg", "danger").as_ref());
+        self.file.set_foreground_rgba(colour("text").as_ref());
+        self.hunk.set_foreground_rgba(colour("accent").as_ref());
+        self.meta.set_foreground_rgba(colour("muted").as_ref());
+        self.changed_comment.set_foreground_rgba(colour("muted").as_ref());
+        for (_, name, tag) in &self.tokens {
+            tag.set_foreground_rgba(colour(name).as_ref());
+        }
+    }
+
+    fn token(&self, token: Token, on: LineKind) -> &gtk::TextTag {
+        if token == Token::Comment && on != LineKind::Ctx {
+            return &self.changed_comment;
+        }
+        &self.tokens.iter().find(|(t, ..)| *t == token).expect("a tag for every token").2
+    }
+
+    fn line(&self, kind: LineKind) -> Option<&gtk::TextTag> {
+        match kind {
+            LineKind::Add => Some(&self.add),
+            LineKind::Del => Some(&self.del),
+            LineKind::File => Some(&self.file),
+            LineKind::Hunk => Some(&self.hunk),
+            LineKind::Meta => Some(&self.meta),
+            LineKind::Ctx => None,
+        }
+    }
+}
+
+const CHANGED_WORD_STRENGTH: f32 = 0.3;
+
+fn mix(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA, t: f32) -> gtk::gdk::RGBA {
+    let m = |x: f32, y: f32| x + (y - x) * t;
+    gtk::gdk::RGBA::new(m(a.red(), b.red()), m(a.green(), b.green()), m(a.blue(), b.blue()), 1.0)
 }
 
 struct Inner {
@@ -228,7 +250,7 @@ struct Inner {
     commit_entry: gtk::Entry,
     bottom: gtk::Stack,
     notice: gtk::Label,
-    tags: [gtk::TextTag; 5],
+    tags: DiffTags,
     focus: Cell<usize>,
     populating: Cell<bool>,
     data: RefCell<Data>,
@@ -241,7 +263,6 @@ struct Inner {
     notice_gen: Cell<u64>,
     confirm: RefCell<Option<Rc<dyn Fn(&str, Box<dyn FnOnce(bool)>)>>>,
     tx: async_channel::Sender<Msg>,
-    colors: RefCell<DiffColors>,
 }
 
 #[derive(Clone)]
@@ -305,11 +326,7 @@ impl GitTab {
         head.append(&diff_title);
         head.append(&diff_badge);
         let table = gtk::TextTagTable::new();
-        let tags = ["add", "del", "hunk", "meta", "ctx"].map(|n| {
-            let t = gtk::TextTag::new(Some(n));
-            table.add(&t);
-            t
-        });
+        let tags = DiffTags::new(&table);
         let buffer = gtk::TextBuffer::new(Some(&table));
         let view = gtk::TextView::with_buffer(&buffer);
         view.set_editable(false);
@@ -358,7 +375,6 @@ impl GitTab {
         root.append(&bottom);
 
         let (tx, rx) = async_channel::unbounded::<Msg>();
-        let dark = |h: &str| rgba(picode_core::theme::Rgb::from_hex(h).unwrap());
         let inner = Rc::new(Inner {
             root,
             sections,
@@ -384,16 +400,8 @@ impl GitTab {
             notice_gen: Cell::new(0),
             confirm: RefCell::new(None),
             tx,
-            colors: RefCell::new(DiffColors {
-                add: dark("#16301f"),
-                del: dark("#3a1a1c"),
-                hunk: dark("#8fa3b8"),
-                meta: dark("#6b6b6b"),
-                text: dark("#d4d4d4"),
-            }),
         });
         let tab = GitTab { inner };
-        tab.apply_tag_colors();
         tab.wire();
         tab.set_focus(1);
 
@@ -484,7 +492,7 @@ impl GitTab {
         *i.session.borrow_mut() = s;
         self.close_commit_entry();
         self.rebuild_all();
-        self.show_diff("", "");
+        self.show_diff("", &[]);
         if has {
             self.refresh();
         }
@@ -632,13 +640,12 @@ impl GitTab {
                 }
                 match r {
                     Ok(d) => {
-                        let text = d.diff.unwrap_or_default();
-                        self.show_diff(&title, &text);
+                        self.show_diff(&title, &d.lines);
                         let badge = d.base.map(|b| format!("vs {b}"));
                         i.diff_badge.set_visible(badge.is_some());
                         i.diff_badge.set_text(&badge.unwrap_or_default());
                     }
-                    Err(e) => self.show_diff(&title, &format!("{e}\n")),
+                    Err(e) => self.show_diff(&title, &[diff::Line::new(LineKind::Meta, e)]),
                 }
             }
         }
@@ -827,7 +834,7 @@ impl GitTab {
                 None if mb => (base, "branch changes".to_string()),
                 None => {
                     drop(d);
-                    self.show_diff("", "");
+                    self.show_diff("", &[]);
                     return;
                 }
             },
@@ -849,7 +856,7 @@ impl GitTab {
         };
         drop(d);
         if url.is_empty() {
-            self.show_diff("", "");
+            self.show_diff("", &[]);
             return;
         }
         let req = i.diff_req.get() + 1;
@@ -862,38 +869,46 @@ impl GitTab {
             None,
             Box::new(move |r| {
                 let res = http_json(r).and_then(|b| serde_json::from_slice::<DiffResp>(&b).map_err(|e| e.to_string()));
-                let _ = tx.send_blocking(Msg::Diff(req, title, res));
+                // Colouring a long diff takes a moment, and this is the client's own thread.
+                std::thread::spawn(move || {
+                    let rendered = res.map(|d| RenderedDiff { lines: diff::render(&d.diff.unwrap_or_default(), &title), base: d.base });
+                    let _ = tx.send_blocking(Msg::Diff(req, title, rendered));
+                });
             }),
         );
     }
 
-    fn show_diff(&self, title: &str, text: &str) {
+    fn show_diff(&self, title: &str, lines: &[diff::Line]) {
         let i = &self.inner;
         i.diff_title.set_text(title);
         i.diff_badge.set_visible(i.merge_base.get());
         if i.merge_base.get() {
             i.diff_badge.set_text("vs merge base");
         }
+        *i.hunks.borrow_mut() = diff::hunk_lines(lines);
         let buf = i.view.buffer();
-        buf.set_text("");
-        let lines = parse_diff(text);
-        *i.hunks.borrow_mut() = hunk_lines(&lines);
-        let mut iter = buf.end_iter();
         if lines.is_empty() && !title.is_empty() {
-            buf.insert_with_tags_by_name(&mut iter, "no changes", &["meta"]);
+            buf.set_text("no changes");
+            buf.apply_tag(&i.tags.meta, &buf.start_iter(), &buf.end_iter());
+        } else {
+            buf.set_text(&lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n"));
         }
-        let n = lines.len();
-        for (k, (kind, l)) in lines.iter().enumerate() {
-            let tag = match kind {
-                LineKind::Add => "add",
-                LineKind::Del => "del",
-                LineKind::Hunk => "hunk",
-                LineKind::Meta => "meta",
-                LineKind::Ctx => "ctx",
+        for (n, line) in lines.iter().enumerate() {
+            let tag = |tag: &gtk::TextTag, range: &std::ops::Range<usize>| {
+                let at = |byte: usize| buf.iter_at_line_index(n as i32, byte as i32);
+                if let (Some(from), Some(to)) = (at(range.start), at(range.end)) {
+                    buf.apply_tag(tag, &from, &to);
+                }
             };
-            buf.insert_with_tags_by_name(&mut iter, l, &[tag]);
-            if k + 1 < n {
-                buf.insert(&mut iter, "\n");
+            if let Some(t) = i.tags.line(line.kind) {
+                tag(t, &(0..line.text.len()));
+            }
+            for (range, token) in &line.tokens {
+                tag(i.tags.token(*token, line.kind), range);
+            }
+            let words = if line.kind == LineKind::Add { &i.tags.added_words } else { &i.tags.removed_words };
+            for range in &line.changed {
+                tag(words, range);
             }
         }
         i.diff_scroll.cancel();
@@ -917,7 +932,7 @@ impl GitTab {
     fn jump_hunk(&self, forward: bool) {
         let cur = self.top_line();
         let h = self.inner.hunks.borrow();
-        let t = if forward { next_hunk(&h, cur) } else { prev_hunk(&h, cur) };
+        let t = if forward { diff::next_hunk(&h, cur) } else { diff::prev_hunk(&h, cur) };
         drop(h);
         if let Some(t) = t {
             self.scroll_to_line(t);
@@ -932,31 +947,8 @@ impl GitTab {
         self.inner.diff_scroll.by(rows * line_h);
     }
 
-    fn apply_tag_colors(&self) {
-        let i = &self.inner;
-        let c = i.colors.borrow();
-        let set = |t: &gtk::TextTag, fg: Option<&gtk::gdk::RGBA>, bg: Option<&gtk::gdk::RGBA>| {
-            t.set_foreground_rgba(fg);
-            t.set_paragraph_background_rgba(bg);
-        };
-        set(&i.tags[0], Some(&c.text), Some(&c.add));
-        set(&i.tags[1], Some(&c.text), Some(&c.del));
-        set(&i.tags[2], Some(&c.hunk), None);
-        set(&i.tags[3], Some(&c.meta), None);
-        set(&i.tags[4], Some(&c.text), None);
-    }
-
     pub fn set_theme(&self, theme: &Theme) {
-        let g = |k: &str, d: gtk::gdk::RGBA| theme.color(k).map(rgba).unwrap_or(d);
-        {
-            let mut c = self.inner.colors.borrow_mut();
-            c.add = g("add-bg", c.add);
-            c.del = g("del-bg", c.del);
-            c.hunk = g("num", c.hunk);
-            c.meta = g("comment", c.meta);
-            c.text = g("text", c.text);
-        }
-        self.apply_tag_colors();
+        self.inner.tags.set_theme(theme);
     }
 
     // ---- notices, confirm, commit entry ----
@@ -1168,37 +1160,6 @@ fn http_json(r: Result<HttpResponse, String>) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const DIFF: &str = "diff --git a/f b/f\nindex 1..2 100644\n--- a/f\n+++ b/f\n@@ -1,3 +1,4 @@ fn x\n ctx\n-old\n+new\n+more\n@@ -10,2 +11,2 @@\n a\n-b\n+c\n";
-
-    #[test]
-    fn classifies_lines() {
-        let l = parse_diff(DIFF);
-        let kinds: Vec<_> = l.iter().map(|(k, _)| *k).collect();
-        use LineKind::*;
-        assert_eq!(kinds, vec![Meta, Meta, Meta, Meta, Hunk, Ctx, Del, Add, Add, Hunk, Ctx, Del, Add]);
-        assert_eq!(diff_counts(&l), (3, 2));
-    }
-
-    #[test]
-    fn file_header_dashes_are_not_changes() {
-        // "--- a/f" before the first hunk is a header, not a deletion.
-        let l = parse_diff("--- a/f\n+++ b/f\n@@ -1 +1 @@\n-x\n+y\n");
-        assert_eq!(diff_counts(&l), (1, 1));
-    }
-
-    #[test]
-    fn hunk_navigation() {
-        let l = parse_diff(DIFF);
-        let h = hunk_lines(&l);
-        assert_eq!(h, vec![4, 9]);
-        assert_eq!(next_hunk(&h, 0), Some(4));
-        assert_eq!(next_hunk(&h, 4), Some(9));
-        assert_eq!(next_hunk(&h, 9), None);
-        assert_eq!(prev_hunk(&h, 9), Some(4));
-        assert_eq!(prev_hunk(&h, 4), None);
-        assert_eq!(prev_hunk(&h, 12), Some(9));
-    }
 
     #[test]
     fn status_summary() {
