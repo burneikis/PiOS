@@ -174,6 +174,9 @@ impl InboxView {
         w.set_max_width_chars(14);
         sub.append(&w);
         sub.append(&label(mode_name(&r.mode), &["badge"]));
+        if let Some(source) = &r.source {
+            sub.append(&label(source, &["badge"]));
+        }
         let last = label(&r.last_line.to_string(), &["row-sub"]);
         last.set_ellipsize(gtk::pango::EllipsizeMode::End);
         last.set_hexpand(true);

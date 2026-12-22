@@ -24,7 +24,9 @@ import { Inbox } from "./inbox.ts";
 import { MetadataStore } from "./metadata.ts";
 import { loadModes } from "./modes.ts";
 import { listenUnix, type NdjsonSocket } from "./unix-socket.ts";
-import type { FrameSocket, PicodeDeps } from "./connection.ts";
+import type { FrameSocket } from "./connection.ts";
+import { SessionService, type PicodeDeps } from "./session-service.ts";
+import { Triggers } from "./triggers.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
   authStorePath,
@@ -79,6 +81,8 @@ export class PiosServer {
   private relayConnector: RelayConnector | null = null;
   private readonly picodeOptions: PicodeOptions | undefined;
   private picodeDeps: PicodeDeps | undefined;
+  private readonly sessions: SessionService;
+  private readonly triggers: Triggers | undefined;
   private unixServer: NetServer | null = null;
   private readonly unixSockets = new Set<NdjsonSocket>();
   readonly metadata: MetadataStore | undefined;
@@ -170,6 +174,14 @@ export class PiosServer {
         worktreesRoot: picode.worktreesRoot,
       };
     }
+    this.sessions = new SessionService({
+      registry: this.registry,
+      index: this.index,
+      trust: this.trust,
+      announceSessions: () => this.announceSessions(),
+      picode: this.picodeDeps,
+    });
+    this.triggers = this.picodeDeps && new Triggers(this.sessions, this.picodeDeps);
 
     this.http = createServer((req, res) =>
       void handleRequest(
@@ -202,6 +214,7 @@ export class PiosServer {
     const connection = new Connection(socket, {
       auth: this.auth,
       registry: this.registry,
+      sessions: this.sessions,
       ledger: this.ledger,
       piVersion: this.piVersion,
       helloTimeoutMs: this.config.helloTimeoutMs,
@@ -211,6 +224,7 @@ export class PiosServer {
       images: this.images,
       terminals: this.terminals,
       picode: this.picodeDeps,
+      triggers: this.triggers,
       local: local ? this.localAuth : undefined,
       host: { name: hostname(), platform: process.platform },
       httpBase: () => `http://127.0.0.1:${this.port}`,

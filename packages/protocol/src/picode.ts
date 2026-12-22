@@ -30,6 +30,8 @@ export const SessionRowSchema = z.object({
   worktree: z.string().optional(),
   mode: SessionModeSchema,
   origin: SessionOriginSchema,
+  /** The external program that started it, for `hook` sessions. */
+  source: z.string().optional(),
   state: InboxStateSchema,
   archived: z.boolean(),
   unread: z.boolean(),

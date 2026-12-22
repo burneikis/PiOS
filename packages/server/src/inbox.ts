@@ -234,6 +234,7 @@ export class Inbox {
     if (branch) row.branch = branch;
     if (meta?.worktreePath) row.worktree = meta.worktreePath;
     if (needsReason) row.needsReason = needsReason;
+    if (meta?.source) row.source = meta.source;
     if (meta?.parentId) row.parentId = meta.parentId;
     return row;
   }

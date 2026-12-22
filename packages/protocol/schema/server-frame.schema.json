@@ -1048,6 +1048,44 @@
         },
         "type": {
           "type": "string",
+          "const": "triggered"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "created": {
+          "type": "boolean"
+        },
+        "duplicate": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "v",
+        "sessionId",
+        "type",
+        "cwd",
+        "created",
+        "duplicate"
+      ],
+      "additionalProperties": false,
+      "title": "ServerFrameTriggered"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "panel_layout"
         },
         "layout": {
@@ -2838,6 +2876,9 @@
         },
         "origin": {
           "$ref": "#/definitions/SessionOrigin"
+        },
+        "source": {
+          "type": "string"
         },
         "state": {
           "$ref": "#/definitions/InboxState"

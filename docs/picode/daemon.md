@@ -28,6 +28,40 @@ Pairing a phone with this daemon works as with PiOS: `picode-daemon pair`
 prints a link (set `PICODE_PUBLIC_URL` for a `tailscale serve` route, or
 `PICODE_RELAY_URL` for a second relay; one daemon per relay).
 
+## Triggers: sessions started by other programs
+
+picode has no pollers, webhooks or integrations of its own. A program that
+knows about something (a CI poller, a review bot, a cron job) lives in its own
+repo and tells picode with one command:
+
+```
+echo "Build 7 failed. Find out why." | picode-daemon trigger \
+  --source ci --key build-7 --event build-7-failed \
+  --cwd ~/Code/app --title "Build 7"
+{"sessionId":"...","cwd":"...","created":true,"duplicate":false}
+```
+
+- The first event for a `source` and `key` starts a session: Full mode, in a
+  new worktree of `--cwd`, unless `--mode` or `--no-worktree` say otherwise.
+- Later events for the same pair are follow-ups in that session. They queue
+  behind a running turn, wake a sleeping session and unarchive a resolved one.
+  If its folder is gone, a new session starts.
+- `--event` makes at-least-once delivery safe: an id picode already delivered
+  for that source answers `"duplicate": true` and sends nothing. Remembered
+  for 90 days, across restarts. Advance your cursor only after exit code 0.
+- Exit code 1 means nothing was confirmed: the daemon is down, the folder is
+  not a git repository, or pi refused. Retry with the same `--event`.
+- The command does not start the daemon; run it as a service (below) if
+  events should arrive while no app is open.
+- A new worktree branches from the folder's current HEAD, so fetch or check
+  out first if the session needs newer code.
+
+`picode-daemon trigger --help` lists every option. The same thing without a
+process per event is the `trigger` frame on the local socket: send `hello`,
+then `trigger`, one JSON object per line; the answer is `triggered`.
+
+A schedule is a cron line or systemd timer around the same command.
+
 ## Optional: a systemd user unit (not installed)
 
 `~/.config/systemd/user/picode-daemon.service`:
@@ -59,7 +93,7 @@ failure.
 
 ## Files
 
-- `picode.db`: SQLite metadata (origin, mode, unread, archived, panel layout, worktree). No conversation content; deleting it loses unread marks and layouts, nothing else.
+- `picode.db`: SQLite metadata (origin, mode, trigger source and key, delivered event ids, unread, archived, panel layout, worktree). No conversation content; deleting it loses unread marks and layouts, nothing else.
 - `modes.toml`: the mode presets, written on first start. `{harness}` stands for the picode-harness path.
 - `config.toml`: `theme = "minimal"`, `ask_user_timeout_hours = 24`.
 - `keymap.toml`, `themes/*.toml`, `hosts.toml`: read by the apps (see core-api.md).

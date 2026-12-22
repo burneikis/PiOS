@@ -63,3 +63,5 @@ each names where it lives.
 - **Selecting chat text** is our own (`apps/linux/src/ui/select.rs`): GTK selects within one label, and every paragraph is a row. Copies are the text as shown, not its markdown; `/copy` gives markdown.
 - **Hover** is one style, on what can be clicked and only that; key hints like `J K` stay plain.
 - **Context usage** is asked of pi only for sessions that are awake; a sleeping one shows the tokens its last reply reported, since asking would start pi for every session looked at. **Plan usage** is the daemon's `/usage`, polled each minute from a five-minute cache.
+- **Triggers are a command, not plugins.** The design doc has picode load trigger plugins and run their timers. The programs that watch things already run on their own, so picode only takes events (`picode-daemon trigger`, or the `trigger` frame) and keeps one session per `source` and `key`. No plugin loader, schedule or integration lives in the repo.
+- **Trigger sessions are Full, in a new worktree**, not the design doc's Plain: Plain has no `ask_user`, which the same doc wants them to ask through.

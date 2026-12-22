@@ -3547,6 +3547,9 @@ impl ::std::convert::From<&SessionPresentation> for SessionPresentation {
 ///    "parentId": {
 ///      "type": "string"
 ///    },
+///    "source": {
+///      "type": "string"
+///    },
 ///    "state": {
 ///      "$ref": "#/definitions/InboxState"
 ///    },
@@ -3590,6 +3593,8 @@ pub struct SessionRow {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub parent_id: ::std::option::Option<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<::std::string::String>,
     pub state: InboxState,
     pub title: ::std::string::String,
     pub unread: bool,
@@ -6274,6 +6279,83 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///          "additionalProperties": false
 ///        },
 ///        {
+///          "title": "WireClientTrigger",
+///          "type": "object",
+///          "required": [
+///            "commandId",
+///            "cwd",
+///            "key",
+///            "mode",
+///            "prompt",
+///            "source",
+///            "type",
+///            "v",
+///            "worktree"
+///          ],
+///          "properties": {
+///            "branch": {
+///              "type": "string"
+///            },
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "cwd": {
+///              "type": "string"
+///            },
+///            "eventId": {
+///              "title": "WireClientTriggerEventId",
+///              "type": "string",
+///              "maxLength": 256,
+///              "minLength": 1
+///            },
+///            "key": {
+///              "title": "WireClientTriggerKey",
+///              "type": "string",
+///              "maxLength": 256,
+///              "minLength": 1
+///            },
+///            "mode": {
+///              "default": "full",
+///              "allOf": [
+///                {
+///                  "title": "WireClientTriggerMode0",
+///                  "$ref": "#/definitions/SessionMode"
+///                }
+///              ]
+///            },
+///            "prompt": {
+///              "title": "WireClientTriggerPrompt",
+///              "type": "string",
+///              "minLength": 1
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "source": {
+///              "title": "WireClientTriggerSource",
+///              "type": "string",
+///              "maxLength": 64,
+///              "minLength": 1
+///            },
+///            "title": {
+///              "type": "string"
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "trigger"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            },
+///            "worktree": {
+///              "default": true,
+///              "type": "boolean"
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
 ///          "title": "WireClientSessionOpen",
 ///          "type": "object",
 ///          "required": [
@@ -7473,6 +7555,44 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///            "type": {
 ///              "type": "string",
 ///              "const": "session_created"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
+///          "title": "WireServerTriggered",
+///          "type": "object",
+///          "required": [
+///            "created",
+///            "cwd",
+///            "duplicate",
+///            "sessionId",
+///            "type",
+///            "v"
+///          ],
+///          "properties": {
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "created": {
+///              "type": "boolean"
+///            },
+///            "cwd": {
+///              "type": "string"
+///            },
+///            "duplicate": {
+///              "type": "boolean"
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "triggered"
 ///            },
 ///            "v": {
 ///              "type": "number",
@@ -8723,6 +8843,83 @@ impl ::std::convert::From<&Wire> for Wire {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireClientTrigger",
+///      "type": "object",
+///      "required": [
+///        "commandId",
+///        "cwd",
+///        "key",
+///        "mode",
+///        "prompt",
+///        "source",
+///        "type",
+///        "v",
+///        "worktree"
+///      ],
+///      "properties": {
+///        "branch": {
+///          "type": "string"
+///        },
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "cwd": {
+///          "type": "string"
+///        },
+///        "eventId": {
+///          "title": "WireClientTriggerEventId",
+///          "type": "string",
+///          "maxLength": 256,
+///          "minLength": 1
+///        },
+///        "key": {
+///          "title": "WireClientTriggerKey",
+///          "type": "string",
+///          "maxLength": 256,
+///          "minLength": 1
+///        },
+///        "mode": {
+///          "default": "full",
+///          "allOf": [
+///            {
+///              "title": "WireClientTriggerMode0",
+///              "$ref": "#/definitions/SessionMode"
+///            }
+///          ]
+///        },
+///        "prompt": {
+///          "title": "WireClientTriggerPrompt",
+///          "type": "string",
+///          "minLength": 1
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "source": {
+///          "title": "WireClientTriggerSource",
+///          "type": "string",
+///          "maxLength": 64,
+///          "minLength": 1
+///        },
+///        "title": {
+///          "type": "string"
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "trigger"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        },
+///        "worktree": {
+///          "default": true,
+///          "type": "boolean"
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireClientSessionOpen",
 ///      "type": "object",
 ///      "required": [
@@ -9326,6 +9523,35 @@ pub enum WireClient {
         prompt: ::std::string::String,
         #[serde(rename = "sessionId")]
         session_id: WireClientSessionCreateSessionId,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        title: ::std::option::Option<::std::string::String>,
+        v: f64,
+        worktree: bool,
+    },
+    ///WireClientTrigger
+    #[serde(rename = "trigger")]
+    Trigger {
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        branch: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "commandId")]
+        command_id: ::std::string::String,
+        cwd: ::std::string::String,
+        #[serde(
+            rename = "eventId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        event_id: ::std::option::Option<WireClientTriggerEventId>,
+        key: WireClientTriggerKey,
+        mode: SessionMode,
+        prompt: WireClientTriggerPrompt,
+        #[serde(
+            rename = "sessionId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        session_id: ::std::option::Option<::std::string::String>,
+        source: WireClientTriggerSource,
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         title: ::std::option::Option<::std::string::String>,
         v: f64,
@@ -10319,6 +10545,330 @@ for WireClientTerminalResizeTerminalId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WireClientTerminalResizeTerminalId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`WireClientTriggerEventId`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientTriggerEventId",
+///  "type": "string",
+///  "maxLength": 256,
+///  "minLength": 1
+///}
+/// ```
+/// </details>
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WireClientTriggerEventId(::std::string::String);
+impl ::std::ops::Deref for WireClientTriggerEventId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WireClientTriggerEventId> for ::std::string::String {
+    fn from(value: WireClientTriggerEventId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<&WireClientTriggerEventId> for WireClientTriggerEventId {
+    fn from(value: &WireClientTriggerEventId) -> Self {
+        value.clone()
+    }
+}
+impl ::std::str::FromStr for WireClientTriggerEventId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientTriggerEventId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientTriggerEventId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientTriggerEventId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WireClientTriggerEventId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`WireClientTriggerKey`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientTriggerKey",
+///  "type": "string",
+///  "maxLength": 256,
+///  "minLength": 1
+///}
+/// ```
+/// </details>
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WireClientTriggerKey(::std::string::String);
+impl ::std::ops::Deref for WireClientTriggerKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WireClientTriggerKey> for ::std::string::String {
+    fn from(value: WireClientTriggerKey) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<&WireClientTriggerKey> for WireClientTriggerKey {
+    fn from(value: &WireClientTriggerKey) -> Self {
+        value.clone()
+    }
+}
+impl ::std::str::FromStr for WireClientTriggerKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientTriggerKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientTriggerKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientTriggerKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WireClientTriggerKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`WireClientTriggerPrompt`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientTriggerPrompt",
+///  "type": "string",
+///  "minLength": 1
+///}
+/// ```
+/// </details>
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WireClientTriggerPrompt(::std::string::String);
+impl ::std::ops::Deref for WireClientTriggerPrompt {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WireClientTriggerPrompt> for ::std::string::String {
+    fn from(value: WireClientTriggerPrompt) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<&WireClientTriggerPrompt> for WireClientTriggerPrompt {
+    fn from(value: &WireClientTriggerPrompt) -> Self {
+        value.clone()
+    }
+}
+impl ::std::str::FromStr for WireClientTriggerPrompt {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientTriggerPrompt {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientTriggerPrompt {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientTriggerPrompt {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WireClientTriggerPrompt {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`WireClientTriggerSource`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientTriggerSource",
+///  "type": "string",
+///  "maxLength": 64,
+///  "minLength": 1
+///}
+/// ```
+/// </details>
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WireClientTriggerSource(::std::string::String);
+impl ::std::ops::Deref for WireClientTriggerSource {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WireClientTriggerSource> for ::std::string::String {
+    fn from(value: WireClientTriggerSource) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<&WireClientTriggerSource> for WireClientTriggerSource {
+    fn from(value: &WireClientTriggerSource) -> Self {
+        value.clone()
+    }
+}
+impl ::std::str::FromStr for WireClientTriggerSource {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientTriggerSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientTriggerSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientTriggerSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WireClientTriggerSource {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -11370,6 +11920,44 @@ impl<'de> ::serde::Deserialize<'de> for WireClientTerminalResizeTerminalId {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireServerTriggered",
+///      "type": "object",
+///      "required": [
+///        "created",
+///        "cwd",
+///        "duplicate",
+///        "sessionId",
+///        "type",
+///        "v"
+///      ],
+///      "properties": {
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "created": {
+///          "type": "boolean"
+///        },
+///        "cwd": {
+///          "type": "string"
+///        },
+///        "duplicate": {
+///          "type": "boolean"
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "triggered"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireServerPanelLayout",
 ///      "type": "object",
 ///      "required": [
@@ -11921,6 +12509,22 @@ pub enum WireServer {
         )]
         command_id: ::std::option::Option<::std::string::String>,
         cwd: ::std::string::String,
+        #[serde(rename = "sessionId")]
+        session_id: ::std::string::String,
+        v: f64,
+    },
+    ///WireServerTriggered
+    #[serde(rename = "triggered")]
+    Triggered {
+        #[serde(
+            rename = "commandId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        command_id: ::std::option::Option<::std::string::String>,
+        created: bool,
+        cwd: ::std::string::String,
+        duplicate: bool,
         #[serde(rename = "sessionId")]
         session_id: ::std::string::String,
         v: f64,

@@ -1165,6 +1165,83 @@
             },
             "type": {
               "type": "string",
+              "const": "trigger"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "WireClientTriggerSource"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "title": "WireClientTriggerKey"
+            },
+            "eventId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "title": "WireClientTriggerEventId"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "title": "WireClientTriggerPrompt"
+            },
+            "cwd": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "worktree": {
+              "default": true,
+              "type": "boolean"
+            },
+            "mode": {
+              "default": "full",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/SessionMode",
+                  "title": "WireClientTriggerMode0"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "commandId",
+            "type",
+            "source",
+            "key",
+            "prompt",
+            "cwd",
+            "worktree",
+            "mode"
+          ],
+          "additionalProperties": false,
+          "title": "WireClientTrigger"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
               "const": "session_open"
             },
             "sinceSeq": {
@@ -2357,6 +2434,44 @@
           ],
           "additionalProperties": false,
           "title": "WireServerSessionCreated"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "commandId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "triggered"
+            },
+            "cwd": {
+              "type": "string"
+            },
+            "created": {
+              "type": "boolean"
+            },
+            "duplicate": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "sessionId",
+            "type",
+            "cwd",
+            "created",
+            "duplicate"
+          ],
+          "additionalProperties": false,
+          "title": "WireServerTriggered"
         },
         {
           "type": "object",
@@ -4281,6 +4396,9 @@
         },
         "origin": {
           "$ref": "#/definitions/SessionOrigin"
+        },
+        "source": {
+          "type": "string"
         },
         "state": {
           "$ref": "#/definitions/InboxState"

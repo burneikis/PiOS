@@ -14,10 +14,10 @@ import {
   type HostInfo,
   type ServerFrame,
 } from "@pios/protocol";
-import type { Inbox, InboxChange } from "./inbox.ts";
+import type { InboxChange } from "./inbox.ts";
 import { layoutOrDefault, type MetadataStore } from "./metadata.ts";
-import type { Modes } from "./modes.ts";
-import { prepareWorkspace } from "./worktrees.ts";
+import { WorkspaceError, type PicodeDeps, type SessionService } from "./session-service.ts";
+import type { Triggers } from "./triggers.ts";
 import type { AuthStore, DeviceRecord } from "./auth.ts";
 import type { CommandLedger } from "./dedupe.ts";
 import type { ImageStore } from "./image-store.ts";
@@ -49,18 +49,10 @@ export interface FrameSocket {
   on(event: "close" | "error", listener: () => void): unknown;
 }
 
-/** picode's additions: the inbox, modes and the metadata store. */
-export interface PicodeDeps {
-  inbox: Inbox;
-  metadata: MetadataStore;
-  modes(): Modes;
-  /** `~/.picode/worktrees`. */
-  worktreesRoot: string;
-}
-
 export interface ConnectionDeps {
   auth: AuthStore;
   registry: SessionRegistry;
+  sessions: SessionService;
   ledger: CommandLedger;
   piVersion: string;
   helloTimeoutMs: number;
@@ -75,6 +67,7 @@ export interface ConnectionDeps {
   /** Interactive shells. Absent means this daemon offers none. */
   terminals?: TerminalHost;
   picode?: PicodeDeps;
+  triggers?: Triggers;
   /**
    * Set on the local socket: `hello` needs no token, because the socket's
    * file mode already decided who may connect.
@@ -241,6 +234,8 @@ export class Connection {
         return this.subscribeInbox(frame);
       case "session_create":
         return this.createSession(frame);
+      case "trigger":
+        return this.trigger(frame);
       case "session_open":
         return this.openSession(frame);
       case "session_close":
@@ -306,58 +301,50 @@ export class Connection {
         cwd: existing?.cwd ?? this.deps.registry.get(frame.sessionId)!.info.cwd,
       });
     }
-    let workspace;
+    let session: PiSession;
     try {
-      workspace = await prepareWorkspace({
+      session = await this.deps.sessions.start(picode, {
+        id: frame.sessionId,
+        origin: "alex",
         cwd: frame.cwd,
         branch: frame.branch,
         worktree: frame.worktree,
-        shortId: frame.sessionId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8),
-        worktreesRoot: picode.worktreesRoot,
+        mode: frame.mode,
+        title: frame.title,
       });
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      return this.failStart(frame.commandId, error);
     }
-    const mode = picode.modes()[frame.mode];
-    const trusted = this.deps.trust.isTrusted(frame.cwd);
-    // Bare sessions are kept in the store too, as rows that disappear with
-    // their process: nothing about them outlives it.
-    picode.metadata.create({
-      id: frame.sessionId,
-      origin: "alex",
-      mode: frame.mode,
-      cwd: workspace.cwd,
-      branch: workspace.branch,
-      worktreePath: workspace.worktreePath,
-      trusted,
-    });
-    let session: PiSession;
-    try {
-      session = await this.deps.registry.create({
-        id: frame.sessionId,
-        cwd: workspace.cwd,
-        name: frame.title,
-        trustProject: trusted,
-        extraArgs: mode.args,
-        ephemeral: mode.ephemeral,
-      });
-    } catch (error) {
-      picode.metadata.remove(frame.sessionId);
-      return this.fail(frame.commandId, "internal", errorMessage(error));
-    }
-    this.deps.announceSessions?.();
     this.send({
       v: WIRE_VERSION,
       type: "session_created",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
-      cwd: workspace.cwd,
+      cwd: session.info.cwd,
     });
     if ((frame.prompt.trim() || frame.images?.length) && this.deps.ledger.claim(`${frame.commandId}:prompt`)) {
-      const result = await session.prompt(frame.prompt, { images: frame.images });
-      if (!result.accepted) return this.fail(frame.commandId, "agent_busy", result.error ?? "prompt rejected");
+      try {
+        await this.deps.sessions.prompt(session, frame.prompt, { images: frame.images });
+      } catch (error) {
+        return this.fail(frame.commandId, "agent_busy", errorMessage(error));
+      }
     }
     await picode.inbox.refresh(frame.sessionId);
+  }
+
+  private failStart(commandId: string, error: unknown): void {
+    this.fail(commandId, error instanceof WorkspaceError ? "bad_request" : "internal", errorMessage(error));
+  }
+
+  private async trigger(frame: FrameOf<"trigger">): Promise<void> {
+    const triggers = this.deps.triggers;
+    if (!triggers) return this.fail(frame.commandId, "bad_request", "this daemon has no picode inbox");
+    try {
+      const outcome = await triggers.fire(frame);
+      this.send({ v: WIRE_VERSION, type: "triggered", commandId: frame.commandId, ...outcome });
+    } catch (error) {
+      this.failStart(frame.commandId, error);
+    }
   }
 
   /** `subscribe`, plus: the session counts as read, and its panel comes back. */
@@ -701,20 +688,15 @@ export class Connection {
     const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create);
     if (!session) return;
     if (!this.deps.ledger.claim(frame.commandId)) return this.ack(frame.commandId, true);
-    const result = await session.prompt(frame.text, {
-      images: frame.images,
-      streamingBehavior: frame.streamingBehavior,
-    });
-    if (!result.accepted) {
-      return this.fail(frame.commandId, "agent_busy", result.error ?? "prompt rejected");
+    try {
+      await this.deps.sessions.prompt(session, frame.text, {
+        images: frame.images,
+        streamingBehavior: frame.streamingBehavior,
+      });
+    } catch (error) {
+      return this.fail(frame.commandId, "agent_busy", errorMessage(error));
     }
     this.ack(frame.commandId);
-    // A new prompt brings an archived session back to the inbox.
-    const picode = this.deps.picode;
-    if (picode?.metadata.get(frame.sessionId)?.archived) {
-      picode.metadata.setArchived(frame.sessionId, false);
-      await picode.inbox.refresh(frame.sessionId);
-    }
   }
 
   private async interrupt(frame: FrameOf<"interrupt">): Promise<void> {
@@ -935,35 +917,9 @@ export class Connection {
     commandId: string,
     create?: { cwd: string; name?: string; trustProject?: boolean; model?: string },
   ): Promise<PiSession | undefined> {
-    const live = this.deps.registry.get(sessionId);
-    if (live) return live;
-
-    const record = await this.deps.index.find(sessionId);
-    const cwd = record?.cwd || create?.cwd;
-    if (!cwd) {
-      this.fail(commandId, "unknown_session", `no session ${sessionId}`);
-      return undefined;
-    }
-
-    // A picode session wakes with the flags its mode started it with.
-    const meta = this.deps.picode?.metadata.get(sessionId);
-    const mode = meta ? this.deps.picode!.modes()[meta.mode] : undefined;
     try {
-      const session = await this.deps.registry.create({
-        id: sessionId,
-        cwd,
-        name: record?.name ?? create?.name,
-        // The directory's answer, not this request's: trust outlives the
-        // session that first granted it.
-        trustProject:
-          this.deps.trust.isTrusted(cwd) || (meta?.trusted ?? false) || (create?.trustProject ?? false),
-        model: create?.model,
-        resumeFrom: record?.path,
-        extraArgs: mode?.args,
-        ephemeral: mode?.ephemeral,
-      });
-      if (create?.trustProject) this.deps.trust.set(cwd, true);
-      this.deps.announceSessions?.();
+      const session = await this.deps.sessions.wake(sessionId, create);
+      if (!session) this.fail(commandId, "unknown_session", `no session ${sessionId}`);
       return session;
     } catch (error) {
       this.fail(commandId, "internal", errorMessage(error));

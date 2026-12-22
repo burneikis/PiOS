@@ -319,6 +319,27 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     title: z.string().optional(),
   }),
   /**
+   * An event from a program outside picode. The first one for a `source` and
+   * `key` starts a session; later ones follow up in it. Answered with
+   * `triggered`.
+   */
+  Envelope({
+    type: z.literal("trigger"),
+    /** The calling program, such as `ci`. */
+    source: z.string().min(1).max(64),
+    /** What the event is about, in the caller's own terms. */
+    key: z.string().min(1).max(256),
+    /** Makes a retry safe: an event already delivered is not sent again. */
+    eventId: z.string().min(1).max(256).optional(),
+    prompt: z.string().min(1),
+    /** The rest only matters to the event that starts the session. */
+    cwd: z.string(),
+    branch: z.string().optional(),
+    worktree: z.boolean().default(true),
+    mode: SessionModeSchema.default("full"),
+    title: z.string().optional(),
+  }),
+  /**
    * Subscribes like `subscribe`, marks the session seen and answers with its
    * `panel_layout`.
    */
@@ -662,6 +683,14 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     type: z.literal("session_created"),
     sessionId: z.string(),
     cwd: z.string(),
+  }),
+  /** Reply to `trigger`. */
+  ServerEnvelope({
+    type: z.literal("triggered"),
+    sessionId: z.string(),
+    cwd: z.string(),
+    created: z.boolean(),
+    duplicate: z.boolean(),
   }),
   /** The saved layout, sent when a session opens. */
   ServerEnvelope({

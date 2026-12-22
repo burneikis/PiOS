@@ -178,6 +178,7 @@ mod tests {
             needs_reason: None,
             origin: SessionOrigin::Alex,
             parent_id: None,
+            source: None,
             state,
             title: id.into(),
             unread: false,

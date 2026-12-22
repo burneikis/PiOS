@@ -20,6 +20,9 @@ export interface SessionMeta {
   id: string;
   origin: SessionOrigin;
   parentId: string | null;
+  /** The external program whose event started it, and that program's name for the topic. */
+  source: string | null;
+  key: string | null;
   mode: SessionMode;
   cwd: string | null;
   branch: string | null;
@@ -37,6 +40,9 @@ export interface SessionMeta {
   createdAt: number;
   updatedAt: number;
 }
+
+/** Far longer than any caller keeps retrying an event. */
+const DELIVERY_TTL_MS = 90 * 24 * 60 * 60_000;
 
 /** Each entry moves the schema one version forward; never edit a shipped one. */
 const MIGRATIONS: string[] = [
@@ -57,12 +63,24 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE sessions ADD COLUMN cwd TEXT;
    ALTER TABLE sessions ADD COLUMN branch TEXT;
    ALTER TABLE sessions ADD COLUMN trusted INTEGER`,
+  `ALTER TABLE sessions ADD COLUMN source TEXT;
+   ALTER TABLE sessions ADD COLUMN key TEXT;
+   CREATE INDEX sessions_by_key ON sessions (source, key);
+   CREATE TABLE trigger_deliveries (
+     source TEXT NOT NULL,
+     event_id TEXT NOT NULL,
+     session_id TEXT NOT NULL,
+     delivered_at INTEGER NOT NULL,
+     PRIMARY KEY (source, event_id)
+   )`,
 ];
 
 interface Row {
   id: string;
   origin: string;
   parent_id: string | null;
+  source: string | null;
+  key: string | null;
   mode: string;
   cwd: string | null;
   branch: string | null;
@@ -132,13 +150,15 @@ export class MetadataStore {
     worktreePath?: string | null;
     parentId?: string | null;
     trusted?: boolean | null;
+    source?: string | null;
+    key?: string | null;
   }): SessionMeta {
     const now = this.now();
     this.db
       .prepare(
         `INSERT OR IGNORE INTO sessions
-           (id, origin, parent_id, mode, cwd, branch, worktree_path, trusted, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, origin, parent_id, mode, cwd, branch, worktree_path, trusted, source, key, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         meta.id,
@@ -149,6 +169,8 @@ export class MetadataStore {
         meta.branch ?? null,
         meta.worktreePath ?? null,
         meta.trusted === undefined || meta.trusted === null ? null : meta.trusted ? 1 : 0,
+        meta.source ?? null,
+        meta.key ?? null,
         now,
         now,
       );
@@ -161,6 +183,30 @@ export class MetadataStore {
    */
   ensure(id: string, defaults: { origin: SessionOrigin; mode: SessionMode; cwd: string }): SessionMeta {
     return this.get(id) ?? this.create({ id, ...defaults });
+  }
+
+  /** The newest session an external program started for this topic. */
+  findByKey(source: string, key: string): SessionMeta | undefined {
+    const row = this.db
+      .prepare("SELECT * FROM sessions WHERE source = ? AND key = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get(source, key) as Row | undefined;
+    return row ? fromRow(row) : undefined;
+  }
+
+  /** The session an external event already reached. */
+  deliveredTo(source: string, eventId: string): string | undefined {
+    const row = this.db
+      .prepare("SELECT session_id FROM trigger_deliveries WHERE source = ? AND event_id = ?")
+      .get(source, eventId) as { session_id: string } | undefined;
+    return row?.session_id;
+  }
+
+  recordDelivery(source: string, eventId: string, sessionId: string): void {
+    const now = this.now();
+    this.db.prepare("DELETE FROM trigger_deliveries WHERE delivered_at < ?").run(now - DELIVERY_TTL_MS);
+    this.db
+      .prepare("INSERT OR IGNORE INTO trigger_deliveries (source, event_id, session_id, delivered_at) VALUES (?, ?, ?, ?)")
+      .run(source, eventId, sessionId, now);
   }
 
   setArchived(id: string, archived: boolean): void {
@@ -204,6 +250,8 @@ function fromRow(row: Row): SessionMeta {
     id: row.id,
     origin: row.origin as SessionOrigin,
     parentId: row.parent_id,
+    source: row.source,
+    key: row.key,
     mode: row.mode as SessionMode,
     cwd: row.cwd,
     branch: row.branch,

@@ -1120,6 +1120,80 @@
         },
         "type": {
           "type": "string",
+          "const": "trigger"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "title": "ClientFrameTriggerSource"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "title": "ClientFrameTriggerKey"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "title": "ClientFrameTriggerEventId"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "title": "ClientFrameTriggerPrompt"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "worktree": {
+          "default": true,
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "full",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SessionMode",
+              "title": "ClientFrameTriggerMode0"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "type",
+        "source",
+        "key",
+        "prompt",
+        "cwd"
+      ],
+      "title": "ClientFrameTrigger"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "session_open"
         },
         "sinceSeq": {
