@@ -40,6 +40,7 @@ pub enum KeyContext {
     PanelTerminal,
     PanelBrowser,
     PanelView,
+    PanelEditor,
 }
 
 impl From<KeyContext> for km::Context {
@@ -58,6 +59,7 @@ impl From<KeyContext> for km::Context {
             KeyContext::PanelTerminal => C::PanelTerminal,
             KeyContext::PanelBrowser => C::PanelBrowser,
             KeyContext::PanelView => C::PanelView,
+            KeyContext::PanelEditor => C::PanelEditor,
         }
     }
 }

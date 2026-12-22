@@ -149,8 +149,8 @@ impl Editor {
         }
         match command::parse(text) {
             Err(problem) => self.say(problem),
-            Ok(Command::Write) => self.save(false),
-            Ok(Command::WriteQuit) => self.save(true),
+            Ok(Command::Write { force }) => self.save(false, force),
+            Ok(Command::WriteQuit) => self.save(true, false),
             Ok(Command::Quit { force: false }) if self.is_modified() => self.say("Not saved: :w saves, :q! discards"),
             Ok(Command::Quit { .. }) => self.effects.push(Effect::Quit),
             Ok(Command::Edit { path }) => self.effects.push(Effect::Open(path)),
@@ -175,7 +175,7 @@ impl Editor {
     }
 
     /// Trailing blanks go, as Alex's nvim does on every write.
-    fn save(&mut self, then_quit: bool) {
+    fn save(&mut self, then_quit: bool, force: bool) {
         for line in 0..self.buffer.line_count() {
             let text = self.buffer.line_text(line);
             let kept = text.trim_end().chars().count();
@@ -188,7 +188,7 @@ impl Editor {
                 }
             }
         }
-        self.effects.push(Effect::Save { then_quit });
+        self.effects.push(Effect::Save { then_quit, force });
     }
 
     fn substitute(&mut self, lines: (usize, usize), pattern: &str, with: &str, all: bool, ignore_case: Option<bool>) {

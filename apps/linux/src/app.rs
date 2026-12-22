@@ -10,7 +10,7 @@ use gtk4 as gtk;
 use gtk::glib;
 use gtk::prelude::*;
 use picode_core::client::{
-    Block, BlockKind, Client, ClientEvent, ClientListener, ConnectionState, ContextUsage, CreateSession, HostKind, HostList, ModelChoice, PromptImage,
+    Block, BlockKind, Client, ClientEvent, ClientListener, ConnectionState, ContextUsage, CreateSession, HostKind, HttpResponse, HostList, ModelChoice, PromptImage,
     SlashCommand, UiRequest, UiResponse,
 };
 use picode_core::config::{Config, ConfigWatcher, MidRun};
@@ -27,10 +27,11 @@ use crate::theme;
 use crate::ui::{
     self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
-    picker::Item, split::Side, split::Split, statusbar::StatusBar, usage, usage::PlanUsage, whichkey::WhichKey,
+    picker::Item, picker::Picker, split::Side, split::Split, statusbar::StatusBar, usage, usage::PlanUsage, whichkey::WhichKey,
 };
 use crate::widths::Widths;
 
+const FINDER_WIDTH: i32 = 640;
 const PANEL_MIN_WIDTH: i32 = 200;
 
 /// As much of a command as its tab is titled with; the daemon takes 200.
@@ -41,9 +42,13 @@ pub enum Msg {
     Config(Config),
     /// Matches for an `@` being typed, for the composer that asked.
     Files { pane: Pane, trigger: Trigger, files: Vec<String> },
+    /// Matches for what is typed in the file finder.
+    Found { query: String, files: Vec<String> },
     Commands { session: String, commands: Vec<SlashCommand> },
     Models { session: String, models: Vec<ModelChoice> },
     Flash(String),
+    /// The tab of a file the user picked.
+    FileOpened(String),
     Context { session: String, usage: Option<ContextUsage> },
     Plan { host: usize, usage: Option<PlanUsage> },
     Recalled { session: String, prompts: Vec<(String, Vec<PromptImage>)> },
@@ -114,6 +119,8 @@ pub struct App {
     pub pending_keys: RefCell<Option<(Vec<Key>, Vec<WhichKeyEntry>)>>,
     pub which_gen: Cell<u64>,
     pub pressed_keycode: Cell<u32>,
+    /// Quitting was confirmed.
+    leaving: Cell<bool>,
     pub themes: RefCell<ThemeSet>,
     pub hosts: Vec<HostEntry>,
     pub tx: async_channel::Sender<Msg>,
@@ -148,6 +155,7 @@ pub struct App {
     pub whichkey: WhichKey,
     pub confirm: Confirm,
     pub help: Help,
+    pub files: Picker,
     watcher: RefCell<Option<ConfigWatcher>>,
 }
 
@@ -252,6 +260,12 @@ impl App {
         overlay.add_overlay(&whichkey.root);
         overlay.add_overlay(&confirm.root);
         overlay.add_overlay(&help.root);
+        let files = Picker::new();
+        files.root.set_halign(gtk::Align::Center);
+        files.root.set_valign(gtk::Align::Start);
+        files.root.add_css_class("finder");
+        files.root.set_size_request(FINDER_WIDTH, -1);
+        overlay.add_overlay(&files.root);
         window.set_child(Some(&overlay));
 
         for pane in [inbox.root.upcast_ref::<gtk::Widget>(), chat_col.upcast_ref(), newv.root.upcast_ref(), &panel.widget()] {
@@ -266,6 +280,7 @@ impl App {
             pending_keys: RefCell::new(None),
             which_gen: Cell::new(0),
             pressed_keycode: Cell::new(0),
+            leaving: Cell::new(false),
             themes: RefCell::new(themes),
             hosts,
             tx: tx.clone(),
@@ -308,6 +323,7 @@ impl App {
             whichkey,
             confirm,
             help,
+            files,
             watcher: RefCell::new(None),
         });
         app.wire();
@@ -453,6 +469,33 @@ impl App {
                 }
             }
         });
+        self.files.connect_query({
+            let w = w.clone();
+            move |query| {
+                if let Some(a) = w.upgrade() {
+                    a.search_files(query);
+                }
+            }
+        });
+        self.window.connect_close_request({
+            let w = w.clone();
+            move |window| {
+                let Some(a) = w.upgrade() else { return glib::Propagation::Proceed };
+                let unsaved = a.panel.unsaved_files();
+                if unsaved == 0 || a.leaving.get() {
+                    return glib::Propagation::Proceed;
+                }
+                let files = if unsaved == 1 { "a file".to_string() } else { format!("{unsaved} files") };
+                let (window, w) = (window.clone(), w.clone());
+                a.confirm.ask(&format!("Quit with unsaved changes in {files}?"), Box::new(move |yes| {
+                    if let Some(a) = w.upgrade().filter(|_| yes) {
+                        a.leaving.set(true);
+                        window.close();
+                    }
+                }));
+                glib::Propagation::Stop
+            }
+        });
         // Panel: confirm dialogs, layout persistence.
         self.panel.set_confirm({
             let w = w.clone();
@@ -538,6 +581,43 @@ impl App {
                 let _ = tx.send_blocking(Msg::Flash(e));
             }
         });
+    }
+
+    // ----- file finder -----
+
+    pub fn open_file_finder(self: &Rc<Self>) {
+        let (Some(client), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        let tx = self.tx.clone();
+        self.files.open("File", Vec::new(), move |file| {
+            let tx = tx.clone();
+            client.show_in_panel(&session, json!({ "kind": "file", "path": file.value }), move |shown| {
+                let _ = tx.send_blocking(shown.map_or_else(Msg::Flash, Msg::FileOpened));
+            });
+        });
+        self.search_files(String::new());
+    }
+
+    fn search_files(&self, query: String) {
+        let (Some(client), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        let route = format!("/files?session={}&limit=100&q={}", urlencode(&session), urlencode(&query));
+        let tx = self.tx.clone();
+        client.http("GET", &route, None, Box::new(move |reply| {
+            let _ = tx.send_blocking(Msg::Found { query, files: files_in(reply) });
+        }));
+    }
+
+    fn show_found(&self, query: &str, files: Vec<String>) {
+        // An answer to what was typed a moment ago.
+        if !self.files.is_open() || self.files.entry.text() != query {
+            return;
+        }
+        let items = files.into_iter().filter(|f| !f.ends_with('/'));
+        self.files.set_items(items.map(|f| Item { label: f.clone(), detail: String::new(), value: f }).collect());
+    }
+
+    pub fn close_file_finder(&self) {
+        self.files.close();
+        self.focus_pane(Pane::Panel);
     }
 
     // ----- hosts -----
@@ -1321,12 +1401,7 @@ impl App {
             &format!("/files?{project}&limit=100&q={}", urlencode(&query)),
             None,
             Box::new(move |res| {
-                let files = res
-                    .ok()
-                    .and_then(|r| serde_json::from_slice::<serde_json::Value>(&r.body).ok())
-                    .and_then(|v| serde_json::from_value(v["files"].clone()).ok())
-                    .unwrap_or_default();
-                let _ = tx.send_blocking(Msg::Files { pane, trigger, files });
+                let _ = tx.send_blocking(Msg::Files { pane, trigger, files: files_in(res) });
             }),
         );
     }
@@ -1669,6 +1744,8 @@ impl App {
                     let choices = files.iter().map(|f| Choice::file(f)).collect();
                     self.composer(pane).completions.set_choices(&trigger, choices);
                 }
+                Msg::Found { query, files } => self.show_found(&query, files),
+                Msg::FileOpened(tab) => self.panel.go_to_tab(&tab),
                 Msg::Commands { session, commands } => {
                     *self.pi_commands.borrow_mut() = Some(Listed::now(session, commands));
                     self.search_again();
@@ -1922,8 +1999,11 @@ impl App {
             vim.filter(|v| !v.is_empty() && !v.contains("INSERT"))
         };
         let panel_mode = self.panel.mode();
+        let editor_mode = self.panel.editor_mode().filter(|_| pane == Pane::Panel);
         let mode = if pending {
             "SPACE"
+        } else if let Some(mode) = editor_mode {
+            mode
         } else if status_text.as_deref().is_some_and(|t| t.contains("VISUAL") || t.contains("VI")) {
             "VI"
         } else if vim_normal {
@@ -2027,6 +2107,12 @@ struct ContextKey {
     running: bool,
     model: Option<String>,
     tokens: Option<u64>,
+}
+
+/// The paths in an answer of `/files`; none when it failed.
+fn files_in(reply: Result<HttpResponse, String>) -> Vec<String> {
+    let body = reply.ok().and_then(|r| serde_json::from_slice::<serde_json::Value>(&r.body).ok());
+    body.and_then(|v| serde_json::from_value(v["files"].clone()).ok()).unwrap_or_default()
 }
 
 /// The file a tool call was about, or else its output.

@@ -136,6 +136,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("panel.git", "git panel"),
     ("panel.terminal", "terminal panel"),
     ("panel.browser", "browser panel"),
+    ("panel.files", "open a file"),
     ("panel.close_tab", "close tab"),
     ("panel.maximize", "maximize panel"),
     ("pane.wider", "widen pane"),
@@ -172,6 +173,10 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("chat.copy", "copy selected text"),
     ("chat.open_in_panel", "open tool output in panel"),
     ("view.copy", "copy selection, or all"),
+    ("view.edit", "edit the file"),
+    ("editor.focus", "type in the editor"),
+    ("editor.line_down", "move line down"),
+    ("editor.line_up", "move line up"),
     ("view.next_hunk", "next change"),
     ("view.prev_hunk", "previous change"),
     ("mode.normal", "normal mode"),
@@ -232,7 +237,8 @@ const ESCAPE_ACTIONS: &[&str] = &[
 ];
 
 /// Actions that work there too, but only on a chord: their plain keys are text.
-const CHORD_ESCAPE_ACTIONS: &[&str] = &["session.next", "session.prev", "tab.next", "tab.prev"];
+const CHORD_ESCAPE_ACTIONS: &[&str] =
+    &["session.next", "session.prev", "tab.next", "tab.prev", "editor.line_down", "editor.line_up"];
 
 fn reaches_past_typing((seq, action): &Bind) -> bool {
     let is_chord = seq.first().is_some_and(|k| k.ctrl || k.alt || k.super_);
@@ -257,10 +263,11 @@ pub enum Context {
     PanelTerminal,
     PanelBrowser,
     PanelView,
+    PanelEditor,
 }
 
 impl Context {
-    pub const ALL: [Context; 12] = [
+    pub const ALL: [Context; 13] = [
         Context::Global,
         Context::Hosts,
         Context::Inbox,
@@ -273,6 +280,7 @@ impl Context {
         Context::PanelTerminal,
         Context::PanelBrowser,
         Context::PanelView,
+        Context::PanelEditor,
     ];
 
     pub fn name(self) -> &'static str {
@@ -289,6 +297,7 @@ impl Context {
             Context::PanelTerminal => "panel.terminal",
             Context::PanelBrowser => "panel.browser",
             Context::PanelView => "panel.view",
+            Context::PanelEditor => "panel.editor",
         }
     }
 
@@ -303,6 +312,9 @@ pub enum Mode {
     Insert,
     /// A terminal or webview owns the keyboard.
     Passthrough,
+    /// The pane has a Normal mode of its own: it gives up only the leader and
+    /// what works from anywhere.
+    Modal,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -481,8 +493,11 @@ impl KeyState {
         }
         let mut seq = std::mem::take(&mut self.pending);
         seq.push(key);
-        let only_escape = focus.mode != Mode::Normal;
-        let usable = |b: &&Bind| !only_escape || reaches_past_typing(b);
+        let usable = |b: &&Bind| match focus.mode {
+            Mode::Normal => true,
+            Mode::Modal => b.0[0] == Key::plain("Space") || reaches_past_typing(b),
+            Mode::Insert | Mode::Passthrough => reaches_past_typing(b),
+        };
         for ctx in &focus.contexts {
             let binds = self.keymap.slice(*ctx);
             let exact = binds.iter().filter(usable).find(|(s, _)| *s == seq);
@@ -637,6 +652,7 @@ mod tests {
                 ("g", "git panel"),
                 ("t", "terminal panel"),
                 ("b", "browser panel"),
+                ("e", "open a file"),
                 ("z", "maximize panel"),
             ]
         );
@@ -732,6 +748,25 @@ mod tests {
                 assert_eq!(ks.feed(k(plain), &f), Outcome::Unhandled, "{plain}");
             }
         }
+    }
+
+    #[test]
+    fn a_modal_pane_keeps_its_keys_but_not_the_leader() {
+        let mut ks = state();
+        let f = focus(&[Context::PanelEditor, Context::Panel, Context::Global], Mode::Modal);
+        for own in ["j", "J", "K", "H", "L", "x", "i", "1", "?", ":", "q", "Enter", "Escape"] {
+            assert_eq!(ks.feed(k(own), &f), Outcome::Unhandled, "{own}");
+        }
+        assert!(matches!(ks.feed(k("Space"), &f), Outcome::Pending { .. }));
+        assert_eq!(ks.feed(k("e"), &f), act("panel.files"));
+        assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
+        assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
+        // Alt-j moves lines here, as in nvim, not sessions.
+        assert_eq!(ks.feed(k("Alt-j"), &f), act("editor.line_down"));
+        assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
+        let released = focus(&[Context::PanelEditor, Context::Panel, Context::Global], Mode::Normal);
+        assert_eq!(ks.feed(k("L"), &released), act("tab.next"));
+        assert_eq!(ks.feed(k("i"), &released), act("editor.focus"));
     }
 
     #[test]

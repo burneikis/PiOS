@@ -1,6 +1,6 @@
 import { test, after, before } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PanelItem, PanelLayout, ServerFrame } from "@pios/protocol";
 import { makeRepo, startPicode, type PicodeHarness, type SocketClient } from "./picode-helpers.ts";
@@ -95,6 +95,44 @@ test("a path diffs against HEAD, and only changes count as news", async () => {
   assert.equal((await read(id, diff.etag)).unchanged, true);
   writeFileSync(join(project, "README.md"), "hello\nyou\n");
   assert.match((await read(id, diff.etag)).text!, /^\+you$/m);
+});
+
+async function save(tab: string, text: string, etag: string) {
+  const request = { method: "POST", path: `/panel/item?session=${sessionId}&tab=${tab}`, body: JSON.stringify({ text, etag }) };
+  const reply = await client.reply(client.send({ type: "http_request", request }));
+  assert.ok(reply.type === "http_response");
+  return { status: reply.status, ...(JSON.parse(reply.body) as { etag?: string; error?: string }) };
+}
+
+test("a file tab saves, keeping the file's line endings and last newline", async () => {
+  const path = join(project, "crlf.txt");
+  writeFileSync(path, "a\r\nb\r\n");
+  const id = await show({ path: "crlf.txt" });
+  const { etag } = await read(id);
+  const saved = await save(id, "a\nc", etag);
+  assert.equal(saved.status, 200);
+  assert.equal(readFileSync(path, "utf8"), "a\r\nc\r\n");
+  assert.equal((await read(id, saved.etag)).unchanged, true);
+  writeFileSync(path, "no newline");
+  assert.equal((await save(id, "still none", "*")).status, 200);
+  assert.equal(readFileSync(path, "utf8"), "still none");
+});
+
+test("a save over someone else's change is refused unless forced", async () => {
+  const path = join(project, "shared.txt");
+  writeFileSync(path, "mine\n");
+  const id = await show({ path: "shared.txt" });
+  const { etag } = await read(id);
+  writeFileSync(path, "the agent was here\n");
+  assert.deepEqual(await save(id, "mine too", etag), { status: 409, error: "conflict" });
+  assert.equal(readFileSync(path, "utf8"), "the agent was here\n");
+  assert.equal((await save(id, "mine too", "*")).status, 200);
+  assert.equal(readFileSync(path, "utf8"), "mine too\n");
+});
+
+test("only a file tab can be saved", async () => {
+  assert.equal((await save(await show({ content: "x" }), "y", "*")).status, 404);
+  assert.equal((await save("p999", "y", "*")).status, 404);
 });
 
 test("a url goes to the browser tab", async () => {

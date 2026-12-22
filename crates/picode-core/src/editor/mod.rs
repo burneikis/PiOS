@@ -56,7 +56,8 @@ pub enum Effect {
     Copy(String),
     /// Answer with `paste`.
     PasteClipboard { before: bool },
-    Save { then_quit: bool },
+    /// `force`: even over a change someone else made to the file.
+    Save { then_quit: bool, force: bool },
     /// Unsaved changes were already asked about.
     Quit,
     Open(String),
@@ -416,7 +417,8 @@ impl Editor {
         self.keep_cursor_on_a_character();
     }
 
-    fn say(&mut self, message: impl Into<String>) {
+    /// Shown until the next key, as the editor's own messages are.
+    pub fn say(&mut self, message: impl Into<String>) {
         self.message = Some(message.into());
     }
 }

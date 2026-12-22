@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve } from "node:path";
 import type { ClientFrame, PanelItem, PanelItemKind, PanelLayout, PanelTab } from "@pios/protocol";
-import { readTextFile } from "./file-edit.ts";
+import { readTextFile, writeTextFile } from "./file-edit.ts";
 import { gitDiffFromHead } from "./git.ts";
 import { layoutOrDefault, type MetadataStore, type PanelItemRow } from "./metadata.ts";
 import { containedPath } from "./paths.ts";
@@ -24,6 +24,8 @@ const IMAGE_TYPES: Record<string, string> = {
   ".webp": "image/webp",
   ".svg": "image/svg+xml",
 };
+
+export type PanelWrite = { ok: true; etag: string } | { ok: false; error: "not_found" | "conflict" | "too_large" };
 
 export interface PanelsDeps {
   metadata: MetadataStore;
@@ -83,6 +85,26 @@ export class Panels {
     if (!live) return { ...item, ...content };
     const diffTag = createHash("sha256").update(etag).update(content.text ?? "").digest("hex");
     return { ...item, etag: diffTag, ...(diffTag === knownEtag ? { unchanged: true } : content) };
+  }
+
+  /**
+   * Saves a file tab. `etag` is the one its text was read with, or `*` to
+   * overwrite whatever is there: a file that changed since, most likely by
+   * the agent, is a conflict for the user to settle. Line endings and the
+   * last newline stay as the file has them.
+   */
+  async write(sessionId: string, tabId: string, text: string, etag: string): Promise<PanelWrite> {
+    const row = this.deps.metadata.panelItems(sessionId).find((item) => item.id === tabId);
+    if (!row?.path || row.kind !== "file") return { ok: false, error: "not_found" };
+    if (etag !== "*" && fileTag(etag) !== fileTag(await etagOf(row))) return { ok: false, error: "conflict" };
+    const current = await readTextFile(row.path);
+    const endsInNewline = !current || current.bytes === 0 || current.trailingNewline;
+    const outcome = await writeTextFile(row.path, endsInNewline ? `${text}\n` : text, {
+      ifMatch: "*",
+      eol: current?.eol,
+    });
+    if (!outcome.ok) return { ok: false, error: "too_large" };
+    return { ok: true, etag: await etagOf(row) };
   }
 
   private close(sessionId: string, tabId: string | undefined): string {
@@ -203,6 +225,11 @@ function shownPath(cwd: string, path: string): string {
 async function etagOf(row: PanelItemRow): Promise<string> {
   const info = row.path ? await stat(row.path).catch(() => null) : null;
   return `${row.updatedAt}/${info ? `${info.mtimeMs}:${info.size}` : "-"}`;
+}
+
+/** The part of an etag that speaks of the file rather than the tab. */
+function fileTag(etag: string): string | undefined {
+  return etag.split("/")[1];
 }
 
 type Content = Pick<PanelItem, "text" | "image" | "problem">;

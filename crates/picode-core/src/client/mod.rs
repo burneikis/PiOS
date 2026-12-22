@@ -467,12 +467,13 @@ impl Client {
         let layout = serde_json::to_value(&layout).unwrap_or(Value::Null);
         self.queue("panel_set_layout", json!({ "sessionId": session_id, "layout": layout }));
     }
-    /// Opens or updates a tab in the session's panel; the new layout arrives as an event.
+    /// Opens or updates a tab in the session's panel, and answers with its id;
+    /// the layout with it in arrives as an event, sooner or later than that.
     /// `item` has the fields of the `panel` frame: `kind`, `path` or `content`, `title`.
-    pub fn show_in_panel(&self, session_id: &str, item: Value, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+    pub fn show_in_panel(&self, session_id: &str, item: Value, done: impl FnOnce(Result<String, String>) + Send + 'static) {
         self.panel_request("show", session_id, item, done);
     }
-    pub fn close_panel_tab(&self, session_id: &str, tab_id: &str, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+    pub fn close_panel_tab(&self, session_id: &str, tab_id: &str, done: impl FnOnce(Result<String, String>) + Send + 'static) {
         self.panel_request("close", session_id, json!({ "tabId": tab_id }), done);
     }
     fn panel_request(
@@ -480,11 +481,11 @@ impl Client {
         action: &str,
         session_id: &str,
         mut fields: Value,
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<String, String>) + Send + 'static,
     ) {
         fields["sessionId"] = session_id.into();
         fields["action"] = action.into();
-        self.request("panel", fields, move |r| done(r.map(|_| ())));
+        self.request("panel", fields, move |r| done(r.map(|v| v["tabId"].as_str().unwrap_or_default().to_string())));
     }
     /// What this client is looking at, so a run that settles in front of it is read.
     pub fn set_activity(&self, focused: bool, session_ids: Vec<String>) {

@@ -81,7 +81,9 @@ with the same `panel` frame, for a file or a tool's output.
 The daemon keeps the items (`src/panels.ts`, table `panel_items`), and a
 layout only orders them: saving an older layout can't drop a tab, and `panel`
 with `close` is the only way to remove one. Clients read a tab's content from
-`GET /panel/item?session=&tab=&etag=`, by tab and never by path. Over the local
+`GET /panel/item?session=&tab=&etag=`, by tab and never by path. A file tab is
+saved with `POST` to the same route and the etag it was read with; if the file
+changed since, the answer is 409 and nothing is written. Over the local
 socket a path may lead anywhere; a paired device stays inside the session's
 folder.
 

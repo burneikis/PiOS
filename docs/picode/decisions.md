@@ -75,3 +75,6 @@ each names where it lives.
 - **`o` in the chat** opens the last tool call in view in the panel: the file for read, edit and write, the output for the rest.
 - **Patterns in the editor are Rust's regex**, not vim's: `(\w+)`, not `\(\w\+\)`. What doesn't parse is searched for literally. `:s` takes vim's `&` and `\1` in the replacement.
 - **`:w` drops trailing blanks**, and the indent follows the file, two spaces when it doesn't say: the first is Alex's nvim config, the second its better half.
+- **Alt-j and Alt-k move lines in the editor**, as in Alex's nvim, not sessions as everywhere else. Unbind them under `[panel.editor]` to have sessions back.
+- **A file tab is always the editor**, in Normal mode, so there is no separate viewer to leave. Markdown opens rendered; `e` there opens its source.
+- **Saving never overwrites what the editor hasn't seen.** A file the agent changed reloads by itself while there are no unsaved changes, and otherwise waits for `:e!` or `:w!`.

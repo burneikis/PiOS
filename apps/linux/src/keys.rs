@@ -141,6 +141,14 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
         return Propagation::Stop;
     }
     let Some(key) = key_from_gdk(keyval, state) else { return Propagation::Proceed };
+    if app.files.is_open() {
+        // The picker's own entry has the keyboard.
+        if key.name == "Escape" {
+            app.close_file_finder();
+            return Propagation::Stop;
+        }
+        return Propagation::Proceed;
+    }
     let pane = app.pane();
     let focus = focus_for(app, pane);
     let outcome = app.keystate.borrow_mut().feed(key.clone(), &focus);
@@ -210,6 +218,7 @@ impl App {
             (Pane::Chat | Pane::Inbox, "Enter") if plain && self.ask_active() && self.chat.ask.is_multi() => {
                 self.chat.ask.submit()
             }
+            (Pane::Panel, _) => self.panel.editor_key(key),
             (Pane::Chat, "Enter") if plain => self.chat.transcript.toggle_visible(),
             (Pane::NewPills, "Tab") if plain => {
                 self.new_pill_move(if key.shift { -1 } else { 1 });
@@ -271,6 +280,12 @@ impl App {
                     self.panel.show_tab(&action["panel.".len()..]);
                     self.focus_pane(Pane::Panel);
                     self.apply_maximized();
+                }
+                true
+            }
+            "panel.files" => {
+                if view == View::Session {
+                    self.open_file_finder();
                 }
                 true
             }

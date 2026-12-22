@@ -20,6 +20,7 @@
 "Space g" = "panel.git"
 "Space t" = "panel.terminal"
 "Space b" = "panel.browser"
+"Space e" = "panel.files"
 "Space z" = "panel.maximize"
 ">" = "pane.wider"
 "<" = "pane.narrower"
@@ -164,5 +165,22 @@
 "]g" = "view.next_hunk"
 "[g" = "view.prev_hunk"
 "y" = "view.copy"
+"e" = "view.edit"
 "Ctrl-c" = "view.copy"
+"x" = "panel.close_tab"
+
+# A file. While typing in it, all keys but these chords and Space are vim's.
+[panel.editor]
+"Ctrl-\\" = "keys.release"
+"Alt-j" = "editor.line_down"
+"Alt-k" = "editor.line_up"
+# After the keys were released.
+"i" = "editor.focus"
+"Enter" = "editor.focus"
+"j" = "list.down"
+"k" = "list.up"
+"gg" = "list.top"
+"G" = "list.bottom"
+"d" = "list.half_down"
+"u" = "list.half_up"
 "x" = "panel.close_tab"

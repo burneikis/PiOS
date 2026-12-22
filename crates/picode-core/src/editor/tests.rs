@@ -282,7 +282,7 @@ fn runs_commands() {
     check("|foo bar", ":s/(\\w+) (\\w+)/\\2 \\1/<Enter>", "|bar foo");
     check("|aa", ":s/a/b/g<Enter>u", "|aa");
     let mut e = open("a  |\nb");
-    assert_eq!(press(&mut e, ":w<Enter>"), [Effect::Save { then_quit: false }]);
+    assert_eq!(press(&mut e, ":w<Enter>"), [Effect::Save { then_quit: false, force: false }]);
     assert_eq!(e.text(), "a\nb");
     assert_eq!(press(&mut e, ":q<Enter>"), []);
     assert!(e.message().unwrap().contains("Not saved"));

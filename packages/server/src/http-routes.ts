@@ -166,6 +166,7 @@ export async function handleRequest(
     }
     if (req.method === "PUT" && url.pathname === "/file") return await saveFile(ctx, url, req, res);
     if (req.method === "GET" && url.pathname === "/panel/item") return await panelItem(ctx, url, res);
+    if (req.method === "POST" && url.pathname === "/panel/item") return await savePanelItem(ctx, url, req, res);
     if (req.method === "GET" && url.pathname === "/files") return await findFiles(ctx, url, res);
     if (req.method === "GET" && url.pathname === "/image") return serveImage(ctx, url, res);
     if (req.method === "POST" && url.pathname === "/upload") {
@@ -528,6 +529,19 @@ async function saveFile(
   }
   if (outcome.error === "exists") return json(res, 409, { error: "exists" });
   return json(res, 413, { error: "too_large" });
+}
+
+/** Body: `{ text, etag }`. */
+async function savePanelItem(ctx: RouteContext, url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const query = url.searchParams;
+  // Escaping can make the JSON several times the size of its text.
+  const body = (await readJson(req, 6 * MAX_EDIT_BYTES)) as { text?: unknown; etag?: unknown } | null;
+  if (typeof body?.text !== "string" || typeof body.etag !== "string") return json(res, 400, { error: "bad_request" });
+  const saved = await ctx.panels?.write(query.get("session") ?? "", query.get("tab") ?? "", body.text, body.etag);
+  if (saved?.ok) return json(res, 200, { etag: saved.etag });
+  const status = { conflict: 409, too_large: 413, not_found: 404 };
+  const error = saved?.error ?? "not_found";
+  return json(res, status[error], { error });
 }
 
 async function panelItem(ctx: RouteContext, url: URL, res: ServerResponse): Promise<void> {

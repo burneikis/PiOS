@@ -9,11 +9,13 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use picode_core::client::{blocks, Block, Client};
+use picode_core::keymap::{Context, Key, Mode};
 use picode_core::theme::Theme;
 use serde::Deserialize;
 
 use super::code_view::CodeView;
 use super::diff::{self, Line};
+use super::editor::{EditorView, Request};
 use super::ui::{enc, http_json};
 use crate::ui::chat::document_row;
 use crate::ui::images::Images;
@@ -39,6 +41,11 @@ struct Item {
 }
 
 #[derive(Deserialize)]
+struct Saved {
+    etag: String,
+}
+
+#[derive(Deserialize)]
 struct ItemImage {
     data: String,
 }
@@ -47,6 +54,8 @@ struct ItemImage {
 enum Page {
     Document(Vec<Block>),
     Code { lines: Vec<Line>, numbered: bool },
+    /// A file whole enough to save again. The text is without its last newline.
+    Editable { text: String, lines: Vec<Line> },
     Image(Vec<u8>),
     Nothing,
 }
@@ -60,7 +69,21 @@ struct Loaded {
     page: Page,
 }
 
+/// What a tab needs of the panel it is in.
+pub enum TabEvent {
+    Close,
+    /// Another tab was opened from this one, to go to.
+    Opened(String),
+    /// Its title gained or lost the sign of unsaved changes.
+    Relabel,
+}
+
 enum Answer {
+    Saved { version: u64, etag: String, then_quit: bool },
+    NotSaved(String),
+    Opened(String),
+    /// Another tab could not be opened from this one.
+    Problem(String),
     Unchanged,
     Loaded(Box<Loaded>),
     Failed(String),
@@ -79,7 +102,16 @@ struct Inner {
     client: Arc<Client>,
     session: String,
     tab: String,
+    editor: RefCell<Option<EditorView>>,
+    /// Keys go to picode, though the tab is an editor.
+    released: Cell<bool>,
+    on_event: Box<dyn Fn(TabEvent)>,
+    theme: RefCell<Option<Theme>>,
+    /// Of what was last read; `base` is of the text being edited.
     etag: RefCell<String>,
+    base: RefCell<String>,
+    /// Take what is on disk even over unsaved changes.
+    discard: Cell<bool>,
     source: RefCell<Option<String>>,
     asking: Cell<bool>,
     tx: async_channel::Sender<Answer>,
@@ -91,7 +123,13 @@ pub struct Viewer {
 }
 
 impl Viewer {
-    pub fn new(client: Arc<Client>, session: &str, tab: &str, theme: Option<&Theme>) -> Viewer {
+    pub fn new(
+        client: Arc<Client>,
+        session: &str,
+        tab: &str,
+        theme: Option<&Theme>,
+        on_event: impl Fn(TabEvent) + 'static,
+    ) -> Viewer {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let path = muted_label();
         path.add_css_class("viewer-path");
@@ -138,7 +176,13 @@ impl Viewer {
             client,
             session: session.into(),
             tab: tab.into(),
+            editor: RefCell::default(),
+            released: Cell::new(true),
+            on_event: Box::new(on_event),
+            theme: RefCell::new(theme.cloned()),
             etag: RefCell::default(),
+            base: RefCell::default(),
+            discard: Cell::new(false),
             source: RefCell::default(),
             asking: Cell::new(false),
             tx,
@@ -185,13 +229,28 @@ impl Viewer {
 
     fn on_answer(&self, answer: Answer) {
         let i = &self.inner;
-        i.asking.set(false);
+        if matches!(answer, Answer::Unchanged | Answer::Loaded(_) | Answer::Failed(_)) {
+            i.asking.set(false);
+        }
         match answer {
             Answer::Unchanged => {}
             Answer::Loaded(loaded) => self.show(*loaded),
             // Offline, say: what is on screen is still the best there is.
             Answer::Failed(_) if !i.etag.borrow().is_empty() => {}
             Answer::Failed(e) => set_text(&i.problem, Some(&e)),
+            Answer::Saved { version, etag, then_quit } => {
+                *i.etag.borrow_mut() = etag.clone();
+                *i.base.borrow_mut() = etag;
+                self.with_editor(|e| e.saved(version));
+                if then_quit {
+                    (i.on_event)(TabEvent::Close);
+                }
+            }
+            Answer::Opened(tab) => (i.on_event)(TabEvent::Opened(tab)),
+            Answer::NotSaved(e) | Answer::Problem(e) => match i.editor.borrow().as_ref() {
+                Some(editor) => editor.say(&e),
+                None => set_text(&i.problem, Some(&e)),
+            },
         }
     }
 
@@ -203,6 +262,7 @@ impl Viewer {
         *i.etag.borrow_mut() = loaded.etag;
         *i.source.borrow_mut() = loaded.source;
         match loaded.page {
+            Page::Editable { text, lines } => self.show_editor(text, lines, loaded.line.filter(|_| shown_again)),
             Page::Nothing => i.stack.set_visible_child_name("nothing"),
             Page::Document(blocks) => self.show_document(&blocks),
             Page::Image(bytes) => self.show_image(bytes),
@@ -216,6 +276,152 @@ impl Viewer {
                     None => i.code.reveal(top, 0.0),
                 }
             }
+        }
+    }
+
+    fn show_editor(&self, text: String, lines: Vec<Line>, line: Option<usize>) {
+        let i = &self.inner;
+        let editor = i.editor.borrow().clone();
+        let editor = match editor {
+            None => self.new_editor(&text, lines),
+            Some(editor) if editor.is_modified() && !i.discard.take() => {
+                editor.say("Changed on disk. :e! takes that, :w! keeps yours");
+                editor
+            }
+            Some(editor) => {
+                *i.base.borrow_mut() = i.etag.borrow().clone();
+                editor.reload(&text);
+                editor
+            }
+        };
+        let is_new = !self.shows("editor");
+        i.stack.set_visible_child_name("editor");
+        // Only now, since a widget that isn't shown can't have the keyboard.
+        if is_new && !i.released.get() {
+            editor.grab_focus();
+        }
+        if let Some(line) = line {
+            editor.go_to_line(line.saturating_sub(1));
+        }
+    }
+
+    fn new_editor(&self, text: &str, lines: Vec<Line>) -> EditorView {
+        let i = &self.inner;
+        let viewer = Rc::downgrade(i);
+        let editor = EditorView::new(text, lines, &i.path.text(), i.theme.borrow().as_ref(), move |request| {
+            if let Some(inner) = viewer.upgrade() {
+                Viewer { inner }.on_request(request);
+            }
+        });
+        i.stack.add_named(&editor.widget(), Some("editor"));
+        *i.base.borrow_mut() = i.etag.borrow().clone();
+        *i.editor.borrow_mut() = Some(editor.clone());
+        editor
+    }
+
+    fn on_request(&self, request: Request) {
+        let i = &self.inner;
+        match request {
+            Request::Save { text, then_quit, force } => self.save(text, then_quit, force),
+            Request::Quit => (i.on_event)(TabEvent::Close),
+            Request::ModifiedChanged => (i.on_event)(TabEvent::Relabel),
+            Request::Open(path) => self.open_file(&path),
+            Request::Reload => {
+                i.discard.set(true);
+                i.etag.borrow_mut().clear();
+                self.refresh();
+            }
+        }
+    }
+
+    fn save(&self, text: String, then_quit: bool, force: bool) {
+        let i = &self.inner;
+        let Some(version) = i.editor.borrow().as_ref().map(EditorView::version) else { return };
+        let etag = if force { "*".to_string() } else { i.base.borrow().clone() };
+        let body = serde_json::json!({ "text": text, "etag": etag }).to_string();
+        let tx = i.tx.clone();
+        i.client.http(
+            "POST",
+            &format!("/panel/item?session={}&tab={}", enc(&i.session), enc(&i.tab)),
+            Some(body),
+            Box::new(move |reply| {
+                let conflict = reply.as_ref().is_ok_and(|r| r.status == 409);
+                let saved = http_json(reply).and_then(|b| serde_json::from_slice::<Saved>(&b).map_err(|e| e.to_string()));
+                let _ = tx.send_blocking(match saved {
+                    Ok(Saved { etag }) => Answer::Saved { version, etag, then_quit },
+                    Err(_) if conflict => Answer::NotSaved("Not saved: changed on disk. :e! or :w!".into()),
+                    Err(e) => Answer::NotSaved(format!("Not saved: {e}")),
+                });
+            }),
+        );
+    }
+
+    fn open_file(&self, path: &str) {
+        let i = &self.inner;
+        let tx = i.tx.clone();
+        i.client.show_in_panel(&i.session, serde_json::json!({ "kind": "file", "path": path }), move |shown| {
+            let _ = tx.send_blocking(shown.map_or_else(Answer::Problem, Answer::Opened));
+        });
+    }
+
+    fn with_editor<T>(&self, f: impl FnOnce(&EditorView) -> T) -> Option<T> {
+        let editor = self.inner.editor.borrow().clone();
+        editor.map(|e| f(&e))
+    }
+
+    fn typing_editor(&self) -> Option<EditorView> {
+        self.inner.editor.borrow().clone().filter(|_| !self.inner.released.get())
+    }
+
+    pub fn is_modified(&self) -> bool {
+        self.with_editor(EditorView::is_modified).unwrap_or(false)
+    }
+
+    pub fn is_editor(&self) -> bool {
+        self.inner.editor.borrow().is_some()
+    }
+
+    /// Gives the keyboard to the editor, now or once the file has arrived.
+    pub fn grab_focus(&self) -> bool {
+        self.inner.released.set(false);
+        self.with_editor(EditorView::grab_focus).is_some()
+    }
+
+    pub fn release(&self) {
+        self.inner.released.set(true);
+    }
+
+    pub fn context(&self) -> Context {
+        if self.is_editor() { Context::PanelEditor } else { Context::PanelView }
+    }
+
+    pub fn mode(&self) -> Mode {
+        match self.typing_editor() {
+            Some(editor) if editor.is_mid_command() => Mode::Passthrough,
+            Some(_) => Mode::Modal,
+            None => Mode::Normal,
+        }
+    }
+
+    pub fn mode_label(&self) -> Option<&'static str> {
+        use picode_core::editor::Mode;
+        Some(match self.typing_editor()?.mode() {
+            Mode::Normal => "NORMAL",
+            Mode::Insert => "INSERT",
+            Mode::Visual => "VISUAL",
+            Mode::VisualLine => "V-LINE",
+            Mode::VisualBlock => "V-BLOCK",
+        })
+    }
+
+    /// A key no bind took; true when an editor did.
+    pub fn key(&self, key: &Key) -> bool {
+        match self.typing_editor() {
+            Some(editor) => {
+                editor.key(key);
+                true
+            }
+            None => false,
         }
     }
 
@@ -247,12 +453,19 @@ impl Viewer {
 
     pub fn set_theme(&self, theme: &Theme) {
         self.inner.code.set_theme(theme);
+        self.with_editor(|e| e.set_theme(theme));
+        *self.inner.theme.borrow_mut() = Some(theme.clone());
     }
 
     pub fn handle_action(&self, action: &str) -> bool {
         let i = &self.inner;
-        let scroll = if self.shows("document") { &i.document_scroll } else { &i.code.scroll };
+        let editor = i.editor.borrow().clone();
+        let code = editor.as_ref().map_or(&i.code, EditorView::code);
+        let scroll = if self.shows("document") { &i.document_scroll } else { &code.scroll };
         match action {
+            "editor.line_down" => return self.key(&alt("j")),
+            "editor.line_up" => return self.key(&alt("k")),
+            "view.edit" => self.open_file(&i.path.text()),
             "list.down" => self.scroll_lines(LINES_PER_KEY),
             "list.up" => self.scroll_lines(-LINES_PER_KEY),
             "list.half_down" => scroll.half_page(true),
@@ -276,7 +489,10 @@ impl Viewer {
         if self.shows("document") {
             i.document_scroll.by(lines * i.document_scroller.vadjustment().step_increment().max(16.0));
         } else {
-            i.code.scroll_lines(lines);
+            match i.editor.borrow().as_ref() {
+                Some(editor) => editor.code().scroll_lines(lines),
+                None => i.code.scroll_lines(lines),
+            }
         }
     }
 
@@ -290,6 +506,10 @@ impl Viewer {
     }
 }
 
+fn alt(name: &str) -> Key {
+    Key { alt: true, ..Key::plain(name) }
+}
+
 /// Changes when the tab is shown anew, not when its file does.
 fn version_of(etag: &str) -> &str {
     etag.split('/').next().unwrap_or(etag)
@@ -300,6 +520,10 @@ fn prepare(item: Item) -> Loaded {
     let page = match (&item.image, &item.text) {
         (Some(image), _) => Page::Image(glib::base64_decode(&image.data)),
         (None, None) => Page::Nothing,
+        (None, Some(text)) if item.kind == "file" && item.problem.is_none() => {
+            let text = text.strip_suffix('\n').unwrap_or(text);
+            Page::Editable { text: text.into(), lines: diff::render_file(text, &path) }
+        }
         (None, Some(text)) => page_of(&item.kind, text, &path),
     };
     Loaded { etag: item.etag, path: item.path, line: item.line, source: item.text, problem: item.problem, page }

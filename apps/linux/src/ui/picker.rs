@@ -21,6 +21,8 @@ struct State {
     shown: Vec<usize>,
     cursor: usize,
     on_pick: Option<Box<dyn Fn(Item)>>,
+    /// Matches are found elsewhere and arrive through `set_items`.
+    on_query: Option<Rc<dyn Fn(String)>>,
 }
 
 pub struct Picker {
@@ -81,7 +83,7 @@ impl Picker {
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         root.append(&head);
         root.append(&scroller);
-        let st = Rc::new(RefCell::new(State { items: vec![], shown: vec![], cursor: 0, on_pick: None }));
+        let st = Rc::new(RefCell::new(State { items: vec![], shown: vec![], cursor: 0, on_pick: None, on_query: None }));
         let p = Picker { root, entry, title, list, scroll: SmoothScroll::new(&scroller), st };
         p.wire();
         p
@@ -91,6 +93,10 @@ impl Picker {
         let (st, list, scroller, entry) =
             (self.st.clone(), self.list.clone(), self.scroll.clone(), self.entry.clone());
         self.entry.connect_changed(move |e| {
+            let on_query = st.borrow().on_query.clone();
+            if let Some(on_query) = on_query {
+                return on_query(e.text().to_string());
+            }
             refilter(&st, &list, &scroller, &e.text());
         });
         let keys = gtk::EventControllerKey::new();
@@ -142,6 +148,16 @@ impl Picker {
         refilter(&self.st, &self.list, &self.scroll, "");
         self.root.set_visible(true);
         self.entry.grab_focus();
+    }
+
+    /// Leaves the matching to `on_query`, which answers with `set_items`.
+    pub fn connect_query(&self, on_query: impl Fn(String) + 'static) {
+        self.st.borrow_mut().on_query = Some(Rc::new(on_query));
+    }
+
+    pub fn set_items(&self, items: Vec<Item>) {
+        self.st.borrow_mut().items = items;
+        refilter(&self.st, &self.list, &self.scroll, "");
     }
 
     pub fn close(&self) {

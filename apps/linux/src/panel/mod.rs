@@ -4,6 +4,7 @@
 mod browser;
 mod code_view;
 mod diff;
+mod editor;
 mod git;
 mod term_font;
 mod term_gl;
@@ -20,10 +21,10 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use picode_core::client::{Client, ClientEvent};
-use picode_core::keymap::{Context, Mode};
+use picode_core::keymap::{Context, Key, Mode};
 use picode_core::theme::Theme;
 use picode_protocol::{PanelLayout, PanelTab};
-use viewer::Viewer;
+use viewer::{TabEvent, Viewer};
 
 pub struct PanelCtx {
     pub client: Arc<Client>,
@@ -90,6 +91,8 @@ fn merged(mine: &PanelLayout, theirs: PanelLayout, keep_active: bool) -> PanelLa
     PanelLayout { active, maximized: mine.maximized, tabs: theirs.tabs }
 }
 
+type Confirm = Rc<dyn Fn(&str, Box<dyn FnOnce(bool)>)>;
+
 struct Inner {
     root: gtk::Box,
     tabbar: gtk::Box,
@@ -100,6 +103,11 @@ struct Inner {
     browser: browser::BrowserTab,
     /// By tab id, made when first shown.
     viewers: RefCell<HashMap<String, Viewer>>,
+    /// Tabs with unsaved changes of sessions not on screen, by session and tab.
+    set_aside: RefCell<HashMap<(String, String), Viewer>>,
+    confirm: RefCell<Option<Confirm>>,
+    /// A tab to go to once the layout with it in arrives.
+    awaited: RefCell<Option<String>>,
     session: RefCell<Option<(Arc<Client>, String)>>,
     theme: RefCell<Option<Theme>>,
     layout: RefCell<PanelLayout>,
@@ -177,6 +185,9 @@ impl Panel {
                 git,
                 browser,
                 viewers: RefCell::default(),
+                set_aside: RefCell::default(),
+                confirm: RefCell::default(),
+                awaited: RefCell::default(),
                 session: RefCell::default(),
                 theme: RefCell::default(),
                 layout: RefCell::new(PanelLayout { tabs: vec![], active: None, maximized: false }),
@@ -202,8 +213,12 @@ impl Panel {
 
     pub fn set_session(&self, ctx: Option<PanelCtx>, layout: PanelLayout) {
         let i = &self.inner;
-        for (_, viewer) in i.viewers.borrow_mut().drain() {
+        let shown = i.session.borrow().as_ref().map(|(_, id)| id.clone()).unwrap_or_default();
+        for (tab, viewer) in i.viewers.borrow_mut().drain() {
             i.stack.remove(&viewer.widget());
+            if viewer.is_modified() {
+                i.set_aside.borrow_mut().insert((shown.clone(), tab), viewer);
+            }
         }
         *i.session.borrow_mut() = ctx.as_ref().map(|c| (c.client.clone(), c.session_id.clone()));
         match ctx {
@@ -271,6 +286,10 @@ impl Panel {
         }
         if lost_focus {
             self.rest_focus();
+        }
+        let awaited = i.awaited.borrow_mut().take();
+        if let Some(id) = awaited {
+            self.go_to_tab(&id);
         }
     }
 
@@ -356,7 +375,9 @@ impl Panel {
     fn tab_button(&self, tab: &PanelTab, is_active: bool) -> gtk::Box {
         let button = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         button.add_css_class("ptab");
-        let title = gtk::Label::new(label_of(tab));
+        let unsaved = self.inner.viewers.borrow().get(&tab.id).is_some_and(Viewer::is_modified);
+        let name = label_of(tab).unwrap_or_default();
+        let title = gtk::Label::new(Some(&if unsaved { format!("\u{25cf} {name}") } else { name.to_string() }));
         if title.text().chars().count() > TAB_TITLE_CHARS as usize {
             title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
             title.set_width_chars(TAB_TITLE_CHARS);
@@ -374,7 +395,8 @@ impl Panel {
                 let close = gtk::Label::new(Some("\u{d7}"));
                 close.add_css_class("ptab-close");
                 close.set_tooltip_text(Some("Close (x)"));
-                on_press(&close, self, move |panel| panel.close_tab(&id));
+                let tab = tab.clone();
+                on_press(&close, self, move |panel| panel.ask_to_close(&tab));
                 button.append(&close);
             }
             scroll_into_view(&button);
@@ -388,12 +410,12 @@ impl Panel {
         let Some(tab) = i.layout.borrow().tabs.iter().find(|t| t.id == id).cloned() else { return };
         let changed = i.layout.borrow().active.as_deref() != Some(id);
         i.layout.borrow_mut().active = Some(id.to_string());
-        self.rebuild_tabs();
         if is_item(&tab) {
             self.show_viewer(id);
         } else {
             i.stack.set_visible_child_name(&tab.kind);
         }
+        self.rebuild_tabs();
         match tab.kind.as_str() {
             "git" => i.git.refresh(),
             "terminal" => i.terminal.maybe_open(),
@@ -410,7 +432,8 @@ impl Panel {
         let Some((client, session)) = i.session.borrow().clone() else { return };
         let mut viewers = i.viewers.borrow_mut();
         let viewer = viewers.entry(id.to_string()).or_insert_with(|| {
-            let viewer = Viewer::new(client, &session, id, i.theme.borrow().as_ref());
+            let set_aside = i.set_aside.borrow_mut().remove(&(session.clone(), id.to_string()));
+            let viewer = set_aside.unwrap_or_else(|| self.new_viewer(client, &session, id));
             i.stack.add_child(&viewer.widget());
             viewer
         });
@@ -418,10 +441,59 @@ impl Panel {
         viewer.refresh();
     }
 
+    fn new_viewer(&self, client: Arc<Client>, session: &str, id: &str) -> Viewer {
+        let (panel, tab) = (self.clone(), id.to_string());
+        Viewer::new(client, session, id, self.inner.theme.borrow().as_ref(), move |event| match event {
+            TabEvent::Close => panel.close_tab(&tab),
+            TabEvent::Relabel => panel.rebuild_tabs(),
+            TabEvent::Opened(tab) => panel.go_to_tab(&tab),
+        })
+    }
+
+    /// The files, open here or in another session, with changes nobody saved.
+    pub fn unsaved_files(&self) -> usize {
+        let (shown, set_aside) = (self.inner.viewers.borrow(), self.inner.set_aside.borrow());
+        shown.values().chain(set_aside.values()).filter(|v| v.is_modified()).count()
+    }
+
+    /// A key no bind took; true when an editor did.
+    pub fn editor_key(&self, key: &Key) -> bool {
+        self.active_viewer().is_some_and(|v| v.key(key))
+    }
+
+    /// The editor's own mode, while it has the keyboard.
+    pub fn editor_mode(&self) -> Option<&'static str> {
+        self.active_viewer()?.mode_label()
+    }
+
+    /// Goes to a tab the user just asked the daemon for.
+    pub fn go_to_tab(&self, id: &str) {
+        let is_here = self.inner.layout.borrow().tabs.iter().any(|t| t.id == id);
+        if is_here {
+            self.open_tab(id);
+        } else {
+            *self.inner.awaited.borrow_mut() = Some(id.to_string());
+        }
+    }
+
     /// Shows a tab and gives it the keyboard.
     fn open_tab(&self, id: &str) {
         self.show(id);
         self.grab_focus();
+    }
+
+    /// Closes a tab the user no longer wants, unless they still have to save it.
+    fn ask_to_close(&self, tab: &PanelTab) {
+        let unsaved = self.inner.viewers.borrow().get(&tab.id).is_some_and(Viewer::is_modified);
+        let confirm = self.inner.confirm.borrow().clone();
+        match confirm.filter(|_| unsaved) {
+            None => self.close_tab(&tab.id),
+            Some(confirm) => {
+                let (panel, id) = (self.clone(), tab.id.clone());
+                let question = format!("Close {} without saving it?", label_of(tab).unwrap_or("this"));
+                confirm(&question, Box::new(move |yes| if yes { panel.close_tab(&id) }));
+            }
+        }
     }
 
     /// The daemon answers with a layout that lacks it.
@@ -462,6 +534,9 @@ impl Panel {
         let i = &self.inner;
         i.terminal.set_released(true);
         i.browser.set_released(true);
+        if let Some(viewer) = self.active_viewer() {
+            viewer.release();
+        }
         i.root.grab_focus();
     }
 
@@ -481,7 +556,7 @@ impl Panel {
             Some("git") => vec![Context::PanelGit, Context::Panel],
             Some("terminal") => vec![Context::PanelTerminal, Context::Panel],
             Some("browser") => vec![Context::PanelBrowser, Context::Panel],
-            Some(_) => vec![Context::PanelView, Context::Panel],
+            Some(_) => vec![self.active_viewer().map_or(Context::PanelView, |v| v.context()), Context::Panel],
             None => vec![Context::Panel],
         }
     }
@@ -500,7 +575,7 @@ impl Panel {
                     Mode::Normal
                 }
             }
-            _ => Mode::Normal,
+            _ => self.active_viewer().map_or(Mode::Normal, |v| v.mode()),
         }
     }
 
@@ -523,9 +598,10 @@ impl Panel {
             "panel.maximize" => self.toggle_maximized(),
             "panel.close_tab" => {
                 if let Some(tab) = self.active().filter(is_item) {
-                    self.close_tab(&tab.id);
+                    self.ask_to_close(&tab);
                 }
             }
+            "editor.focus" => self.grab_focus(),
             "keys.release" => self.rest_focus(),
             "terminal.vi_toggle" => {
                 if self.active_kind().as_deref() != Some("terminal") {
@@ -581,7 +657,9 @@ impl Panel {
             Some("git") => i.git.grab_focus(),
             Some("browser") => i.browser.grab_focus(),
             _ => {
-                i.root.grab_focus();
+                if !self.active_viewer().is_some_and(|v| v.grab_focus()) {
+                    i.root.grab_focus();
+                }
             }
         }
     }
@@ -607,13 +685,18 @@ impl Panel {
             (Some("terminal" | "browser"), _) => {
                 &[("Ctrl-h", "chat"), ("i", "type here"), ("H L", "tab"), ("J K", "session"), ("Space", "keys")]
             }
+            (_, Mode::Modal | Mode::Passthrough) => {
+                &[("Ctrl-h", "chat"), ("i", "insert"), (":w", "save"), (":q", "close"), ("Space e", "file"), ("Alt-h l", "tab"), ("Ctrl-\\", "stop typing")]
+            }
             (Some("diff"), _) => &[("Ctrl-h", "chat"), ("j k", "scroll"), ("]g [g", "changes"), ("y", "copy"), ("x", "close"), ("H L", "tab")],
             _ => &[("Ctrl-h", "chat"), ("j k", "scroll"), ("y", "copy"), ("x", "close"), ("H L", "tab"), ("J K", "session")],
         }
     }
 
     pub fn set_confirm(&self, f: impl Fn(&str, Box<dyn FnOnce(bool)>) + 'static) {
-        self.inner.git.set_confirm(Rc::new(f));
+        let confirm: Confirm = Rc::new(f);
+        self.inner.git.set_confirm(confirm.clone());
+        *self.inner.confirm.borrow_mut() = Some(confirm);
     }
 }
 

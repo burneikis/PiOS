@@ -111,6 +111,14 @@ impl Panel {
   j k d u gg G scroll, `]g` `[g` changes, `y` copies the selection or
   everything, `x` closes. `Panel::update_layout` merges a layout the daemon
   changed under an open session.
+- **Editor** (`panel/editor.rs`, context `panel.editor`). A file tab is
+  `picode_core::editor` drawn by a read-only GtkSourceView that mirrors its
+  edits; the cursor and the `s` labels are widgets laid over the text. While
+  it has the keyboard the panel's mode is `Modal`: Space, Ctrl-h/j/k/l,
+  Alt-h/l and Ctrl-\ are picode's, the rest vim's. `:w` posts to
+  `/panel/item`; a 409 means the file changed since it was read. Tabs with
+  unsaved changes are kept when another session is shown, and asked about on
+  closing them or the window. `Space e` finds a file (`App::open_file_finder`).
 - **Browser tab.** Address bar (default `http://localhost:5173`, remembered in
   the tab's `state.url`), back, reload, devtools (WebKit inspector). Loads
   only when `local`; otherwise one line: "Remote browsing comes later: the

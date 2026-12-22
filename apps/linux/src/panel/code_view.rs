@@ -1,6 +1,7 @@
 //! Read-only code and diffs: coloured lines in one text view, scrolled by keys.
 
 use std::cell::{Cell, RefCell};
+use std::ops::Range;
 use std::rc::Rc;
 
 use gtk::glib;
@@ -98,6 +99,7 @@ impl DiffTags {
 
 const CHANGED_WORD_STRENGTH: f32 = 0.3;
 const POINTED_LINE_FROM_TOP: f64 = 0.3;
+const SIDE_MARGIN: f64 = 64.0;
 const SETTLED_FRAMES: u32 = 5;
 const MAX_REVEAL_FRAMES: u32 = 120;
 
@@ -141,6 +143,14 @@ impl CodeView {
         CodeView { scroll: SmoothScroll::new(&scroller), scroller, view, tags, hunks: RefCell::default(), reveals: Rc::default() }
     }
 
+    pub fn view(&self) -> &sourceview5::View {
+        &self.view
+    }
+
+    pub fn line_height(&self) -> f64 {
+        self.view.line_yrange(&self.view.buffer().start_iter()).1.max(12) as f64
+    }
+
     pub fn show_line_numbers(&self, on: bool) {
         self.view.set_show_line_numbers(on);
     }
@@ -157,8 +167,27 @@ impl CodeView {
         *self.hunks.borrow_mut() = diff::hunk_lines(lines);
         let buf = self.view.buffer();
         buf.set_text(&lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n"));
-        for (n, line) in lines.iter().enumerate() {
-            let tag = |tag: &gtk::TextTag, range: &std::ops::Range<usize>| {
+        self.colour(lines, 0..lines.len());
+    }
+
+    /// The text is these lines already; `changed` ones get their colours anew.
+    pub fn recolour(&self, lines: &[Line], changed: Range<usize>) {
+        if changed.is_empty() {
+            return;
+        }
+        let buf = self.view.buffer();
+        let start = buf.iter_at_line(changed.start as i32).unwrap_or(buf.end_iter());
+        let end = buf.iter_at_line(changed.end as i32).unwrap_or(buf.end_iter());
+        for (_, _, tag) in &self.tags.tokens {
+            buf.remove_tag(tag, &start, &end);
+        }
+        self.colour(lines, changed);
+    }
+
+    fn colour(&self, lines: &[Line], which: Range<usize>) {
+        let buf = self.view.buffer();
+        for (n, line) in lines.iter().enumerate().take(which.end).skip(which.start) {
+            let tag = |tag: &gtk::TextTag, range: &Range<usize>| {
                 let at = |byte: usize| buf.iter_at_line_index(n as i32, byte as i32);
                 if let (Some(from), Some(to)) = (at(range.start), at(range.end)) {
                     buf.apply_tag(tag, &from, &to);
@@ -191,6 +220,26 @@ impl CodeView {
     /// Puts a line `from_top` of the way down the view. GTK measures new text
     /// over some frames, moving the line meanwhile, so this follows it there.
     pub fn reveal(&self, line: usize, from_top: f64) {
+        self.scroll_until_still(move |view, adjustment| {
+            let at = view.buffer().iter_at_line(line as i32)?;
+            Some(view.line_yrange(&at).0 as f64 - adjustment.page_size() * from_top)
+        });
+    }
+
+    /// Scrolls no more than it takes to have `margin` lines around a position.
+    pub fn keep_in_view(&self, pos: usize, margin: usize) {
+        self.scroll_until_still(move |view, adjustment| {
+            let (y, height) = view.line_yrange(&view.buffer().iter_at_offset(pos as i32));
+            let (y, height, page) = (y as f64, height as f64, adjustment.page_size());
+            let margin = (margin as f64 * height).min((page - height) / 2.0).max(0.0);
+            Some(adjustment.value().max(y + height + margin - page).min(y - margin))
+        });
+        let place = self.view.iter_location(&self.view.buffer().iter_at_offset(pos as i32));
+        let (x, across) = (place.x() as f64, self.scroller.hadjustment());
+        across.clamp_page(x - SIDE_MARGIN, x + SIDE_MARGIN);
+    }
+
+    fn scroll_until_still(&self, target: impl Fn(&sourceview5::View, &gtk::Adjustment) -> Option<f64> + 'static) {
         self.scroll.cancel();
         let (adjustment, scroll) = (self.scroller.vadjustment(), self.scroll.clone());
         let turn = self.reveals.get() + 1;
@@ -198,11 +247,10 @@ impl CodeView {
         let reveals = self.reveals.clone();
         let (last, still, frames) = (Cell::new(-1.0), Cell::new(0), Cell::new(0));
         self.view.add_tick_callback(move |view, _| {
-            let Some(at) = view.buffer().iter_at_line(line as i32) else { return glib::ControlFlow::Break };
             if reveals.get() != turn || scroll.is_moving() {
                 return glib::ControlFlow::Break;
             }
-            let y = view.line_yrange(&at).0 as f64 - adjustment.page_size() * from_top;
+            let Some(y) = target(view, &adjustment) else { return glib::ControlFlow::Break };
             let target = y.clamp(0.0, (adjustment.upper() - adjustment.page_size()).max(0.0));
             adjustment.set_value(target);
             still.set(if target == last.replace(target) { still.get() + 1 } else { 0 });
@@ -239,7 +287,6 @@ impl CodeView {
     }
 
     pub fn scroll_lines(&self, lines: f64) {
-        let height = self.view.line_yrange(&self.view.buffer().start_iter()).1.max(12);
-        self.scroll.by(lines * height as f64);
+        self.scroll.by(lines * self.line_height());
     }
 }

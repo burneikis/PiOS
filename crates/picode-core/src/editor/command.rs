@@ -2,7 +2,7 @@
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
-    Write,
+    Write { force: bool },
     Quit { force: bool },
     WriteQuit,
     Edit { path: String },
@@ -41,7 +41,8 @@ pub fn parse(text: &str) -> Result<Command, String> {
     }
     let (name, argument) = text.split_once(' ').unwrap_or((text, ""));
     match (name, argument.trim()) {
-        ("w" | "write", "") => Ok(Command::Write),
+        ("w" | "write", "") => Ok(Command::Write { force: false }),
+        ("w!" | "write!", "") => Ok(Command::Write { force: true }),
         ("q" | "quit", "") => Ok(Command::Quit { force: false }),
         ("q!" | "quit!", "") => Ok(Command::Quit { force: true }),
         ("wq" | "x", "") => Ok(Command::WriteQuit),
@@ -137,7 +138,7 @@ mod tests {
 
     #[test]
     fn commands() {
-        assert_eq!(parse("w"), Ok(Command::Write));
+        assert_eq!(parse("w"), Ok(Command::Write { force: false }));
         assert_eq!(parse("q!"), Ok(Command::Quit { force: true }));
         assert_eq!(parse("e src/a b.rs"), Ok(Command::Edit { path: "src/a b.rs".into() }));
         assert_eq!(parse("42"), Ok(Command::Goto(42)));
