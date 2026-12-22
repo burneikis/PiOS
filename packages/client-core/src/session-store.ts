@@ -432,19 +432,20 @@ export class SessionStore {
   }
 }
 
-/**
- * Rewrites a daemon timestamp into the local clock.
- *
- * The offset is measured per event from `at`, so it also absorbs transport
- * latency: a running tool then reads as at-least-this-old rather than
- * in-the-future, which is the safe direction for a live counter.
- */
 function isBashEntry(entry: SessionEntry, command: string): boolean {
   return entry.message?.role === "bashExecution" && entry.message.command === command;
 }
 
+/**
+ * Rewrites a daemon timestamp into the local clock, as far as that can be told.
+ *
+ * An event from the future means the daemon's clock is ahead, by at least that
+ * much. One from the past means nothing: a session opened midway replays its
+ * events with the time they were first published, and taking that age for a
+ * clock difference would start a running call's counter over.
+ */
 function localise(event: AgentEvent, at?: number): AgentEvent {
   if (event.type !== "tool_execution_start" || event.startedAt === undefined) return event;
-  const skew = at === undefined ? 0 : Date.now() - at;
-  return { ...event, startedAt: event.startedAt + skew };
+  const ahead = at === undefined ? 0 : Math.max(0, at - Date.now());
+  return { ...event, startedAt: event.startedAt - ahead };
 }

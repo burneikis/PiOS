@@ -137,8 +137,10 @@ public final class SessionStore {
         caches[sessionId] = cache
         var localised = event
         if case let .toolExecutionStart(id, name, args, startedAt?) = event {
-            let skew = at.map { nowMs() - $0 } ?? 0
-            localised = .toolExecutionStart(toolCallId: id, toolName: name, args: args, startedAt: startedAt + skew)
+            // From the future: the daemon's clock is ahead. From the past means
+            // nothing, as a replay keeps the time it was first published at.
+            let ahead = at.map { max(0, $0 - nowMs()) } ?? 0
+            localised = .toolExecutionStart(toolCallId: id, toolName: name, args: args, startedAt: startedAt - ahead)
         }
         assembler(sessionId).apply(localised)
         if case let .bashExecutionUpdate(_, delta) = event, var run = bashRuns[sessionId], run.running {

@@ -149,6 +149,17 @@ test("a daemon start time is rewritten into the local clock", () => {
   assert.ok(elapsed > 4_000 && elapsed < 6_000, `skew was not corrected: ${elapsed}`);
 });
 
+test("a call replayed to a session opened midway is as old as it is", () => {
+  const store = new SessionStore();
+  const startedAt = Date.now() - 90_000;
+  const event = { type: "tool_execution_start", toolCallId: "call-1", toolName: "bash", startedAt } as const;
+  // Replays keep the time they were first published at.
+  store.applyEvent("s1", 1, event, startedAt + 2);
+
+  const elapsed = Date.now() - store.transcript("s1").toolExecutions[0]!.startedAt!;
+  assert.ok(elapsed >= 90_000 && elapsed < 92_000, `counts from the replay: ${elapsed}`);
+});
+
 test("a duration survives the trip to the transcript", () => {
   const store = new SessionStore();
   store.applyEvent("s1", 1, {

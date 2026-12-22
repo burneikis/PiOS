@@ -620,8 +620,9 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     /** Ring-buffer sequence, for detecting a gap in a live subscription. */
     seq: z.number(),
     /**
-     * Daemon epoch ms at publish. The client's only handle on the clock offset
-     * between the two machines, which it needs to age a running tool call.
+     * Daemon epoch ms when first published, also in a replay. Later than the
+     * client's own clock, it tells that the daemon's runs ahead, which matters
+     * for the age of a running tool call.
      */
     at: z.number().optional(),
     event: AgentEventSchema,
