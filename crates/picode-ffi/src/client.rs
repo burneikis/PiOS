@@ -242,6 +242,8 @@ impl From<c::Block> for Block {
                     },
                 },
                 c::BlockKind::Notice { error } => BlockKind::Notice { error },
+                // The Apple app shows the text, `[image]`, until it draws them.
+                c::BlockKind::Image { .. } => BlockKind::Notice { error: false },
             },
         }
     }

@@ -123,6 +123,7 @@ label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .composer { margin: 8px 20px 16px 20px; padding: 10px 12px 8px 12px; background-color: @surface; border: 1px solid @line2; border-radius: 8px; }
 .composer-text, .composer-text text { background: transparent; color: @text; caret-color: @text; }
 .composer-hint { font-size: 12px; }
+.inline-image { border: 1px solid @line2; border-radius: 6px; background-color: @surface; }
 .thumbnail { border: 1px solid @line2; border-radius: 6px; }
 .completions { border-bottom: 1px solid @line2; padding-bottom: 6px; }
 .completion { padding: 3px 8px; border-radius: 4px; color: @text2; }

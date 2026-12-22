@@ -9,6 +9,7 @@ pub mod composer;
 pub mod confirm;
 pub mod help;
 pub mod hosts;
+pub mod images;
 pub mod inbox;
 pub mod newsession;
 pub mod picker;

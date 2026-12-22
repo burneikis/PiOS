@@ -13,11 +13,12 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use picode_core::client::{Block, BlockKind, ToolStatus, WaitingFor, WaitingPrompt};
+use picode_core::client::{Block, BlockKind, ImageSource, ToolStatus, WaitingFor, WaitingPrompt};
 use pulldown_cmark::Alignment;
 
 use super::ask::AskCard;
 use super::composer::Composer;
+use super::images::Images;
 use super::scroll::SmoothScroll;
 use super::{hbox, label, spacer, vbox};
 use crate::markdown::{self, PieceKind};
@@ -87,7 +88,7 @@ const MAX_WAITING_SHOWN: usize = 5;
 fn expandable(b: &Block) -> bool {
     match &b.kind {
         BlockKind::Tool { detail, .. } => detail.as_ref().is_some_and(|d| !d.trim().is_empty()),
-        BlockKind::Thinking => true,
+        BlockKind::Thinking | BlockKind::Image { .. } => true,
         BlockKind::Code { .. } => b.text.lines().count() > CODE_LINES,
         _ => false,
     }
@@ -184,8 +185,15 @@ fn piece_widget(kind: &PieceKind, classes: &[&str]) -> gtk::Widget {
     }
 }
 
-fn build(b: &Block, expanded: bool) -> gtk::Widget {
+fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
     match &b.kind {
+        BlockKind::Image { image, from_user } => {
+            let w = images.widget(image, expanded);
+            if *from_user {
+                w.set_halign(gtk::Align::End);
+            }
+            w
+        }
         BlockKind::User => {
             let row = hbox(0);
             row.append(&spacer());
@@ -304,6 +312,7 @@ pub struct Transcript {
     programmatic: Rc<Cell<bool>>,
     expanded: Rc<RefCell<HashSet<String>>>,
     items: Rc<RefCell<Vec<glib::WeakRef<gtk::ListItem>>>>,
+    pub images: Images,
 }
 
 fn toggle_item(expanded: &Rc<RefCell<HashSet<String>>>, li: &gtk::ListItem) {
@@ -326,6 +335,7 @@ impl Transcript {
         let store = gio::ListStore::new::<BlockObj>();
         let expanded: Rc<RefCell<HashSet<String>>> = Rc::default();
         let items: Rc<RefCell<Vec<glib::WeakRef<gtk::ListItem>>>> = Rc::default();
+        let images = Images::default();
         let factory = gtk::SignalListItemFactory::new();
         {
             let (expanded, items) = (expanded.clone(), items.clone());
@@ -346,13 +356,13 @@ impl Transcript {
             });
         }
         {
-            let expanded = expanded.clone();
+            let (expanded, images) = (expanded.clone(), images.clone());
             factory.connect_bind(move |_, o| {
                 let li = o.downcast_ref::<gtk::ListItem>().unwrap();
                 let Some(obj) = li.item().and_downcast::<BlockObj>() else { return };
                 let holder = li.child().and_downcast::<gtk::Box>().unwrap();
                 let draw = {
-                    let (holder, obj, expanded) = (holder.clone(), obj.clone(), expanded.clone());
+                    let (holder, obj, expanded, images) = (holder.clone(), obj.clone(), expanded.clone(), images.clone());
                     move || {
                         while let Some(c) = holder.first_child() {
                             holder.remove(&c);
@@ -363,7 +373,7 @@ impl Transcript {
                             return;
                         };
                         let open = expanded.borrow().contains(&b.id);
-                        holder.append(&build(&b, open));
+                        holder.append(&build(&b, open, &images));
                         if expandable(&b) {
                             holder.add_css_class("expandable");
                         } else {
@@ -435,7 +445,19 @@ impl Transcript {
                 glib::ControlFlow::Continue
             });
         }
-        Transcript { scroller, scroll, list, store, tail, follow, programmatic, expanded, items }
+        Transcript { scroller, scroll, list, store, tail, follow, programmatic, expanded, items, images }
+    }
+
+    pub fn image_loaded(&self, name: &str, texture: Option<gtk::gdk::Texture>) {
+        self.images.loaded(name, texture);
+        // Only rows on screen have a widget to redraw; the rest ask when they do.
+        for row in self.items.borrow().iter().filter_map(|w| w.upgrade()) {
+            let Some(o) = row.item().and_downcast::<BlockObj>() else { continue };
+            let is_it = |b: Block| matches!(b.kind, BlockKind::Image { image, .. } if image.source == ImageSource::Stored(name.into()));
+            if o.block().is_some_and(is_it) {
+                o.bump();
+            }
+        }
     }
 
     pub fn set_working(&self, on: bool) {
@@ -486,6 +508,7 @@ impl Transcript {
 
     pub fn reset(&self) {
         self.scroll.cancel();
+        self.images.forget_failures();
         self.store.remove_all();
         self.expanded.borrow_mut().clear();
         self.follow.set(true);

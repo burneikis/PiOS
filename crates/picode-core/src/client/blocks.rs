@@ -27,6 +27,23 @@ pub enum BlockKind {
     Tool { name: String, summary: String, status: ToolStatus, detail: Option<String> },
     /// Retry, compaction, errors and other notices from pi.
     Notice { error: bool },
+    /// One the user attached, or one a tool call above it returned.
+    Image { image: BlockImage, from_user: bool },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockImage {
+    pub source: ImageSource,
+    /// Pixels, when the daemon knew them.
+    pub size: Option<(u32, u32)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ImageSource {
+    /// Base64.
+    Inline(String),
+    /// The daemon has the bytes, at `/image?name=`.
+    Stored(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,10 +77,11 @@ use serde_json::Value;
 /// Tool output beyond this is cut: one runaway `cat` must not cost a phone its memory.
 pub const DETAIL_CAP: usize = 64 * 1024;
 
-#[derive(Clone, Debug)]
+#[derive(PartialEq)]
 struct ToolInfo {
     status: ToolStatus,
     detail: Option<String>,
+    images: Vec<BlockImage>,
 }
 
 struct EntryRec {
@@ -281,13 +299,14 @@ impl Transcript {
             "message_end" => return self.message_end(&event["message"]),
             "tool_execution_start" => {
                 let Some(id) = event.get("toolCallId").and_then(Value::as_str) else { return Vec::new() };
-                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail: None });
+                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail: None, images: Vec::new() });
                 return self.tool_changed(id);
             }
             "tool_execution_update" => {
                 let Some(id) = event.get("toolCallId").and_then(Value::as_str) else { return Vec::new() };
                 let detail = result_text(event.get("partialResult"));
-                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail });
+                let images = images_of(event.get("partialResult"));
+                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail, images });
                 return self.tool_changed(id);
             }
             "tool_execution_end" => {
@@ -295,7 +314,8 @@ impl Transcript {
                 let error = event.get("isError").and_then(Value::as_bool).unwrap_or(false);
                 let detail = result_text(event.get("result"));
                 let status = if error { ToolStatus::Error } else { ToolStatus::Ok };
-                self.tools.insert(id.to_string(), ToolInfo { status, detail });
+                let images = images_of(event.get("result"));
+                self.tools.insert(id.to_string(), ToolInfo { status, detail, images });
                 return self.tool_changed(id);
             }
             "compaction_start" => {
@@ -376,8 +396,9 @@ impl Transcript {
         let info = ToolInfo {
             status: if error { ToolStatus::Error } else { ToolStatus::Ok },
             detail: result_text(Some(msg)),
+            images: images_of(Some(msg)),
         };
-        let same = self.tools.get(id).is_some_and(|t| t.status == info.status && t.detail == info.detail);
+        let same = self.tools.get(id).is_some_and(|t| *t == info);
         if !same {
             self.tools.insert(id.to_string(), info);
             changed.insert(id.to_string());
@@ -636,6 +657,12 @@ struct Ctx<'a> {
     running: bool,
 }
 
+impl Ctx<'_> {
+    fn images(&self, tool_id: &str) -> &[BlockImage] {
+        self.tools.get(tool_id).map_or(&[], |t| &t.images)
+    }
+}
+
 /// Identity of a message that has no id of its own: events carry none, so
 /// role, timestamp and content are what a live copy shares with its entry.
 fn msg_key(msg: &Value) -> Option<String> {
@@ -679,7 +706,6 @@ fn result_text(result: Option<&Value>) -> Option<String> {
         .iter()
         .filter_map(|p| match p.get("type").and_then(Value::as_str) {
             Some("text") => p.get("text").and_then(Value::as_str).map(str::to_string),
-            Some("image") => Some("[image]".to_string()),
             _ => None,
         })
         .collect();
@@ -705,23 +731,16 @@ fn render_message(msg: &Value, prefix: &str, ctx: &Ctx) -> Vec<Block> {
     let role = msg.get("role").and_then(Value::as_str).unwrap_or("");
     let mut out = Vec::new();
     let push = |kind: BlockKind, text: String, out: &mut Vec<Block>| {
-        let id = format!("{prefix}:{}", out.len());
+        let id = next_id(prefix, out);
         out.push(Block { id, kind, text, live: false });
     };
     match role {
         "user" => {
-            let mut text = message_text(msg);
-            if let Some(parts) = msg.get("content").and_then(Value::as_array) {
-                for _ in parts.iter().filter(|p| p.get("type").and_then(Value::as_str) == Some("image")) {
-                    if !text.is_empty() {
-                        text.push('\n');
-                    }
-                    text.push_str("[image]");
-                }
-            }
+            let text = message_text(msg);
             if !text.trim().is_empty() {
                 push(BlockKind::User, text, &mut out);
             }
+            push_images(prefix, &images_of(Some(msg)), true, &mut out);
         }
         "assistant" => {
             for part in msg.get("content").and_then(Value::as_array).into_iter().flatten() {
@@ -742,6 +761,7 @@ fn render_message(msg: &Value, prefix: &str, ctx: &Ctx) -> Vec<Block> {
                         let name = part.get("name").and_then(Value::as_str).unwrap_or("tool");
                         let (kind, text) = tool_block(id, name, part.get("arguments"), ctx);
                         push(kind, text, &mut out);
+                        push_images(prefix, ctx.images(id), false, &mut out);
                     }
                     _ => {}
                 }
@@ -774,6 +794,39 @@ fn render_message(msg: &Value, prefix: &str, ctx: &Ctx) -> Vec<Block> {
     out
 }
 
+/// Numbered without the images: those arrive after a call's result does, and
+/// must not rename the blocks behind them.
+fn next_id(prefix: &str, out: &[Block]) -> String {
+    let n = out.iter().filter(|b| !matches!(b.kind, BlockKind::Image { .. })).count();
+    format!("{prefix}:{n}")
+}
+
+fn push_images(prefix: &str, images: &[BlockImage], from_user: bool, out: &mut Vec<Block>) {
+    let after = next_id(prefix, out);
+    for (n, image) in images.iter().enumerate() {
+        out.push(Block {
+            id: format!("{after}:image{n}"),
+            kind: BlockKind::Image { image: image.clone(), from_user },
+            text: "[image]".into(),
+            live: false,
+        });
+    }
+}
+
+/// The images among a message's or tool result's content.
+fn images_of(content_of: Option<&Value>) -> Vec<BlockImage> {
+    let parts = content_of.and_then(|c| c.get("content")).and_then(Value::as_array);
+    let images = parts.into_iter().flatten().filter(|p| p.get("type").and_then(Value::as_str) == Some("image"));
+    images
+        .filter_map(|p| {
+            let text = |k: &str| p.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+            let px = |k: &str| p.get(k).and_then(Value::as_u64).map(|n| n as u32);
+            let source = text("ref").map(ImageSource::Stored).or_else(|| text("data").map(ImageSource::Inline))?;
+            Some(BlockImage { source, size: px("width").zip(px("height")) })
+        })
+        .collect()
+}
+
 fn tool_block(id: &str, name: &str, args: Option<&Value>, ctx: &Ctx) -> (BlockKind, String) {
     let info = ctx.tools.get(id);
     let status = match info {
@@ -796,7 +849,7 @@ fn render_stream(s: &Stream, ctx: &Ctx) -> Vec<Block> {
         match part {
             Part::Text { text, done } => {
                 for p in split_text(text) {
-                    let id = format!("{prefix}:{}", out.len());
+                    let id = next_id(&prefix, &out);
                     out.push(Block { id, kind: p.kind, text: p.text, live: false });
                 }
                 if is_last && !done {
@@ -807,7 +860,7 @@ fn render_stream(s: &Stream, ctx: &Ctx) -> Vec<Block> {
             }
             Part::Thinking { text, done } => {
                 if !text.trim().is_empty() {
-                    let id = format!("{prefix}:{}", out.len());
+                    let id = next_id(&prefix, &out);
                     out.push(Block { id, kind: BlockKind::Thinking, text: text.clone(), live: is_last && !done });
                 }
             }
@@ -815,8 +868,9 @@ fn render_stream(s: &Stream, ctx: &Ctx) -> Vec<Block> {
                 // The name is only known at `toolcall_end`.
                 if let (true, Some(name)) = (*done, name) {
                     let (kind, text) = tool_block(id.as_deref().unwrap_or(""), name, Some(args), ctx);
-                    let bid = format!("{prefix}:{}", out.len());
+                    let bid = next_id(&prefix, &out);
                     out.push(Block { id: bid, kind, text, live: false });
+                    push_images(&prefix, ctx.images(id.as_deref().unwrap_or("")), false, &mut out);
                 }
             }
         }
@@ -1179,6 +1233,30 @@ mod tests {
             "result": { "content": [{ "type": "text", "text": "nope" }] } }));
         assert_eq!(c, vec![SessionChange::Update { index: 0 }]);
         assert_eq!(kind(&t), ToolStatus::Error);
+    }
+
+    #[test]
+    fn images_follow_their_tool_call_or_prompt_and_leave_ids_alone() {
+        let image = json!({ "type": "image", "data": "", "ref": "ab.png", "mimeType": "image/png", "width": 800, "height": 450 });
+        let call = |id: &str| json!({ "type": "toolCall", "id": id, "name": "read", "arguments": { "path": "a.png" } });
+        let mut t = Transcript::new();
+        t.set_running(true);
+        t.replace_entries(&[assistant("e1", json!([call("c1"), { "type": "text", "text": "and" }]), 1)], 0, 1);
+        let ids = |t: &Transcript| t.blocks().iter().map(|b| b.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&t), ["e1:0", "e1:1"]);
+        let c = t.apply_event(&json!({ "type": "tool_execution_end", "toolCallId": "c1", "toolName": "read",
+            "result": { "content": [{ "type": "text", "text": "Read image file" }, image] } }));
+        assert_eq!(ids(&t), ["e1:0", "e1:1:image0", "e1:1"]);
+        assert!(c.contains(&SessionChange::Insert { index: 1, count: 1 }), "{c:?}");
+        let shown = BlockImage { source: ImageSource::Stored("ab.png".into()), size: Some((800, 450)) };
+        assert_eq!(t.blocks()[1].kind, BlockKind::Image { image: shown, from_user: false });
+
+        let small = json!({ "type": "image", "data": "aGk=", "mimeType": "image/png" });
+        let prompt = json!({ "id": "e2", "type": "message", "message": { "role": "user", "content": [{ "type": "text", "text": "" }, small], "timestamp": 2 } });
+        t.replace_entries(&[prompt], 0, 1);
+        let shown = BlockImage { source: ImageSource::Inline("aGk=".into()), size: None };
+        assert_eq!(t.blocks().len(), 1, "no empty bubble");
+        assert_eq!(t.blocks()[0].kind, BlockKind::Image { image: shown, from_user: true });
     }
 
     #[test]

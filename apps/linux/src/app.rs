@@ -41,6 +41,7 @@ pub enum Msg {
     Commands { session: String, commands: Vec<SlashCommand> },
     Models { session: String, models: Vec<ModelChoice> },
     Flash(String),
+    Image { name: String, texture: Option<gtk::gdk::Texture> },
     Branches { folder: String, current: Option<String>, branches: Vec<String> },
 }
 
@@ -392,6 +393,14 @@ impl App {
             move |draft, key| {
                 if let Some(a) = w.upgrade() {
                     a.send_prompt(draft, key);
+                }
+            }
+        });
+        self.chat.transcript.images.connect_fetch({
+            let w = w.clone();
+            move |name| {
+                if let Some(a) = w.upgrade() {
+                    a.fetch_image(name);
                 }
             }
         });
@@ -1069,6 +1078,22 @@ impl App {
         });
     }
 
+    fn fetch_image(&self, name: String) {
+        let Some(c) = self.cur_client() else { return };
+        let tx = self.tx.clone();
+        c.http(
+            "GET",
+            &format!("/image?name={}", urlencode(&name)),
+            None,
+            Box::new(move |res| {
+                // Decoded here, off the main thread.
+                let bytes = res.ok().filter(|r| r.status == 200).map(|r| glib::Bytes::from_owned(r.body));
+                let texture = bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&b).ok());
+                let _ = tx.send_blocking(Msg::Image { name, texture });
+            }),
+        );
+    }
+
     fn copy_last_answer(&self) {
         let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
         match last_answer(&c.blocks(&id)) {
@@ -1447,6 +1472,7 @@ impl App {
                     self.search_again();
                 }
                 Msg::Flash(m) => self.flash(&m),
+                Msg::Image { name, texture } => self.chat.transcript.image_loaded(&name, texture),
                 Msg::Branches { folder, current, branches } => {
                     let same = self.newv.st.borrow().folder == folder;
                     if same {

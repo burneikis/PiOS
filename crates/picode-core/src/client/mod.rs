@@ -22,7 +22,7 @@ use tokio::sync::mpsc;
 use crate::config::MidRun;
 use crate::inbox::InboxModel;
 use crate::paths::Paths;
-pub use blocks::{Block, BlockKind, SessionChange, ToolStatus};
+pub use blocks::{Block, BlockImage, BlockKind, ImageSource, SessionChange, ToolStatus};
 pub use hosts::{HostConfig, HostKind, HostList};
 use picode_protocol::{PanelLayout, SessionMode};
 

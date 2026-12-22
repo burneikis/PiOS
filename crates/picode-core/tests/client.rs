@@ -152,6 +152,7 @@ impl Rig {
                     BlockKind::Thinking => "thinking",
                     BlockKind::Tool { .. } => "tool",
                     BlockKind::Notice { .. } => "notice",
+                    BlockKind::Image { .. } => "image",
                 };
                 (k.to_string(), b.text)
             })
@@ -595,9 +596,9 @@ fn images_reach_pi_with_the_first_prompt_and_later_ones() {
     });
     rig.wait_event("created", |e| matches!(e, ClientEvent::SessionCreated { session_id, .. } if *session_id == id));
     rig.open(&id);
-    let shown = |text: &str| ("user".to_string(), text.to_string());
-    rig.wait("the first image", |r| r.texts(&id).contains(&shown("what is this\n[image]")));
+    let images = |r: &Rig| r.texts(&id).iter().filter(|(kind, _)| kind == "image").count();
+    rig.wait("the first image", |r| images(r) == 1);
     rig.wait("idle", |r| r.client.session_info(&id).is_some_and(|i| !i.running));
     rig.client.prompt(&id, "", image(), MidRun::Steer);
-    rig.wait("an image alone", |r| r.texts(&id).contains(&shown("[image]")));
+    rig.wait("an image alone", |r| images(r) == 2);
 }
