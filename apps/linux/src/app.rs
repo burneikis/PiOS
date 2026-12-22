@@ -1153,7 +1153,17 @@ impl App {
 
     // ----- new session -----
 
+    /// In the folder of the session in use, or of the one the inbox cursor is on.
+    pub fn open_new_here(self: &Rc<Self>, from_inbox: bool) {
+        let folder = self.resolve_target(from_inbox).and_then(|id| self.model.borrow().get(&id).map(|r| r.cwd.clone()));
+        self.open_new_in(folder);
+    }
+
     pub fn open_new(self: &Rc<Self>) {
+        self.open_new_in(None);
+    }
+
+    fn open_new_in(self: &Rc<Self>, folder: Option<String>) {
         if self.view() == View::Hosts {
             match self.hosts_view.cursor_host() {
                 Some(h) => self.open_host(h),
@@ -1164,7 +1174,7 @@ impl App {
             }
         }
         let Some(h) = self.st.borrow().host else { return };
-        let folder = self.default_folder();
+        let folder = folder.unwrap_or_else(|| self.default_folder());
         {
             let mut s = self.newv.st.borrow_mut();
             s.folder = folder.clone();

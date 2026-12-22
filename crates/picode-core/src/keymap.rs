@@ -131,6 +131,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("tab.prev", "previous tab"),
     ("tab.next", "next tab"),
     ("session.new", "new session"),
+    ("session.new_here", "new session in this folder"),
     ("session.mode", "change mode"),
     ("hosts.show", "host list"),
     ("panel.git", "git panel"),
@@ -171,6 +172,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("session.archive", "archive (hide)"),
     ("session.mark_unread", "mark unread"),
     ("composer.focus", "write a prompt"),
+    ("text.delete_word", "delete the word before"),
     ("composer.send", "send"),
     ("composer.send_other", "send the other way while a run is on"),
     ("composer.newline", "new line"),
@@ -262,11 +264,17 @@ const ESCAPE_ACTIONS: &[&str] = &[
 
 /// Actions that work there too, but only on a chord: their plain keys are text.
 const CHORD_ESCAPE_ACTIONS: &[&str] =
-    &["session.next", "session.prev", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
+    &["session.next", "session.prev", "session.new_here", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
 
 fn reaches_past_typing((seq, action): &Bind) -> bool {
     let is_chord = seq.first().is_some_and(|k| k.ctrl || k.alt || k.super_);
     ESCAPE_ACTIONS.contains(&action.as_str()) || (is_chord && CHORD_ESCAPE_ACTIONS.contains(&action.as_str()))
+}
+
+/// Ctrl-w deletes a word where one types, so it works in a modal pane's Normal
+/// mode but not past typing.
+fn closes_by_chord((seq, action): &Bind) -> bool {
+    action == "panel.close_tab" && seq[0].ctrl
 }
 
 /// The global focus moves give way to what the same keys do where one types:
@@ -286,7 +294,7 @@ fn is_for_typing(ctx: Context, (seq, action): &Bind, focus: &Focus) -> bool {
 fn is_usable(ctx: Context, bind: &Bind, focus: &Focus) -> bool {
     match focus.mode {
         Mode::Normal => true,
-        Mode::Modal => bind.0[0] == Key::plain("Space") || reaches_past_typing(bind),
+        Mode::Modal => bind.0[0] == Key::plain("Space") || reaches_past_typing(bind) || closes_by_chord(bind),
         Mode::Insert | Mode::Passthrough => {
             ctx.is_text_field() || (reaches_past_typing(bind) && !is_for_typing(ctx, bind, focus))
         }
@@ -902,6 +910,33 @@ mod tests {
         assert_eq!(ks.feed(k("Ctrl-Up"), &composer), act("focus.up"));
         assert_eq!(ks.feed(k("Ctrl-Left"), &composer), Outcome::Unhandled);
         assert_eq!(ks.feed(k("Ctrl-Right"), &composer), Outcome::Unhandled);
+    }
+
+    #[test]
+    fn ctrl_w_closes_a_tab_unless_typing_and_ctrl_shift_n_works_anywhere() {
+        let mut ks = state();
+        let new_here = Key::ctrl("N");
+        assert_eq!(k("Ctrl-Shift-n"), new_here, "as GDK reports it");
+        for (ctx, mode, closes) in [
+            (Context::Chat, Mode::Normal, true),
+            (Context::Inbox, Mode::Normal, true),
+            (Context::PanelGit, Mode::Normal, true),
+            (Context::PanelTerminal, Mode::Normal, true),
+            (Context::PanelEditor, Mode::Modal, true),
+            (Context::PanelEditor, Mode::Passthrough, false),
+            (Context::PanelTerminal, Mode::Passthrough, false),
+            (Context::PanelBrowser, Mode::Passthrough, false),
+        ] {
+            let f = focus(&[ctx, Context::Global], mode);
+            let expected = if closes { act("panel.close_tab") } else { Outcome::Unhandled };
+            assert_eq!(ks.feed(k("Ctrl-w"), &f), expected, "{ctx:?} {mode:?}");
+            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new_here"), "{ctx:?} {mode:?}");
+        }
+        for ctx in [Context::Composer, Context::AskInput, Context::PanelGitCommit] {
+            let f = focus(&[ctx, Context::Global], Mode::Insert);
+            assert_eq!(ks.feed(k("Ctrl-w"), &f), act("text.delete_word"), "{ctx:?}");
+            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new_here"), "{ctx:?}");
+        }
     }
 
     #[test]

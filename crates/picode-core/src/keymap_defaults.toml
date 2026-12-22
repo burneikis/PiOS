@@ -23,6 +23,8 @@
 # Out of whatever is being typed in.
 "Ctrl-\\" = "keys.release"
 "Space n" = "session.new"
+"Ctrl-Shift-n" = "session.new_here"
+"Ctrl-w" = "panel.close_tab"
 "Space m" = "session.mode"
 "Space h" = "hosts.show"
 "Space g" = "panel.git"
@@ -89,6 +91,7 @@
 "Enter" = "composer.send"
 "Alt-Enter" = "composer.send_other"
 "Shift-Enter" = "composer.newline"
+"Ctrl-w" = "text.delete_word"
 "Escape" = "mode.normal"
 "Alt-Up" = "queue.edit"
 
@@ -129,6 +132,7 @@
 [ask.input]
 "Enter" = "ask.send_line"
 "Ctrl-Enter" = "ask.send"
+"Ctrl-w" = "text.delete_word"
 "Escape" = "mode.normal"
 
 # Files, folders, branches, and what completes a prompt.
@@ -185,6 +189,7 @@
 
 [panel.git.commit]
 "Enter" = "git.commit_send"
+"Ctrl-w" = "text.delete_word"
 "Escape" = "git.commit_cancel"
 
 [panel.terminal]

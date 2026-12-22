@@ -201,10 +201,10 @@ final class AppModel: ObservableObject {
 
     var panel: PanelModel? { selected.flatMap { panels[$0] } }
 
-    func startNew() {
+    func startNew(cwd: String? = nil) {
         guard let c = conn else { return }
         var n = NewSession()
-        n.cwd = c.rows.first?.cwd ?? ""
+        n.cwd = cwd ?? c.rows.first?.cwd ?? ""
         if let s = selected { c.close(s) }
         selected = nil
         newSession = n
@@ -367,6 +367,7 @@ final class AppModel: ObservableObject {
         case "tab.next": panel?.nextTab(1)
         case "tab.prev": panel?.nextTab(-1)
         case "session.new": startNew()
+        case "session.new_here": if newSession == nil { startNew(cwd: conn?.rows.first { $0.id == selected ?? cursor }?.cwd) }
         case "session.mode":
             if newSession != nil { newSession?.mode = newSession!.mode == .full ? .plain : (newSession!.mode == .plain ? .bare : .full) }
         case "hosts.show": showHosts()

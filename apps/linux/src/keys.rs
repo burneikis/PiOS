@@ -315,7 +315,20 @@ impl App {
         true
     }
 
+    fn delete_word(&self) -> bool {
+        let focus = gtk::prelude::GtkWindowExt::focus(&self.window);
+        // Both text widgets have the signal, but no interface in common.
+        let field = focus.filter(|w| w.is::<gtk::TextView>() || w.is::<gtk::Text>());
+        if let Some(field) = &field {
+            field.emit_by_name::<()>("delete-from-cursor", &[&gtk::DeleteType::WordEnds, &-1i32]);
+        }
+        field.is_some()
+    }
+
     pub fn run_action(self: &Rc<Self>, action: &str, pane: Pane) -> bool {
+        if action == "text.delete_word" {
+            return self.delete_word();
+        }
         if pane == Pane::Panel {
             if let ("list.down" | "list.up", Some(scroll)) = (action, self.panel.line_scroll()) {
                 self.hold_scroll(&scroll, action == "list.down");
@@ -345,6 +358,13 @@ impl App {
             }
             "session.new" => {
                 self.open_new();
+                true
+            }
+            "session.new_here" => {
+                // Already writing one: starting over would lose what is typed.
+                if view != View::New || pane == Pane::Inbox {
+                    self.open_new_here(pane == Pane::Inbox);
+                }
                 true
             }
             "session.mode" => {
@@ -391,7 +411,7 @@ impl App {
                 self.reset_widths();
                 true
             }
-            "tab.next" | "tab.prev" => self.panel.handle_action(action),
+            "tab.next" | "tab.prev" | "panel.close_tab" => self.panel.handle_action(action),
             "view.close" => {
                 self.close_view();
                 true
