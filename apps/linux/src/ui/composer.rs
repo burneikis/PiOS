@@ -1,14 +1,26 @@
 //! Prompt composer: pills on top, a growing text view, a hint line.
 //! Enter sends, Shift-Enter inserts a newline; these two and Tab-to-pills are
-//! the only keys handled here, everything else comes from the keymap.
+//! the only keys handled here. The text itself is edited with GtkSourceView's
+//! vim emulation; everything else comes from the keymap.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk4 as gtk;
 use gtk::prelude::*;
+use sourceview5::prelude::*;
+use sourceview5::VimIMContext;
 
 use super::{hbox, label, spacer, vbox};
+
+/// What Escape means to the composer right now.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Escape {
+    Done,
+    /// The key itself has to reach vim.
+    ForVim,
+    Leave,
+}
 
 pub struct PillSpec {
     pub text: String,
@@ -20,11 +32,20 @@ type TabCb = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 pub struct Composer {
     pub root: gtk::Box,
-    pub view: gtk::TextView,
+    pub view: sourceview5::View,
+    vim: VimIMContext,
+    vim_keys: gtk::EventControllerKey,
+    /// Vim is detached and must not be asked anything: its texts are null then.
+    typing: Rc<Cell<bool>>,
+    on_vim_status: Rc<RefCell<Box<dyn Fn()>>>,
     pills: gtk::Box,
     hint: gtk::Label,
     on_send: SendCb,
     on_tab: TabCb,
+}
+
+fn vim_command_open(vim: &VimIMContext) -> bool {
+    vim.command_bar_text().starts_with([':', '/', '?'])
 }
 
 impl Composer {
@@ -32,7 +53,10 @@ impl Composer {
         let root = vbox(8);
         root.add_css_class("composer");
         let pills = hbox(8);
-        let view = gtk::TextView::new();
+        let buffer = sourceview5::Buffer::new(None);
+        buffer.set_style_scheme(None);
+        buffer.set_highlight_matching_brackets(false);
+        let view = sourceview5::View::with_buffer(&buffer);
         view.set_wrap_mode(gtk::WrapMode::WordChar);
         view.add_css_class("composer-text");
         view.set_top_margin(4);
@@ -55,11 +79,14 @@ impl Composer {
         let on_tab: TabCb = Rc::new(RefCell::new(None));
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let (s, t, v) = (on_send.clone(), on_tab.clone(), view.clone());
+        let vim = VimIMContext::new();
+        let typing = Rc::new(Cell::new(true));
+        let (s, t, v, vi, ty) = (on_send.clone(), on_tab.clone(), view.clone(), vim.clone(), typing.clone());
         keys.connect_key_pressed(move |_, key, _, state| {
             let shift = state.contains(gtk::gdk::ModifierType::SHIFT_MASK);
             match key {
-                gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter if !shift => {
+                // Enter also ends a vim search or `:` command.
+                gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter if !shift && (ty.get() || !vim_command_open(&vi)) => {
                     let b = v.buffer();
                     let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
                     if !text.trim().is_empty() {
@@ -83,8 +110,14 @@ impl Composer {
                 _ => gtk::glib::Propagation::Proceed,
             }
         });
-        view.add_controller(keys);
-        Composer { root, view, pills, hint, on_send, on_tab }
+        // Above the view, so these keys are taken before vim sees them.
+        sc.add_controller(keys);
+        let vim_keys = gtk::EventControllerKey::new();
+        vim_keys.set_im_context(Some(&vim));
+        view.add_controller(vim_keys.clone());
+        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, hint, on_send, on_tab };
+        composer.start_typing();
+        composer
     }
 
     pub fn connect_send(&self, f: impl Fn(String) + 'static) {
@@ -100,7 +133,9 @@ impl Composer {
     }
 
     pub fn clear(&self) {
-        self.view.buffer().set_text("");
+        // Not `set_text`: it resets undo, which GTK refuses while vim is inserting.
+        let b = self.view.buffer();
+        b.delete(&mut b.start_iter(), &mut b.end_iter());
     }
 
     pub fn text(&self) -> String {
@@ -146,7 +181,67 @@ impl Composer {
         }
     }
 
-    pub fn grab(&self) {
-        self.view.grab_focus();
+    /// Focuses the text ready to type.
+    pub fn grab(&self) -> bool {
+        if self.vim_is_idle() {
+            self.start_typing();
+        }
+        self.view.grab_focus()
+    }
+
+    /// GtkSourceView has no call to start in Insert, so until the first Escape
+    /// vim is off and the text view takes the keys itself.
+    fn start_typing(&self) {
+        self.typing.set(true);
+        self.vim_keys.set_propagation_phase(gtk::PropagationPhase::None);
+        self.vim.set_client_widget(None::<&gtk::Widget>);
+        self.view.set_overwrite(false);
+    }
+
+    fn start_vim(&self) {
+        let buffer = self.view.buffer();
+        let mut cursor = buffer.iter_at_mark(&buffer.get_insert());
+        if !cursor.starts_line() {
+            cursor.backward_char();
+            buffer.place_cursor(&cursor);
+        }
+        self.vim.set_client_widget(Some(&self.view));
+        self.typing.set(false);
+        self.vim_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        (self.on_vim_status.borrow())();
+    }
+
+    pub fn escape(&self) -> Escape {
+        if self.typing.get() {
+            self.start_vim();
+            Escape::Done
+        } else if self.vim_is_idle() {
+            Escape::Leave
+        } else {
+            Escape::ForVim
+        }
+    }
+
+    /// In vim's Normal mode with nothing half typed.
+    fn vim_is_idle(&self) -> bool {
+        !self.typing.get() && self.vim.command_bar_text().is_empty() && self.vim.command_text().is_empty()
+    }
+
+    /// `-- INSERT --`, `-- VISUAL --`, an open `:` or `/` command, or empty.
+    pub fn vim_status(&self) -> String {
+        if self.typing.get() {
+            return "-- INSERT --".into();
+        }
+        self.vim.command_bar_text().to_string()
+    }
+
+    pub fn connect_vim_status(&self, f: impl Fn() + 'static) {
+        *self.on_vim_status.borrow_mut() = Box::new(f);
+        let (f, typing) = (self.on_vim_status.clone(), self.typing.clone());
+        self.vim.connect_command_bar_text_notify(move |_| {
+            if !typing.get() {
+                (f.borrow())();
+            }
+        });
     }
 }

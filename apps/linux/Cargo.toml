@@ -29,3 +29,4 @@ fontdue = "0.9"
 uuid = { version = "1", features = ["v4"] }
 log = "0.4"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+sourceview5 = { version = "0.11.3", features = ["v5_4"] }

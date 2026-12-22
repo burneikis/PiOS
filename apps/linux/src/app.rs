@@ -356,6 +356,14 @@ impl App {
                 }
             }
         });
+        for composer in [&self.chat.composer, &self.newv.composer] {
+            let w = w.clone();
+            composer.connect_vim_status(move || {
+                if let Some(a) = w.upgrade() {
+                    a.update_status();
+                }
+            });
+        }
         self.chat.composer.connect_send({
             let w = w.clone();
             move |text| {
@@ -913,7 +921,9 @@ impl App {
             Some(_) => {
                 self.newv.focus.grab_focus();
             }
-            None => self.newv.composer.grab(),
+            None => {
+                self.newv.composer.grab();
+            }
         }
         self.update_status();
     }
@@ -1313,13 +1323,13 @@ impl App {
             Pane::Hosts => self.hosts_view.root.grab_focus(),
             Pane::Inbox => self.inbox.focus.grab_focus(),
             Pane::Chat => self.chat.focus.grab_focus(),
-            Pane::Composer => self.chat.composer.view.grab_focus(),
+            Pane::Composer => self.chat.composer.grab(),
             Pane::AskInput => match self.chat.ask.text_widget() {
                 Some(w) => w.grab_focus(),
                 None => false,
             },
             Pane::NewPills => self.newv.focus.grab_focus(),
-            Pane::NewComposer => self.newv.composer.view.grab_focus(),
+            Pane::NewComposer => self.newv.composer.grab(),
             Pane::Picker => self.newv.picker.entry.grab_focus(),
             Pane::Panel => {
                 self.panel.grab_focus();
@@ -1411,12 +1421,24 @@ impl App {
         let pane = self.pane();
         self.mark_focused_pane(pane);
         let pending = !self.keystate.borrow().pending().is_empty();
-        let status_text = if pane == Pane::Panel { self.panel.status_text() } else { None };
+        let vim = match pane {
+            Pane::Composer => Some(self.chat.composer.vim_status()),
+            Pane::NewComposer => Some(self.newv.composer.vim_status()),
+            _ => None,
+        };
+        let vim_normal = vim.as_deref() == Some("");
+        let status_text = if pane == Pane::Panel {
+            self.panel.status_text()
+        } else {
+            vim.filter(|v| !v.is_empty() && !v.contains("INSERT"))
+        };
         let panel_mode = self.panel.mode();
         let mode = if pending {
             "SPACE"
         } else if status_text.as_deref().is_some_and(|t| t.contains("VISUAL") || t.contains("VI")) {
             "VI"
+        } else if vim_normal {
+            "NORMAL"
         } else if matches!(pane, Pane::Composer | Pane::AskInput | Pane::NewComposer | Pane::Picker)
             || (pane == Pane::Panel && panel_mode != picode_core::keymap::Mode::Normal)
         {
@@ -1454,6 +1476,8 @@ impl App {
             Pane::Inbox => &[("j k", "move"), ("Enter", "open"), ("] [", "needs you"), ("J K", "session"), ("r", "resolve"), ("u", "unread"), ("Space", "keys")],
             Pane::Chat if mode == "ASK" => &[("1-9", "pick"), ("y n", "confirm"), ("i", "type"), ("Esc", "later")],
             Pane::Chat => &[("j k", "scroll"), ("Enter", "expand"), ("i", "write"), ("Esc", "abort run"), ("Ctrl-h l", "focus"), ("Space", "keys")],
+            Pane::Composer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "chat")],
+            Pane::NewComposer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "pills")],
             Pane::Composer | Pane::NewComposer => &[("Enter", "send"), ("Shift-Enter", "newline"), ("Esc", "normal")],
             Pane::AskInput => &[("Enter", "send"), ("Esc", "back")],
             Pane::NewPills => &[("1-3", "mode"), ("Enter", "open pill"), ("Tab", "next"), ("Esc", "composer")],

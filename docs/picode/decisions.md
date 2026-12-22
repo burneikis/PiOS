@@ -49,3 +49,4 @@ each names where it lives.
 - **S1 frame budget.** Failed as specified at extreme scroll speeds, passed at normal ones; continued on GTK4 with block rows instead of switching to GPUI (see `spikes/RESULTS.md`). GPUI remains Alex's call.
 - **Space in the git tab** stages, as in lazygit, so the Space leader isn't available while the git tab has focus; Ctrl-h back to the chat first. The spec gives both binds and says a pane's binds win.
 - **Ctrl-h/j/k/l in the terminal** move focus, as the spec's "anywhere" says; the shell loses Ctrl-h (backspace), Ctrl-l (clear) and friends. Rebind `focus.*` in `keymap.toml` if that bites.
+- **Composer vim mode** is GtkSourceView's emulation (`libgtksourceview-5`), not our own. It can't start in Insert, so the composer opens as a plain text view and the first Escape attaches vim.

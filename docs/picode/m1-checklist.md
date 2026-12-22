@@ -8,8 +8,8 @@ answered from the phone.
 
 ```
 cd <checkout>                              # on branch picode
-# Arch:   sudo pacman -S webkitgtk-6.0     # then drop ~/.wk6 and its env file
-# Ubuntu: sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libepoxy-dev
+# Arch:   sudo pacman -S webkitgtk-6.0 gtksourceview5     # then drop ~/.wk6 and its env file
+# Ubuntu: sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libgtksourceview-5-dev libepoxy-dev
 pnpm install
 cargo build --release -p picode-linux      # binary: target/release/picode
 ln -s "$PWD/packages/server/bin/picode-daemon" ~/.local/bin/picode-daemon

@@ -14,6 +14,7 @@ use picode_core::keymap::{seq_label, Context, Focus, Key, Mode, Outcome, WHICH_K
 use picode_protocol::SessionMode;
 
 use crate::app::{App, Pane, View};
+use crate::ui::composer::Escape;
 
 pub fn install(app: &Rc<App>) {
     let c = gtk::EventControllerKey::new();
@@ -346,6 +347,17 @@ impl App {
                 true
             }
             "mode.normal" => {
+                // Escape is the composer's own until its vim mode is Normal.
+                let composer = match pane {
+                    Pane::Composer => Some(&self.chat.composer),
+                    Pane::NewComposer => Some(&self.newv.composer),
+                    _ => None,
+                };
+                match composer.map_or(Escape::Leave, |c| c.escape()) {
+                    Escape::Done => return true,
+                    Escape::ForVim => return false,
+                    Escape::Leave => {}
+                }
                 match pane {
                     Pane::Picker => self.close_picker(),
                     Pane::NewComposer => self.new_focus_pills(Some(0)),
