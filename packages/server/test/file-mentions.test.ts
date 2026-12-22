@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -51,7 +52,11 @@ test("an empty name lists one level, and a directory can be walked into", async 
   }
 });
 
-test("folders are found below home, by typed path, and hidden ones by their dot", async () => {
+const onPath = (name: string) => !spawnSync(name, ["--version"]).error;
+/** The built-in matcher looks one level down, so nested matches need both. */
+const hasFinders = (onPath("fd") || onPath("fdfind")) && onPath("fzf");
+
+test("folders are found below home, by typed path, and hidden ones by their dot", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "pios-dirs-"));
   for (const path of ["Code/site/src", "Code/api", "Documents", ".config/sway"]) mkdirSync(join(home, path), { recursive: true });
   writeFileSync(join(home, "Code", "site.txt"), "");
@@ -59,9 +64,11 @@ test("folders are found below home, by typed path, and hidden ones by their dot"
   const labels = async (query: string) => (await searchDirs(query, 10)).map((dir) => dir.label);
   try {
     process.env.HOME = home;
-    assert.deepEqual((await searchDirs("site", 10))[0], { path: join(home, "Code/site"), label: "~/Code/site" });
+    await t.test("at any depth", { skip: !hasFinders && "needs fd and fzf" }, async () => {
+      assert.deepEqual((await searchDirs("site", 10))[0], { path: join(home, "Code/site"), label: "~/Code/site" });
+      assert.deepEqual(await labels(".conf"), ["~/.config", "~/.config/sway"]);
+    });
     assert.deepEqual(await labels("sway"), []);
-    assert.deepEqual(await labels(".conf"), ["~/.config", "~/.config/sway"]);
     assert.deepEqual(await labels("~/Code/"), ["~/Code", "~/Code/api", "~/Code/site"]);
     assert.deepEqual(await labels(`${home}/Code/ap`), ["~/Code/api"]);
     assert.deepEqual(await labels("~/nowhere/"), []);
