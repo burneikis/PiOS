@@ -7,7 +7,7 @@
 }
 window, .background { background-color: @bg; color: @text; }
 label { color: @text; }
-.mono, .code, .tool-name, .tool-summary, .tool-detail, .kbd, .hint-key, .wk-key, .mode-badge, .card-flags, .code-lang {
+.mono, .code, .tool-name, .tool-summary, .tool-detail, .kbd, .hint-key, .wk-key, .mode-badge, .code-lang {
   font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
   font-size: 12px;
 }
@@ -158,7 +158,9 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .pill { border: 1px solid @line2; border-radius: 5px; padding: 3px 6px; background-color: @bg; color: @text; }
 .pill label { font-size: 12px; }
 .pill.locked label, .pill.locked { color: @muted; }
-.pill.focused { border-color: @text; background-color: @raised; }
+.setting { padding: 2px 5px; margin: 0 -2px; border-radius: 5px; }
+.setting label { color: @muted; font-size: 12px; }
+.setting:hover label { color: @text; }
 .pill .lock { color: @muted; }
 .pill .pill-note { color: @text2; }
 .pill .pill-alert { color: @needs; font-weight: 600; }
@@ -168,7 +170,7 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .ask-head { font-weight: 600; font-size: 12px; }
 .ask-title { font-size: 14px; font-weight: 500; margin: 2px 0 4px 0; }
 .ask-option { padding: 10px 12px; border: 1px solid @line2; border-radius: 6px; background-color: @surface; }
-.ask-option:hover, .mode-card:hover, .pill.clickable:hover { border-color: @muted; }
+.ask-option:hover, .pill.clickable:hover { border-color: @muted; }
 .ask-option.picked { border-color: @accent; background-color: @accent_soft; }
 .ask-key { color: @muted; min-width: 14px; }
 .ask-hint { font-size: 12px; margin-top: 2px; }
@@ -197,12 +199,6 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .picker-label { color: @text; }
 
 /* new session */
-.new-view { padding: 44px 36px 20px 36px; }
-.mode-card { border: 1px solid @line2; border-radius: 8px; padding: 14px 16px; background-color: @cursorline; }
-.mode-card.selected { border-color: @text; background-color: @surface; }
-.card-title { font-size: 15px; font-weight: 600; }
-.card-flags { color: @muted; font-size: 11px; margin-top: 4px; }
-.new-view .composer { margin: 12px 0 0 0; border-color: @text2; }
 .composer.pane-focused, .ask-card.pane-focused { border-color: @accent; }
 
 /* GTK's dashed scroll-edge hints look like stray borders. */

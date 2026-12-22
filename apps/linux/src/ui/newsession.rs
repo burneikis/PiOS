@@ -1,14 +1,17 @@
-//! Screen 3: the new-session prompt. Mode cards, composer, pills, picker.
+//! A session that hasn't started: an empty page and a prompt, with one quiet
+//! line for what it will start with.
 
 use std::cell::RefCell;
 
 use gtk4 as gtk;
 use gtk::prelude::*;
+use picode_core::keymap::Context;
 use picode_protocol::SessionMode;
 
-use super::composer::{Composer, PillKind, PillSpec};
+use super::composer::{Composer, PillKind, Setting};
 use super::picker::Picker;
-use super::{label, tilde, vbox, hbox};
+use super::{project_name, tilde, vbox};
+use crate::keys::hint;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BranchChoice {
@@ -20,26 +23,39 @@ pub enum BranchChoice {
 pub struct NewState {
     pub folder: String,
     pub branch: BranchChoice,
+    /// None until the daemon said, and where there is no git.
     pub current_branch: Option<String>,
     pub branches: Vec<String>,
     pub mode: SessionMode,
-    pub pill: Option<usize>,
+}
+
+impl NewState {
+    pub fn in_folder(folder: String) -> NewState {
+        NewState { folder, branch: BranchChoice::Current, current_branch: None, branches: vec![], mode: SessionMode::Full }
+    }
+
+    fn branch_text(&self) -> Option<String> {
+        match &self.branch {
+            BranchChoice::Current => self.current_branch.clone(),
+            BranchChoice::Existing(b) => Some(format!("{b} in a worktree")),
+            BranchChoice::NewFrom => Some(format!("new branch from {}", self.current_branch.as_deref().unwrap_or("HEAD"))),
+        }
+    }
 }
 
 pub struct NewView {
     pub root: gtk::Overlay,
+    /// Has the keyboard while the prompt hasn't.
     pub focus: gtk::Box,
-    title: gtk::Label,
-    pub cards: Vec<gtk::Box>,
     pub composer: Composer,
     pub picker: Picker,
     pub st: RefCell<NewState>,
 }
 
-pub const MODES: [(SessionMode, &str, &str, &str); 3] = [
-    (SessionMode::Full, "Full", "Your pi setup: extensions, skills, AGENTS.md and picode's harness tools.", "-e picode-harness"),
-    (SessionMode::Plain, "Plain", "Exactly what the pi TUI does: your setup, without picode's harness.", "pi --mode rpc"),
-    (SessionMode::Bare, "Bare", "A quick question. No tools, skills, extensions or context, not saved.", "--no-tools --no-skills --no-extensions --no-context-files --no-session"),
+pub const MODES: [(SessionMode, &str, &str); 3] = [
+    (SessionMode::Full, "Full", "your pi setup and picode's own tools"),
+    (SessionMode::Plain, "Plain", "just what the pi TUI does"),
+    (SessionMode::Bare, "Bare", "no tools or context, not saved"),
 ];
 
 pub fn mode_index(m: &SessionMode) -> usize {
@@ -50,93 +66,31 @@ impl NewView {
     pub fn new() -> NewView {
         let focus = vbox(0);
         focus.set_focusable(true);
-        focus.add_css_class("new-view");
-        let title = label("New session", &["page-title"]);
-        focus.append(&title);
-        focus.append(&label(
-            "Pick how much of your pi setup comes along. Mode and folder lock once the first prompt goes.",
-            &["page-sub"],
-        ));
-        let row = hbox(14);
-        row.set_homogeneous(true);
-        let mut cards = vec![];
-        for (i, (_, name, desc, flags)) in MODES.iter().enumerate() {
-            let c = vbox(6);
-            c.add_css_class("mode-card");
-            let h = hbox(8);
-            h.append(&label(&(i + 1).to_string(), &["muted"]));
-            h.append(&label(name, &["card-title"]));
-            c.append(&h);
-            let d = label(desc, &["muted"]);
-            d.set_wrap(true);
-            d.set_xalign(0.0);
-            c.append(&d);
-            let f = label(flags, &["mono", "card-flags"]);
-            f.set_wrap(true);
-            f.set_xalign(0.0);
-            c.append(&f);
-            row.append(&c);
-            cards.push(c);
-        }
-        focus.append(&row);
-        let fill = vbox(0);
-        fill.set_vexpand(true);
-        focus.append(&fill);
+        let blank = vbox(0);
+        blank.set_vexpand(true);
+        focus.append(&blank);
         let composer = Composer::new();
         focus.append(&composer.root);
 
         let root = gtk::Overlay::new();
         root.set_child(Some(&focus));
         let picker = Picker::new();
-        picker.root.set_margin_bottom(150);
-        picker.root.set_margin_start(36);
+        picker.root.set_margin_bottom(130);
+        picker.root.set_margin_start(20);
         root.add_overlay(&picker.root);
-        let st = RefCell::new(NewState {
-            folder: String::new(),
-            branch: BranchChoice::Current,
-            current_branch: None,
-            branches: vec![],
-            mode: SessionMode::Full,
-            pill: None,
-        });
-        NewView { root, focus, title, cards, composer, picker, st }
+        NewView { root, focus, composer, picker, st: RefCell::new(NewState::in_folder(String::new())) }
     }
 
-    pub fn set_host(&self, name: &str) {
-        self.title.set_text(&format!("New session on {name}"));
-    }
-
-    pub fn branch_text(&self) -> String {
-        let s = self.st.borrow();
-        match &s.branch {
-            BranchChoice::Current => s.current_branch.clone().unwrap_or_else(|| "no git branch".into()),
-            BranchChoice::Existing(b) => b.clone(),
-            BranchChoice::NewFrom => format!("new branch from {}", s.current_branch.as_deref().unwrap_or("HEAD")),
-        }
-    }
-
-    /// Redraws cards and pills from the state.
+    /// Redraws the settings line from the state.
     pub fn refresh(&self) {
         let s = self.st.borrow();
-        let sel = mode_index(&s.mode);
-        for (i, c) in self.cards.iter().enumerate() {
-            if i == sel {
-                c.add_css_class("selected");
-            } else {
-                c.remove_css_class("selected");
-            }
+        let (_, mode, about) = MODES[mode_index(&s.mode)];
+        let key = |action| hint(Context::New, &[action]);
+        let mut line = vec![Setting { kind: PillKind::Folder, text: project_name(&s.folder), tooltip: tilde(&s.folder), key: key("new.folder") }];
+        if let Some(text) = s.branch_text() {
+            line.push(Setting { kind: PillKind::Branch, text, tooltip: "Branch".into(), key: key("new.branch") });
         }
-        let specs = [
-            PillSpec { kind: PillKind::Folder, text: tilde(&s.folder), locked: false, note: None },
-            PillSpec { kind: PillKind::Branch, text: String::new(), locked: false, note: None },
-            PillSpec { kind: PillKind::Mode, text: MODES[sel].1.into(), locked: false, note: None },
-            PillSpec { kind: PillKind::Model, text: "Model: default".into(), locked: false, note: None },
-        ];
-        let pill = s.pill;
-        drop(s);
-        let mut specs = specs;
-        specs[1].text = self.branch_text();
-        self.composer.set_pills(&specs);
-        self.composer.focus_pill(pill);
+        line.push(Setting { kind: PillKind::Mode, text: mode.into(), tooltip: format!("{mode}: {about}"), key: key("new.mode") });
+        self.composer.set_settings(&line);
     }
 }

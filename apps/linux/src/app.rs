@@ -29,7 +29,7 @@ use crate::ui::git_summary::GitSummary;
 use crate::ui::scroll::SmoothScroll;
 use crate::ui::{
     self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillNote, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
-    hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
+    hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewState, newsession::NewView,
     picker::Item, picker::Picker, split::Side, split::Split, statusbar::StatusBar, usage, usage::PlanUsage, whichkey::WhichKey,
 };
 use crate::folds::Folds;
@@ -113,7 +113,8 @@ pub enum Pane {
     Chat,
     Composer,
     AskInput,
-    NewPills,
+    /// A session not started yet, out of its prompt.
+    New,
     NewComposer,
     Picker,
     Panel,
@@ -1187,17 +1188,10 @@ impl App {
 
     // ----- new session -----
 
-    /// In the folder of the session in use, or of the one the inbox cursor is on.
-    pub fn open_new_here(self: &Rc<Self>, from_inbox: bool) {
+    /// In the folder of the session one comes from: the one in use, or the one
+    /// the inbox cursor is on.
+    pub fn open_new(self: &Rc<Self>, from_inbox: bool) {
         let folder = self.resolve_target(from_inbox).and_then(|id| self.model.borrow().get(&id).map(|r| r.cwd.clone()));
-        self.open_new_in(folder);
-    }
-
-    pub fn open_new(self: &Rc<Self>) {
-        self.open_new_in(None);
-    }
-
-    fn open_new_in(self: &Rc<Self>, folder: Option<String>) {
         if self.view() == View::Hosts {
             match self.hosts_view.cursor_host() {
                 Some(h) => self.open_host(h),
@@ -1207,18 +1201,11 @@ impl App {
                 return;
             }
         }
-        let Some(h) = self.st.borrow().host else { return };
-        let folder = folder.unwrap_or_else(|| self.default_folder());
-        {
-            let mut s = self.newv.st.borrow_mut();
-            s.folder = folder.clone();
-            s.branch = BranchChoice::Current;
-            s.current_branch = None;
-            s.branches.clear();
-            s.mode = SessionMode::Full;
-            s.pill = None;
+        if self.st.borrow().host.is_none() {
+            return;
         }
-        self.newv.set_host(&self.hosts[h].name);
+        let folder = folder.unwrap_or_else(|| self.default_folder());
+        *self.newv.st.borrow_mut() = NewState::in_folder(folder.clone());
         self.newv.composer.clear();
         self.newv.refresh();
         self.st.borrow_mut().view = View::New;
@@ -1325,7 +1312,7 @@ impl App {
 
     fn run_native(self: &Rc<Self>, command: Native, argument: &str) {
         match command {
-            Native::New => return self.open_new(),
+            Native::New => return self.open_new(false),
             Native::Resume => return self.focus_pane(Pane::Inbox),
             Native::Hotkeys => return self.help.toggle(),
             Native::Quit => return self.window.close(),
@@ -1397,14 +1384,10 @@ impl App {
             }
         });
         on_click(&self.chat.waiting, Rc::new(|a| a.edit_waiting()));
-        for (card, (mode, ..)) in self.newv.cards.iter().zip(ui::newsession::MODES) {
-            on_click(card, Rc::new(move |a| a.new_set_mode(mode.clone())));
-        }
         let app = self.weak();
         self.newv.composer.connect_pill(move |kind| {
             if let Some(a) = app.upgrade() {
-                a.new_focus_pills(Some(kind as usize));
-                a.open_pill();
+                a.open_new_picker(kind);
             }
         });
         let app = self.weak();
@@ -1554,25 +1537,6 @@ impl App {
         );
     }
 
-    pub fn new_focus_pills(&self, pill: Option<usize>) {
-        self.newv.st.borrow_mut().pill = pill;
-        self.newv.refresh();
-        match pill {
-            Some(_) => {
-                self.newv.focus.grab_focus();
-            }
-            None => {
-                self.newv.composer.grab();
-            }
-        }
-        self.update_status();
-    }
-
-    pub fn new_pill_move(&self, d: i32) {
-        let cur = self.newv.st.borrow().pill.unwrap_or(0) as i32;
-        self.new_focus_pills(Some((cur + d).rem_euclid(4) as usize));
-    }
-
     pub fn new_set_mode(&self, m: SessionMode) {
         self.newv.st.borrow_mut().mode = m;
         self.newv.refresh();
@@ -1669,16 +1633,18 @@ impl App {
         }
     }
 
-    pub fn open_pill(self: &Rc<Self>) {
-        let Some(pill) = self.newv.st.borrow().pill else { return };
+    pub fn open_new_picker(self: &Rc<Self>, kind: PillKind) {
         let w = self.weak();
-        match pill {
-            0 => return self.open_folder_picker(),
-            1 => {
+        match kind {
+            PillKind::Folder => return self.open_folder_picker(),
+            PillKind::Branch => {
                 let (cur, list) = {
                     let s = self.newv.st.borrow();
                     (s.current_branch.clone(), s.branches.clone())
                 };
+                if cur.is_none() && list.is_empty() {
+                    return self.flash("No git branches in this folder");
+                }
                 let mut items = vec![Item {
                     label: format!("new branch from {}", cur.as_deref().unwrap_or("HEAD")),
                     detail: "worktree".into(),
@@ -1704,10 +1670,10 @@ impl App {
                     }
                 });
             }
-            2 => {
+            PillKind::Mode => {
                 let items = ui::newsession::MODES
                     .iter()
-                    .map(|(_, n, _, f)| Item { label: (*n).into(), detail: (*f).into(), value: (*n).into() })
+                    .map(|(_, n, about)| Item { label: (*n).into(), detail: (*about).into(), value: (*n).into() })
                     .collect();
                 self.newv.picker.open_list("Mode", items, move |it| {
                     if let Some(a) = w.upgrade() {
@@ -1718,7 +1684,7 @@ impl App {
                     }
                 });
             }
-            _ => self.flash("The model is pi's default for now"),
+            PillKind::Model => {}
         }
         self.update_status();
     }
@@ -1730,9 +1696,8 @@ impl App {
 
     pub fn close_picker(&self) {
         self.newv.picker.close();
-        // Back to where it was opened from: the pills, or the prompt.
-        let pill = self.newv.st.borrow().pill;
-        self.new_focus_pills(pill);
+        self.focus_pane(Pane::NewComposer);
+        self.update_status();
     }
 
     fn start_session(self: &Rc<Self>, draft: Draft) {
@@ -1787,7 +1752,7 @@ impl App {
         }
         self.right_stack.set_visible_child_name("chat");
         self.refresh_inbox();
-        self.focus_pane(Pane::Inbox);
+        self.focus_pane(if self.cur_session().is_some() { Pane::Chat } else { Pane::Inbox });
     }
 
     // ----- layout -----
@@ -2021,7 +1986,7 @@ impl App {
                 } else if inside(self.newv.composer.view.upcast_ref()) {
                     Pane::NewComposer
                 } else {
-                    Pane::NewPills
+                    Pane::New
                 }
             }
             View::Session => {
@@ -2052,7 +2017,7 @@ impl App {
                 Some(w) => w.grab_focus(),
                 None => false,
             },
-            Pane::NewPills => self.newv.focus.grab_focus(),
+            Pane::New => self.newv.focus.grab_focus(),
             Pane::NewComposer => self.newv.composer.grab(),
             Pane::Picker => self.newv.picker.entry.grab_focus(),
             Pane::Panel => {
@@ -2109,7 +2074,7 @@ impl App {
             Pane::Hosts => {}
             Pane::Chat | Pane::Composer | Pane::AskInput if !self.panel.is_open() => {}
             Pane::Inbox => self.inbox_split.nudge(wider),
-            Pane::NewPills | Pane::NewComposer | Pane::Picker => self.inbox_split.nudge(!wider),
+            Pane::New | Pane::NewComposer | Pane::Picker => self.inbox_split.nudge(!wider),
             Pane::Chat | Pane::Composer | Pane::AskInput => self.panel_split.nudge(!wider),
             Pane::Panel => self.panel_split.nudge(wider),
         }
@@ -2118,11 +2083,12 @@ impl App {
     fn mark_focused_pane(&self, pane: Pane) {
         let panel = self.panel.widget();
         self.chat.composer.set_active(pane == Pane::Composer);
+        self.newv.composer.show_setting_keys(pane == Pane::New);
         // One at a time: the pane, or within it the box being typed in.
         let frames: [(&gtk::Widget, bool); 7] = [
             (self.inbox.root.upcast_ref(), pane == Pane::Inbox),
             (self.chat_col.upcast_ref(), pane == Pane::Chat),
-            (self.newv.root.upcast_ref(), matches!(pane, Pane::NewPills | Pane::Picker)),
+            (self.newv.root.upcast_ref(), matches!(pane, Pane::New | Pane::Picker)),
             (&panel, pane == Pane::Panel),
             (self.chat.composer.root.upcast_ref(), pane == Pane::Composer),
             (self.newv.composer.root.upcast_ref(), pane == Pane::NewComposer),
@@ -2182,9 +2148,9 @@ impl App {
             Pane::Chat => "chat".into(),
             Pane::Composer => "composer".into(),
             Pane::AskInput => "answer".into(),
-            Pane::NewPills => "new \u{b7} pills".into(),
-            Pane::NewComposer => "new \u{b7} composer".into(),
-            Pane::Picker => "new \u{b7} picker".into(),
+            Pane::New => "new session".into(),
+            Pane::NewComposer => "new session \u{b7} composer".into(),
+            Pane::Picker => "new session \u{b7} picker".into(),
             Pane::Panel => match self.panel.active_label() {
                 Some(tab) => format!("panel \u{b7} {}", tab.to_lowercase()),
                 None => "panel".into(),
@@ -2230,20 +2196,20 @@ impl App {
                 KEYS,
             ],
             Pane::Composer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "chat")],
-            Pane::NewComposer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "pills")],
-            Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["composer.pills"], "pills"), NORMAL],
+            Pane::NewComposer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "start"), Bind(&["mode.normal"], "settings")],
+            Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["keys.release"], "settings"), NORMAL],
             Pane::Composer => match (self.session_running(), self.enter_while_running.get()) {
                 (false, _) => &[Bind(SEND, "send"), NEWLINE, NORMAL],
                 (true, MidRun::Steer) => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, NORMAL],
                 (true, MidRun::FollowUp) => &[Bind(SEND, "follow-up"), Bind(SEND_OTHER, "steer"), NEWLINE, NORMAL],
             },
             Pane::AskInput => &[Bind(&["ask.send_line"], "send"), Bind(&["mode.normal"], "back")],
-            Pane::NewPills => &[
-                Bind(&["mode.full", "mode.plain", "mode.bare"], "mode"),
-                Bind(&["pill.open"], "open pill"),
+            Pane::New => &[
                 Bind(&["new.folder"], "folder"),
-                Bind(&["pill.next"], "next"),
-                Bind(&["view.back"], "composer"),
+                Bind(&["new.branch"], "branch"),
+                Bind(&["new.mode"], "mode"),
+                Bind(&["composer.focus"], "write"),
+                Bind(&["view.back"], "leave"),
             ],
             Pane::Picker => PICKER,
             Pane::Panel => self.panel.hints(),

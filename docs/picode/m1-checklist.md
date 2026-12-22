@@ -32,7 +32,7 @@ Run `picode`. Tick each as you go; the number is the spec's acceptance item.
 - [x] 1 Host list shows "This machine" with need-you and running counts; Enter opens it, Space h comes back.
 - [x] 2 Your recent pi TUI sessions are in the inbox as resolved; start something in the TUI and watch it appear within a second.
 - [x] 2 j/k, ] / [ (next needs-you), Enter, r (resolve), x (archive), u (unread), J/K (next session in place).
-- [x] 4 Space n: Tab into the pills, Enter for the folder picker, pick a repo, 1 for Full, type a task, Enter. Check the pills lock.
+- [ ] 4 Space n, type a task, Enter: it starts in the folder you came from. Ctrl-\ then f, b, m change folder, branch and mode.
 - [x] 4 Another session on a different branch: it lands in `~/.picode/worktrees/<repo>/...`, your checkout untouched (`git -C <repo> status`).
 - [ ] 4 A Bare question (3): no tools, gone from the inbox after a daemon restart.
 - [ ] 3 Streaming reply, tool calls one line each (Enter expands); Esc during a run asks, then aborts.

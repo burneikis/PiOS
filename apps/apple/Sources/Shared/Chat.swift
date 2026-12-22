@@ -267,6 +267,8 @@ struct AskCard: View {
 
 // MARK: new session
 
+/// A session that hasn't started: an empty page and a prompt, with one quiet
+/// line for what it will start with.
 struct NewSessionView: View {
     @ObservedObject var conn: HostConn
     @EnvironmentObject var model: AppModel
@@ -275,32 +277,27 @@ struct NewSessionView: View {
 
     var body: some View {
         let n = model.newSession ?? NewSession()
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("New session").font(Fonts.ui(18, .semibold))
-                HStack(spacing: 10) {
-                    ModeCard(mode: .full, title: "Full", flags: "-e picode-harness", detail: "pi with the picode harness extension", key: "1")
-                    ModeCard(mode: .plain, title: "Plain", flags: "no flags", detail: "exactly what the pi TUI does", key: "2")
-                    ModeCard(mode: .bare, title: "Bare", flags: "--no-tools --no-skills ...", detail: "no tools, no context, no session file", key: "3")
+        let branch = conn.rows.first { $0.cwd == n.cwd }?.branch ?? "current branch"
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 7) {
+                    setting(n.cwd.isEmpty ? "Choose folder" : base(n.cwd), "new.folder")
+                    Text("·").foregroundStyle(p.muted)
+                    setting(n.worktree ? "new worktree" : branch, "new.branch")
+                    Text("·").foregroundStyle(p.muted)
+                    setting(modeName(n.mode), "new.mode")
                 }
-                HStack(spacing: 8) {
-                    Pill(action: { model.picker = .folder }) { Text(n.cwd.isEmpty ? "Choose folder" : n.cwd) }
-                        .accessibilityIdentifier("pill-folder")
-                    Pill(action: { model.newSession?.newBranch.toggle() }) { Text(n.newBranch ? "new branch" : "current branch") }
-                    Pill(action: { model.newSession?.worktree.toggle() }) { Text(n.worktree ? "worktree" : "in place") }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField("What should pi do?", text: Binding(get: { model.newSession?.prompt ?? "" },
-                                                                  set: { model.newSession?.prompt = $0 }), axis: .vertical)
-                        .textFieldStyle(.plain).font(Fonts.ui(13.5)).lineLimit(3...8)
-                        .focused($focused).submitLabel(.send).onSubmit { model.send() }
-                        .accessibilityIdentifier("new-prompt")
-                    HStack { Spacer(); Text("Enter start").font(Fonts.ui(11.5)).foregroundStyle(p.muted) }
-                }
-                .padding(12).card(p, selected: model.pane == .composer)
+                TextField("What should pi do?", text: Binding(get: { model.newSession?.prompt ?? "" },
+                                                              set: { model.newSession?.prompt = $0 }), axis: .vertical)
+                    .textFieldStyle(.plain).font(Fonts.ui(13.5)).lineLimit(3...8)
+                    .focused($focused).submitLabel(.send).onSubmit { model.send() }
+                    .accessibilityIdentifier("new-prompt")
             }
-            .padding(24).frame(maxWidth: 680, alignment: .leading)
+            .padding(12).card(p, selected: model.pane == .composer)
+            .padding(.horizontal, 20).padding(.bottom, 14)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: model.pane) { _, v in focused = v == .composer }
         .onChange(of: focused) { _, f in if f { model.pane = .composer } }
         .onAppear { focused = model.pane == .composer }
@@ -310,29 +307,21 @@ struct NewSessionView: View {
                 .environmentObject(model)
         }
     }
+
+    /// Its key shows while it works, which is while it isn't text.
+    private func setting(_ text: String, _ action: String) -> some View {
+        Button { _ = model.perform(action) } label: {
+            HStack(spacing: 5) {
+                if model.pane == .chat { KeyCap(text: model.key(.new, action)) }
+                Text(text).font(Fonts.ui(12)).foregroundStyle(p.muted).lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityIdentifier(action)
+    }
 }
 
 struct PickerItem: Identifiable { let kind: PickerKind; var id: String { "folder" } }
-
-struct ModeCard: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.picode) var p
-    let mode: SessionMode, title: String, flags: String, detail: String, key: String
-    var body: some View {
-        let on = model.newSession?.mode == mode
-        Button { model.newSession?.mode = mode } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack { Text(title).font(Fonts.ui(14, .semibold)); Spacer(); KeyCap(text: key) }
-                Text(flags).font(Fonts.mono(11)).foregroundStyle(p.accent).lineLimit(1)
-                Text(detail).font(Fonts.ui(12)).foregroundStyle(p.muted).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .padding(12).frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-            .card(p, selected: on).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("mode-\(title)")
-    }
-}
 
 /// Folders the host already uses, filtered as you type; a typed path works too.
 struct FolderPicker: View {
@@ -367,5 +356,6 @@ struct FolderPicker: View {
         guard !path.isEmpty else { return }
         model.newSession?.cwd = path
         model.picker = nil
+        model.pane = .composer
     }
 }

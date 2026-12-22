@@ -16,7 +16,7 @@ use picode_core::keymap::{seq_label, Context, Focus, Key, Keymap, Mode, Outcome,
 use picode_protocol::SessionMode;
 
 use crate::app::{App, Pane, View};
-use crate::ui::composer::{Composer, Escape, SendKey};
+use crate::ui::composer::{Composer, Escape, PillKind, SendKey};
 use crate::ui::scroll::SmoothScroll;
 
 pub fn install(app: &Rc<App>) {
@@ -168,7 +168,7 @@ pub fn focus_for(app: &App, pane: Pane) -> Focus {
         Pane::Hosts => contexts.push(Context::Hosts),
         Pane::Inbox => contexts.push(Context::Inbox),
         Pane::Chat => contexts.push(Context::Chat),
-        Pane::NewPills => contexts.push(Context::New),
+        Pane::New => contexts.push(Context::New),
         Pane::Composer => contexts.push(Context::Composer),
         Pane::NewComposer => contexts.extend([Context::NewComposer, Context::Composer]),
         Pane::AskInput => contexts.push(Context::AskInput),
@@ -288,7 +288,7 @@ impl App {
     fn stop_typing(&self, pane: Pane) -> bool {
         match pane {
             Pane::Picker => self.close_picker(),
-            Pane::NewComposer => self.new_focus_pills(Some(0)),
+            Pane::NewComposer => self.focus_pane(Pane::New),
             Pane::AskInput | Pane::Composer => self.focus_pane(Pane::Chat),
             _ => return false,
         }
@@ -357,13 +357,9 @@ impl App {
                 true
             }
             "session.new" => {
-                self.open_new();
-                true
-            }
-            "session.new_here" => {
                 // Already writing one: starting over would lose what is typed.
                 if view != View::New || pane == Pane::Inbox {
-                    self.open_new_here(pane == Pane::Inbox);
+                    self.open_new(pane == Pane::Inbox);
                 }
                 true
             }
@@ -417,11 +413,7 @@ impl App {
                 true
             }
             "view.back" => {
-                if pane == Pane::NewPills {
-                    self.new_focus_pills(None);
-                } else {
-                    self.close_view();
-                }
+                self.close_view();
                 true
             }
             "hints.toggle" => {
@@ -499,7 +491,9 @@ impl App {
                 true
             }
             "composer.focus" => {
-                if self.cur_session().is_some() {
+                if view == View::New {
+                    self.focus_pane(Pane::NewComposer);
+                } else if self.cur_session().is_some() {
                     self.focus_pane(Pane::Composer);
                 }
                 true
@@ -540,13 +534,6 @@ impl App {
             "composer.send" => self.composer_in(pane).is_some_and(|c| c.send(SendKey::Enter)),
             "composer.send_other" => self.composer_in(pane).is_some_and(|c| c.send(SendKey::AltEnter)),
             "composer.newline" => self.composer_in(pane).is_some_and(|c| c.new_line()),
-            "composer.pills" => {
-                let at_start = self.composer_in(pane).is_some_and(|c| c.view.buffer().cursor_position() == 0);
-                if at_start {
-                    self.new_focus_pills(Some(0));
-                }
-                at_start
-            }
             a if a.starts_with("picker.") => self.picker_action(a, pane),
             "mode.full" | "mode.plain" | "mode.bare" => {
                 if view == View::New {
@@ -555,19 +542,18 @@ impl App {
                         "mode.plain" => SessionMode::Plain,
                         _ => SessionMode::Bare,
                     });
+                    self.focus_pane(Pane::NewComposer);
                 }
                 true
             }
-            "new.folder" => {
-                self.open_folder_picker();
-                true
-            }
-            "pill.open" => {
-                self.open_pill();
-                true
-            }
-            "pill.next" | "pill.prev" => {
-                self.new_pill_move(if action == "pill.next" { 1 } else { -1 });
+            "new.folder" | "new.branch" | "new.mode" => {
+                if view == View::New {
+                    self.open_new_picker(match action {
+                        "new.folder" => PillKind::Folder,
+                        "new.branch" => PillKind::Branch,
+                        _ => PillKind::Mode,
+                    });
+                }
                 true
             }
             "ask.submit" => {
@@ -669,7 +655,7 @@ impl App {
         let has_session = view == View::Session && self.cur_session().is_some();
         let target = match (dir, pane) {
             ("left", Pane::Panel) => Some(Pane::Chat),
-            ("left", Pane::Chat | Pane::Composer | Pane::AskInput | Pane::NewPills | Pane::NewComposer | Pane::Picker) => Some(Pane::Inbox),
+            ("left", Pane::Chat | Pane::Composer | Pane::AskInput | Pane::New | Pane::NewComposer | Pane::Picker) => Some(Pane::Inbox),
             ("right", Pane::Inbox) => Some(match view {
                 View::New => Pane::NewComposer,
                 _ if has_session => Pane::Chat,
@@ -677,19 +663,13 @@ impl App {
             }),
             ("right", Pane::Chat | Pane::Composer | Pane::AskInput) if has_session && self.panel.is_open() => Some(Pane::Panel),
             ("down", Pane::Chat) => Some(Pane::Composer),
-            ("down", Pane::NewPills) => Some(Pane::NewComposer),
+            ("down", Pane::New) => Some(Pane::NewComposer),
             ("up", Pane::Composer | Pane::AskInput) => Some(Pane::Chat),
-            ("up", Pane::NewComposer) => Some(Pane::NewPills),
+            ("up", Pane::NewComposer) => Some(Pane::New),
             _ => None,
         };
-        match target {
-            Some(Pane::NewPills) => self.new_focus_pills(Some(0)),
-            Some(Pane::NewComposer) => self.new_focus_pills(None),
-            Some(p) => self.focus_pane(p),
-            None => {}
-        }
-        if view == View::New {
-            self.newv.refresh();
+        if let Some(p) = target {
+            self.focus_pane(p);
         }
     }
 }

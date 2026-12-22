@@ -23,7 +23,7 @@
 # Out of whatever is being typed in.
 "Ctrl-\\" = "keys.release"
 "Space n" = "session.new"
-"Ctrl-Shift-n" = "session.new_here"
+"Ctrl-Shift-n" = "session.new"
 "Ctrl-w" = "panel.close_tab"
 "Space m" = "session.mode"
 "Space h" = "hosts.show"
@@ -95,22 +95,20 @@
 "Escape" = "mode.normal"
 "Alt-Up" = "queue.edit"
 
-# New-session prompt with the pills focused.
+# A session not started yet, out of its prompt: what it starts with.
 [new]
+"f" = "new.folder"
+"b" = "new.branch"
+"m" = "new.mode"
 "1" = "mode.full"
 "2" = "mode.plain"
 "3" = "mode.bare"
-"Tab" = "pill.next"
-"Shift-Tab" = "pill.prev"
-"Right" = "pill.next"
-"Left" = "pill.prev"
-"Enter" = "pill.open"
-"Ctrl-o" = "new.folder"
+"i" = "composer.focus"
+"Enter" = "composer.focus"
 "Escape" = "view.back"
 
 [new.composer]
 "Ctrl-o" = "new.folder"
-"Tab" = "composer.pills"
 
 [ask]
 "y" = "ask.yes"

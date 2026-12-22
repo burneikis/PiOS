@@ -20,11 +20,8 @@ enum Screen: Equatable { case hosts, host(String) }
 struct NewSession {
     var mode: SessionMode = .full
     var cwd = ""
-    var newBranch = false
     var worktree = false
     var prompt = ""
-    var pill: Int? = nil
-    var picking = false
 }
 
 struct ConfirmRequest: Identifiable {
@@ -201,14 +198,25 @@ final class AppModel: ObservableObject {
 
     var panel: PanelModel? { selected.flatMap { panels[$0] } }
 
-    func startNew(cwd: String? = nil) {
+    /// In the folder of the session one comes from: the open one, else the one under the cursor.
+    func startNew() {
         guard let c = conn else { return }
         var n = NewSession()
-        n.cwd = cwd ?? c.rows.first?.cwd ?? ""
+        n.cwd = c.rows.first { $0.id == selected ?? cursor }?.cwd ?? c.rows.first?.cwd ?? ""
         if let s = selected { c.close(s) }
         selected = nil
         newSession = n
         pane = .composer
+    }
+
+    func cycleMode() {
+        guard let m = newSession?.mode else { return }
+        newSession?.mode = m == .full ? .plain : (m == .plain ? .bare : .full)
+    }
+
+    /// The first key bound to an action, for the few places that name one.
+    func key(_ context: KeyContext, _ action: String) -> String {
+        resolver.bindsFor(context: context).first { $0.action == action }?.keys ?? ""
     }
 
     func create() {
@@ -317,10 +325,6 @@ final class AppModel: ObservableObject {
             return true
         }
         if askTyping && ev.key.name == "Escape" { askTyping = false; return true }
-        if newSession != nil, pane == .chat, !ev.inTextInput, ev.key.name == "i" {
-            pane = .composer
-            return true
-        }
         switch resolver.feed(key: ev.key, focus: Focus(contexts: contexts(), mode: mode)) {
         case .action(let a):
             return perform(a)
@@ -366,10 +370,12 @@ final class AppModel: ObservableObject {
         case "session.prev": stepAndOpen(-1)
         case "tab.next": panel?.nextTab(1)
         case "tab.prev": panel?.nextTab(-1)
-        case "session.new": startNew()
-        case "session.new_here": if newSession == nil { startNew(cwd: conn?.rows.first { $0.id == selected ?? cursor }?.cwd) }
-        case "session.mode":
-            if newSession != nil { newSession?.mode = newSession!.mode == .full ? .plain : (newSession!.mode == .plain ? .bare : .full) }
+        // Already writing one: starting over would lose what is typed.
+        case "session.new": if newSession == nil { startNew() }
+        case "session.mode": cycleMode()
+        case "new.folder": if newSession != nil { picker = .folder }
+        case "new.branch": newSession?.worktree.toggle(); pane = .composer
+        case "new.mode": cycleMode(); pane = .composer
         case "hosts.show": showHosts()
         case "panel.git": showPanel("git")
         case "panel.terminal": showPanel("terminal")
@@ -411,10 +417,9 @@ final class AppModel: ObservableObject {
         case "keys.release" where askTyping: askTyping = false
         case "keys.release" where pane == .composer: pane = .chat
         case "keys.release" where typing: panel?.git.committing = false; panel?.browser.addressFocus = false
-        case "mode.full": newSession?.mode = .full
-        case "mode.plain": newSession?.mode = .plain
-        case "mode.bare": newSession?.mode = .bare
-        case "pill.open": if newSession != nil { picker = .folder }
+        case "mode.full": newSession?.mode = .full; pane = .composer
+        case "mode.plain": newSession?.mode = .plain; pane = .composer
+        case "mode.bare": newSession?.mode = .bare; pane = .composer
         case "ask.yes", "ask.no":
             if let r = pendingAsk {
                 if r.method == "confirm" { answer(r, .confirmed(yes: a == "ask.yes")) }

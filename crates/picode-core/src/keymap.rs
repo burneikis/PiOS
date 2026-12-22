@@ -131,8 +131,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("tab.prev", "previous tab"),
     ("tab.next", "next tab"),
     ("session.new", "new session"),
-    ("new.folder", "find a folder"),
-    ("session.new_here", "new session in this folder"),
+    ("new.folder", "folder"),
+    ("new.branch", "branch"),
+    ("new.mode", "mode"),
     ("session.mode", "change mode"),
     ("hosts.show", "host list"),
     ("panel.git", "git panel"),
@@ -177,7 +178,6 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("composer.send", "send"),
     ("composer.send_other", "send the other way while a run is on"),
     ("composer.newline", "new line"),
-    ("composer.pills", "to the pills, from the start of the text"),
     ("picker.next", "next choice"),
     ("picker.prev", "previous choice"),
     ("picker.pick", "pick"),
@@ -202,9 +202,6 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("mode.full", "full mode"),
     ("mode.plain", "plain mode"),
     ("mode.bare", "bare mode"),
-    ("pill.open", "open pill"),
-    ("pill.next", "next pill"),
-    ("pill.prev", "previous pill"),
     ("ask.yes", "yes"),
     ("ask.no", "no"),
     ("ask.pick_1", "option 1"),
@@ -265,7 +262,7 @@ const ESCAPE_ACTIONS: &[&str] = &[
 
 /// Actions that work there too, but only on a chord: their plain keys are text.
 const CHORD_ESCAPE_ACTIONS: &[&str] =
-    &["session.next", "session.prev", "session.new_here", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
+    &["session.next", "session.prev", "session.new", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
 
 fn reaches_past_typing((seq, action): &Bind) -> bool {
     let is_chord = seq.first().is_some_and(|k| k.ctrl || k.alt || k.super_);
@@ -947,12 +944,12 @@ mod tests {
             let f = focus(&[ctx, Context::Global], mode);
             let expected = if closes { act("panel.close_tab") } else { Outcome::Unhandled };
             assert_eq!(ks.feed(k("Ctrl-w"), &f), expected, "{ctx:?} {mode:?}");
-            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new_here"), "{ctx:?} {mode:?}");
+            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new"), "{ctx:?} {mode:?}");
         }
         for ctx in [Context::Composer, Context::AskInput, Context::PanelGitCommit] {
             let f = focus(&[ctx, Context::Global], Mode::Insert);
             assert_eq!(ks.feed(k("Ctrl-w"), &f), act("text.delete_word"), "{ctx:?}");
-            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new_here"), "{ctx:?}");
+            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new"), "{ctx:?}");
         }
     }
 
@@ -1034,7 +1031,8 @@ mod tests {
         assert_eq!(hint(&term, &["tab.prev", "tab.next"]).as_deref(), Some("Alt-h l"));
         assert_eq!(hint(&term, &["focus.left"]), None);
         // Space stages there, so the leader is out of reach.
-        assert_eq!(hint(&git, &["session.new"]), None);
+        assert_eq!(hint(&git, &["session.mode"]), None);
+        assert_eq!(hint(&git, &["session.new"]).as_deref(), Some("Ctrl-N"));
         assert_eq!(hint(&git, &["git.status", "git.files", "git.branches", "git.commits", "git.stash"]).as_deref(), Some("1-5"));
         assert_eq!(hint(&git, &["git.next_hunk", "git.prev_hunk"]).as_deref(), Some("]g [g"));
         // The ask took Escape.
@@ -1118,6 +1116,7 @@ a = "session.new"
         has(Context::Chat, "Ctrl-d", "list.half_down");
         has(Context::Chat, "Ctrl-u", "list.half_up");
         has(Context::New, "3", "mode.bare");
+        has(Context::New, "f", "new.folder");
         has(Context::Ask, "9", "ask.pick_9");
         has(Context::Ask, "Escape", "ask.later");
         has(Context::PanelGit, "P", "git.push");

@@ -34,9 +34,9 @@ Screens match the Linux app (docs/picode/linux-app.md):
   markdown), code blocks, one-line tool rows, notices. History comes from `Client.blocks`;
   streaming re-reads only from the first changed index, coalesced to one update per 16 ms.
 - **Composer** with pills (folder, branch, mode, locked after the first prompt) and the model.
-- **New session**: three mode cards (Full `-e picode-harness`, Plain no flags, Bare `--no-tools
-  --no-skills --no-extensions --no-context-files --no-session`; the flags are the core's, the cards
-  only name them), folder picker, new-branch and worktree pills. Keys `1 2 3`, `Enter` opens the picker.
+- **New session**: an empty page and a prompt, with one line for folder, branch and mode. Out of the
+  prompt (`Ctrl-\`), `f` opens the folder picker, `b` switches to a new worktree and back, `m` goes
+  through the modes.
 - **Ask card**: `y n 1-9 i Esc`; multi-select with Submit; an ask answered elsewhere disappears
   (`UiClosed`).
 - **Panel**: terminal (core grid), git tab (lazygit keys `1-5 j k Enter Space a c p P d ]g [g gm`

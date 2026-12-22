@@ -25,7 +25,6 @@ pub enum Escape {
     Leave,
 }
 
-/// In the order the new-session row has them.
 #[derive(Clone, Copy, PartialEq)]
 pub enum PillKind {
     Folder,
@@ -40,6 +39,16 @@ pub struct PillSpec {
     pub text: String,
     pub locked: bool,
     pub note: Option<PillNote>,
+}
+
+/// Part of the line that says what a new session starts with.
+#[derive(Clone, PartialEq)]
+pub struct Setting {
+    pub kind: PillKind,
+    pub text: String,
+    pub tooltip: String,
+    /// Changes it, once out of the prompt.
+    pub key: String,
 }
 
 /// What follows a pill's text: small, the alert in a colour of its own.
@@ -91,6 +100,7 @@ pub struct Composer {
     pills: gtk::Box,
     pub context: gtk::Box,
     shown_pills: RefCell<Vec<PillSpec>>,
+    shown_settings: RefCell<Vec<Setting>>,
     /// Locked pills only tell, so they show while one writes.
     is_active: Cell<bool>,
     on_pill: PillCb,
@@ -194,7 +204,7 @@ impl Composer {
         let vim_keys = gtk::EventControllerKey::new();
         vim_keys.set_im_context(Some(&vim));
         view.add_controller(vim_keys.clone());
-        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, context, shown_pills: RefCell::default(), is_active: Cell::new(false), on_pill: Rc::default(), on_send, attachments, completions };
+        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, context, shown_pills: RefCell::default(), shown_settings: RefCell::default(), is_active: Cell::new(false), on_pill: Rc::default(), on_send, attachments, completions };
         composer.start_typing();
         composer
     }
@@ -329,6 +339,52 @@ impl Composer {
         self.show_locked_pills();
     }
 
+    /// The quiet kind of pills: `picode · main · Full`.
+    pub fn set_settings(&self, settings: &[Setting]) {
+        if *self.shown_settings.borrow() == settings {
+            return;
+        }
+        *self.shown_settings.borrow_mut() = settings.to_vec();
+        while let Some(c) = self.pills.first_child() {
+            self.pills.remove(&c);
+        }
+        for (n, s) in settings.iter().enumerate() {
+            if n > 0 {
+                self.pills.append(&label("\u{b7}", &["muted"]));
+            }
+            let part = hbox(5);
+            part.add_css_class("setting");
+            part.set_tooltip_text(Some(&s.tooltip));
+            let key = super::kbd(&s.key);
+            key.set_visible(false);
+            part.append(&key);
+            let text = label(&s.text, &[]);
+            text.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            part.append(&text);
+            let (cb, kind) = (self.on_pill.clone(), s.kind);
+            on_click(&part, move || {
+                let f = cb.borrow().clone();
+                if let Some(f) = f {
+                    f(kind);
+                }
+            });
+            self.pills.append(&part);
+        }
+        self.show_setting_keys(self.is_active.get());
+    }
+
+    /// The keys work only while they aren't text.
+    pub fn show_setting_keys(&self, on: bool) {
+        self.is_active.set(on);
+        let mut next = self.pills.first_child();
+        while let Some(part) = next {
+            if let Some(key) = part.first_child().filter(|k| k.has_css_class("kbd")) {
+                key.set_visible(on);
+            }
+            next = part.next_sibling();
+        }
+    }
+
     pub fn set_active(&self, is_active: bool) {
         if self.is_active.replace(is_active) != is_active {
             self.show_locked_pills();
@@ -341,21 +397,6 @@ impl Composer {
             let Some(pill) = next else { return };
             pill.set_visible(!spec.locked || self.is_active.get());
             next = pill.next_sibling();
-        }
-    }
-
-    /// Highlights one pill (the new-session pill row has its own focus).
-    pub fn focus_pill(&self, idx: Option<usize>) {
-        let mut i = 0;
-        let mut w = self.pills.first_child();
-        while let Some(p) = w {
-            if Some(i) == idx {
-                p.add_css_class("focused");
-            } else {
-                p.remove_css_class("focused");
-            }
-            i += 1;
-            w = p.next_sibling();
         }
     }
 
