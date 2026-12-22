@@ -234,6 +234,93 @@ body{margin:0}
   </div>
 </sc-if>
 
+<!-- Several questions, one per screen -->
+<sc-if value="{{ sBatch }}" hint-placeholder-val="{{ false }}">
+  <div style="flex: none; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 13px; color: var(--muted); text-align: center">Sort inbox by what needs me · {{ pbDraft }}</div>
+    <ol aria-label="Questions" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px">
+      <sc-for list="{{ pbSteps }}" as="st" hint-placeholder-count="4">
+        <li aria-current="{{ st.cur }}" aria-label="{{ st.label }}" style="height: 4px; border-radius: 2px; background: {{ st.bar }}"></li>
+      </sc-for>
+    </ol>
+  </div>
+
+  <sc-if value="{{ pbIsQ }}" hint-placeholder-val="{{ true }}">
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 13px; font-weight: 600; color: var(--needs)">{{ pbQNum }}</div>
+        <div style="font-size: 21px; font-weight: 600; line-height: 1.3">{{ pbQText }}</div>
+      </div>
+      <div role="radiogroup" style="display: flex; flex-direction: column; border-radius: 12px; background: var(--surface); overflow: hidden">
+        <sc-for list="{{ pbOpts }}" as="o" hint-placeholder-count="3">
+          <div style="border-bottom: 1px solid var(--raised)">
+            <button type="button" role="radio" aria-checked="{{ o.checked }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 14px; border: 0; background: {{ o.bg }}; color: var(--text); font: inherit; text-align: left; cursor: pointer">
+              <span style="flex: 1; display: flex; flex-direction: column"><span>{{ o.label }}</span><span style="font-size: 13px; color: var(--muted)">{{ o.note }}</span></span>
+              <span style="flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid {{ o.ring }}; background: {{ o.fill }}; display: flex; align-items: center; justify-content: center"><sc-if value="{{ o.isChecked }}" hint-placeholder-val="{{ false }}"><svg width="11" height="9" viewBox="0 0 11 9" aria-hidden="true"><path d="m1 4.5 3 3L10 1" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="stroke: var(--bg)"></path></svg></sc-if></span>
+            </button>
+            <sc-if value="{{ o.isChecked }}" hint-placeholder-val="{{ false }}">
+              <button type="button" style="display: block; margin: -6px 0 0; padding: 0 14px 12px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer">+ Add a note</button>
+            </sc-if>
+          </div>
+        </sc-for>
+        <sc-if value="{{ pbOtherClosed }}" hint-placeholder-val="{{ true }}">
+          <button type="button" style="display: flex; align-items: center; min-height: 54px; padding: 0 14px; border: 0; background: transparent; color: var(--text2); font: inherit; text-align: left; cursor: pointer">Other… type your own answer</button>
+        </sc-if>
+        <sc-if value="{{ pbOtherOpen }}" hint-placeholder-val="{{ false }}">
+          <label style="display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--needs); border-radius: 0 0 12px 12px">
+            <span style="font-size: 13px; font-weight: 600; color: var(--needs)">Other</span>
+            <span style="font-size: 16px; line-height: 1.4">{{ pbOtherText }}<span style="display: inline-block; width: 2px; height: 19px; margin-left: 1px; vertical-align: -4px; background: var(--accent)"></span></span>
+          </label>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ pbIsReview }}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 21px; font-weight: 600">Check your answers</div>
+      <div style="display: flex; flex-direction: column; border-radius: 12px; background: var(--surface); overflow: hidden">
+        <sc-for list="{{ pbReview }}" as="r" hint-placeholder-count="3">
+          <div style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-bottom: 1px solid var(--raised)">
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 13px; color: var(--muted)">{{ r.q }}</span><span style="font-size: 16px">{{ r.a }}</span></span>
+            <button type="button" style="flex: none; min-width: 44px; height: 32px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 15px; cursor: pointer">Edit</button>
+          </div>
+        </sc-for>
+      </div>
+      <p style="margin: 0 4px; font-size: 13px; color: var(--text2)">You started these on your desktop. Answers sync as you go, so you can finish on either device.</p>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ pbFooter }}" hint-placeholder-val="{{ true }}">
+    <div style="flex: none; padding: 10px 16px 34px; display: flex; flex-direction: column; gap: 6px">
+      <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px">
+        <button type="button" style="height: 50px; border-radius: 12px; border: 1px solid var(--line2); background: transparent; color: {{ pbBackColor }}; font: inherit; font-weight: 500; cursor: pointer">Back</button>
+        <button type="button" style="height: 50px; border-radius: 12px; border: 0; background: var(--needs); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer">{{ pbMain }}</button>
+      </div>
+      <sc-if value="{{ pbIsQ }}" hint-placeholder-val="{{ true }}">
+        <button type="button" style="height: 36px; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 15px; cursor: pointer">Skip this question</button>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ pbOtherOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="flex: none; display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px; border-top: 1px solid var(--line); background: var(--side)">
+      <button type="button" style="height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 15px; cursor: pointer">‹ Back</button>
+      <span style="flex: 1; text-align: center; font-size: 13px; color: var(--muted)">2 of 3 · saves as you type</span>
+      <button type="button" style="height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Next ›</button>
+    </div>
+    <div aria-hidden="true" style="flex: none; display: flex; flex-direction: column; gap: 11px; padding: 8px 3px 30px; background: var(--panel)">
+      <sc-for list="{{ kbRows }}" as="row" hint-placeholder-count="4">
+        <div style="display: flex; justify-content: center; gap: 6px; padding: 0 {{ row.pad }}">
+          <sc-for list="{{ row.keys }}" as="k" hint-placeholder-count="10">
+            <span style="flex: {{ k.flex }}; height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 5px; background: {{ k.bg }}; color: var(--text); font-size: {{ k.size }}; box-shadow: 0 1px 0 var(--bg)">{{ k.t }}</span>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+</sc-if>
+
 <!-- Composer for session screens -->
 <sc-if value="{{ sChat }}" hint-placeholder-val="{{ false }}">
   <div style="flex: none; padding: 8px 0 30px; border-top: 1px solid var(--raised); background: var(--bg); display: flex; flex-direction: column; gap: 8px">
@@ -270,7 +357,7 @@ body{margin:0}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"enum","options":["hosts","inbox","session","ask","sub","new","git","terminal","editor","browser","automations","settings","whichkey"],"default":"inbox"},"theme":{"editor":"enum","options":["minimal","nord","tokyo-storm"],"default":"minimal"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"askStep":{"editor":"enum","options":["q1","other","review"],"default":"q1"},"screen":{"editor":"enum","options":["hosts","inbox","session","ask","batch","sub","new","git","terminal","editor","browser","automations","settings","whichkey"],"default":"inbox"},"theme":{"editor":"enum","options":["minimal","nord","tokyo-storm"],"default":"minimal"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     const THEMES = {"minimal": {"bg": "#0B0B0B", "term-bg": "#080808", "panel": "#0E0E0E", "side": "#111111", "surface": "#161616", "raised": "#1E1E1E", "line": "#262626", "line2": "#333333", "text": "#EDEDED", "code": "#D4D4D4", "text2": "#B0B0B0", "muted": "#8C8C8C", "gutter": "#5C5C5C", "accent": "#FFFFFF", "needs": "#FFFFFF", "ok": "#D4D4D4", "danger": "#9E9E9E", "sel": "#1C1C1C", "visual": "#333333", "cursorline": "#141414", "accent-soft": "#1A1A1A", "needs-soft": "#171717", "needs-line": "#5C5C5C", "add-bg": "#1C1C1C", "del-bg": "#121212", "kw": "#FFFFFF", "type": "#C8C8C8", "num": "#BDBDBD"}, "nord": {"bg": "#2E3440", "term-bg": "#2E3440", "panel": "#2E3440", "side": "#2E3440", "surface": "#3B4252", "raised": "#434C5E", "line": "#3B4252", "line2": "#4C566A", "text": "#ECEFF4", "code": "#D8DEE9", "text2": "#D8DEE9", "muted": "#A5ABB6", "gutter": "#4C566A", "accent": "#88C0D0", "needs": "#EBCB8B", "ok": "#A3BE8C", "danger": "#BF616A", "sel": "#3B4252", "visual": "#4C566A", "cursorline": "#3B4252", "accent-soft": "#3B4252", "needs-soft": "#3B4252", "needs-line": "#EBCB8B", "add-bg": "#3B4252", "del-bg": "#3B4252", "kw": "#81A1C1", "type": "#8FBCBB", "num": "#B48EAD"}, "tokyo-storm": {"bg": "#24283B", "term-bg": "#24283B", "panel": "#1F2335", "side": "#1F2335", "surface": "#292E42", "raised": "#3B4261", "line": "#292E42", "line2": "#3B4261", "text": "#C0CAF5", "code": "#C0CAF5", "text2": "#A9B1D6", "muted": "#A9B1D6", "gutter": "#3B4261", "accent": "#7AA2F7", "needs": "#FF9E64", "ok": "#9ECE6A", "danger": "#F7768E", "sel": "#292E42", "visual": "#2E3C64", "cursorline": "#292E42", "accent-soft": "#292E42", "needs-soft": "#292E42", "needs-line": "#FF9E64", "add-bg": "#292E42", "del-bg": "#292E42", "kw": "#BB9AF7", "type": "#2AC3DE", "num": "#FF9E64"}};
@@ -282,8 +369,8 @@ class Component extends DCLogic {
     const panelScreens = ['git', 'terminal', 'editor', 'browser'];
     const sChat = chatScreens.includes(sc), sPanel = panelScreens.includes(sc);
     const isSub = sc === 'sub';
-    const titles = { hosts: '', inbox: '', session: 'Sort inbox by what needs me', ask: 'Sort inbox by what needs me', sub: 'Spike: WPE frames', whichkey: 'Sort inbox by what needs me', new: 'New session', git: 'Git', terminal: 'Terminal', editor: 'Editor', browser: 'Browser', automations: '', settings: 'Keys' };
-    const backs = { session: 'Inbox', ask: 'Inbox', sub: 'Inbox', whichkey: 'Inbox', git: 'Chat', terminal: 'Chat', editor: 'Chat', browser: 'Chat', settings: 'Settings' };
+    const titles = { batch: 'pi is asking', hosts: '', inbox: '', session: 'Sort inbox by what needs me', ask: 'Sort inbox by what needs me', sub: 'Spike: WPE frames', whichkey: 'Sort inbox by what needs me', new: 'New session', git: 'Git', terminal: 'Terminal', editor: 'Editor', browser: 'Browser', automations: '', settings: 'Keys' };
+    const backs = { batch: 'Chat', session: 'Inbox', ask: 'Inbox', sub: 'Inbox', whichkey: 'Inbox', git: 'Chat', terminal: 'Chat', editor: 'Chat', browser: 'Chat', settings: 'Settings' };
     const hasAction = sChat || sc === 'new' || sc === 'inbox' || sc === 'automations';
     const actionText = sChat ? 'Panel' : sc === 'new' ? 'Start' : 'New';
     const actionLabel = sChat ? 'Open the panel' : sc === 'new' ? 'Start session' : 'New';
@@ -302,6 +389,28 @@ class Component extends DCLogic {
 
     const toolRows = [{ tool: 'read', arg: 'core/src/inbox.rs', res: '212 l', c: MUTED }, { tool: 'edit', arg: 'core/src/inbox.rs', res: '+38 −6', c: T2 }, { tool: 'bash', arg: 'cargo test inbox', res: '14 ok', c: GREEN }];
     const askOpts = [{ label: 'Last activity', note: 'like other groups', border: ORANGE, bg: 'var(--needs-soft)' }, { label: 'When they started', note: 'stable', border: 'var(--line2)', bg: 'transparent' }, { label: 'Ask me per folder', note: '', border: 'var(--line2)', bg: 'transparent' }];
+    const askStep = this.props.askStep ?? 'q1';
+    const PBQ = [
+      { q: 'Idle sessions: sort by last activity, or by when they started?', opts: [['Last activity', 'matches the other groups'], ['When they started', 'stable order'], ['Ask me per folder', '']] },
+      { q: 'Where should archived sessions go?', opts: [['Hidden, found with is:archived', ''], ['A collapsed group at the bottom', ''], ['Deleted after 30 days', 'can’t undo']] } ];
+    const pbCur = { q1: 0, other: 1, review: 3 }[askStep] ?? 0;
+    const pbDoneN = { q1: 0, other: 1, review: 3 }[askStep] ?? 0;
+    const pbSteps = ['Question 1', 'Question 2', 'Question 3', 'Review'].map((label, i) => ({ label, cur: i === pbCur ? 'step' : 'false', bar: i === pbCur ? 'var(--needs)' : i < pbDoneN ? 'var(--needs-line)' : 'var(--line2)' }));
+    const pbq = PBQ[Math.min(pbCur, 1)];
+    const pbOpts = pbq.opts.map(([label, note], i) => { const on = askStep === 'q1' && i === 0; return { label, note, checked: on ? 'true' : 'false', isChecked: on, ring: on ? ORANGE : 'var(--gutter)', fill: on ? ORANGE : 'transparent', bg: on ? 'var(--needs-soft)' : 'transparent' }; });
+    const KEY = (t, flex, bg, size) => ({ t, flex: flex || '1 1 0', bg: bg || 'var(--line2)', size: size || '20px' });
+    const kbRows = [
+      { pad: '0', keys: 'qwertyuiop'.split('').map(c => KEY(c)) },
+      { pad: '18px', keys: 'asdfghjkl'.split('').map(c => KEY(c)) },
+      { pad: '0', keys: [KEY('⇧', '1.4 1 0', 'var(--raised)', '18px')].concat('zxcvbnm'.split('').map(c => KEY(c)), [KEY('⌫', '1.4 1 0', 'var(--raised)', '18px')]) },
+      { pad: '0', keys: [KEY('123', '1.3 1 0', 'var(--raised)', '15px'), KEY('space', '5 1 0', 'var(--line2)', '15px'), KEY('return', '2 1 0', 'var(--raised)', '15px')] } ];
+    const batchPhone = {
+      sBatch: sc === 'batch', pbIsQ: askStep !== 'review', pbIsReview: askStep === 'review', pbFooter: askStep !== 'other',
+      pbDraft: askStep === 'q1' ? 'draft saves as you go' : 'draft synced with desktop',
+      pbSteps, pbQNum: 'Question ' + (Math.min(pbCur, 1) + 1) + ' of 3 · pick one', pbQText: pbq.q, pbOpts,
+      pbOtherOpen: askStep === 'other', pbOtherClosed: askStep !== 'other', pbOtherText: 'Hidden, but keep pinned sessions in the list',
+      pbReview: [{ q: 'Idle sessions: sort by', a: 'Last activity · note: keep pinned sessions on top' }, { q: 'Archived sessions go', a: 'Other: “Hidden, but keep pinned sessions in the list”' }, { q: 'Icon count shows on', a: 'macOS Dock, iPhone badge' }],
+      pbBackColor: askStep === 'q1' ? 'var(--gutter)' : TXT, pbMain: askStep === 'review' ? 'Submit 3 answers' : 'Next', kbRows };
     const SC = (title, state, line, st) => { const [fill, ring] = dotOf(st); return { title, state, line, fill, ring, stateColor: st === 'need' ? ORANGE : st === 'run' ? BLUE : T2, border: st === 'need' ? 'var(--needs-line)' : 'var(--line)', bg: st === 'need' ? 'var(--needs-soft)' : 'var(--side)' }; };
     const subs = [SC('Build WPE frame source', 'running · 12 tool calls', 'Frames land in shared memory.', 'run'), SC('Upload frames as GPUI textures', 'done · unread', 'Summary ready to merge.', 'unread'), SC('Measure frame cost', 'asking you', 'Wants to run a 60-second benchmark. Allow it?', 'need')];
     const pills = [{ label: 'picode', locked: true, color: T2 }, { label: isSub ? 'wpe' : 'feat/inbox-sort', locked: false, color: TXT }, { label: 'Full', locked: true, color: T2 }, { label: 'Model', locked: false, color: TXT }, { label: '4 skills', locked: true, color: T2 }];
@@ -335,7 +444,7 @@ class Component extends DCLogic {
     const activeTab = sc === 'automations' ? 1 : sc === 'settings' ? 2 : 0;
     const tabs = tabNames.map(([label, badge], i) => ({ label, badge, color: i === activeTab ? TXT : MUTED, bar: i === activeTab ? BLUE : 'transparent', badgeC: ORANGE }));
 
-    return { themeVars, themeName, 
+    return { themeVars, themeName, ...batchPhone,
       hasBack: !!backs[sc], backLabel: backs[sc] || '', hostChip: sc === 'inbox' || sc === 'automations', navTitle: titles[sc] || '', hasAction, actionText, actionLabel,
       sHosts: sc === 'hosts', sInbox: sc === 'inbox', sChat, sNew: sc === 'new', sPanel, sAuto: sc === 'automations', sSettings: sc === 'settings', sWhich: sc === 'whichkey',
       cWork: sc === 'session' || sc === 'whichkey', cAsk: sc === 'ask', cSub: isSub,

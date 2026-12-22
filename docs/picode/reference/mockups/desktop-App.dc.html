@@ -178,6 +178,93 @@ body{margin:0}
           </section>
         </sc-if>
 
+        <sc-if value="{{ chatBatch }}" hint-placeholder-val="{{ false }}">
+          <section aria-label="pi is asking 3 questions" style="display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--needs); border-radius: 10px; background: var(--needs-soft)">
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 12px">
+              <span style="width: 8px; height: 8px; border-radius: 50%; background: var(--needs)"></span>
+              <span style="color: var(--needs); font-weight: 600">pi is asking 3 questions</span>
+              <span style="flex: 1"></span>
+              <span style="color: var(--muted)">{{ bDraft }}</span>
+            </div>
+            <ol aria-label="Questions" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+              <sc-for list="{{ bSteps }}" as="st" hint-placeholder-count="4">
+                <li aria-current="{{ st.cur }}" style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: {{ st.color }}">
+                  <span style="height: 3px; border-radius: 2px; background: {{ st.bar }}"></span>
+                  <span style="display: flex; gap: 5px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: {{ st.weight }}"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px">{{ st.mark }}</span>{{ st.label }}</span>
+                </li>
+              </sc-for>
+            </ol>
+
+            <sc-if value="{{ bIsQ }}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <div style="font-size: 12px; color: var(--muted)">{{ bQNum }}</div>
+                <div style="font-size: 15px; font-weight: 500">{{ bQText }}</div>
+              </div>
+              <div role="{{ bRole }}" style="display: flex; flex-direction: column; gap: 6px">
+                <sc-for list="{{ bOpts }}" as="o" hint-placeholder-count="3">
+                  <div style="display: flex; flex-direction: column; gap: 0; border-radius: 8px; border: 1px solid {{ o.border }}; background: {{ o.bg }}">
+                    <button type="button" aria-checked="{{ o.checked }}" style="display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--needs); width: 10px">{{ o.k }}</span>
+                      <span style="flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: {{ o.radius }}; border: 1.5px solid {{ o.markBorder }}; background: {{ o.markFill }}"></span>
+                      <span style="flex: 1">{{ o.label }}</span>
+                      <span style="font-size: 12px; color: var(--muted)">{{ o.note }}</span>
+                    </button>
+                    <sc-if value="{{ o.hasNote }}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; gap: 8px; align-items: baseline; margin: 0 12px 10px 48px; padding: 6px 10px; border-radius: 6px; background: var(--bg); font-size: 13px"><span style="font-size: 11px; color: var(--muted)">note</span><span style="color: var(--text2)">{{ o.noteText }}</span></div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ bOtherClosed }}" hint-placeholder-val="{{ true }}">
+                  <button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px dashed var(--line2); background: transparent; color: var(--text2); font: inherit; text-align: left; cursor: pointer">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--needs); width: 10px">o</span>
+                    <span style="flex: 1">Other… type your own answer</span>
+                  </button>
+                </sc-if>
+                <sc-if value="{{ bOtherOpen }}" hint-placeholder-val="{{ false }}">
+                  <label style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--needs); background: var(--bg)">
+                    <span style="display: flex; gap: 12px; align-items: center; font-size: 12px; color: var(--needs)"><span style="font-family: 'JetBrains Mono', monospace; width: 10px">o</span>Other</span>
+                    <span style="padding-left: 22px; font-size: 14px; line-height: 1.5">{{ bOtherText }}<span style="display: inline-block; width: 2px; height: 16px; margin-left: 1px; vertical-align: -3px; background: var(--text)"></span></span>
+                    <span style="padding-left: 22px; font-size: 11px; color: var(--muted)">Enter saves and moves on · Shift-Enter new line · Esc keeps it and leaves the box</span>
+                  </label>
+                </sc-if>
+              </div>
+              <sc-if value="{{ bHasBackNote }}" hint-placeholder-val="{{ false }}">
+                <div style="font-size: 12px; color: var(--text2)">You answered this one already. Change it, then Tab back to review; your other answers stay as they are.</div>
+              </sc-if>
+            </sc-if>
+
+            <sc-if value="{{ bIsReview }}" hint-placeholder-val="{{ false }}">
+              <div style="font-size: 15px; font-weight: 500">Check your answers</div>
+              <div style="display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden">
+                <sc-for list="{{ bReview }}" as="r" hint-placeholder-count="3">
+                  <div style="display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--bg)">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--needs); width: 10px; margin-top: 2px">{{ r.n }}</span>
+                    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                      <span style="font-size: 12px; color: var(--muted)">{{ r.q }}</span>
+                      <span style="font-size: 14px">{{ r.a }}</span>
+                    </span>
+                    <button type="button" style="height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: transparent; color: var(--text2); font: inherit; font-size: 12px; cursor: pointer">Edit</button>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+
+            <div style="display: flex; align-items: center; gap: 8px">
+              <button type="button" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line2); background: transparent; color: {{ bBackColor }}; font: inherit; font-size: 13px; cursor: pointer">Back <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted)">Shift-Tab</span></button>
+              <sc-if value="{{ bIsQ }}" hint-placeholder-val="{{ true }}">
+                <button type="button" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 13px; cursor: pointer">Skip <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted)">s</span></button>
+              </sc-if>
+              <span style="flex: 1"></span>
+              <button type="button" style="height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid {{ bMainBorder }}; background: {{ bMainBg }}; color: {{ bMainColor }}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{ bMain }} <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 400; opacity: 0.75">{{ bMainKey }}</span></button>
+            </div>
+            <div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted)">
+              <sc-for list="{{ bKeys }}" as="h" hint-placeholder-count="4">
+                <span><span style="font-family: 'JetBrains Mono', monospace; color: var(--text2)">{{ h.k }}</span> {{ h.d }}</span>
+              </sc-for>
+            </div>
+          </section>
+        </sc-if>
+
         <sc-if value="{{ chatSub }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 8px">
             <sc-for list="{{ subs }}" as="c" hint-placeholder-count="3">
@@ -647,7 +734,7 @@ body{margin:0}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"enum","options":["hosts","session","new","automations","settings"],"default":"session"},"dock":{"editor":"enum","options":["git","terminal","editor","browser","files","tools","markdown","agent","pr"],"default":"git"},"chat":{"editor":"enum","options":["work","ask","sub"],"default":"work"},"overlay":{"editor":"enum","options":["none","whichkey"],"default":"none"},"settingsPage":{"editor":"enum","options":["keys","appearance"],"default":"keys"},"theme":{"editor":"enum","options":["minimal","nord","tokyo-storm"],"default":"minimal"},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"enum","options":["hosts","session","new","automations","settings"],"default":"session"},"dock":{"editor":"enum","options":["git","terminal","editor","browser","files","tools","markdown","agent","pr"],"default":"git"},"chat":{"editor":"enum","options":["work","ask","batch","sub"],"default":"work"},"askStep":{"editor":"enum","options":["q1","other","back","review"],"default":"q1"},"overlay":{"editor":"enum","options":["none","whichkey"],"default":"none"},"settingsPage":{"editor":"enum","options":["keys","appearance"],"default":"keys"},"theme":{"editor":"enum","options":["minimal","nord","tokyo-storm"],"default":"minimal"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const THEMES = {"minimal": {"bg": "#0B0B0B", "term-bg": "#080808", "panel": "#0E0E0E", "side": "#111111", "surface": "#161616", "raised": "#1E1E1E", "line": "#262626", "line2": "#333333", "text": "#EDEDED", "code": "#D4D4D4", "text2": "#B0B0B0", "muted": "#8C8C8C", "gutter": "#5C5C5C", "accent": "#FFFFFF", "needs": "#FFFFFF", "ok": "#D4D4D4", "danger": "#9E9E9E", "sel": "#1C1C1C", "visual": "#333333", "cursorline": "#141414", "accent-soft": "#1A1A1A", "needs-soft": "#171717", "needs-line": "#5C5C5C", "add-bg": "#1C1C1C", "del-bg": "#121212", "kw": "#FFFFFF", "type": "#C8C8C8", "num": "#BDBDBD"}, "nord": {"bg": "#2E3440", "term-bg": "#2E3440", "panel": "#2E3440", "side": "#2E3440", "surface": "#3B4252", "raised": "#434C5E", "line": "#3B4252", "line2": "#4C566A", "text": "#ECEFF4", "code": "#D8DEE9", "text2": "#D8DEE9", "muted": "#A5ABB6", "gutter": "#4C566A", "accent": "#88C0D0", "needs": "#EBCB8B", "ok": "#A3BE8C", "danger": "#BF616A", "sel": "#3B4252", "visual": "#4C566A", "cursorline": "#3B4252", "accent-soft": "#3B4252", "needs-soft": "#3B4252", "needs-line": "#EBCB8B", "add-bg": "#3B4252", "del-bg": "#3B4252", "kw": "#81A1C1", "type": "#8FBCBB", "num": "#B48EAD"}, "tokyo-storm": {"bg": "#24283B", "term-bg": "#24283B", "panel": "#1F2335", "side": "#1F2335", "surface": "#292E42", "raised": "#3B4261", "line": "#292E42", "line2": "#3B4261", "text": "#C0CAF5", "code": "#C0CAF5", "text2": "#A9B1D6", "muted": "#A9B1D6", "gutter": "#3B4261", "accent": "#7AA2F7", "needs": "#FF9E64", "ok": "#9ECE6A", "danger": "#F7768E", "sel": "#292E42", "visual": "#2E3C64", "cursorline": "#292E42", "accent-soft": "#292E42", "needs-soft": "#292E42", "needs-line": "#FF9E64", "add-bg": "#292E42", "del-bg": "#292E42", "kw": "#BB9AF7", "type": "#2AC3DE", "num": "#FF9E64"}};
@@ -682,7 +769,7 @@ class Component extends DCLogic {
     let inbox = [];
     if (screen === 'new') inbox.push({ head: true, row: false, label: 'Draft', count: '' }, mk('New session', '~/src/picode · not started', '', 'idle', true));
     inbox.push({ head: true, row: false, label: 'Needs you', count: '2' },
-      mk('Sort inbox by what needs me', chat === 'ask' ? 'picode · feat/inbox-sort · asking' : 'picode · feat/inbox-sort · done, review', '2m', 'need', screen === 'session' && selIdx === 'sort'),
+      mk('Sort inbox by what needs me', chat === 'ask' || chat === 'batch' ? 'picode · feat/inbox-sort · asking' : 'picode · feat/inbox-sort · done, review', '2m', 'need', screen === 'session' && selIdx === 'sort'),
       mk('Review relay reconnect PR #212', 'pios · review/212 · wants approval', '9m', 'need', false),
       { head: true, row: false, label: 'Done, unread', count: '2' },
       mk('Draft README for picode-core', 'picode · docs/core-readme', '18m', 'unread', false),
@@ -714,6 +801,42 @@ class Component extends DCLogic {
       { k: '1', label: 'Last activity', note: 'matches the other groups', border: ORANGE, bg: 'var(--needs-soft)' },
       { k: '2', label: 'When they started', note: 'stable order', border: 'var(--line2)', bg: 'transparent' },
       { k: '3', label: 'Ask me per folder', note: '', border: 'var(--line2)', bg: 'transparent' } ];
+    const askStep = P.askStep ?? 'q1';
+    const BQ = [
+      { short: 'Idle sort', q: 'Idle sessions: sort by last activity, or by when they started?', multi: false, opts: [['Last activity', 'matches the other groups'], ['When they started', 'stable order'], ['Ask me per folder', '']] },
+      { short: 'Archived', q: 'Where should archived sessions go?', multi: false, opts: [['Hidden, found with is:archived', ''], ['A collapsed group at the bottom', ''], ['Deleted after 30 days', 'can’t undo']] },
+      { short: 'Icon count', q: 'Which apps show the needs-you count on their icon?', multi: true, opts: [['macOS Dock', ''], ['Linux tray', ''], ['iPhone badge', 'web app']] } ];
+    const bAnswers = ['Last activity · note: keep pinned sessions on top', 'Other: “Hidden, but keep pinned sessions in the list”', 'macOS Dock, iPhone badge'];
+    const bCur = { q1: 0, other: 1, back: 0, review: 3 }[askStep] ?? 0;
+    const bDone = { q1: [], other: [0], back: [0, 1, 2], review: [0, 1, 2] }[askStep] || [];
+    const bSteps = BQ.map((x, i) => x.short).concat(['Review']).map((label, i) => {
+      const cur = i === bCur, done = bDone.includes(i);
+      return { label, cur: cur ? 'step' : 'false', mark: done ? '✓' : i < 3 ? String(i + 1) : '', bar: cur || done ? 'var(--needs)' : 'var(--line2)', color: cur ? TXT : done ? T2 : MUTED, weight: cur ? 600 : 400 }; });
+    const bq = BQ[Math.min(bCur, 2)];
+    const bOpts = bq.opts.map(([label, note], i) => {
+      const checked = askStep === 'back' && i === 0;
+      const focus = askStep === 'q1' && i === 0;
+      return { k: String(i + 1), label, note, checked: checked ? 'true' : 'false', radius: bq.multi ? '3px' : '50%',
+        markBorder: checked ? ORANGE : 'var(--gutter)', markFill: checked ? ORANGE : 'transparent',
+        border: checked || focus ? ORANGE : 'var(--line2)', bg: checked || focus ? 'var(--bg)' : 'transparent',
+        hasNote: checked, noteText: 'keep pinned sessions on top' }; });
+    const bKeyMap = {
+      q1: [['1–3', 'pick and go on'], ['o', 'other'], ['a', 'add a note'], ['Tab', 'next'], ['Esc', 'answer later']],
+      other: [['Enter', 'save and go on'], ['Shift-Enter', 'new line'], ['Esc', 'leave the box']],
+      back: [['1–3', 'change'], ['a', 'edit the note'], ['Tab', 'next question'], ['Ctrl-Enter', 'review']],
+      review: [['1–3', 'edit that answer'], ['Ctrl-Enter', 'submit'], ['Shift-Tab', 'back'], ['Esc', 'answer later']] };
+    const bIsReview = askStep === 'review';
+    const batchVals = {
+      chatBatch: chat === 'batch', bIsQ: !bIsReview, bIsReview,
+      bDraft: askStep === 'q1' ? 'Draft saves as you go' : 'Draft saved · open on iPhone too',
+      bSteps, bQNum: 'Question ' + (Math.min(bCur, 2) + 1) + ' of 3 · ' + (bq.multi ? 'pick any' : 'pick one'), bQText: bq.q, bRole: bq.multi ? 'group' : 'radiogroup', bOpts,
+      bOtherOpen: askStep === 'other', bOtherClosed: askStep !== 'other', bOtherText: 'Hidden, but keep pinned sessions in the list',
+      bHasBackNote: askStep === 'back',
+      bReview: BQ.map((x, i) => ({ n: String(i + 1), q: x.q, a: bAnswers[i] })),
+      bBackColor: askStep === 'q1' ? 'var(--gutter)' : T2,
+      bMain: bIsReview ? 'Submit 3 answers' : askStep === 'back' ? 'Review' : 'Next', bMainKey: bIsReview || askStep === 'back' ? 'Ctrl-Enter' : 'Tab',
+      bMainBg: bIsReview ? ORANGE : 'transparent', bMainColor: bIsReview ? 'var(--bg)' : TXT, bMainBorder: bIsReview ? ORANGE : 'var(--line2)',
+      bKeys: (bKeyMap[askStep] || bKeyMap.q1).map(([k, d]) => ({ k, d })) };
     const SC = (title, state, line, ctx, st) => { const [fill, ring] = dotOf(st); return { title, state, line, ctx, fill, ring, stateColor: st === 'need' ? ORANGE : st === 'run' ? BLUE : T2, border: st === 'need' ? 'var(--needs-line)' : 'var(--line)', bg: st === 'need' ? 'var(--needs-soft)' : 'var(--side)' }; };
     const subs = [
       SC('Build WPE frame source', 'running · 12 tool calls', 'Wrapping the WPE view backend so each frame lands in shared memory.', 'context: 2 files, wpe skill', 'run'),
@@ -840,9 +963,9 @@ class Component extends DCLogic {
       W('k', 'keys page'), W(',', 'settings'), W('?', 'all keys') ];
 
     const isWhich = overlay === 'whichkey';
-    const modeLabel = isWhich ? 'SPACE' : chat === 'ask' && screen === 'session' ? 'ASK' : screen === 'new' ? 'INSERT' : 'NORMAL';
+    const modeLabel = isWhich ? 'SPACE' : chat === 'batch' && askStep === 'other' && screen === 'session' ? 'INSERT' : (chat === 'ask' || chat === 'batch') && screen === 'session' ? 'ASK' : screen === 'new' ? 'INSERT' : 'NORMAL';
     const modeBg = modeLabel === 'ASK' ? ORANGE : modeLabel === 'INSERT' ? GREEN : BLUE;
-    const focusLabel = { hosts: 'hosts', session: dock === 'git' ? 'panel · git' : 'panel · ' + dock, new: 'composer', automations: 'automations', settings: 'settings · keys' }[screen];
+    const focusLabel = { hosts: 'hosts', session: chat === 'batch' ? (askStep === 'other' ? 'chat · questions · typing' : 'chat · questions') : dock === 'git' ? 'panel · git' : 'panel · ' + dock, new: 'composer', automations: 'automations', settings: 'settings · keys' }[screen];
     const hintMap = {
       hosts: [['j k', 'move'], ['Enter', 'open'], ['p', 'pair']],
       session: [['J K', 'session'], ['H L', 'tab'], ['Ctrl-h l', 'focus'], ['Space', 'keys']],
@@ -856,8 +979,8 @@ class Component extends DCLogic {
     return { themeVars, themeName, 
       notHosts: screen !== 'hosts', isHosts: screen === 'hosts', isApp, isAuto: screen === 'automations', isSettings: screen === 'settings', isKeysPage: setPage === 'keys', isAppearance: setPage === 'appearance', themeCards, appearRows,
       isChat: screen === 'session', isNew: screen === 'new', showPanel: screen === 'session', centerFlex: screen === 'session' ? '0 0 560px' : '1',
-      chatWork: chat === 'work', chatAsk: chat === 'ask', chatSub: chat === 'sub', composerBorder: chat === 'ask' ? 'var(--line)' : 'var(--line2)',
-      composerHint: chat === 'ask' ? 'Answer above, or type here to reply in your own words' : selRef ? 'Ask about the selection' : 'Ask pi, @ for the selection or files, / for commands',
+      chatWork: chat === 'work', chatAsk: chat === 'ask', chatSub: chat === 'sub', ...batchVals, composerBorder: chat === 'ask' || chat === 'batch' ? 'var(--line)' : 'var(--line2)',
+      composerHint: chat === 'ask' || chat === 'batch' ? 'Answer above, or type here to reply in your own words' : selRef ? 'Ask about the selection' : 'Ask pi, @ for the selection or files, / for commands',
       selRef, selRefLabel,
       nav, hostGroups, inbox, sessionTitle, sessionMeta, prompt, reply1, toolRows, askOpts, subs, pills, modes, pickers, folders, newPills,
       docks, dGit: dock === 'git', dTerminal: dock === 'terminal', dEditor: dock === 'editor', dBrowser: dock === 'browser', dFiles: dock === 'files', dTools: dock === 'tools', dMarkdown: dock === 'markdown', dAgent: dock === 'agent', dPr: dock === 'pr', prChecks, prFiles, prActions,

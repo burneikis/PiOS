@@ -10,6 +10,9 @@ expands `{{ }}`, `<sc-for>` and `<sc-if>`. To re-render a board:
       "file:///tmp/mock/desktop-App.dc.html?screen=session&dock=terminal&theme=nord"
 
 Desktop props: screen (hosts, session, new, automations, settings), dock (git,
-terminal, editor, browser, ...), chat (work, ask, sub), overlay (none,
-whichkey), theme (minimal, nord, tokyo-storm). Phone: screen (hosts, inbox,
-session, ask, new, git, terminal, browser, whichkey, ...).
+terminal, editor, browser, ...), chat (work, ask, batch, sub), askStep (q1,
+other, back, review; with chat=batch), overlay (none, whichkey), theme
+(minimal, nord, tokyo-storm). Phone: screen (hosts, inbox, session, ask,
+batch, new, git, terminal, browser, whichkey, ...), askStep (q1, other,
+review; with screen=batch). `batch` and `askStep` are the after-M1 batched
+ask_user card (`reference/ask-user-batch.md`); no PNGs of them yet.

@@ -50,7 +50,7 @@ Read in this order:
 
 1. `docs/picode/status.md` - what works, what is unverified. Source of truth for *next*.
 2. `docs/picode/decisions.md` - defaults taken and where the spec met the repo. Add to it when you decide something.
-3. `docs/picode/reference/spec.md` - the M1 contract; `picode-spec-design-doc.md` beside it has the reasons and what comes after M1.
+3. `docs/picode/reference/spec.md` - the M1 contract; `picode-spec-design-doc.md` beside it has the reasons and what comes after M1. `ask-user-batch.md` beside it is the next milestone (M1.1, batched `ask_user`): don't build it until M1 is merged.
 4. `docs/picode/core-api.md`, `linux-app.md`, `apple-app.md` - module contracts. Keep in step with the code.
 
 ```

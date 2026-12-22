@@ -309,6 +309,174 @@
    "h": 900,
    "title": "Custom tab: GitHub PR",
    "page": "desktop"
+  },
+  "AskB-Q-Minimal.dc.html": {
+   "x": 0,
+   "y": 6900,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: question 1 (Minimal)",
+   "page": "desktop"
+  },
+  "AskB-Other-Minimal.dc.html": {
+   "x": 1520,
+   "y": 6900,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: Other, typing (Minimal)",
+   "page": "desktop"
+  },
+  "AskB-Back-Minimal.dc.html": {
+   "x": 3040,
+   "y": 6900,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: back to question 1 (Minimal)",
+   "page": "desktop"
+  },
+  "AskB-Review-Minimal.dc.html": {
+   "x": 4560,
+   "y": 6900,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: review (Minimal)",
+   "page": "desktop"
+  },
+  "P-AskB-Q-Minimal.dc.html": {
+   "x": 0,
+   "y": 3640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: question 1 (Minimal)",
+   "page": "iphone"
+  },
+  "P-AskB-Other-Minimal.dc.html": {
+   "x": 470,
+   "y": 3640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: Other with keyboard (Minimal)",
+   "page": "iphone"
+  },
+  "P-AskB-Review-Minimal.dc.html": {
+   "x": 940,
+   "y": 3640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: review (Minimal)",
+   "page": "iphone"
+  },
+  "AskB-Q-Nord.dc.html": {
+   "x": 0,
+   "y": 8000,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: question 1 (Nord)",
+   "page": "desktop"
+  },
+  "AskB-Other-Nord.dc.html": {
+   "x": 1520,
+   "y": 8000,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: Other, typing (Nord)",
+   "page": "desktop"
+  },
+  "AskB-Back-Nord.dc.html": {
+   "x": 3040,
+   "y": 8000,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: back to question 1 (Nord)",
+   "page": "desktop"
+  },
+  "AskB-Review-Nord.dc.html": {
+   "x": 4560,
+   "y": 8000,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: review (Nord)",
+   "page": "desktop"
+  },
+  "P-AskB-Q-Nord.dc.html": {
+   "x": 0,
+   "y": 4640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: question 1 (Nord)",
+   "page": "iphone"
+  },
+  "P-AskB-Other-Nord.dc.html": {
+   "x": 470,
+   "y": 4640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: Other with keyboard (Nord)",
+   "page": "iphone"
+  },
+  "P-AskB-Review-Nord.dc.html": {
+   "x": 940,
+   "y": 4640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: review (Nord)",
+   "page": "iphone"
+  },
+  "AskB-Q-Tokyo.dc.html": {
+   "x": 0,
+   "y": 9100,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: question 1 (Tokyo Night Storm)",
+   "page": "desktop"
+  },
+  "AskB-Other-Tokyo.dc.html": {
+   "x": 1520,
+   "y": 9100,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: Other, typing (Tokyo Night Storm)",
+   "page": "desktop"
+  },
+  "AskB-Back-Tokyo.dc.html": {
+   "x": 3040,
+   "y": 9100,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: back to question 1 (Tokyo Night Storm)",
+   "page": "desktop"
+  },
+  "AskB-Review-Tokyo.dc.html": {
+   "x": 4560,
+   "y": 9100,
+   "w": 1440,
+   "h": 900,
+   "title": "Several questions: review (Tokyo Night Storm)",
+   "page": "desktop"
+  },
+  "P-AskB-Q-Tokyo.dc.html": {
+   "x": 0,
+   "y": 5640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: question 1 (Tokyo Night Storm)",
+   "page": "iphone"
+  },
+  "P-AskB-Other-Tokyo.dc.html": {
+   "x": 470,
+   "y": 5640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: Other with keyboard (Tokyo Night Storm)",
+   "page": "iphone"
+  },
+  "P-AskB-Review-Tokyo.dc.html": {
+   "x": 940,
+   "y": 5640,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone, several questions: review (Tokyo Night Storm)",
+   "page": "iphone"
   }
  },
  "order": [
@@ -347,7 +515,28 @@
   "Appearance.dc.html",
   "P-Theme-Minimal.dc.html",
   "P-Theme-Nord.dc.html",
-  "P-Theme-Tokyo.dc.html"
+  "P-Theme-Tokyo.dc.html",
+  "AskB-Q-Minimal.dc.html",
+  "AskB-Other-Minimal.dc.html",
+  "AskB-Back-Minimal.dc.html",
+  "AskB-Review-Minimal.dc.html",
+  "AskB-Q-Nord.dc.html",
+  "AskB-Other-Nord.dc.html",
+  "AskB-Back-Nord.dc.html",
+  "AskB-Review-Nord.dc.html",
+  "AskB-Q-Tokyo.dc.html",
+  "AskB-Other-Tokyo.dc.html",
+  "AskB-Back-Tokyo.dc.html",
+  "AskB-Review-Tokyo.dc.html",
+  "P-AskB-Q-Minimal.dc.html",
+  "P-AskB-Other-Minimal.dc.html",
+  "P-AskB-Review-Minimal.dc.html",
+  "P-AskB-Q-Nord.dc.html",
+  "P-AskB-Other-Nord.dc.html",
+  "P-AskB-Review-Nord.dc.html",
+  "P-AskB-Q-Tokyo.dc.html",
+  "P-AskB-Other-Tokyo.dc.html",
+  "P-AskB-Review-Tokyo.dc.html"
  ],
  "notes": {
   "t-d0": {
@@ -418,6 +607,22 @@
    "x": 0,
    "y": 2140,
    "text": "Themes",
+   "kind": "title1",
+   "maxW": 1330,
+   "page": "iphone"
+  },
+  "t-d5": {
+   "x": 0,
+   "y": 6640,
+   "text": "Several questions, answered one by one",
+   "kind": "title1",
+   "maxW": 5920,
+   "page": "desktop"
+  },
+  "t-p3": {
+   "x": 0,
+   "y": 3380,
+   "text": "Several questions, one per screen",
    "kind": "title1",
    "maxW": 1330,
    "page": "iphone"
