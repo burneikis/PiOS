@@ -28,6 +28,7 @@
 "Space m" = "session.mode"
 "Space h" = "hosts.show"
 "Space g" = "panel.git"
+"Ctrl-Shift-g" = "panel.git"
 "Space t" = "panel.terminal"
 "Space b" = "panel.browser"
 "Space e" = "panel.files"

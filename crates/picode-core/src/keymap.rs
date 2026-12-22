@@ -262,7 +262,7 @@ const ESCAPE_ACTIONS: &[&str] = &[
 
 /// Actions that work there too, but only on a chord: their plain keys are text.
 const CHORD_ESCAPE_ACTIONS: &[&str] =
-    &["session.next", "session.prev", "session.new", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
+    &["session.next", "session.prev", "session.new", "panel.git", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
 
 fn reaches_past_typing((seq, action): &Bind) -> bool {
     let is_chord = seq.first().is_some_and(|k| k.ctrl || k.alt || k.super_);
@@ -927,7 +927,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_w_closes_a_tab_unless_typing_and_ctrl_shift_n_works_anywhere() {
+    fn ctrl_w_closes_a_tab_unless_typing_and_ctrl_shift_n_and_g_work_anywhere() {
         let mut ks = state();
         let new_here = Key::ctrl("N");
         assert_eq!(k("Ctrl-Shift-n"), new_here, "as GDK reports it");
@@ -945,6 +945,7 @@ mod tests {
             let expected = if closes { act("panel.close_tab") } else { Outcome::Unhandled };
             assert_eq!(ks.feed(k("Ctrl-w"), &f), expected, "{ctx:?} {mode:?}");
             assert_eq!(ks.feed(new_here.clone(), &f), act("session.new"), "{ctx:?} {mode:?}");
+            assert_eq!(ks.feed(k("Ctrl-Shift-g"), &f), act("panel.git"), "{ctx:?} {mode:?}");
         }
         for ctx in [Context::Composer, Context::AskInput, Context::PanelGitCommit] {
             let f = focus(&[ctx, Context::Global], Mode::Insert);
