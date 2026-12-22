@@ -8,7 +8,6 @@
  - terminal live for a session indicator
  - terminal management somehow, we end up leaving too many open in the background?
  - fork/tree/rewind to messages
- - done -> resolved, not idle
  - are there some threads that we never need to pay attention to in the sidebar? maybe keep them seperate/auto-resolve?
  - check how we handle subagent thread/session statuses, they are always under the parent prob?
  - new session open flow, open from current dir, unless changed, make easier for keyboard use, rather than requiring naving, just pop questions for settings quickly with sane defaults

@@ -101,7 +101,7 @@ the parent directory and stops when the `ConfigWatcher` is dropped.
   `agents(id)`); one that needs you is always a row of its own. Clients toggle
   through `Client::toggle_agents`, which outlives the copies `inbox()` gives.
 - `groups() -> Vec<Group { state, label, rows }>` with labels "Needs you",
-  "Done, unread", "Running", "Idle"; empty groups omitted.
+  "Done, unread", "Running", "Resolved" (state `idle`); empty groups omitted.
 - `counts() -> Counts { needs_you, running, done_unread, idle }` (host list).
 - Navigation helpers over display order: `next(id)`, `prev(id)`,
   `next_needs_you(after: Option<&str>)` / `prev_needs_you(before: Option<&str>)` (wrapping), so J/K and ]/[

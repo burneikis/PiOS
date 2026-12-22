@@ -34,8 +34,8 @@ Try it on the stub first (no tokens, temp dirs): `pnpm picode:sandbox` prints
 Run `picode`. Tick each as you go; the number is the spec's acceptance item.
 
 - [ ] 1 Host list shows "This machine" with need-you and running counts; Enter opens it, Space h comes back.
-- [ ] 2 Your recent pi TUI sessions are in the inbox as idle; start something in the TUI and watch it appear within a second.
-- [ ] 2 j/k, ] / [ (next needs-you), Enter, r (resolve), u (unread), J/K (next session in place).
+- [ ] 2 Your recent pi TUI sessions are in the inbox as resolved; start something in the TUI and watch it appear within a second.
+- [ ] 2 j/k, ] / [ (next needs-you), Enter, r (archive), u (unread), J/K (next session in place).
 - [ ] 4 Space n: Tab into the pills, Enter for the folder picker, pick a repo, 1 for Full, type a task, Enter. Check the pills lock.
 - [ ] 4 Another session on a different branch: it lands in `~/.picode/worktrees/<repo>/...`, your checkout untouched (`git -C <repo> status`).
 - [ ] 4 A Bare question (3): no tools, gone from the inbox after a daemon restart.

@@ -212,7 +212,7 @@ fn connects_and_inbox_snapshot_orders_through_the_model() {
     assert_eq!(rows[0].id, ask, "needs you comes first");
     let groups = model.groups();
     assert_eq!(groups[0].label, "Needs you");
-    assert!(groups.iter().any(|g| g.label == "Idle"));
+    assert!(groups.iter().any(|g| g.label == "Resolved"));
 }
 
 #[test]

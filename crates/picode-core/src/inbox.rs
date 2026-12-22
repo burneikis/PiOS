@@ -21,7 +21,7 @@ const ORDER: [(InboxState, &str); 4] = [
     (InboxState::NeedsYou, "Needs you"),
     (InboxState::DoneUnread, "Done, unread"),
     (InboxState::Running, "Running"),
-    (InboxState::Idle, "Idle"),
+    (InboxState::Idle, "Resolved"),
 ];
 
 fn rank(s: &InboxState) -> usize {
@@ -284,7 +284,7 @@ mod tests {
         let mut m = sample();
         let g = m.groups();
         let labels: Vec<_> = g.iter().map(|g| (g.label, g.rows.len())).collect();
-        assert_eq!(labels, [("Needs you", 2), ("Done, unread", 2), ("Running", 2), ("Idle", 2)]);
+        assert_eq!(labels, [("Needs you", 2), ("Done, unread", 2), ("Running", 2), ("Resolved", 2)]);
         assert_eq!(m.counts(), Counts { needs_you: 2, running: 2, done_unread: 2, idle: 2 });
         for id in ["i1", "i2"] {
             m.remove(id);
