@@ -80,7 +80,8 @@ paned > separator:hover { background-color: @accent; }
 .inbox { background-color: @bg; }
 .pane-head { padding: 12px 16px; }
 .pane-title { font-weight: 600; font-size: 14px; }
-.group-head-row { padding: 16px 16px 6px 16px; }
+.group-head-row { padding: 4px 8px 0 8px; margin: 12px 8px 6px 8px; border-radius: 6px; }
+.group-head-row.cursor { background-color: @raised; }
 .group-count { color: @muted; font-size: 11px; }
 .inbox-row { padding: 9px 12px 9px 16px; margin: 1px 8px 1px 8px; border-radius: 6px; }
 .inbox-row.nested { margin-left: 28px; }

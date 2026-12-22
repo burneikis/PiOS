@@ -271,7 +271,7 @@ struct InboxRowView: View {
                     HStack(spacing: 6) {
                         Text([base(row.cwd), row.branch].compactMap { $0 }.joined(separator: " · "))
                             .font(Fonts.ui(11.5)).foregroundStyle(p.muted).lineLimit(1)
-                        Badge(text: modeName(row.mode))
+                        if row.mode != .full { Badge(text: modeName(row.mode)) }
                         Text(row.lastLine).font(Fonts.ui(11.5)).foregroundStyle(p.text2).lineLimit(1)
                     }
                 }

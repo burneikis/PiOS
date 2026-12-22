@@ -166,6 +166,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("inbox.next_needs_you", "next needing you"),
     ("inbox.prev_needs_you", "previous needing you"),
     ("inbox.toggle_agents", "show or hide agents"),
+    ("inbox.toggle_group", "fold or unfold section"),
     ("session.resolve", "resolve"),
     ("session.archive", "archive (hide)"),
     ("session.mark_unread", "mark unread"),

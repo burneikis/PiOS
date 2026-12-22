@@ -64,6 +64,7 @@
 "]" = "inbox.next_needs_you"
 "[" = "inbox.prev_needs_you"
 "o" = "inbox.toggle_agents"
+"z" = "inbox.toggle_group"
 "r" = "session.resolve"
 "x" = "session.archive"
 "u" = "session.mark_unread"

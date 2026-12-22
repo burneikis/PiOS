@@ -432,7 +432,9 @@ impl App {
                 true
             }
             "inbox.open" => {
-                if let Some(id) = self.inbox.cursor_id() {
+                if self.inbox.is_on_heading() {
+                    self.toggle_cursor_group();
+                } else if let Some(id) = self.inbox.cursor_id() {
                     self.open_session(&id);
                     self.focus_pane(Pane::Chat);
                 }
@@ -444,6 +446,10 @@ impl App {
             }
             "inbox.prev_needs_you" => {
                 self.needs_you_jump(false);
+                true
+            }
+            "inbox.toggle_group" => {
+                self.toggle_cursor_group();
                 true
             }
             "inbox.toggle_agents" => {
@@ -619,6 +625,13 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn toggle_cursor_group(&self) {
+        let group = self.inbox.cursor_group(&self.model.borrow());
+        if let Some(group) = group {
+            self.toggle_group(group);
         }
     }
 

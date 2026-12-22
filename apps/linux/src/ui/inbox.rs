@@ -23,17 +23,26 @@ pub fn mode_name(m: &SessionMode) -> &'static str {
 
 pub const INBOX_MIN_WIDTH: i32 = 200;
 
+/// What the cursor can be on.
+#[derive(Clone, Debug, PartialEq)]
+enum Stop {
+    Session(String),
+    /// The heading of a folded group.
+    Heading(InboxState),
+}
+
 pub struct InboxView {
     pub root: gtk::Box,
     pub focus: gtk::ScrolledWindow,
     scroll: SmoothScroll,
     body: gtk::Box,
-    rows: RefCell<Vec<(String, gtk::Widget)>>,
-    cursor: RefCell<Option<String>>,
+    rows: RefCell<Vec<(Stop, gtk::Widget)>>,
+    cursor: RefCell<Option<Stop>>,
     opened: RefCell<Option<String>>,
     draft: RefCell<Option<String>>,
     on_click: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
     on_resolve: Rc<RefCell<Option<Rc<dyn Fn(String)>>>>,
+    on_fold: Rc<RefCell<Option<Rc<dyn Fn(InboxState)>>>>,
     fingerprint: Cell<u64>,
 }
 
@@ -71,6 +80,7 @@ impl InboxView {
             draft: RefCell::new(None),
             on_click: Rc::new(RefCell::new(None)),
             on_resolve: Rc::new(RefCell::new(None)),
+            on_fold: Rc::new(RefCell::new(None)),
             fingerprint: Cell::new(0),
         }
     }
@@ -81,6 +91,10 @@ impl InboxView {
 
     pub fn connect_resolve(&self, f: impl Fn(String) + 'static) {
         *self.on_resolve.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub fn connect_fold(&self, f: impl Fn(InboxState) + 'static) {
+        *self.on_fold.borrow_mut() = Some(Rc::new(f));
     }
 
     /// A "New session" row shown while the new-session prompt is open.
@@ -112,7 +126,7 @@ impl InboxView {
             let mut h = std::collections::hash_map::DefaultHasher::new();
             draft.hash(&mut h);
             for g in &groups {
-                g.label.hash(&mut h);
+                (g.label, g.count, g.is_folded).hash(&mut h);
                 for r in &g.rows {
                     agents_label(r, model).hash(&mut h);
                     model.has_terminal(&r.id).hash(&mut h);
@@ -132,16 +146,27 @@ impl InboxView {
         }
         let mut rows = vec![];
         if let Some(d) = &draft {
-            self.body.append(&group_head("Draft", None));
+            self.body.append(&group_head("Draft", None, false));
             let w = draft_row(d);
             self.body.append(&w);
         }
         for g in &groups {
-            self.body.append(&group_head(g.label, Some(g.rows.iter().filter(|r| !model.is_nested(r)).count())));
+            let head = group_head(g.label, Some(g.count), g.is_folded);
+            let (f, group) = (self.on_fold.clone(), g.state);
+            super::on_click(&head, move || {
+                let f = f.borrow().clone();
+                if let Some(f) = f {
+                    f(group);
+                }
+            });
+            self.body.append(&head);
+            if g.is_folded {
+                rows.push((Stop::Heading(g.state), head.upcast::<gtk::Widget>()));
+            }
             for r in &g.rows {
                 let w = self.row(r, model);
                 self.body.append(&w);
-                rows.push((r.id.clone(), w.upcast::<gtk::Widget>()));
+                rows.push((Stop::Session(r.id.clone()), w.upcast::<gtk::Widget>()));
             }
         }
         if groups.is_empty() && draft.is_none() {
@@ -155,7 +180,7 @@ impl InboxView {
             .is_some_and(|c| self.rows.borrow().iter().any(|r| &r.0 == c));
         if !cur_ok {
             let first = self.rows.borrow().first().map(|r| r.0.clone());
-            *self.cursor.borrow_mut() = self.opened.borrow().clone().filter(|o| self.rows.borrow().iter().any(|r| &r.0 == o)).or(first);
+            *self.cursor.borrow_mut() = self.opened.borrow().clone().map(Stop::Session).filter(|o| self.rows.borrow().iter().any(|r| &r.0 == o)).or(first);
         }
         self.mark();
     }
@@ -193,7 +218,9 @@ impl InboxView {
         w.set_ellipsize(gtk::pango::EllipsizeMode::End);
         w.set_max_width_chars(14);
         sub.append(&w);
-        sub.append(&label(mode_name(&r.mode), &["badge"]));
+        if r.mode != SessionMode::Full {
+            sub.append(&label(mode_name(&r.mode), &["badge"]));
+        }
         if let Some(agents) = agents_label(r, model) {
             sub.append(&label(&agents, &["badge"]));
         }
@@ -246,10 +273,18 @@ impl InboxView {
 
     /// Moves on from a row about to go elsewhere, so the next can be dealt with.
     pub fn leave(&self, id: &str) {
-        let at = self.rows.borrow().iter().position(|r| r.0 == id);
-        let last = self.rows.borrow().len().saturating_sub(1);
-        if self.cursor_id().as_deref() == Some(id) {
-            self.move_by(if at == Some(last) { -1 } else { 1 });
+        if self.cursor_id().as_deref() != Some(id) {
+            return;
+        }
+        let next = {
+            let rows = self.rows.borrow();
+            let at = rows.iter().position(|r| is_session(&r.0, id)).unwrap_or(0);
+            let mut near = rows[at..].iter().skip(1).chain(rows[..at].iter().rev());
+            near.find(|r| matches!(r.0, Stop::Session(_))).map(|r| r.0.clone())
+        };
+        if next.is_some() {
+            *self.cursor.borrow_mut() = next;
+            self.mark();
         }
     }
 
@@ -263,7 +298,7 @@ impl InboxView {
             } else {
                 w.remove_css_class("cursor");
             }
-            if Some(id) == open.as_ref() {
+            if open.as_ref().is_some_and(|o| is_session(id, o)) {
                 w.add_css_class("open");
             } else {
                 w.remove_css_class("open");
@@ -272,12 +307,33 @@ impl InboxView {
     }
 
     pub fn cursor_id(&self) -> Option<String> {
-        self.cursor.borrow().clone()
+        match &*self.cursor.borrow() {
+            Some(Stop::Session(id)) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn is_on_heading(&self) -> bool {
+        matches!(*self.cursor.borrow(), Some(Stop::Heading(_)))
+    }
+
+    pub fn cursor_group(&self, model: &InboxModel) -> Option<InboxState> {
+        match self.cursor.borrow().as_ref()? {
+            Stop::Session(id) => model.group_of(id),
+            Stop::Heading(group) => Some(*group),
+        }
+    }
+
+    /// On its heading when folded, else on its first session.
+    pub fn set_cursor_in_group(&self, group: InboxState, model: &InboxModel) {
+        let first = model.groups().iter().find(|g| g.state == group).and_then(|g| g.rows.first().map(|r| r.id.clone()));
+        *self.cursor.borrow_mut() = Some(first.map_or(Stop::Heading(group), Stop::Session));
+        self.mark();
     }
 
     pub fn set_cursor(&self, id: &str) {
-        if self.rows.borrow().iter().any(|r| r.0 == id) {
-            *self.cursor.borrow_mut() = Some(id.to_string());
+        if self.rows.borrow().iter().any(|r| is_session(&r.0, id)) {
+            *self.cursor.borrow_mut() = Some(Stop::Session(id.to_string()));
             self.mark();
         }
     }
@@ -319,6 +375,10 @@ impl InboxView {
     }
 }
 
+fn is_session(stop: &Stop, id: &str) -> bool {
+    matches!(stop, Stop::Session(s) if s == id)
+}
+
 /// "2 agents", for a session that started some.
 fn agents_label(r: &SessionRow, model: &InboxModel) -> Option<String> {
     let agents = model.agents(&r.id);
@@ -330,13 +390,14 @@ fn agents_label(r: &SessionRow, model: &InboxModel) -> Option<String> {
     Some(format!("{arrow} {} {noun}", agents.len()))
 }
 
-fn group_head(name: &str, count: Option<usize>) -> gtk::Box {
+fn group_head(name: &str, count: Option<usize>, is_folded: bool) -> gtk::Box {
     let h = hbox(0);
     h.add_css_class("group-head-row");
     h.append(&label(&name.to_uppercase(), &["group-head"]));
     h.append(&spacer());
     if let Some(c) = count {
-        h.append(&label(&c.to_string(), &["group-count"]));
+        let arrow = if is_folded { "\u{25b8} " } else { "" };
+        h.append(&label(&format!("{arrow}{c}"), &["group-count"]));
     }
     h
 }

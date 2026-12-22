@@ -15,7 +15,7 @@ Match the rendered mockups in `docs/picode/mockups/` (`hosts.png`,
 `whichkey.png`, `nord.png`, `tokyo.png`). Top bar 44 px (logo, host pill
 "dev-box Personal [Space h]", right side "local socket"); left inbox column
 ~296 px; chat in the middle; panel on the right (~580 px, resizable with a
-GtkPaned; `client/widths.json` keeps dragged widths); status bar 26 px at the bottom with a mode badge (NORMAL / INSERT /
+GtkPaned; `client/widths.json` keeps dragged widths, `client/folds.json` the folded inbox sections); status bar 26 px at the bottom with a mode badge (NORMAL / INSERT /
 ASK / SPACE / VI), the focused pane ("panel · git"), key hints (none until `?` turns them on), and on the
 right "<host> · N running · N need you". Fonts: Inter (UI, 13 px) and
 JetBrains Mono (code, 12-12.5 px) when installed, else the system sans/mono.

@@ -6,7 +6,11 @@ use std::collections::{HashMap, HashSet};
 pub struct Group<'a> {
     pub state: InboxState,
     pub label: &'static str,
+    /// Empty when folded.
     pub rows: Vec<&'a SessionRow>,
+    /// Sessions in it, folded or not, without the agents under them.
+    pub count: usize,
+    pub is_folded: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,6 +39,7 @@ pub struct InboxModel {
     expanded: HashSet<String>,
     /// Sessions with a shell running on the host.
     with_terminal: HashSet<String>,
+    folded: Vec<InboxState>,
     pub show_archived: bool,
 }
 
@@ -79,6 +84,11 @@ impl InboxModel {
 
     pub fn set_show_archived(&mut self, show: bool) {
         self.show_archived = show;
+    }
+
+    /// Groups that show their heading only; their rows are out of the display order.
+    pub fn set_folded(&mut self, groups: &[InboxState]) {
+        self.folded = groups.to_vec();
     }
 
     /// Lists a session's agents under it, or folds them away again.
@@ -131,9 +141,19 @@ impl InboxModel {
         self.rows.values().filter(|r| self.show_archived || !r.archived)
     }
 
-    /// Display order: every group's rows, top to bottom.
+    /// Display order: every open group's rows, top to bottom.
     pub fn rows(&self) -> Vec<&SessionRow> {
         self.groups().into_iter().flat_map(|g| g.rows).collect()
+    }
+
+    /// The sessions of every group, folded ones too.
+    pub fn sessions(&self) -> Vec<&SessionRow> {
+        self.top_level()
+    }
+
+    /// The group whose rows on display include this one.
+    pub fn group_of(&self, id: &str) -> Option<InboxState> {
+        self.groups().iter().find(|g| g.rows.iter().any(|r| r.id == id)).map(|g| g.state)
     }
 
     /// Rows that stand on their own: state group, then newest; id breaks ties for stability.
@@ -153,9 +173,10 @@ impl InboxModel {
         ORDER
             .iter()
             .filter_map(|(state, label)| {
-                let rows: Vec<_> =
-                    rows.iter().filter(|r| r.state == *state).flat_map(|r| self.with_agents(r)).collect();
-                (!rows.is_empty()).then_some(Group { state: *state, label, rows })
+                let own: Vec<_> = rows.iter().filter(|r| r.state == *state).collect();
+                let is_folded = self.folded.contains(state);
+                let rows = if is_folded { vec![] } else { own.iter().flat_map(|r| self.with_agents(r)).collect() };
+                (!own.is_empty()).then_some(Group { state: *state, label, rows, count: own.len(), is_folded })
             })
             .collect()
     }
@@ -327,6 +348,23 @@ mod tests {
         }
         assert_eq!(m.groups().len(), 3);
         assert_eq!(m.counts().idle, 0);
+    }
+
+    #[test]
+    fn a_folded_group_keeps_its_heading_and_leaves_the_order() {
+        let mut m = sample();
+        m.set_folded(&[InboxState::Idle]);
+        let groups = m.groups();
+        let resolved = groups.last().unwrap();
+        assert_eq!((resolved.label, resolved.count, resolved.is_folded, resolved.rows.len()), ("Resolved", 2, true, 0));
+        assert_eq!(m.rows().len(), 6);
+        assert_eq!(m.sessions().len(), 8);
+        assert_eq!(m.counts().idle, 2);
+        assert_eq!((m.group_of("d1"), m.group_of("i1")), (Some(InboxState::DoneUnread), None));
+        let last = m.rows().last().unwrap().id.clone();
+        assert_eq!(m.next(&last).unwrap().id, m.rows()[0].id, "stepping goes past it");
+        m.set_folded(&[]);
+        assert_eq!(m.rows().len(), 8);
     }
 
     fn agent(id: &str, parent: &str, state: InboxState, at: f64) -> SessionRow {

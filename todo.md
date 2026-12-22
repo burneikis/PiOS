@@ -15,7 +15,6 @@
    - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
  - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for thigns that arent picode's concern into picode yet
- - allow minimise sidebar sections
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested
@@ -27,7 +26,6 @@
 
 ## UI (from the Dec 22 review)
  - drop the top bar: host name in the inbox header, plan usage at the right of the status bar
- - inbox rows: mode badge only for Plain and Bare, hide empty groups
  - composer: folder name not full path, locked pills hidden until it has focus
  - git tab: one list with section headings instead of five boxes, diff only when a file is open
  - one focus marker, not a pane border plus a composer border

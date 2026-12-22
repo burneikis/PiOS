@@ -31,6 +31,7 @@ use crate::ui::{
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
     picker::Item, picker::Picker, split::Side, split::Split, statusbar::StatusBar, usage, usage::PlanUsage, whichkey::WhichKey,
 };
+use crate::folds::Folds;
 use crate::widths::Widths;
 
 const FINDER_WIDTH: i32 = 640;
@@ -147,6 +148,7 @@ pub struct App {
     panel_split: Rc<Split>,
     inbox_split: Rc<Split>,
     widths: RefCell<Widths>,
+    folds: RefCell<Folds>,
     default_widths: Cell<(u32, u32)>,
     enter_while_running: Cell<MidRun>,
     /// Images of prompts sent mid-run, by session and text, in case they are taken back.
@@ -324,6 +326,7 @@ impl App {
             panel_split,
             inbox_split,
             widths: RefCell::new(Widths::load(&paths)),
+            folds: RefCell::new(Folds::load(&paths)),
             default_widths: Cell::new((config.inbox_width, config.panel_width)),
             enter_while_running: Cell::new(config.enter_while_running),
             queued_images: RefCell::default(),
@@ -426,6 +429,14 @@ impl App {
             move |id| {
                 if let Some(c) = w.upgrade().and_then(|a| a.cur_client()) {
                     c.resolve(&id);
+                }
+            }
+        });
+        self.inbox.connect_fold({
+            let w = w.clone();
+            move |group| {
+                if let Some(a) = w.upgrade() {
+                    a.toggle_group(group);
                 }
             }
         });
@@ -782,12 +793,23 @@ impl App {
 
     pub fn refresh_inbox(&self) {
         let Some(c) = self.cur_client() else { return };
-        let m = c.inbox();
+        let mut m = c.inbox();
+        m.set_folded(&self.folds.borrow().groups);
         self.inbox.set_model(&m);
         *self.model.borrow_mut() = m;
         self.update_header();
         self.update_top();
         self.update_status();
+    }
+
+    pub fn toggle_group(&self, group: InboxState) {
+        let had_cursor = self.inbox.cursor_group(&self.model.borrow()) == Some(group);
+        self.folds.borrow_mut().toggle(group);
+        self.folds.borrow().save(&self.paths);
+        self.refresh_inbox();
+        if had_cursor {
+            self.inbox.set_cursor_in_group(group, &self.model.borrow());
+        }
     }
 
     pub fn step_session(self: &Rc<Self>, forward: bool, pane: Pane) {
@@ -1071,6 +1093,9 @@ impl App {
     }
 
     pub fn resolve_target(&self, from_inbox: bool) -> Option<String> {
+        if from_inbox && self.inbox.is_on_heading() {
+            return None;
+        }
         if from_inbox { self.inbox.cursor_id().or_else(|| self.cur_session()) } else { self.cur_session() }
     }
 
@@ -1163,7 +1188,7 @@ impl App {
 
     fn default_folder(&self) -> String {
         let m = self.model.borrow();
-        if let Some(r) = m.rows().into_iter().max_by(|a, b| a.updated_at.total_cmp(&b.updated_at)) {
+        if let Some(r) = m.sessions().into_iter().max_by(|a, b| a.updated_at.total_cmp(&b.updated_at)) {
             return r.cwd.clone();
         }
         std::env::var("HOME").unwrap_or_else(|_| "/".into())
@@ -1525,7 +1550,7 @@ impl App {
         };
         {
             let m = self.model.borrow();
-            let mut rows = m.rows();
+            let mut rows = m.sessions();
             rows.sort_by(|a, b| b.updated_at.total_cmp(&a.updated_at));
             for r in rows {
                 add(r.cwd.clone(), r.branch.clone().unwrap_or_default(), &mut items);
@@ -2116,6 +2141,7 @@ impl App {
                 Bind(&["session.resolve"], "resolve"),
                 Bind(&["session.archive"], "archive"),
                 Bind(&["session.mark_unread"], "unread"),
+                Bind(&["inbox.toggle_group"], "fold"),
                 KEYS,
             ],
             Pane::Chat => &[
