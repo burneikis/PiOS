@@ -250,6 +250,17 @@ impl TerminalTab {
         }
     }
 
+    /// The tab was closed. A shell with nothing running in it goes too.
+    pub fn close(&self) {
+        let i = &self.inner;
+        if let (true, Some(id), Some(s)) = (i.opened.get(), self.terminal_id(), i.session.borrow().as_ref()) {
+            s.client.terminal_detach(&id);
+            s.client.terminal_close_if_idle(&id);
+        }
+        i.opened.set(false);
+        self.reset_screen();
+    }
+
     fn terminal_id(&self) -> Option<String> {
         self.inner.session.borrow().as_ref().map(|s| format!("{}:term:1", s.id))
     }

@@ -285,7 +285,12 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   /** Stops streaming to this socket. The shell keeps running. */
   Envelope({ type: z.literal("terminal_detach"), terminalId: TerminalIdSchema }),
   /** Hangs up the shell, for every device attached to it. */
-  Envelope({ type: z.literal("terminal_close"), terminalId: TerminalIdSchema }),
+  Envelope({
+    type: z.literal("terminal_close"),
+    terminalId: TerminalIdSchema,
+    /** Leave it be while a command runs in it. */
+    ifIdle: z.boolean().optional(),
+  }),
   /** Activity lease: what the client wants kept warm, not a liveness ping. */
   Envelope({
     type: z.literal("activity"),

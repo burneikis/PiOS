@@ -232,7 +232,8 @@ export class Connection {
         this.detachTerminal(frame.terminalId);
         return this.ack(frame.commandId);
       case "terminal_close":
-        this.deps.terminals?.close(frame.terminalId);
+        if (frame.ifIdle) await this.deps.terminals?.closeIfIdle(frame.terminalId);
+        else this.deps.terminals?.close(frame.terminalId);
         return this.ack(frame.commandId);
       case "inbox_subscribe":
         return this.subscribeInbox(frame);
@@ -421,9 +422,13 @@ export class Connection {
     const picode = this.deps.picode;
     if (!picode?.metadata.get(frame.sessionId)) return;
     await picode.inbox.resolve(frame.sessionId);
+    if (archive) this.deps.terminals?.closeForSession(frame.sessionId);
     // Its agents were only listed under it.
     for (const child of picode.metadata.childrenOf(frame.sessionId)) {
-      if (archive) picode.metadata.setArchived(child.id, true);
+      if (archive) {
+        picode.metadata.setArchived(child.id, true);
+        this.deps.terminals?.closeForSession(child.id);
+      }
       await picode.inbox.resolve(child.id);
     }
   }

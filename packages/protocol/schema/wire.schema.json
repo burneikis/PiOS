@@ -994,6 +994,9 @@
               "minLength": 1,
               "maxLength": 128,
               "title": "WireClientTerminalCloseTerminalId"
+            },
+            "ifIdle": {
+              "type": "boolean"
             }
           },
           "required": [

@@ -577,6 +577,10 @@ impl Client {
     pub fn terminal_detach(&self, terminal_id: &str) {
         self.post(actor::Cmd::Term(actor::TermCmd::Detach { id: terminal_id.to_string() }));
     }
+    /// Ends the shell, unless a command is running in it.
+    pub fn terminal_close_if_idle(&self, terminal_id: &str) {
+        self.post(actor::Cmd::Term(actor::TermCmd::CloseIfIdle { id: terminal_id.to_string() }));
+    }
     pub fn outbox_pending(&self) -> usize {
         self.shared.lock().outbox.len()
     }

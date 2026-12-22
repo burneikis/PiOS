@@ -383,7 +383,12 @@ impl App {
                     }
                     match action {
                         "session.resolve" => c.resolve(&id),
-                        "session.archive" => c.archive(&id),
+                        "session.archive" => {
+                            c.archive(&id);
+                            if self.cur_session().as_deref() == Some(&id) {
+                                self.close_session();
+                            }
+                        }
                         _ => c.mark_unread(&id),
                     }
                 }

@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { accessSync, chmodSync, constants, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -212,6 +213,18 @@ export class Terminal {
     this.pty.resize(this.cols, this.rows);
   }
 
+  /**
+   * Whether the shell itself has the keyboard, as opposed to a command in it.
+   * When that can't be told it counts as busy, so nothing is lost.
+   */
+  isIdle(): Promise<boolean> {
+    return new Promise((resolve) => {
+      execFile("ps", ["-o", "tpgid=", "-p", String(this.pty.pid)], (error, stdout) =>
+        resolve(!error && Number(stdout) === this.pty.pid),
+      );
+    });
+  }
+
   kill(): void {
     if (this.exitInfo || this.killTimer) return;
     this.signal();
@@ -413,6 +426,17 @@ export class TerminalHost {
     terminal.kill();
     if (!terminal.exited) this.onChange();
     return true;
+  }
+
+  async closeIfIdle(id: string): Promise<boolean> {
+    const terminal = this.terminals.get(id);
+    const idle = await terminal?.isIdle();
+    return idle === true && this.terminals.get(id) === terminal && this.close(id);
+  }
+
+  /** The shells picode clients opened for a session, named `<session>:term:<n>`. */
+  closeForSession(sessionId: string): void {
+    for (const id of [...this.terminals.keys()]) if (id.startsWith(`${sessionId}:term:`)) this.close(id);
   }
 
   closeAll(): void {

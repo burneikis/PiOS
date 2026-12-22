@@ -224,3 +224,31 @@ test("a shell nobody is attached to is closed after the idle timeout", async () 
   assert.ok(changes >= 3);
   host.closeAll();
 });
+
+test("closing only if idle spares a running command, and ends a shell at its prompt", async () => {
+  const client = await hello(harness);
+  await open(client, "s1:term:1");
+  const running = () => harness.server.terminals.live().some((t) => t.id === "s1:term:1");
+  client.send({ type: "terminal_input", terminalId: "s1:term:1", data: "echo started; sleep 30\n" });
+  await client.waitFor(() => /started\r?\n/.test(outputOf(client, "s1:term:1").replace("echo started", "")));
+  assert.equal(await harness.server.terminals.closeIfIdle("s1:term:1"), false);
+  assert.ok(running());
+
+  client.send({ type: "terminal_input", terminalId: "s1:term:1", data: "\x03" });
+  for (let i = 0; i < 50 && !(await harness.server.terminals.get("s1:term:1")!.isIdle()); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  client.send({ type: "terminal_close", terminalId: "s1:term:1", ifIdle: true });
+  await client.waitFor((f) => f.type === "terminal_exit" && f.terminalId === "s1:term:1");
+  assert.ok(!running());
+  client.close();
+});
+
+test("a session's shells close with it, and no others", async () => {
+  const client = await hello(harness);
+  for (const id of ["s2:term:1", "s22:term:1"]) await open(client, id);
+  harness.server.terminals.closeForSession("s2");
+  await client.waitFor((f) => f.type === "terminal_exit" && f.terminalId === "s2:term:1");
+  assert.ok(harness.server.terminals.live().some((t) => t.id === "s22:term:1"));
+  client.close();
+});

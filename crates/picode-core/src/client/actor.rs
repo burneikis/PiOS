@@ -39,6 +39,7 @@ pub enum TermCmd {
     Input { id: String, data: Vec<u8> },
     Resize { id: String, cols: u16, rows: u16 },
     Detach { id: String },
+    CloseIfIdle { id: String },
 }
 
 pub enum Cmd {
@@ -627,7 +628,13 @@ impl Actor {
             "terminal_output" => self.on_terminal_output(&v),
             "terminal_exit" => self.on_terminal_exit(&v),
             "http_response" => self.on_http_response(&v),
-            "welcome" | "terminals" | "sessions" | "sessions_changed" | "bash_state" => {}
+            "terminals" => {
+                let ids = v["terminals"].as_array().into_iter().flatten().filter_map(|t| t["terminalId"].as_str());
+                if self.shared.lock().inbox.set_terminals(ids) {
+                    self.events.push(ClientEvent::Inbox);
+                }
+            }
+            "welcome" | "sessions" | "sessions_changed" | "bash_state" => {}
             other => log::debug!("ignoring frame type {other}"),
         }
     }
@@ -920,6 +927,9 @@ impl Actor {
             TermCmd::Detach { id } => {
                 self.terms.remove(&id);
                 self.send(frame("terminal_detach", json!({ "terminalId": id })));
+            }
+            TermCmd::CloseIfIdle { id } => {
+                self.send(frame("terminal_close", json!({ "terminalId": id, "ifIdle": true })));
             }
         }
     }

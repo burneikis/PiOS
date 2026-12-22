@@ -33,6 +33,8 @@ pub struct InboxModel {
     rows: HashMap<String, SessionRow>,
     /// Sessions whose agents are listed under them.
     expanded: HashSet<String>,
+    /// Sessions with a shell running on the host.
+    with_terminal: HashSet<String>,
     pub show_archived: bool,
 }
 
@@ -90,6 +92,18 @@ impl InboxModel {
             self.expanded.insert(owner);
         }
         true
+    }
+
+    /// Takes the ids of the host's running shells; true if that changed the model.
+    pub fn set_terminals<'a>(&mut self, ids: impl Iterator<Item = &'a str>) -> bool {
+        let sessions = ids.filter_map(|id| id.split_once(":term:")).map(|(session, _)| session.to_string()).collect();
+        let changed = self.with_terminal != sessions;
+        self.with_terminal = sessions;
+        changed
+    }
+
+    pub fn has_terminal(&self, id: &str) -> bool {
+        self.with_terminal.contains(id)
     }
 
     pub fn is_expanded(&self, id: &str) -> bool {
@@ -264,6 +278,16 @@ mod tests {
     #[test]
     fn sort_order() {
         assert_eq!(ids(&sample()), ["n2", "n1", "d2", "d1", "r2", "r1", "i2", "i1"]);
+    }
+
+    #[test]
+    fn a_shell_belongs_to_the_session_in_its_id() {
+        let mut m = InboxModel::new();
+        assert!(m.set_terminals(["s1:term:1", "term:from-the-phone"].into_iter()));
+        assert!(m.has_terminal("s1") && !m.has_terminal("s2"));
+        assert!(!m.set_terminals(["s1:term:1"].into_iter()));
+        assert!(m.set_terminals([].into_iter()));
+        assert!(!m.has_terminal("s1"));
     }
 
     #[test]

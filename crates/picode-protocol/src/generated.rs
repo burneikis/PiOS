@@ -6344,6 +6344,9 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///            "commandId": {
 ///              "type": "string"
 ///            },
+///            "ifIdle": {
+///              "type": "boolean"
+///            },
 ///            "sessionId": {
 ///              "type": "string"
 ///            },
@@ -9136,6 +9139,9 @@ impl ::std::convert::From<&Wire> for Wire {
 ///        "commandId": {
 ///          "type": "string"
 ///        },
+///        "ifIdle": {
+///          "type": "boolean"
+///        },
 ///        "sessionId": {
 ///          "type": "string"
 ///        },
@@ -10076,6 +10082,12 @@ pub enum WireClient {
     TerminalClose {
         #[serde(rename = "commandId")]
         command_id: ::std::string::String,
+        #[serde(
+            rename = "ifIdle",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        if_idle: ::std::option::Option<bool>,
         #[serde(
             rename = "sessionId",
             default,

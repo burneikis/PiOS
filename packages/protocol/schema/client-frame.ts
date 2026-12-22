@@ -261,6 +261,7 @@ commandId: string
 sessionId?: string
 type: "terminal_close"
 terminalId: ClientFrameTerminalCloseTerminalId
+ifIdle?: boolean
 }
 export interface ClientFrameActivity {
 v: 2

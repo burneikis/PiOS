@@ -4,8 +4,6 @@
  - simplify keybind setup / flow, make more global / obvious / clear, we have too many layers / exceptions currently
  - chat alacritty-like copy mode
  - file viewer/editor
- - terminal live for a session indicator
- - terminal management somehow, we end up leaving too many open in the background?
  - fork/tree/rewind to messages
  - are there some threads that we never need to pay attention to in the sidebar? maybe keep them seperate/auto-resolve?
  - check how we handle subagent thread/session statuses, they are always under the parent prob?

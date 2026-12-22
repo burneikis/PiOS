@@ -110,6 +110,7 @@ impl InboxView {
                 g.label.hash(&mut h);
                 for r in &g.rows {
                     agents_label(r, model).hash(&mut h);
+                    model.has_terminal(&r.id).hash(&mut h);
                     model.is_nested(r).hash(&mut h);
                     (&r.id, &r.title, r.unread, &r.branch, &r.last_line.to_string(), &r.cwd).hash(&mut h);
                     (format!("{:?}{:?}{:?}", r.state, r.mode, r.needs_reason), age(r.updated_at)).hash(&mut h);
@@ -190,6 +191,11 @@ impl InboxView {
         sub.append(&label(mode_name(&r.mode), &["badge"]));
         if let Some(agents) = agents_label(r, model) {
             sub.append(&label(&agents, &["badge"]));
+        }
+        if model.has_terminal(&r.id) {
+            let live = label(">_", &["badge"]);
+            live.set_tooltip_text(Some("Its terminal is running"));
+            sub.append(&live);
         }
         if let Some(source) = &r.source {
             sub.append(&label(source, &["badge"]));

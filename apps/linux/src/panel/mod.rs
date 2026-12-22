@@ -517,6 +517,9 @@ impl Panel {
             rest.tabs.retain(|t| t.id != id);
             rest.active = rest.tabs.first().map(|t| t.id.clone());
             self.update_layout(rest);
+            if id == "terminal" {
+                self.inner.terminal.close();
+            }
             return self.emit();
         }
         if let Some((client, session)) = self.inner.session.borrow().as_ref() {
