@@ -272,6 +272,7 @@ branch?: string
 worktree?: boolean
 mode: SessionMode
 prompt: string
+images?: ImageContent[]
 messageId?: string
 title?: string
 }

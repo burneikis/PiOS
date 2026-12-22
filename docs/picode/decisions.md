@@ -51,3 +51,4 @@ each names where it lives.
 - **Ctrl-h/j/k/l in the terminal** move focus, as the spec's "anywhere" says; the shell loses Ctrl-h (backspace), Ctrl-l (clear) and friends. Rebind `focus.*` in `keymap.toml` if that bites.
 - **Composer vim mode** is GtkSourceView's emulation (`libgtksourceview-5`), not our own. It can't start in Insert, so the composer opens as a plain text view and the first Escape attaches vim.
 - **Diffs look like delta, without delta.** `apps/linux/src/panel/diff.rs` colours code (syntect with bat's grammars) and marks changed words itself, so it follows the picode theme and works for hosts and machines without delta installed.
+- **Images and files in a prompt.** Pasted or dropped images travel with the prompt (scaled to 1568 px, like the web app) instead of as a temp-file path, so they work on other hosts and in Bare mode. Other files go in as `@path` text, which is all pi's TUI does with them too.

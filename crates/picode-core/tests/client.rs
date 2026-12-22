@@ -177,6 +177,7 @@ fn create(rig: &Rig, daemon_repo: &Path, mode: SessionMode, prompt: &str) -> Str
         worktree: false,
         mode,
         prompt: prompt.into(),
+        images: Vec::new(),
         title: None,
     });
     rig.wait_event("SessionCreated", |e| matches!(e, ClientEvent::SessionCreated { session_id, .. } if *session_id == id));
@@ -254,6 +255,9 @@ fn long_transcripts_load_tail_first_then_page_back() {
     assert_eq!(blocks[0].text, "question 0");
     assert_eq!(blocks[599].text, "answer 599");
     assert_eq!(blocks[0].id, "long-0:0");
+    // Blocks are readable a moment before their events are delivered.
+    let first_page_back = SessionChange::Insert { index: 0, count: 200 };
+    rig.wait_event("the page before", |e| matches!(e, ClientEvent::Session { change, .. } if *change == first_page_back));
     let changes: Vec<SessionChange> = rig
         .events
         .all()
@@ -264,7 +268,6 @@ fn long_transcripts_load_tail_first_then_page_back() {
         })
         .collect();
     assert_eq!(changes[0], SessionChange::Reset);
-    assert!(changes.contains(&SessionChange::Insert { index: 0, count: 200 }), "{changes:?}");
 }
 
 #[test]
@@ -275,10 +278,11 @@ fn prompt_streams_into_tail_blocks_and_entries_replace_live_ones() {
     rig.wait("first reply", |r| r.texts(&id).iter().any(|(_, t)| t == "echo: one"));
     // Let the turn settle and its entries land.
     rig.wait("idle", |r| r.client.session_info(&id).is_some_and(|i| !i.running));
+    rig.wait("entries for the first turn", |r| r.client.blocks(&id).iter().all(|b| !b.id.starts_with("live:")));
     let before = rig.client.blocks(&id);
     let marker = rig.events.all().len();
 
-    rig.client.prompt(&id, "a longer second prompt so the reply streams in several deltas", MidRun::FollowUp);
+    rig.client.prompt(&id, "a longer second prompt so the reply streams in several deltas", Vec::new(), MidRun::FollowUp);
     rig.wait("second reply", |r| {
         r.texts(&id).iter().any(|(_, t)| t == "echo: a longer second prompt so the reply streams in several deltas")
     });
@@ -392,14 +396,15 @@ fn outbox_replays_after_the_daemon_is_killed_and_restarted() {
     rig.wait("offline", |r| matches!(r.client.state(), ConnectionState::Offline { .. }));
 
     // While it is down: two prompts and a whole new session.
-    rig.client.prompt(&id, "offline one", MidRun::FollowUp);
-    rig.client.prompt(&id, "offline two", MidRun::FollowUp);
+    rig.client.prompt(&id, "offline one", Vec::new(), MidRun::FollowUp);
+    rig.client.prompt(&id, "offline two", Vec::new(), MidRun::FollowUp);
     let new_id = rig.client.create_session(CreateSession {
         cwd: repo.to_string_lossy().into_owned(),
         branch: None,
         worktree: false,
         mode: SessionMode::Plain,
         prompt: "created offline".into(),
+        images: Vec::new(),
         title: None,
     });
     assert_eq!(rig.client.outbox_pending(), 3);
@@ -546,7 +551,7 @@ fn relay_hosts_are_unsupported_and_never_dialled() {
     std::thread::sleep(Duration::from_millis(100));
     assert!(events.all().contains(&ClientEvent::Connection(want)));
     // Commands are harmless.
-    client.prompt("s", "x", MidRun::FollowUp);
+    client.prompt("s", "x", Vec::new(), MidRun::FollowUp);
     let (tx, rx) = std::sync::mpsc::channel();
     client.http("GET", "/x", None, Box::new(move |r| tx.send(r).unwrap()));
     assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().is_err());
@@ -558,8 +563,8 @@ fn a_prompt_sent_mid_run_waits_and_a_client_that_joins_later_sees_it() {
     let id = create(&rig, &daemon.repo, SessionMode::Plain, "TOOL_STORM 4");
     rig.open(&id);
     rig.wait("running", |r| r.client.session_info(&id).is_some_and(|i| i.running));
-    rig.client.prompt(&id, "and then this", MidRun::FollowUp);
-    rig.client.prompt(&id, "no, this way", MidRun::Steer);
+    rig.client.prompt(&id, "and then this", Vec::new(), MidRun::FollowUp);
+    rig.client.prompt(&id, "no, this way", Vec::new(), MidRun::Steer);
     let expected = [
         WaitingPrompt { text: "no, this way".into(), waiting_for: WaitingFor::NextStep },
         WaitingPrompt { text: "and then this".into(), waiting_for: WaitingFor::RunEnd },
@@ -573,4 +578,26 @@ fn a_prompt_sent_mid_run_waits_and_a_client_that_joins_later_sees_it() {
 
     rig.wait("its reply", |r| r.texts(&id).iter().any(|(_, t)| t == "echo: and then this"));
     rig.wait("nothing left waiting", |r| r.client.waiting_prompts(&id).is_empty());
+}
+
+#[test]
+fn images_reach_pi_with_the_first_prompt_and_later_ones() {
+    let (daemon, rig) = Rig::start();
+    let image = || vec![PromptImage { data: "iVBORw0KGgo=".into(), mime_type: "image/png".into() }];
+    let id = rig.client.create_session(CreateSession {
+        cwd: daemon.repo.to_string_lossy().into_owned(),
+        branch: None,
+        worktree: false,
+        mode: SessionMode::Plain,
+        prompt: "what is this".into(),
+        images: image(),
+        title: None,
+    });
+    rig.wait_event("created", |e| matches!(e, ClientEvent::SessionCreated { session_id, .. } if *session_id == id));
+    rig.open(&id);
+    let shown = |text: &str| ("user".to_string(), text.to_string());
+    rig.wait("the first image", |r| r.texts(&id).contains(&shown("what is this\n[image]")));
+    rig.wait("idle", |r| r.client.session_info(&id).is_some_and(|i| !i.running));
+    rig.client.prompt(&id, "", image(), MidRun::Steer);
+    rig.wait("an image alone", |r| r.texts(&id).contains(&shown("[image]")));
 }

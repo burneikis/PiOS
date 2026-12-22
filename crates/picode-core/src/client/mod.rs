@@ -96,6 +96,18 @@ pub struct HttpResponse {
     pub body: Vec<u8>,
 }
 
+/// An image sent with a prompt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PromptImage {
+    /// Base64.
+    pub data: String,
+    pub mime_type: String,
+}
+
+fn images_json(images: Vec<PromptImage>) -> Value {
+    images.into_iter().map(|i| json!({ "type": "image", "data": i.data, "mimeType": i.mime_type })).collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct CreateSession {
     pub cwd: String,
@@ -103,6 +115,7 @@ pub struct CreateSession {
     pub worktree: bool,
     pub mode: SessionMode,
     pub prompt: String,
+    pub images: Vec<PromptImage>,
     pub title: Option<String>,
 }
 
@@ -277,6 +290,7 @@ impl Client {
             "worktree": params.worktree,
             "mode": serde_json::to_value(params.mode).unwrap_or(Value::Null),
             "prompt": params.prompt,
+            "images": images_json(params.images),
             "messageId": actor::new_id(),
         });
         if let Some(b) = params.branch {
@@ -321,7 +335,7 @@ impl Client {
         self.shared.lock().sessions.get(session_id).is_some_and(|d| d.is_synced())
     }
     /// Through the outbox; `mid_run` only matters while the agent runs.
-    pub fn prompt(&self, session_id: &str, text: &str, mid_run: MidRun) {
+    pub fn prompt(&self, session_id: &str, text: &str, images: Vec<PromptImage>, mid_run: MidRun) {
         let running = {
             let st = self.shared.lock();
             match st.sessions.get(session_id).and_then(|d| d.info.as_ref()) {
@@ -333,7 +347,7 @@ impl Client {
             "sessionId": session_id,
             "messageId": actor::new_id(),
             "text": text,
-            "images": [],
+            "images": images_json(images),
         });
         if running {
             fields["streamingBehavior"] = json!(match mid_run {

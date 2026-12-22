@@ -129,7 +129,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "prompt" => {
             let [id, text] = rest else { return Err("usage: prompt ID TEXT".into()) };
             s.ready()?;
-            s.client.prompt(id, text, picode_core::config::MidRun::Steer);
+            s.client.prompt(id, text, Vec::new(), picode_core::config::MidRun::Steer);
             s.wait("the daemon to take the prompt", |c| c.outbox_pending() == 0)?;
             println!("sent");
         }
@@ -233,7 +233,7 @@ fn create(s: &Session, args: &[String]) -> Result<(), String> {
     }
     let (Some(cwd), Some(prompt)) = (cwd, prompt) else { return Err("usage: create --cwd DIR [--mode M] PROMPT".into()) };
     s.ready()?;
-    let id = s.client.create_session(CreateSession { cwd, branch, worktree, mode: m, prompt, title: None });
+    let id = s.client.create_session(CreateSession { cwd, branch, worktree, mode: m, prompt, images: Vec::new(), title: None });
     s.wait("the session to be created", |c| c.outbox_pending() == 0)?;
     println!("created {id}");
     Ok(())

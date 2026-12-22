@@ -493,6 +493,11 @@ impl Transcript {
     }
 }
 
+fn one_line(prompt: &str) -> String {
+    let line = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() { "[image]".into() } else { line }
+}
+
 pub struct ChatView {
     pub root: gtk::Stack,
     title: gtk::Label,
@@ -582,7 +587,7 @@ impl ChatView {
                 },
                 &["badge"],
             ));
-            let text = label(&p.text.split_whitespace().collect::<Vec<_>>().join(" "), &["muted"]);
+            let text = label(&one_line(&p.text), &["muted"]);
             text.set_ellipsize(gtk::pango::EllipsizeMode::End);
             text.set_hexpand(true);
             row.append(&text);

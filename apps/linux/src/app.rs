@@ -23,7 +23,7 @@ use picode_protocol::{PanelLayout, SessionMode};
 use crate::panel::{Panel, PanelCtx};
 use crate::theme;
 use crate::ui::{
-    self, chat::ChatView, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
+    self, chat::ChatView, composer::Draft, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
     picker::Item, split::Side, split::Split, statusbar::StatusBar, whichkey::WhichKey,
 };
@@ -34,6 +34,8 @@ const PANEL_MIN_WIDTH: i32 = 200;
 pub enum Msg {
     Client(usize, ClientEvent),
     Config(Config),
+    /// Matches for an `@` being typed, for the composer that asked.
+    Files { pane: Pane, query: String, files: Vec<String> },
     Branches { folder: String, current: Option<String>, branches: Vec<String> },
 }
 
@@ -360,7 +362,15 @@ impl App {
                 }
             }
         });
-        for composer in [&self.chat.composer, &self.newv.composer] {
+        for (composer, pane) in [(&self.chat.composer, Pane::Composer), (&self.newv.composer, Pane::NewComposer)] {
+            composer.completions.connect_search({
+                let w = w.clone();
+                move |query| {
+                    if let Some(a) = w.upgrade() {
+                        a.find_files(pane, query);
+                    }
+                }
+            });
             let w = w.clone();
             composer.connect_vim_status(move || {
                 if let Some(a) = w.upgrade() {
@@ -370,9 +380,9 @@ impl App {
         }
         self.chat.composer.connect_send({
             let w = w.clone();
-            move |text, key| {
+            move |draft, key| {
                 if let Some(a) = w.upgrade() {
-                    a.send_prompt(&text, key);
+                    a.send_prompt(draft, key);
                 }
             }
         });
@@ -386,9 +396,9 @@ impl App {
         });
         self.newv.composer.connect_send({
             let w = w.clone();
-            move |text, _| {
+            move |draft, _| {
                 if let Some(a) = w.upgrade() {
-                    a.start_session(&text);
+                    a.start_session(draft);
                 }
             }
         });
@@ -778,10 +788,10 @@ impl App {
         }
     }
 
-    pub fn send_prompt(&self, text: &str, key: SendKey) {
+    pub fn send_prompt(&self, draft: Draft, key: SendKey) {
         let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
         let enter = self.enter_while_running.get();
-        c.prompt(&id, text, if key == SendKey::Enter { enter } else { enter.other() });
+        c.prompt(&id, &draft.text, draft.images, if key == SendKey::Enter { enter } else { enter.other() });
         self.chat.composer.clear();
         self.chat.transcript.jump_to_bottom();
     }
@@ -906,6 +916,29 @@ impl App {
             return r.cwd.clone();
         }
         std::env::var("HOME").unwrap_or_else(|_| "/".into())
+    }
+
+    fn find_files(&self, pane: Pane, query: String) {
+        let Some(c) = self.cur_client() else { return };
+        let project = match (pane, self.cur_session()) {
+            (Pane::NewComposer, _) => format!("cwd={}", urlencode(&self.newv.st.borrow().folder)),
+            (_, Some(id)) => format!("session={}", urlencode(&id)),
+            _ => return,
+        };
+        let tx = self.tx.clone();
+        c.http(
+            "GET",
+            &format!("/files?{project}&q={}", urlencode(&query)),
+            None,
+            Box::new(move |res| {
+                let files = res
+                    .ok()
+                    .and_then(|r| serde_json::from_slice::<serde_json::Value>(&r.body).ok())
+                    .and_then(|v| serde_json::from_value(v["files"].clone()).ok())
+                    .unwrap_or_default();
+                let _ = tx.send_blocking(Msg::Files { pane, query, files });
+            }),
+        );
     }
 
     pub fn fetch_branches(&self, folder: &str) {
@@ -1082,14 +1115,14 @@ impl App {
         self.update_status();
     }
 
-    fn start_session(self: &Rc<Self>, text: &str) {
+    fn start_session(self: &Rc<Self>, draft: Draft) {
         let Some(c) = self.cur_client() else { return };
         let (cwd, branch, worktree, mode) = {
             let s = self.newv.st.borrow();
             let (branch, worktree) = match &s.branch {
                 BranchChoice::Current => (None, false),
                 BranchChoice::Existing(b) => (Some(b.clone()), true),
-                BranchChoice::NewFrom => (Some(new_branch_name(text)), true),
+                BranchChoice::NewFrom => (Some(new_branch_name(&draft.text)), true),
             };
             (s.folder.clone(), branch, worktree, s.mode.clone())
         };
@@ -1098,7 +1131,8 @@ impl App {
             branch,
             worktree,
             mode,
-            prompt: text.to_string(),
+            prompt: draft.text,
+            images: draft.images,
             title: None,
         });
         trace(&format!("create_session -> {id}"));
@@ -1235,6 +1269,10 @@ impl App {
                     }
                 }
                 Msg::Config(c) => self.apply_config(&c),
+                Msg::Files { pane, query, files } => {
+                    let composer = if pane == Pane::NewComposer { &self.newv.composer } else { &self.chat.composer };
+                    composer.completions.set_files(&query, files);
+                }
                 Msg::Branches { folder, current, branches } => {
                     let same = self.newv.st.borrow().folder == folder;
                     if same {

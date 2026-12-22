@@ -6207,6 +6207,12 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///            "cwd": {
 ///              "type": "string"
 ///            },
+///            "images": {
+///              "type": "array",
+///              "items": {
+///                "$ref": "#/definitions/ImageContent"
+///              }
+///            },
 ///            "messageId": {
 ///              "type": "string"
 ///            },
@@ -8583,6 +8589,12 @@ impl ::std::convert::From<&Wire> for Wire {
 ///        "cwd": {
 ///          "type": "string"
 ///        },
+///        "images": {
+///          "type": "array",
+///          "items": {
+///            "$ref": "#/definitions/ImageContent"
+///          }
+///        },
 ///        "messageId": {
 ///          "type": "string"
 ///        },
@@ -9199,6 +9211,8 @@ pub enum WireClient {
         #[serde(rename = "commandId")]
         command_id: ::std::string::String,
         cwd: ::std::string::String,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        images: ::std::vec::Vec<ImageContent>,
         #[serde(
             rename = "messageId",
             default,

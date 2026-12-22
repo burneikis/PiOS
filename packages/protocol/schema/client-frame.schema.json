@@ -1055,6 +1055,12 @@
         "prompt": {
           "type": "string"
         },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ImageContent"
+          }
+        },
         "messageId": {
           "type": "string"
         },

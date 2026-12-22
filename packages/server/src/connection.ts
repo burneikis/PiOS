@@ -351,8 +351,8 @@ export class Connection {
       sessionId: frame.sessionId,
       cwd: workspace.cwd,
     });
-    if (frame.prompt.trim() && this.deps.ledger.claim(`${frame.commandId}:prompt`)) {
-      const result = await session.prompt(frame.prompt);
+    if ((frame.prompt.trim() || frame.images?.length) && this.deps.ledger.claim(`${frame.commandId}:prompt`)) {
+      const result = await session.prompt(frame.prompt, { images: frame.images });
       if (!result.accepted) return this.fail(frame.commandId, "agent_busy", result.error ?? "prompt rejected");
     }
     await picode.inbox.refresh(frame.sessionId);

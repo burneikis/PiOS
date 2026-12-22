@@ -194,11 +194,12 @@ function dequeue(text: string) {
   }
 }
 
-async function runTurn(text: string) {
+async function runTurn(text: string, images: unknown[] = []) {
   streaming = true;
   dequeue(text);
   aborted = false;
-  const user = { role: "user", content: text, timestamp: Date.now() };
+  const content = images.length > 0 ? [{ type: "text", text }, ...images] : text;
+  const user = { role: "user", content, timestamp: Date.now() };
   addEntry(user);
   write({ type: "agent_start" });
   write({ type: "turn_start" });
@@ -613,7 +614,7 @@ function handle(command: Record<string, any>) {
         waiting[command.streamingBehavior === "steer" ? "steering" : "followUp"].push(command.message);
         write({ type: "queue_update", ...waiting });
       }
-      queue = queue.then(() => runTurn(command.message));
+      queue = queue.then(() => runTurn(command.message, command.images));
       return;
     }
 

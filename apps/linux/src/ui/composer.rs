@@ -1,7 +1,7 @@
-//! Prompt composer: pills on top, a growing text view, a hint line.
-//! Enter and Alt-Enter send, Shift-Enter inserts a newline; these and Tab-to-pills are
-//! the only keys handled here. The text itself is edited with GtkSourceView's
-//! vim emulation; everything else comes from the keymap.
+//! Prompt composer: pills on top, a growing text view, a hint line. The keys
+//! handled here are Enter and Alt-Enter (send), Shift-Enter (newline), Tab to
+//! the pills, Ctrl-V, and moving in the `@` list. The text itself is edited
+//! with GtkSourceView's vim emulation; the rest comes from the keymap.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -11,6 +11,10 @@ use gtk::prelude::*;
 use sourceview5::prelude::*;
 use sourceview5::VimIMContext;
 
+use picode_core::client::PromptImage;
+
+use super::attach::Attachments;
+use super::mention::Completions;
 use super::{hbox, label, spacer, vbox};
 
 /// What Escape means to the composer right now.
@@ -33,7 +37,12 @@ pub enum SendKey {
     AltEnter,
 }
 
-type SendCb = Rc<RefCell<Option<Rc<dyn Fn(String, SendKey)>>>>;
+pub struct Draft {
+    pub text: String,
+    pub images: Vec<PromptImage>,
+}
+
+type SendCb = Rc<RefCell<Option<Rc<dyn Fn(Draft, SendKey)>>>>;
 type TabCb = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 pub struct Composer {
@@ -48,6 +57,8 @@ pub struct Composer {
     hint: gtk::Label,
     on_send: SendCb,
     on_tab: TabCb,
+    attachments: Attachments,
+    pub completions: Completions,
 }
 
 fn vim_command_open(vim: &VimIMContext) -> bool {
@@ -77,7 +88,12 @@ impl Composer {
         let hint = label(hint, &["muted", "composer-hint"]);
         foot.append(&spacer());
         foot.append(&hint);
+        let attachments = Attachments::new();
+        attachments.accept_drops(&root, &view);
+        let completions = Completions::new(&view.buffer());
+        root.append(&completions.root);
         root.append(&pills);
+        root.append(&attachments.row);
         root.append(&sc);
         root.append(&foot);
 
@@ -88,18 +104,54 @@ impl Composer {
         let vim = VimIMContext::new();
         let typing = Rc::new(Cell::new(true));
         let (s, t, v, vi, ty) = (on_send.clone(), on_tab.clone(), view.clone(), vim.clone(), typing.clone());
+        // Vim's own Normal and Visual modes keep Ctrl-V for selecting a block.
+        let inserting = move |ty: &Cell<bool>, vi: &VimIMContext| ty.get() || vi.command_bar_text().contains("INSERT");
+        for changed in ["text", "cursor-position"] {
+            let (c, ty, vi) = (completions.clone(), typing.clone(), vim.clone());
+            view.buffer().connect_notify_local(Some(changed), move |_, _| {
+                if inserting(&ty, &vi) {
+                    c.update();
+                } else {
+                    c.close();
+                }
+            });
+        }
+        let (files, images) = (completions.clone(), attachments.clone());
         keys.connect_key_pressed(move |_, key, _, state| {
+            use gtk::gdk::Key;
             let shift = state.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+            let ctrl = state.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+            if files.is_open() {
+                match key {
+                    Key::Down => files.step(true),
+                    Key::Up => files.step(false),
+                    Key::n if ctrl => files.step(true),
+                    Key::p if ctrl => files.step(false),
+                    Key::Tab | Key::Return | Key::KP_Enter => files.accept(),
+                    _ => return gtk::glib::Propagation::Proceed,
+                }
+                return gtk::glib::Propagation::Stop;
+            }
             match key {
+                Key::v | Key::V if ctrl => {
+                    if !images.paste(v.upcast_ref()) {
+                        if !inserting(&ty, &vi) {
+                            return gtk::glib::Propagation::Proceed;
+                        }
+                        v.emit_paste_clipboard();
+                    }
+                    gtk::glib::Propagation::Stop
+                }
+                Key::BackSpace if v.buffer().char_count() == 0 && images.remove_last() => gtk::glib::Propagation::Stop,
                 // Enter also ends a vim search or `:` command.
                 gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter if !shift && (ty.get() || !vim_command_open(&vi)) => {
                     let b = v.buffer();
                     let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
-                    if !text.trim().is_empty() {
+                    if !text.trim().is_empty() || !images.is_empty() {
                         let f = s.borrow().clone();
                         if let Some(f) = f {
                             let alt = state.contains(gtk::gdk::ModifierType::ALT_MASK);
-                            f(text, if alt { SendKey::AltEnter } else { SendKey::Enter });
+                            f(Draft { text, images: images.images() }, if alt { SendKey::AltEnter } else { SendKey::Enter });
                         }
                     }
                     gtk::glib::Propagation::Stop
@@ -122,12 +174,12 @@ impl Composer {
         let vim_keys = gtk::EventControllerKey::new();
         vim_keys.set_im_context(Some(&vim));
         view.add_controller(vim_keys.clone());
-        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, hint, on_send, on_tab };
+        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, hint, on_send, on_tab, attachments, completions };
         composer.start_typing();
         composer
     }
 
-    pub fn connect_send(&self, f: impl Fn(String, SendKey) + 'static) {
+    pub fn connect_send(&self, f: impl Fn(Draft, SendKey) + 'static) {
         *self.on_send.borrow_mut() = Some(Rc::new(f));
     }
 
@@ -143,6 +195,7 @@ impl Composer {
         // Not `set_text`: it resets undo, which GTK refuses while vim is inserting.
         let b = self.view.buffer();
         b.delete(&mut b.start_iter(), &mut b.end_iter());
+        self.attachments.clear();
     }
 
     pub fn text(&self) -> String {
@@ -219,7 +272,10 @@ impl Composer {
     }
 
     pub fn escape(&self) -> Escape {
-        if self.typing.get() {
+        if self.completions.is_open() {
+            self.completions.close();
+            Escape::Done
+        } else if self.typing.get() {
             self.start_vim();
             Escape::Done
         } else if self.vim_is_idle() {

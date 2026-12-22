@@ -308,6 +308,7 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     worktree: z.boolean().default(false),
     mode: SessionModeSchema,
     prompt: z.string(),
+    images: z.array(ImageContentSchema).optional(),
     messageId: z.string().optional(),
     title: z.string().optional(),
   }),
