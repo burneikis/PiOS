@@ -202,13 +202,38 @@ pub enum ToolStatus {
     Error,
 }
 
+#[derive(uniffi::Record, Clone)]
+pub struct ToolTime {
+    pub started_at: Option<f64>,
+    pub took_ms: Option<u64>,
+    pub timeout_secs: Option<f64>,
+    pub waiting: bool,
+}
+
+impl From<ToolTime> for c::ToolTime {
+    fn from(t: ToolTime) -> Self {
+        c::ToolTime { started_at: t.started_at, took_ms: t.took_ms, timeout_secs: t.timeout_secs, waiting: t.waiting }
+    }
+}
+
+/// `running 12s of 2m`
+#[uniffi::export]
+pub fn tool_running_text(time: ToolTime, now_ms: f64) -> String {
+    c::ToolTime::from(time).running_text(now_ms)
+}
+
+#[uniffi::export]
+pub fn tool_took_text(time: ToolTime) -> Option<String> {
+    c::ToolTime::from(time).took_text()
+}
+
 #[derive(uniffi::Enum, Clone)]
 pub enum BlockKind {
     User,
     Assistant,
     Code { lang: Option<String> },
     Thinking,
-    Tool { name: String, summary: String, status: ToolStatus, detail: Option<String> },
+    Tool { name: String, summary: String, status: ToolStatus, detail: Option<String>, time: ToolTime },
     Notice { error: bool },
 }
 
@@ -231,7 +256,7 @@ impl From<c::Block> for Block {
                 c::BlockKind::Assistant => BlockKind::Assistant,
                 c::BlockKind::Code { lang } => BlockKind::Code { lang },
                 c::BlockKind::Thinking => BlockKind::Thinking,
-                c::BlockKind::Tool { name, summary, command: _, status, detail } => BlockKind::Tool {
+                c::BlockKind::Tool { name, summary, command: _, status, detail, time } => BlockKind::Tool {
                     name,
                     summary,
                     detail,
@@ -239,6 +264,12 @@ impl From<c::Block> for Block {
                         c::ToolStatus::Running => ToolStatus::Running,
                         c::ToolStatus::Ok => ToolStatus::Ok,
                         c::ToolStatus::Error => ToolStatus::Error,
+                    },
+                    time: ToolTime {
+                        started_at: time.started_at,
+                        took_ms: time.took_ms,
+                        timeout_secs: time.timeout_secs,
+                        waiting: time.waiting,
                     },
                 },
                 c::BlockKind::Notice { error } => BlockKind::Notice { error },

@@ -157,16 +157,20 @@ struct BlockView: View {
         case .thinking:
             Text(block.text).font(Fonts.ui(12.5).italic()).foregroundStyle(p.muted).lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        case .tool(let name, let summary, let status, _):
+        case .tool(let name, let summary, let status, _, let time):
             HStack(spacing: 12) {
                 Text(name).font(Fonts.mono(12, .bold)).frame(minWidth: 52, alignment: .leading).fixedSize()
                 Text(summary.hasPrefix(name + " ") ? String(summary.dropFirst(name.count + 1)) : summary).font(Fonts.mono(12)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 switch status {
-                case .running: Text("running").font(Fonts.mono(11)).foregroundStyle(p.accent)
-                case .ok: Text(block.text.isEmpty ? "ok" : lines(block.text))
+                case .running:
+                    TimelineView(.periodic(from: .now, by: 1)) { t in
+                        Text(toolRunningText(time: time, nowMs: t.date.timeIntervalSince1970 * 1000))
+                            .font(Fonts.mono(11)).foregroundStyle(p.accent)
+                    }
+                case .ok: Text(took(block.text.isEmpty ? "ok" : lines(block.text), time))
                     .font(Fonts.mono(11)).foregroundStyle(p.muted)
-                case .error: Text("error").font(Fonts.mono(11)).foregroundStyle(p.danger)
+                case .error: Text(took("error", time)).font(Fonts.mono(11)).foregroundStyle(p.danger)
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -358,4 +362,9 @@ struct FolderPicker: View {
         model.picker = nil
         model.pane = .composer
     }
+}
+
+/// `96 lines · 12s`, for a finished call.
+private func took(_ outcome: String, _ time: ToolTime) -> String {
+    toolTookText(time: time).map { "\(outcome) · \($0)" } ?? outcome
 }

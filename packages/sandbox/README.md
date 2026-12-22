@@ -81,4 +81,5 @@ The stub echoes prompts and reacts to magic words: `ASK_DIALOG`, `SLOW_TOOL`,
 `CRASH_NOW`, `CRASH_MIDSTREAM`, `RATE_LIMIT` (retries run out),
 `RATE_LIMIT_ONCE` (one retry, then an answer), `TOOL_STORM 12` (a working turn:
 twelve steps that each think, call bash and stream its output, for scroll and
-render behaviour while tools run). See `packages/pi-host/test/fake-pi.ts`.
+render behaviour while tools run), `LONG_TOOL 20` (one bash call of 20 seconds with
+a timeout; with `HELD_UP`, behind a question). See `packages/pi-host/test/fake-pi.ts`.

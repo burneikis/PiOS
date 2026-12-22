@@ -25,7 +25,7 @@ pub enum BlockKind {
     /// A tool call, collapsed to one line: `summary` is e.g. `read src/inbox.rs`.
     /// `text` holds the full output for when it is expanded, and `command` all
     /// of what a shell call ran.
-    Tool { name: String, summary: String, command: Option<String>, status: ToolStatus, detail: Option<String> },
+    Tool { name: String, summary: String, command: Option<String>, status: ToolStatus, detail: Option<String>, time: ToolTime },
     /// Retry, compaction, errors and other notices from pi.
     Notice { error: bool },
     /// One the user attached, or one a tool call above it returned.
@@ -52,6 +52,53 @@ pub enum ToolStatus {
     Running,
     Ok,
     Error,
+}
+
+/// How long a tool call has been at it, or took. Neither is in pi's history, so
+/// a call is only timed when this client saw it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ToolTime {
+    /// Unix time in ms on this machine's clock, moved past any wait for the user.
+    pub started_at: Option<f64>,
+    pub took_ms: Option<u64>,
+    /// The limit the call set itself.
+    pub timeout_secs: Option<f64>,
+    /// A question to the user holds it up.
+    pub waiting: bool,
+}
+
+impl ToolTime {
+    /// `running 12s of 2m`, for a call that runs.
+    pub fn running_text(&self, now_ms: f64) -> String {
+        if self.waiting {
+            return "waiting for you".into();
+        }
+        let elapsed = self.started_at.map(|at| (now_ms - at).max(0.0)).filter(|ms| *ms >= WORTH_SAYING_MS);
+        let limit = self.timeout_secs.map(|secs| format!(" of {}", duration_text(secs * 1000.0))).unwrap_or_default();
+        elapsed.map_or("running".into(), |ms| format!("running {}{limit}", duration_text(ms)))
+    }
+
+    /// What it took, unless that was next to nothing.
+    pub fn took_text(&self) -> Option<String> {
+        self.took_ms.map(|ms| ms as f64).filter(|ms| *ms >= WORTH_SAYING_MS).map(duration_text)
+    }
+}
+
+const WORTH_SAYING_MS: f64 = 1000.0;
+
+/// `12s`, `1m 5s`, `2m`, `1h 2m`.
+fn duration_text(ms: f64) -> String {
+    let secs = (ms / 1000.0) as u64;
+    let (big, small) = match secs {
+        0..=59 => return format!("{secs}s"),
+        60..=3599 => ((secs / 60, "m"), (secs % 60, "s")),
+        _ => ((secs / 3600, "h"), (secs / 60 % 60, "m")),
+    };
+    if small.0 == 0 { format!("{}{}", big.0, big.1) } else { format!("{}{} {}{}", big.0, big.1, small.0, small.1) }
+}
+
+pub fn unix_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
 /// How a session's block list changed, in terms a list view can apply.
@@ -84,6 +131,8 @@ struct ToolInfo {
     status: ToolStatus,
     detail: Option<String>,
     images: Vec<BlockImage>,
+    started_at: Option<f64>,
+    took_ms: Option<u64>,
 }
 
 struct EntryRec {
@@ -132,6 +181,8 @@ pub struct Transcript {
     tools: HashMap<String, ToolInfo>,
     notices: Vec<LiveNotice>,
     running: bool,
+    /// Since when a question to the user has been open.
+    waiting_since: Option<f64>,
     next_seq: u64,
     notice_seq: u64,
     base: Vec<Block>,
@@ -276,7 +327,29 @@ impl Transcript {
         self.refresh_all()
     }
 
+    /// While the user is asked something nothing runs, so no call's clock does.
+    pub fn set_waiting(&mut self, waiting: bool, now_ms: f64) -> Vec<SessionChange> {
+        if waiting == self.waiting_since.is_some() {
+            return Vec::new();
+        }
+        let since = std::mem::replace(&mut self.waiting_since, waiting.then_some(now_ms));
+        let mut ids = HashSet::new();
+        for (id, tool) in self.tools.iter_mut().filter(|(_, t)| t.status == ToolStatus::Running) {
+            if let (Some(since), Some(at)) = (since, tool.started_at.as_mut()) {
+                *at += (now_ms - since.max(*at)).max(0.0);
+            }
+            ids.insert(id.clone());
+        }
+        self.rerender_tools(&ids);
+        self.refresh_all()
+    }
+
     pub fn apply_event(&mut self, event: &Value) -> Vec<SessionChange> {
+        self.apply_event_at(event, None, unix_ms())
+    }
+
+    /// `sent_at` is when the daemon published it, by its own clock.
+    pub fn apply_event_at(&mut self, event: &Value, sent_at: Option<f64>, now_ms: f64) -> Vec<SessionChange> {
         let kind = event.get("type").and_then(Value::as_str).unwrap_or("");
         match kind {
             "agent_start" => return self.set_running(true),
@@ -301,14 +374,19 @@ impl Transcript {
             "message_end" => return self.message_end(&event["message"]),
             "tool_execution_start" => {
                 let Some(id) = event.get("toolCallId").and_then(Value::as_str) else { return Vec::new() };
-                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail: None, images: Vec::new() });
+                // A clock ahead of ours shows as an event from the future. One behind
+                // looks just like an old event replayed, so that is left alone.
+                let ahead = sent_at.map_or(0.0, |at| (at - now_ms).max(0.0));
+                let started_at = event.get("startedAt").and_then(Value::as_f64).map(|at| at - ahead);
+                let info = ToolInfo { status: ToolStatus::Running, detail: None, images: Vec::new(), started_at, took_ms: None };
+                self.tools.insert(id.to_string(), info);
                 return self.tool_changed(id);
             }
             "tool_execution_update" => {
                 let Some(id) = event.get("toolCallId").and_then(Value::as_str) else { return Vec::new() };
                 let detail = result_text(event.get("partialResult"));
                 let images = images_of(event.get("partialResult"));
-                self.tools.insert(id.to_string(), ToolInfo { status: ToolStatus::Running, detail, images });
+                self.update_tool(id, ToolStatus::Running, detail, images);
                 return self.tool_changed(id);
             }
             "tool_execution_end" => {
@@ -317,7 +395,10 @@ impl Transcript {
                 let detail = result_text(event.get("result"));
                 let status = if error { ToolStatus::Error } else { ToolStatus::Ok };
                 let images = images_of(event.get("result"));
-                self.tools.insert(id.to_string(), ToolInfo { status, detail, images });
+                self.update_tool(id, status, detail, images);
+                if let Some(tool) = self.tools.get_mut(id) {
+                    tool.took_ms = event.get("durationMs").and_then(Value::as_f64).map(|ms| ms as u64);
+                }
                 return self.tool_changed(id);
             }
             "compaction_start" => {
@@ -368,6 +449,16 @@ impl Transcript {
 
     // -- internals ---------------------------------------------------------
 
+    /// Keeps what is known of its timing. True when anything changed.
+    fn update_tool(&mut self, id: &str, status: ToolStatus, detail: Option<String>, images: Vec<BlockImage>) -> bool {
+        let before = self.tools.get(id);
+        let (started_at, took_ms) = before.map_or((None, None), |t| (t.started_at, t.took_ms));
+        let info = ToolInfo { status, detail, images, started_at, took_ms };
+        let changed = before != Some(&info);
+        self.tools.insert(id.to_string(), info);
+        changed
+    }
+
     fn bump(&mut self) -> u64 {
         self.next_seq += 1;
         self.next_seq
@@ -395,20 +486,14 @@ impl Transcript {
         }
         let Some(id) = msg.get("toolCallId").and_then(Value::as_str) else { return };
         let error = msg.get("isError").and_then(Value::as_bool).unwrap_or(false);
-        let info = ToolInfo {
-            status: if error { ToolStatus::Error } else { ToolStatus::Ok },
-            detail: result_text(Some(msg)),
-            images: images_of(Some(msg)),
-        };
-        let same = self.tools.get(id).is_some_and(|t| *t == info);
-        if !same {
-            self.tools.insert(id.to_string(), info);
+        let status = if error { ToolStatus::Error } else { ToolStatus::Ok };
+        if self.update_tool(id, status, result_text(Some(msg)), images_of(Some(msg))) {
             changed.insert(id.to_string());
         }
     }
 
     fn render_entry(&self, rec: &EntryRec) -> Vec<Block> {
-        let ctx = Ctx { tools: &self.tools, running: self.running };
+        let ctx = Ctx { tools: &self.tools, running: self.running, waiting: self.waiting_since.is_some() };
         match rec.value.get("type").and_then(Value::as_str) {
             Some("compaction") => {
                 let tokens = rec.value.get("tokensBefore").and_then(Value::as_u64);
@@ -593,7 +678,7 @@ impl Transcript {
     }
 
     fn render_live(&self) -> Vec<Block> {
-        let ctx = Ctx { tools: &self.tools, running: self.running };
+        let ctx = Ctx { tools: &self.tools, running: self.running, waiting: self.waiting_since.is_some() };
         let mut out = Vec::new();
         for m in &self.live_msgs {
             if msg_key(&m.value).is_some_and(|k| self.entry_keys.contains(&k)) {
@@ -681,6 +766,7 @@ pub fn diff(old: &[Block], new: &[Block]) -> Vec<SessionChange> {
 struct Ctx<'a> {
     tools: &'a HashMap<String, ToolInfo>,
     running: bool,
+    waiting: bool,
 }
 
 impl Ctx<'_> {
@@ -813,6 +899,7 @@ fn render_message(msg: &Value, prefix: &str, ctx: &Ctx) -> Vec<Block> {
                 command: Some(cap(command.to_string())),
                 status,
                 detail: Some(output.clone()).filter(|o| !o.is_empty()),
+                time: ToolTime::default(),
             };
             push(kind, output, &mut out);
         }
@@ -863,8 +950,16 @@ fn tool_block(id: &str, name: &str, args: Option<&Value>, ctx: &Ctx) -> (BlockKi
     };
     let detail = info.and_then(|i| i.detail.clone());
     let text = detail.clone().unwrap_or_default();
-    let command = if name == "bash" { bash_command(&parsed_args(args)).map(|c| cap(c.to_string())) } else { None };
-    (BlockKind::Tool { name: name.to_string(), summary: tool_summary(name, args), command, status, detail }, text)
+    let is_bash = name == "bash";
+    let command = if is_bash { bash_command(&parsed_args(args)).map(|c| cap(c.to_string())) } else { None };
+    let time = ToolTime {
+        started_at: info.and_then(|i| i.started_at),
+        took_ms: info.and_then(|i| i.took_ms),
+        // In seconds for bash; another tool may mean something else by it.
+        timeout_secs: parsed_args(args).get("timeout").and_then(Value::as_f64).filter(|_| is_bash),
+        waiting: ctx.waiting && status == ToolStatus::Running,
+    };
+    (BlockKind::Tool { name: name.to_string(), summary: tool_summary(name, args), command, status, detail, time }, text)
 }
 
 fn render_stream(s: &Stream, ctx: &Ctx) -> Vec<Block> {
@@ -1307,6 +1402,43 @@ mod tests {
         assert_eq!(c, vec![SessionChange::Update { index: 0 }]);
         assert_eq!(status(&t).0, ToolStatus::Ok);
         assert_eq!(t.blocks()[0].id, id_before);
+    }
+
+    #[test]
+    fn a_call_is_timed_without_the_wait_for_the_user() {
+        let mut t = Transcript::new();
+        t.set_running(true);
+        let call = json!([{ "type": "toolCall", "id": "c1", "name": "bash", "arguments": { "command": "make", "timeout": 120 } }]);
+        t.replace_entries(&[assistant("e1", call, 1)], 0, 1);
+        let time = |t: &Transcript| match &t.blocks()[0].kind {
+            BlockKind::Tool { time, .. } => *time,
+            k => panic!("{k:?}"),
+        };
+        assert_eq!(time(&t).running_text(9e12), "running", "not seen to start");
+        let start = json!({ "type": "tool_execution_start", "toolCallId": "c1", "toolName": "bash", "startedAt": 100_000 });
+        // Replayed a minute later: its age is the call's, not the clocks'.
+        t.apply_event_at(&start, Some(100_000.0), 160_000.0);
+        assert_eq!(time(&t).running_text(165_000.0), "running 1m 5s of 2m");
+        // From a machine whose clock is ten seconds ahead.
+        t.apply_event_at(&start, Some(100_000.0), 90_000.0);
+        assert_eq!(time(&t).running_text(93_000.0), "running 3s of 2m");
+        assert_eq!(time(&t).running_text(90_200.0), "running", "too soon to say");
+
+        assert!(!t.set_waiting(true, 95_000.0).is_empty());
+        assert_eq!(time(&t).running_text(99_000.0), "waiting for you");
+        t.set_waiting(false, 195_000.0);
+        assert_eq!(time(&t).running_text(196_000.0), "running 6s of 2m");
+
+        let update = json!({ "type": "tool_execution_update", "toolCallId": "c1", "partialResult": { "content": [{ "type": "text", "text": "cc" }] } });
+        t.apply_event(&update);
+        assert_eq!(time(&t).running_text(197_000.0), "running 7s of 2m", "output doesn't restart it");
+        t.apply_event(&json!({ "type": "tool_execution_end", "toolCallId": "c1", "durationMs": 7_400, "result": { "content": [] } }));
+        assert_eq!(time(&t).took_text().as_deref(), Some("7s"));
+        let result = json!({ "id": "e2", "type": "message", "message": { "role": "toolResult", "toolCallId": "c1", "content": [] } });
+        t.append_entries(&[result], 2);
+        assert_eq!(time(&t).took_text().as_deref(), Some("7s"), "the entry has no timing of its own");
+        let took = |ms| ToolTime { took_ms: Some(ms), ..Default::default() }.took_text();
+        assert_eq!((took(300), took(3_720_000)), (None, Some("1h 2m".into())));
     }
 
     #[test]

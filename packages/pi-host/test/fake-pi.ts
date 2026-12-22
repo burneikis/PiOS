@@ -265,6 +265,10 @@ async function runTurn(text: string, images: unknown[] = []) {
     }
   }
 
+  // A command that takes its time under a limit, held up by a question first if asked to.
+  const long = /LONG_TOOL\s+(\d+)/.exec(text);
+  if (long) await longTool(Number(long[1]), text.includes("HELD_UP"));
+
   if (text.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(text)?.[1] ?? 6));
 
   // pi closes a successful retry only once the next answer has landed.
@@ -372,6 +376,25 @@ async function askUser(text: string) {
  * live rows are replaced by entries step after step, which is the churn a
  * transcript has to keep still under a reader.
  */
+async function longTool(seconds: number, heldUp: boolean) {
+  const toolCallId = `${sessionId}-long-${Date.now()}`;
+  const args = { command: `sleep ${seconds}`, timeout: 120 };
+  const call = { type: "toolCall", id: toolCallId, name: "bash", arguments: args };
+  const assistant = { role: "assistant", content: [call], stopReason: "toolUse", timestamp: Date.now() };
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: assistant.timestamp } });
+  write({ type: "message_end", message: assistant });
+  addEntry(assistant);
+  write({ type: "tool_execution_start", toolCallId, toolName: "bash", args });
+  if (heldUp) await askDialog(`${toolCallId}-dialog`);
+  for (let i = 0; i < seconds * 10 && !aborted; i++) await sleep(100);
+  const content = [{ type: "text", text: "slept" }];
+  write({ type: "tool_execution_end", toolCallId, toolName: "bash", result: { content }, isError: false });
+  const result = { role: "toolResult", toolCallId, toolName: "bash", content, isError: false, timestamp: Date.now() };
+  write({ type: "message_start", message: result });
+  write({ type: "message_end", message: result });
+  addEntry(result);
+}
+
 async function toolStorm(steps: number) {
   for (let step = 0; step < steps && !aborted; step++) {
     const toolCallId = `${sessionId}-storm-${Date.now()}-${step}`;

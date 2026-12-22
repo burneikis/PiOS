@@ -14,7 +14,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use picode_core::client::{Block, BlockKind, ImageSource, ToolStatus, WaitingFor, WaitingPrompt};
+use picode_core::client::{unix_ms, Block, BlockKind, ImageSource, ToolStatus, ToolTime, WaitingFor, WaitingPrompt};
 use picode_core::keymap::Context;
 use pulldown_cmark::Alignment;
 
@@ -88,6 +88,7 @@ const CODE_LINES: usize = 24;
 const DETAIL_LINES: usize = 60;
 const DETAIL_CHARS: usize = 12_000;
 const LIST_INDENT: i32 = 20;
+const COUNT_EVERY: Duration = Duration::from_millis(500);
 const COPIED_SHOWN: Duration = Duration::from_millis(1500);
 const MAX_WAITING_SHOWN: usize = 5;
 
@@ -259,7 +260,7 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
             }
             v.upcast()
         }
-        BlockKind::Tool { name, summary, command, status, detail } => {
+        BlockKind::Tool { name, summary, command, status, detail, time } => {
             let v = vbox(0);
             v.add_css_class("toolrow");
             let top = hbox(14);
@@ -284,7 +285,7 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
             s.set_hexpand(true);
             top.append(&s);
             let (txt, cls) = match status {
-                ToolStatus::Running => ("running".to_string(), "tool-running"),
+                ToolStatus::Running => (time.running_text(unix_ms()), "tool-running"),
                 ToolStatus::Error => ("failed".to_string(), "tool-error"),
                 ToolStatus::Ok => (
                     detail
@@ -296,7 +297,12 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
                     "tool-ok",
                 ),
             };
+            let took = time.took_text().filter(|_| *status != ToolStatus::Running);
+            let txt = took.map_or(txt.clone(), |took| format!("{txt} \u{b7} {took}"));
             let outcome = mono_label(&txt, &[cls, NOT_TEXT]);
+            if *status == ToolStatus::Running && time.started_at.is_some() {
+                keep_counting(&outcome, *time);
+            }
             outcome.set_valign(gtk::Align::Start);
             top.append(&outcome);
             v.append(&top);
@@ -319,6 +325,16 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
             l.upcast()
         }
     }
+}
+
+/// Until the row is drawn anew, which is how a call ends.
+fn keep_counting(label: &gtk::Label, time: ToolTime) {
+    let label = label.downgrade();
+    glib::timeout_add_local(COUNT_EVERY, move || {
+        let Some(label) = label.upgrade() else { return glib::ControlFlow::Break };
+        label.set_text(&time.running_text(unix_ms()));
+        glib::ControlFlow::Continue
+    });
 }
 
 /// A block of a document outside the chat: nothing is folded.

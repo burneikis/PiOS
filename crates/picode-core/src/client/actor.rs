@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-use super::blocks::{SessionChange, Transcript};
+use super::blocks::{unix_ms, SessionChange, Transcript};
 use super::hosts::HostKind;
 use super::outbox::Outbox;
 use super::transport::{self, ConnTx, Connection, Guard, Incoming};
@@ -803,7 +803,8 @@ impl Actor {
                 };
                 doc.queued = (texts("steering"), texts("followUp"));
             }
-            let changes = doc.transcript.apply_event(event);
+            let sent_at = v.get("at").and_then(Value::as_f64);
+            let changes = doc.transcript.apply_event_at(event, sent_at, unix_ms());
             let running = doc.transcript.running();
             let mut ev = None;
             let info = doc.info.get_or_insert_with(|| SessionInfo { id: id.clone(), ..Default::default() });
@@ -856,6 +857,17 @@ impl Actor {
         if let Some(ui) = event {
             self.events.push(ClientEvent::UiRequest(ui));
         }
+        self.sync_waiting(&id);
+    }
+
+    /// Calls in flight wait while the user is asked something.
+    fn sync_waiting(&mut self, id: &str) {
+        let changes = {
+            let mut st = self.shared.lock();
+            let Some(doc) = st.sessions.get_mut(id) else { return };
+            doc.transcript.set_waiting(!doc.pending_ui.is_empty(), unix_ms())
+        };
+        self.emit_changes(id, changes);
     }
 
     fn on_ui_closed(&mut self, v: &Value) {
@@ -869,8 +881,9 @@ impl Actor {
             doc.pending_ui.len() != before
         };
         if removed {
-            self.events.push(ClientEvent::UiClosed { session_id: id, request_id: rid });
+            self.events.push(ClientEvent::UiClosed { session_id: id.clone(), request_id: rid });
         }
+        self.sync_waiting(&id);
     }
 
     /// The snapshot arrives after resent dialogs on a reconnect, so it can
@@ -897,6 +910,7 @@ impl Actor {
         for r in updated {
             self.events.push(ClientEvent::UiRequest(r));
         }
+        self.sync_waiting(&id);
     }
 
     // -- terminals ---------------------------------------------------------

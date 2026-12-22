@@ -1,3 +1,4 @@
+ - ctrl shift g for git view
  - add pause option
  - git integration / line hints similar to in my nvim (i think its called gitsigns)
  - simplify / clean ui
