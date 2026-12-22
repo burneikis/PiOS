@@ -25,8 +25,6 @@ each names where it lives.
 | Remote hosts in native clients | Direct WebSocket over Tailscale only; relay-only hosts show "relay: use the web app for now" | host list |
 | Browser on a remote host | One-line note, no proxy | browser tab |
 | Renaming packages | Not in M1 | |
-
-## Where the spec met the repo
 | Frame names | snake_case like PiOS's: `inbox_subscribe`, `session_create`, `session_open`, `session_close`, `session_resolve`, `session_mark_unread`, `panel_set_layout`; replies `inbox_snapshot`, `inbox_upsert`, `inbox_remove`, `session_created`, `panel_layout`. The spec's `session.prompt`/`session.abort`/`ui.respond`/`ui.request`/`ui.resolved` are PiOS's existing `prompt`, `interrupt`, `extension_ui_response`, `extension_ui_request`, `extension_ui_closed` | `packages/protocol/src/wire.ts` |
 | `ask_user` schema size | ~60 tokens (58 cl100k, 60 o200k) for name, description and parameters | `packages/picode-harness/index.ts` |
 
