@@ -45,6 +45,7 @@ test("a second daemon refuses a live socket, and a stale one is replaced", async
         socketPath: other.socketPath,
         dbPath: ":memory:",
         modesPath: join(other.dir, "second", "modes.toml"),
+        configPath: join(other.dir, "second", "config.toml"),
         worktreesRoot: join(other.dir, "wt"),
       },
     });

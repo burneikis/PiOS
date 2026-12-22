@@ -113,6 +113,7 @@ before(async () => {
       socketPath: join(dir, "home", "run", "picode.sock"),
       dbPath: join(dir, "home", "picode.db"),
       modesPath: join(dir, "home", "modes.toml"),
+      configPath: join(dir, "home", "config.toml"),
       worktreesRoot: join(dir, "home", "worktrees"),
       harnessPath: HARNESS_PATH,
     },

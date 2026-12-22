@@ -59,6 +59,7 @@ export async function startPicode(options: { dir?: string; sessionIdleMs?: numbe
         socketPath,
         dbPath: join(dir, "home", "picode.db"),
         modesPath: join(dir, "home", "modes.toml"),
+        configPath: join(dir, "home", "config.toml"),
         worktreesRoot: join(dir, "home", "worktrees"),
       },
     });

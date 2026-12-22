@@ -80,6 +80,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
           socketPath: join(picodeHome, "run", "picode.sock"),
           dbPath: join(picodeHome, "picode.db"),
           modesPath: join(picodeHome, "modes.toml"),
+          configPath: join(picodeHome, "config.toml"),
           worktreesRoot: join(picodeHome, "worktrees"),
         }
       : undefined,

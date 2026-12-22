@@ -30,6 +30,8 @@ export interface InboxDeps {
   metadata: MetadataStore;
   /** Devices whose client is looking at the session right now. */
   watchers(sessionId: string): Set<string>;
+  /** Whether a run of this session that went well needs nobody to look at it. */
+  autoResolves?(meta: SessionMeta): boolean;
   /** Web push to every device except the ones given. */
   push?(message: PushMessage, skip: Set<string>): void;
   now?: () => number;
@@ -51,7 +53,7 @@ interface Live {
  *
  * State is derived: needs you while a dialog waits or the last run failed,
  * running between agent_start and agent_settled, done from when it settled
- * until someone resolves it, idle otherwise.
+ * until someone or a rule resolves it, idle otherwise.
  */
 export class Inbox {
   private readonly deps: InboxDeps;
@@ -167,9 +169,11 @@ export class Inbox {
         live.failure = live.attemptFailure;
         const watched = this.deps.watchers(session.id).size > 0;
         // Settling in front of someone is read on arrival.
-        this.deps.metadata.ensure(session.id, { origin: "tui", mode: "plain", cwd: session.info.cwd });
+        const meta = this.deps.metadata.ensure(session.id, { origin: "tui", mode: "plain", cwd: session.info.cwd });
         this.deps.metadata.settled(session.id, this.now());
-        if (watched) this.deps.metadata.seen(session.id, this.now() + 1);
+        if (!live.failure && this.deps.autoResolves?.(meta)) {
+          this.deps.metadata.resolve(session.id, this.now() + 1);
+        } else if (watched) this.deps.metadata.seen(session.id, this.now() + 1);
       } else if (agent.type !== "message_start" && agent.type !== "turn_end") {
         return;
       }

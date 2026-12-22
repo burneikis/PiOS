@@ -40,6 +40,7 @@ if (command === "trigger") {
       socketPath,
       dbPath: join(home, "picode.db"),
       modesPath: join(home, "modes.toml"),
+      configPath: join(home, "config.toml"),
       worktreesRoot: join(home, "worktrees"),
     },
   });

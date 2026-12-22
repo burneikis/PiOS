@@ -62,6 +62,22 @@ then `trigger`, one JSON object per line; the answer is `triggered`.
 
 A schedule is a cron line or systemd timer around the same command.
 
+## Sessions that resolve themselves
+
+`auto_resolve` in `config.toml` lists sessions whose finished runs nobody has
+to look at. They go straight to Resolved, with no unread mark and no push:
+
+```toml
+auto_resolve = ["agent", "trigger:ci"]
+```
+
+- `agent`: sessions another session started.
+- `trigger`: every session `picode-daemon trigger` started; `trigger:ci` only those with `--source ci`.
+
+A run that fails, a question, and a session marked unread with `u` still wait
+for you. The list is read when a run ends, so an edit needs no restart and
+changes nothing already in the inbox.
+
 ## Agents: sessions started by other sessions
 
 A Full session has an `agent` tool (`packages/picode-harness/agent.ts`) with
@@ -130,6 +146,6 @@ failure.
 
 - `picode.db`: SQLite metadata (origin, mode, trigger source and key, delivered event ids, unread, archived, panel layout, worktree). No conversation content; deleting it loses unread marks and layouts, nothing else.
 - `modes.toml`: the mode presets, written on first start. `{harness}` stands for the picode-harness path.
-- `config.toml`: `theme = "minimal"`, `ask_user_timeout_hours = 24`.
+- `config.toml`: `theme = "minimal"`, `ask_user_timeout_hours = 24`, `auto_resolve = []` (see below).
 - `keymap.toml`, `themes/*.toml`, `hosts.toml`: read by the apps (see core-api.md).
 - `worktrees/<repo>/<short-id>`: worktrees picode made, on branch `picode/<short-id>` unless you picked one.

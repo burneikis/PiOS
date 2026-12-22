@@ -21,7 +21,8 @@ import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
 import { Inbox } from "./inbox.ts";
-import { MetadataStore } from "./metadata.ts";
+import { MetadataStore, type SessionMeta } from "./metadata.ts";
+import { autoResolves } from "./auto-resolve.ts";
 import { loadModes } from "./modes.ts";
 import { listenUnix, type NdjsonSocket } from "./unix-socket.ts";
 import type { FrameSocket } from "./connection.ts";
@@ -57,6 +58,7 @@ export interface PicodeOptions {
   /** SQLite metadata store, or `:memory:`. */
   dbPath: string;
   modesPath: string;
+  configPath: string;
   worktreesRoot: string;
   /** Overridable so tests can point Full mode at a stand-in. */
   harnessPath?: string;
@@ -127,7 +129,10 @@ export class PiosServer {
       cachePath: this.config.usageCachePath,
     });
     this.notifier = new SettleNotifier({
-      send: (notification) => this.sendPush(notification),
+      send: (notification) => {
+        // Should it have failed, the inbox pushes that.
+        if (!this.autoResolves(this.metadata?.get(notification.sessionId))) return this.sendPush(notification);
+      },
       watchers: (sessionId) => this.watchers(sessionId),
     });
     this.externalTurns = new ExternalTurnNotifier({
@@ -165,6 +170,7 @@ export class PiosServer {
         index: this.index,
         metadata: this.metadata,
         watchers: (sessionId) => this.watchers(sessionId),
+        autoResolves: (meta) => this.autoResolves(meta),
         push: (message, skip) =>
           void this.sendPush({ sessionId: "", message, skipDeviceIds: skip }),
       });
@@ -307,6 +313,12 @@ export class PiosServer {
   get port(): number {
     const address = this.http.address();
     return typeof address === "object" && address ? address.port : this.config.port;
+  }
+
+  /** One marked unread by hand is kept for the user, whatever the rules say. */
+  private autoResolves(meta: SessionMeta | undefined): boolean {
+    const configPath = this.picodeOptions?.configPath;
+    return Boolean(configPath && meta && !meta.unread && autoResolves(configPath, meta));
   }
 
   /** Devices whose client is watching the session right now. */

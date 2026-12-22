@@ -6,7 +6,6 @@
  - chat alacritty-like copy mode
  - file viewer/editor
  - fork/tree/rewind to messages
- - are there some threads that we never need to pay attention to in the sidebar? maybe keep them seperate/auto-resolve?
  - check how we handle subagent thread/session statuses, they are always under the parent prob?
  - new session open flow, open from current dir, unless changed, make easier for keyboard use, rather than requiring naving, just pop questions for settings quickly with sane defaults
  - why is my cursor so large when using picode?
@@ -14,7 +13,6 @@
    - check there: `WAYLAND_DEBUG=1 picode 2>&1 | grep -E 'set_shape|set_cursor'`; `set_cursor` means GTK draws it
    - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
- - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for things that arent picode's concern into picode yet
  - ctrl shift n to open new session in same dir
  - ctrl w to close a tab in sidebar
  - should we just embed lazygit rather than reimplementing all of it?
@@ -31,4 +29,3 @@
  - composer: folder name not full path, locked pills hidden until it has focus
  - git tab: one list with section headings instead of five boxes, diff only when a file is open
  - one focus marker, not a pane border plus a composer border
- - auto-resolve by rule: a config list such as auto_resolve = ["agent", "trigger:ci"] matched on the session's origin
