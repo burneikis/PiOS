@@ -20,6 +20,7 @@ use crate::ui::scroll::SmoothScroll;
 
 /// Font size in logical px; the renderer scales it by the widget's scale factor.
 const FONT_PX: f32 = 13.0;
+const FAILED_START: std::time::Duration = std::time::Duration::from_secs(1);
 
 struct Session {
     client: Arc<Client>,
@@ -50,6 +51,7 @@ struct Inner {
     px: Cell<(i32, i32)>,
     opened: Cell<bool>,
     exited: Cell<bool>,
+    opened_at: Cell<Option<std::time::Instant>>,
     mute_until: Cell<Option<std::time::Instant>>,
     dirty: Cell<bool>,
     focused: Cell<bool>,
@@ -137,6 +139,7 @@ impl TerminalTab {
             px: Cell::new((1, 1)),
             opened: Cell::new(false),
             exited: Cell::new(false),
+            opened_at: Cell::new(None),
             mute_until: Cell::new(None),
             dirty: Cell::new(true),
             focused: Cell::new(false),
@@ -286,6 +289,7 @@ impl TerminalTab {
         if let (Some(id), Some(s)) = (self.terminal_id(), i.session.borrow().as_ref()) {
             s.client.terminal_open(&id, &s.cwd, cols, rows);
             i.opened.set(true);
+            i.opened_at.set(Some(std::time::Instant::now()));
             i.exited.set(false);
         }
     }
@@ -337,13 +341,19 @@ impl TerminalTab {
         self.changed();
     }
 
-    pub fn on_exit(&self, terminal_id: &str, code: i32) {
+    /// True when the shell is done and its tab can go. One that ends as it
+    /// starts has something wrong with it, and stays to show what.
+    pub fn on_exit(&self, terminal_id: &str, code: i32) -> bool {
         if self.terminal_id().as_deref() != Some(terminal_id) {
-            return;
+            return false;
+        }
+        if self.inner.opened_at.get().is_some_and(|t| t.elapsed() > FAILED_START) {
+            return true;
         }
         self.inner.term.borrow_mut().feed(format!("\r\n[process exited: {code}; press a key to restart]\r\n").as_bytes());
         self.inner.exited.set(true);
         self.changed();
+        false
     }
 
     fn send(&self, bytes: &[u8]) {

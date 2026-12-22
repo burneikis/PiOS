@@ -339,7 +339,12 @@ impl Panel {
     pub fn on_client_event(&self, event: &ClientEvent) {
         match event {
             ClientEvent::TerminalOutput { terminal_id, data, reset } => self.inner.terminal.on_output(terminal_id, data, *reset),
-            ClientEvent::TerminalExit { terminal_id, code } => self.inner.terminal.on_exit(terminal_id, *code),
+            ClientEvent::TerminalExit { terminal_id, code } => {
+                let tab = self.inner.layout.borrow().tabs.iter().find(|t| t.kind == "terminal").map(|t| t.id.clone());
+                if let (true, Some(tab)) = (self.inner.terminal.on_exit(terminal_id, *code), tab) {
+                    self.close_tab(&tab);
+                }
+            }
             _ => {}
         }
     }
