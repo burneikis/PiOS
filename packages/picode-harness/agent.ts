@@ -2,8 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { AgentSummary, ServerFrame } from "@pios/protocol";
 import { Type, type Static } from "typebox";
 import { askDaemon } from "./daemon.ts";
-
-const oneOf = <T extends string>(...values: T[]) => Type.Unsafe<T>({ type: "string", enum: values });
+import { oneOf } from "./schema.ts";
 
 export const agentParameters = Type.Object({
   action: oneOf("spawn", "status", "result", "send", "stop"),

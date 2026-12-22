@@ -10,6 +10,7 @@ use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet
 
 /// Past these a diff is shown without colours rather than late.
 const MAX_COLOURED_LINES: usize = 3000;
+const MAX_COLOURED_FILE_LINES: usize = 8000;
 const MAX_COLOURED_LINE_BYTES: usize = 600;
 /// Lines less alike than this were replaced, not edited.
 const MIN_SIMILARITY: f32 = 0.5;
@@ -49,10 +50,26 @@ impl Line {
     }
 }
 
+/// A whole file, coloured by the language its path suggests.
+pub fn render_file(text: &str, path: &str) -> Vec<Line> {
+    let text = without_odd_breaks(text);
+    let mut lines: Vec<Line> = text.lines().map(|l| Line::new(LineKind::Ctx, l)).collect();
+    let Some(syntax) = syntax_for(path).filter(|_| lines.len() <= MAX_COLOURED_FILE_LINES) else { return lines };
+    let mut highlighter = Highlighter::new(syntax);
+    for line in lines.iter_mut().filter(|l| l.text.len() <= MAX_COLOURED_LINE_BYTES) {
+        line.tokens = highlighter.line(&line.text, 0);
+    }
+    lines
+}
+
+/// GTK would break lines at these, and every line number after would be off.
+fn without_odd_breaks(text: &str) -> String {
+    text.chars().filter(|c| !matches!(c, '\r' | '\0' | '\u{2028}' | '\u{2029}')).collect()
+}
+
 /// Files are named unless `title` already names the only one.
 pub fn render(diff: &str, title: &str) -> Vec<Line> {
-    // GTK would break lines at these, and every line number after would be off.
-    let diff: String = diff.chars().filter(|c| !matches!(c, '\r' | '\0' | '\u{2028}' | '\u{2029}')).collect();
+    let diff = without_odd_breaks(diff);
     let mut lines = Vec::new();
     let mut languages = Vec::new();
     let files = split_files(&diff);
@@ -295,15 +312,15 @@ impl Highlighter {
         Highlighter { parser: ParseState::new(syntax), stack: ScopeStack::new() }
     }
 
-    /// Ranges are shifted by one for the diff marker.
-    fn line(&mut self, code: &str) -> Vec<(Range<usize>, Token)> {
+    /// Ranges are moved `indent` bytes right, past a diff's marker.
+    fn line(&mut self, code: &str, indent: usize) -> Vec<(Range<usize>, Token)> {
         let mut out: Vec<(Range<usize>, Token)> = Vec::new();
         let Ok(parsed) = self.parser.parse_line(&format!("{code}\n"), &SYNTAXES) else { return out };
         let mut from = 0;
         let mut push = |range: Range<usize>, stack: &ScopeStack| {
             let range = range.start.min(code.len())..range.end.min(code.len());
             if let (false, Some(token)) = (range.is_empty(), token_of(stack)) {
-                out.push((range.start + 1..range.end + 1, token));
+                out.push((range.start + indent..range.end + indent, token));
             }
         };
         for (at, op) in &parsed {
@@ -330,11 +347,11 @@ fn colour(lines: &mut [Line], syntax: &SyntaxReference) {
         }
         let code = line.text.get(1..).unwrap_or("");
         line.tokens = match line.kind {
-            LineKind::Add => sides.1.line(code),
-            LineKind::Del => sides.0.line(code),
+            LineKind::Add => sides.1.line(code, 1),
+            LineKind::Del => sides.0.line(code, 1),
             LineKind::Ctx => {
-                sides.0.line(code);
-                sides.1.line(code)
+                sides.0.line(code, 1);
+                sides.1.line(code, 1)
             }
             _ => continue,
         };
@@ -406,6 +423,16 @@ mod tests {
         for path in ["a.ts", "a.tsx", "a.py", "a.php", "a.toml", "Makefile", "x/Dockerfile", "a.scss"] {
             assert!(syntax_for(path).is_some(), "{path}");
         }
+    }
+
+    #[test]
+    fn a_file_is_coloured_without_a_marker() {
+        let lines = render_file("/* a\nb */ fn go() {}\n", "f.rs");
+        assert_eq!(lines.len(), 2);
+        let (first, token) = &lines[1].tokens[0];
+        assert_eq!((first.start, *token), (0, Token::Comment));
+        assert!(lines[1].tokens.iter().any(|(r, t)| *t == Token::Keyword && &lines[1].text[r.clone()] == "fn"));
+        assert!(render_file("fn go() {}", "notes.unknown")[0].tokens.is_empty());
     }
 
     #[test]

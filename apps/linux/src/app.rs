@@ -33,6 +33,9 @@ use crate::widths::Widths;
 
 const PANEL_MIN_WIDTH: i32 = 200;
 
+/// As much of a command as its tab is titled with; the daemon takes 200.
+const TAB_TITLE_MAX: usize = 60;
+
 pub enum Msg {
     Client(usize, ClientEvent),
     Config(Config),
@@ -522,6 +525,19 @@ impl App {
     pub fn flash(&self, msg: &str) {
         self.st.borrow_mut().flash = Some((msg.to_string(), Instant::now()));
         self.update_status();
+    }
+
+    pub fn open_tool_in_panel(&self) {
+        let (Some(client), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        let Some(item) = self.chat.transcript.last_in_view_as(tool_as_panel_item) else {
+            return self.flash("No tool call to open in view");
+        };
+        let tx = self.tx.clone();
+        client.show_in_panel(&session, item, move |shown| {
+            if let Err(e) = shown {
+                let _ = tx.send_blocking(Msg::Flash(e));
+            }
+        });
     }
 
     // ----- hosts -----
@@ -1725,7 +1741,7 @@ impl App {
             }
         }
         if !first {
-            return;
+            return self.panel.update_layout(layout);
         }
         if let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) {
             let cwd = self.session_cwd(&id);
@@ -1930,18 +1946,10 @@ impl App {
             Pane::NewPills => "new \u{b7} pills".into(),
             Pane::NewComposer => "new \u{b7} composer".into(),
             Pane::Picker => "new \u{b7} picker".into(),
-            Pane::Panel => {
-                let l = self.panel.layout();
-                let kind = l
-                    .active
-                    .as_ref()
-                    .and_then(|a| l.tabs.iter().find(|t| &t.id == a))
-                    .map(|t| t.kind.clone());
-                match kind {
-                    Some(k) => format!("panel \u{b7} {k}"),
-                    None => "panel".into(),
-                }
-            }
+            Pane::Panel => match self.panel.active_label() {
+                Some(tab) => format!("panel \u{b7} {}", tab.to_lowercase()),
+                None => "panel".into(),
+            },
         };
         let hints: &[(&str, &str)] = match pane {
             Pane::Hosts => &[("j k", "move"), ("Enter", "open"), ("1-9", "pick")],
@@ -2019,6 +2027,17 @@ struct ContextKey {
     running: bool,
     model: Option<String>,
     tokens: Option<u64>,
+}
+
+/// The file a tool call was about, or else its output.
+fn tool_as_panel_item(block: &Block) -> Option<serde_json::Value> {
+    let BlockKind::Tool { name, summary, detail, .. } = &block.kind else { return None };
+    if matches!(name.as_str(), "read" | "edit" | "write") {
+        return Some(json!({ "path": summary.strip_prefix(name.as_str())?.trim() }));
+    }
+    let output = detail.as_ref().filter(|d| !d.trim().is_empty())?;
+    let title: String = summary.chars().take(TAB_TITLE_MAX).collect();
+    Some(json!({ "kind": "output", "content": output, "title": title }))
 }
 
 fn empty_layout() -> PanelLayout {

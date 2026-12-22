@@ -237,6 +237,17 @@ impl BrowserTab {
     #[cfg(not(feature = "browser"))]
     fn update_nav(&self) {}
 
+    /// Someone other than the user picked the page.
+    pub fn navigate(&self, url: &str) {
+        let i = &self.inner;
+        *i.url.borrow_mut() = url.to_string();
+        i.entry.set_text(url);
+        #[cfg(feature = "browser")]
+        if i.web.borrow().is_some() {
+            self.load(url);
+        }
+    }
+
     fn load(&self, _url: &str) {
         #[cfg(feature = "browser")]
         {

@@ -299,6 +299,11 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
     }
 }
 
+/// A block of a document outside the chat: nothing is folded.
+pub fn document_row(b: &Block, images: &Images) -> gtk::Widget {
+    build(b, true, images)
+}
+
 /// Copies the whole block, folded or not.
 fn copy_button(code: &str) -> gtk::Button {
     let button = gtk::Button::with_label("Copy");
@@ -582,12 +587,26 @@ impl Transcript {
 
     /// Enter: expands or collapses the last expandable row in view.
     pub fn toggle_visible(&self) -> bool {
+        let row = self.last_in_view(expandable);
+        if let Some(li) = &row {
+            toggle_item(&self.expanded, li);
+        }
+        row.is_some()
+    }
+
+    /// The last row in view that `f` makes something of.
+    pub fn last_in_view_as<T>(&self, f: impl Fn(&Block) -> Option<T>) -> Option<T> {
+        let row = self.last_in_view(|b| f(b).is_some())?;
+        f(&row.item().and_downcast::<BlockObj>()?.block()?)
+    }
+
+    fn last_in_view(&self, wanted: impl Fn(&Block) -> bool) -> Option<gtk::ListItem> {
         let h = self.scroller.height() as f32;
         let mut best: Option<(u32, gtk::ListItem)> = None;
         for w in self.items.borrow().iter() {
             let Some(li) = w.upgrade() else { continue };
             let (Some(child), Some(obj)) = (li.child(), li.item().and_downcast::<BlockObj>()) else { continue };
-            if !obj.block().is_some_and(|b| expandable(&b)) {
+            if !obj.block().is_some_and(|b| wanted(&b)) {
                 continue;
             }
             let Some(b) = child.compute_bounds(&self.scroller) else { continue };
@@ -595,13 +614,7 @@ impl Transcript {
                 best = Some((li.position(), li));
             }
         }
-        match best {
-            Some((_, li)) => {
-                toggle_item(&self.expanded, &li);
-                true
-            }
-            None => false,
-        }
+        best.map(|(_, li)| li)
     }
 }
 

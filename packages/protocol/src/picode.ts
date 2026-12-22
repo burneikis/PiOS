@@ -68,6 +68,28 @@ export const PanelTabSchema = z.object({
 });
 export type PanelTab = z.infer<typeof PanelTabSchema>;
 
+/** Tabs whose content the daemon keeps, as opposed to git, terminal and browser. */
+export const PanelItemKindSchema = z.enum(["markdown", "file", "diff", "image", "output"]);
+export type PanelItemKind = z.infer<typeof PanelItemKindSchema>;
+
+/** `GET /panel/item?session=&tab=&etag=`: what such a tab shows right now. */
+export const PanelItemSchema = z.object({
+  kind: PanelItemKindSchema,
+  title: z.string(),
+  etag: z.string(),
+  /** Set, with no content, when `etag` is the one the client sent. */
+  unchanged: z.boolean().optional(),
+  /** Relative to the session's folder when inside it. */
+  path: z.string().optional(),
+  /** Where to look, from 1. */
+  line: z.number().optional(),
+  text: z.string().optional(),
+  image: z.object({ mediaType: z.string(), data: z.string() }).optional(),
+  /** Why there is less to see than expected, in a sentence. */
+  problem: z.string().optional(),
+});
+export type PanelItem = z.infer<typeof PanelItemSchema>;
+
 export const PanelLayoutSchema = z.object({
   tabs: z.array(PanelTabSchema),
   /** Id of the active tab, null when the panel has none. */

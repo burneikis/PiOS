@@ -1127,6 +1127,35 @@
         },
         "type": {
           "type": "string",
+          "const": "panel_tab"
+        },
+        "tabId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "tabId"
+      ],
+      "additionalProperties": false,
+      "title": "ServerFramePanelTab"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "panel_layout"
         },
         "layout": {

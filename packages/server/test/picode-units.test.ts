@@ -43,7 +43,7 @@ test("modes: a broken file keeps every default and says why", () => {
 test("metadata: a fresh store is at the latest schema and round-trips a row", () => {
   let now = 1000;
   const store = new MetadataStore(join(tmp(), "picode.db"), { now: () => now });
-  assert.equal(store.version, 3);
+  assert.equal(store.version, 4);
   store.create({ id: "a", origin: "alex", mode: "full", cwd: "/p", branch: "main", trusted: true });
   now = 2000;
   store.settled("a");
@@ -68,7 +68,7 @@ test("metadata: a v1 database migrates forward without losing rows", () => {
     PRAGMA user_version = 1;`);
   db.close();
   const store = new MetadataStore(path);
-  assert.equal(store.version, 3);
+  assert.equal(store.version, 4);
   const row = store.get("old")!;
   assert.equal(row.archived, true);
   assert.equal(row.cwd, null);

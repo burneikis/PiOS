@@ -7,6 +7,7 @@ import { basename, dirname, extname, join, sep } from "node:path";
 import { sessionDirName, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
 import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
 import { AuthStore, bearerToken } from "./auth.ts";
+import type { Panels } from "./panels.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
 import { invalidateFileIndex } from "./file-index.ts";
@@ -59,6 +60,7 @@ const API_PATHS = new Set([
   "/push/subscribe",
   "/push/unsubscribe",
   "/usage",
+  "/panel/item",
   "/git/status",
   "/git/diff",
   "/git/log",
@@ -76,6 +78,7 @@ export interface RouteContext {
   push: PushStore;
   images: ImageStore;
   usage: ClaudeUsage;
+  panels?: Panels;
 }
 
 /**
@@ -162,6 +165,7 @@ export async function handleRequest(
       return await serveFile(ctx, url, res);
     }
     if (req.method === "PUT" && url.pathname === "/file") return await saveFile(ctx, url, req, res);
+    if (req.method === "GET" && url.pathname === "/panel/item") return await panelItem(ctx, url, res);
     if (req.method === "GET" && url.pathname === "/files") return await findFiles(ctx, url, res);
     if (req.method === "GET" && url.pathname === "/image") return serveImage(ctx, url, res);
     if (req.method === "POST" && url.pathname === "/upload") {
@@ -524,6 +528,12 @@ async function saveFile(
   }
   if (outcome.error === "exists") return json(res, 409, { error: "exists" });
   return json(res, 413, { error: "too_large" });
+}
+
+async function panelItem(ctx: RouteContext, url: URL, res: ServerResponse): Promise<void> {
+  const query = url.searchParams;
+  const item = await ctx.panels?.read(query.get("session") ?? "", query.get("tab") ?? "", query.get("etag"));
+  return item ? json(res, 200, item) : json(res, 404, { error: "not_found" });
 }
 
 /** The contained absolute path a project + `path` pair names, if any. */

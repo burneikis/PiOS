@@ -71,6 +71,20 @@ each as an `agent` frame on the local socket (`src/agents.ts` answers with
 false. An answer is the child's last message, 2,000 characters at a time;
 `result` with an `offset` reads on. A parent reaches only its own children.
 
+## Panel items: what an agent shows
+
+A Full session's `panel` tool (`packages/picode-harness/panel.ts`) opens a tab
+with markdown, a file (`src/a.rs:54` points at a line), an image, a diff or a
+page in the browser tab. It gets back only the tab's id. Clients open tabs
+with the same `panel` frame, for a file or a tool's output.
+
+The daemon keeps the items (`src/panels.ts`, table `panel_items`), and a
+layout only orders them: saving an older layout can't drop a tab, and `panel`
+with `close` is the only way to remove one. Clients read a tab's content from
+`GET /panel/item?session=&tab=&etag=`, by tab and never by path. Over the local
+socket a path may lead anywhere; a paired device stays inside the session's
+folder.
+
 ## Optional: a systemd user unit (not installed)
 
 `~/.config/systemd/user/picode-daemon.service`:

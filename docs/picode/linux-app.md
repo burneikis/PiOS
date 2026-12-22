@@ -105,6 +105,12 @@ impl Panel {
   `d` discard after a confirm, `]g` `[g` next/previous hunk in the diff view,
   `gm` toggles the diff against the merge base. Diff lines use `@add_bg`,
   `@del_bg`, `@kw`, `@type`, `@num`, `@comment`.
+- **Viewer tabs** (`panel/viewer.rs`, context `panel.view`). One per item the
+  daemon keeps: markdown drawn with the chat's own rows, files and tool output
+  in `panel/code_view.rs` (shared with the git tab's diff), diffs, images.
+  j k d u gg G scroll, `]g` `[g` changes, `y` copies the selection or
+  everything, `x` closes. `Panel::update_layout` merges a layout the daemon
+  changed under an open session.
 - **Browser tab.** Address bar (default `http://localhost:5173`, remembered in
   the tab's `state.url`), back, reload, devtools (WebKit inspector). Loads
   only when `local`; otherwise one line: "Remote browsing comes later: the

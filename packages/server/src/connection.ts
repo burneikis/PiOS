@@ -15,7 +15,8 @@ import {
   type ServerFrame,
 } from "@pios/protocol";
 import type { InboxChange } from "./inbox.ts";
-import { layoutOrDefault, type MetadataStore } from "./metadata.ts";
+import type { MetadataStore } from "./metadata.ts";
+import { PanelRequestError, type Panels } from "./panels.ts";
 import { WorkspaceError, type PicodeDeps, type SessionService } from "./session-service.ts";
 import type { Triggers } from "./triggers.ts";
 import { AgentRequestError, type Agents } from "./agents.ts";
@@ -70,6 +71,7 @@ export interface ConnectionDeps {
   picode?: PicodeDeps;
   triggers?: Triggers;
   agents?: Agents;
+  panels?: Panels;
   /**
    * Set on the local socket: `hello` needs no token, because the socket's
    * file mode already decided who may connect.
@@ -240,6 +242,8 @@ export class Connection {
         return this.trigger(frame);
       case "agent":
         return this.agent(frame);
+      case "panel":
+        return this.showInPanel(frame);
       case "session_open":
         return this.openSession(frame);
       case "session_close":
@@ -337,7 +341,7 @@ export class Connection {
   }
 
   private failStart(commandId: string, error: unknown): void {
-    this.fail(commandId, error instanceof WorkspaceError || error instanceof AgentRequestError ? "bad_request" : "internal", errorMessage(error));
+    this.fail(commandId, isRequestError(error) ? "bad_request" : "internal", errorMessage(error));
   }
 
   private async agent(frame: FrameOf<"agent">): Promise<void> {
@@ -349,6 +353,24 @@ export class Connection {
     } catch (error) {
       this.failStart(frame.commandId, error);
     }
+  }
+
+  private async showInPanel(frame: FrameOf<"panel">): Promise<void> {
+    const panels = this.deps.panels;
+    if (!panels) return this.fail(frame.commandId, "bad_request", "this daemon has no picode inbox");
+    try {
+      const tabId = await panels.handle(frame, Boolean(this.deps.local));
+      this.send({ v: WIRE_VERSION, type: "panel_tab", commandId: frame.commandId, tabId });
+    } catch (error) {
+      this.failStart(frame.commandId, error);
+    }
+  }
+
+  /** Sent only to a client that has the session open. */
+  sendPanelLayout(sessionId: string): void {
+    const open = this.subscriptions.has(sessionId) || this.pendingSubscriptions.has(sessionId);
+    if (!open || !this.deps.panels) return;
+    this.send({ v: WIRE_VERSION, type: "panel_layout", sessionId, layout: this.deps.panels.layout(sessionId) });
   }
 
   private async trigger(frame: FrameOf<"trigger">): Promise<void> {
@@ -371,13 +393,13 @@ export class Connection {
       (await this.deps.index.find(frame.sessionId))?.cwd ??
       picode.metadata.get(frame.sessionId)?.cwd;
     if (!cwd) return this.fail(frame.commandId, "unknown_session", `no session ${frame.sessionId}`);
-    const meta = picode.metadata.ensure(frame.sessionId, { origin: "tui", mode: "plain", cwd });
+    picode.metadata.ensure(frame.sessionId, { origin: "tui", mode: "plain", cwd });
     picode.metadata.seen(frame.sessionId);
     this.send({
       v: WIRE_VERSION,
       type: "panel_layout",
       sessionId: frame.sessionId,
-      layout: layoutOrDefault(meta),
+      layout: this.deps.panels!.layout(frame.sessionId),
     });
     await this.subscribe({
       v: WIRE_VERSION,
@@ -1115,6 +1137,11 @@ function forwardFrame(
         summary: liveSummary(session.info),
       };
   }
+}
+
+/** The caller asked for something that cannot be, so trying again won't help. */
+function isRequestError(error: unknown): boolean {
+  return [WorkspaceError, AgentRequestError, PanelRequestError].some((kind) => error instanceof kind);
 }
 
 function errorMessage(error: unknown): string {

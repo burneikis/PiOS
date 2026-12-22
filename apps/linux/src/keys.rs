@@ -373,6 +373,10 @@ impl App {
                 self.edit_waiting();
                 true
             }
+            "chat.open_in_panel" => {
+                self.open_tool_in_panel();
+                true
+            }
             "chat.copy" => {
                 self.copy_selection();
                 true

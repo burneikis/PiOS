@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { registerAgentTool } from "./agent.ts";
+import { registerPanelTool } from "./panel.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -31,6 +32,7 @@ export const ASK_USER_DESCRIPTION = "Ask the user a question and wait for their 
 
 export default function picodeHarness(pi: ExtensionAPI): void {
   registerAgentTool(pi);
+  registerPanelTool(pi);
   pi.registerTool({
     name: "ask_user",
     label: "Ask user",

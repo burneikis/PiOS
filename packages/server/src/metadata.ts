@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   DEFAULT_PANEL_LAYOUT,
   PanelLayoutSchema,
+  type PanelItemKind,
   type PanelLayout,
   type SessionMode,
   type SessionOrigin,
@@ -12,8 +13,9 @@ import {
 /**
  * picode's own facts about a session, keyed by pi's session id.
  *
- * Never conversation content: pi's JSONL is the transcript, and anything
- * here can be lost without losing a word of it. `cwd` and `branch` are kept
+ * Never the conversation: pi's JSONL is the transcript, and anything here,
+ * including what an agent put in the panel, can be lost without losing a word
+ * of it. `cwd` and `branch` are kept
  * because a worktree session's folder is picode's doing, not pi's.
  */
 export interface SessionMeta {
@@ -38,6 +40,17 @@ export interface SessionMeta {
   lastSeenAt: number | null;
   panelLayout: PanelLayout | null;
   createdAt: number;
+  updatedAt: number;
+}
+
+/** Something shown in a session's panel: a file by path, or text kept here. */
+export interface PanelItemRow {
+  id: string;
+  kind: PanelItemKind;
+  title: string;
+  path: string | null;
+  line: number | null;
+  content: string | null;
   updatedAt: number;
 }
 
@@ -73,6 +86,18 @@ const MIGRATIONS: string[] = [
      delivered_at INTEGER NOT NULL,
      PRIMARY KEY (source, event_id)
    )`,
+  // AUTOINCREMENT: a closed tab's id must never come to mean another one.
+  `CREATE TABLE panel_items (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     session_id TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     title TEXT NOT NULL,
+     path TEXT,
+     line INTEGER,
+     content TEXT,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX panel_items_by_session ON panel_items (session_id)`,
 ];
 
 interface Row {
@@ -236,7 +261,46 @@ export class MetadataStore {
     this.update(id, "panel_layout = ?", JSON.stringify(layout));
   }
 
+  /** Oldest first. */
+  panelItems(sessionId: string): PanelItemRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT 'p' || id AS id, kind, title, path, line, content, updated_at AS updatedAt
+         FROM panel_items WHERE session_id = ? ORDER BY panel_items.id`,
+      )
+      .all(sessionId);
+    return rows as unknown as PanelItemRow[];
+  }
+
+  /** Replaces the item with this id, or adds one without, and returns its id. */
+  putPanelItem(sessionId: string, item: Omit<PanelItemRow, "id" | "updatedAt"> & { id?: string }): string {
+    const values = [item.kind, item.title, item.path, item.line, item.content, this.now()];
+    if (item.id) {
+      this.db
+        .prepare(
+          `UPDATE panel_items SET kind = ?, title = ?, path = ?, line = ?, content = ?, updated_at = ?
+           WHERE id = ? AND session_id = ?`,
+        )
+        .run(...values, rowIdOf(item.id), sessionId);
+      return item.id;
+    }
+    const { lastInsertRowid } = this.db
+      .prepare(
+        "INSERT INTO panel_items (kind, title, path, line, content, updated_at, session_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(...values, sessionId);
+    return `p${lastInsertRowid}`;
+  }
+
+  removePanelItem(sessionId: string, id: string): boolean {
+    const { changes } = this.db
+      .prepare("DELETE FROM panel_items WHERE id = ? AND session_id = ?")
+      .run(rowIdOf(id), sessionId);
+    return changes > 0;
+  }
+
   remove(id: string): void {
+    this.db.prepare("DELETE FROM panel_items WHERE session_id = ?").run(id);
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
   }
 
@@ -249,6 +313,11 @@ export class MetadataStore {
       .prepare(`UPDATE sessions SET ${assignments}, updated_at = ? WHERE id = ?`)
       .run(...values, this.now(), id);
   }
+}
+
+/** `p12` is row 12; anything else is no row. */
+function rowIdOf(itemId: string): number {
+  return Number(/^p(\d+)$/.exec(itemId)?.[1] ?? -1);
 }
 
 function fromRow(row: Row): SessionMeta {

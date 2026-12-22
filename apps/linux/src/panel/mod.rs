@@ -1,17 +1,21 @@
-//! The side panel: tabs (git, terminal, browser). See docs/picode/linux-app.md.
+//! The side panel: git, terminal and browser tabs, and one per thing shown in it. See docs/picode/linux-app.md.
 #![allow(dead_code)]
 
 mod browser;
+mod code_view;
 mod diff;
 mod git;
 mod term_font;
 mod term_gl;
 mod terminal;
 mod ui;
+mod viewer;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk4 as gtk;
@@ -19,6 +23,7 @@ use picode_core::client::{Client, ClientEvent};
 use picode_core::keymap::{Context, Mode};
 use picode_core::theme::Theme;
 use picode_protocol::{PanelLayout, PanelTab};
+use viewer::Viewer;
 
 pub struct PanelCtx {
     pub client: Arc<Client>,
@@ -29,9 +34,19 @@ pub struct PanelCtx {
 }
 
 const KINDS: [(&str, &str); 3] = [("git", "Git"), ("terminal", "Terminal"), ("browser", "Browser")];
+const ITEM_POLL: Duration = Duration::from_secs(2);
+const TAB_TITLE_CHARS: i32 = 18;
 
-fn label_of(kind: &str) -> Option<&'static str> {
-    KINDS.iter().find(|(k, _)| *k == kind).map(|(_, l)| *l)
+fn is_item(tab: &PanelTab) -> bool {
+    viewer::KINDS.contains(&tab.kind.as_str())
+}
+
+/// What the tab bar calls a tab; None for kinds this client can't show.
+fn label_of(tab: &PanelTab) -> Option<&str> {
+    if is_item(tab) {
+        return Some(tab.state.get("title").and_then(|t| t.as_str()).unwrap_or(&tab.kind));
+    }
+    KINDS.iter().find(|(k, _)| *k == tab.kind).map(|(_, l)| *l)
 }
 
 /// The layout a session gets before the user changed anything.
@@ -44,19 +59,35 @@ pub fn default_layout() -> PanelLayout {
 }
 
 /// Tabs this panel can show, in layout order (others, from other clients, are kept but hidden).
-fn visible_kinds(l: &PanelLayout) -> Vec<String> {
-    l.tabs.iter().filter(|t| label_of(&t.kind).is_some()).map(|t| t.kind.clone()).collect()
+fn visible_tabs(l: &PanelLayout) -> Vec<&PanelTab> {
+    l.tabs.iter().filter(|t| label_of(t).is_some()).collect()
 }
 
 /// The active tab of a layout, falling back to the first visible one.
-fn active_kind(l: &PanelLayout) -> Option<String> {
-    let kinds = visible_kinds(l);
-    l.active
-        .as_ref()
-        .and_then(|a| l.tabs.iter().find(|t| &t.id == a || &t.kind == a))
-        .map(|t| t.kind.clone())
-        .filter(|k| kinds.contains(k))
-        .or_else(|| kinds.first().cloned())
+fn active_tab(l: &PanelLayout) -> Option<&PanelTab> {
+    let tabs = visible_tabs(l);
+    let named = tabs.iter().find(|t| Some(&t.id) == l.active.as_ref());
+    named.or(tabs.first()).copied()
+}
+
+fn browser_url(l: &PanelLayout) -> Option<&str> {
+    l.tabs.iter().find(|t| t.kind == "browser")?.state.get("url")?.as_str()
+}
+
+/// The layout after the daemon changed it, given the one on screen: its tabs,
+/// and its active tab unless `keep_active` still exists.
+fn merged(mine: &PanelLayout, theirs: PanelLayout, keep_active: bool) -> PanelLayout {
+    let exists = |id: &String| theirs.tabs.iter().any(|t| &t.id == id);
+    let active = match &mine.active {
+        Some(id) if keep_active && exists(id) => Some(id.clone()),
+        // Closing a tab leaves the one before it, not the first.
+        Some(id) if !exists(id) => {
+            let at = mine.tabs.iter().position(|t| &t.id == id).unwrap_or(0);
+            mine.tabs[..at].iter().rev().map(|t| t.id.clone()).find(exists).or(theirs.active.clone())
+        }
+        _ => theirs.active.clone(),
+    };
+    PanelLayout { active, maximized: mine.maximized, tabs: theirs.tabs }
 }
 
 struct Inner {
@@ -67,6 +98,10 @@ struct Inner {
     terminal: terminal::TerminalTab,
     git: git::GitTab,
     browser: browser::BrowserTab,
+    /// By tab id, made when first shown.
+    viewers: RefCell<HashMap<String, Viewer>>,
+    session: RefCell<Option<(Arc<Client>, String)>>,
+    theme: RefCell<Option<Theme>>,
     layout: RefCell<PanelLayout>,
     has_session: Cell<bool>,
     on_layout: RefCell<Option<Rc<dyn Fn(PanelLayout)>>>,
@@ -99,7 +134,11 @@ impl Panel {
             l.add_css_class("kbd");
             hint.append(&l);
         }
-        tabbar.append(&tab_strip);
+        let strip_scroller = gtk::ScrolledWindow::new();
+        strip_scroller.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        strip_scroller.set_hexpand(true);
+        strip_scroller.set_child(Some(&tab_strip));
+        tabbar.append(&strip_scroller);
         tabbar.append(&hint);
         tabbar.set_visible(false);
 
@@ -137,6 +176,9 @@ impl Panel {
                 terminal,
                 git,
                 browser,
+                viewers: RefCell::default(),
+                session: RefCell::default(),
+                theme: RefCell::default(),
                 layout: RefCell::new(PanelLayout { tabs: vec![], active: None, maximized: false }),
                 has_session: Cell::new(false),
                 on_layout: RefCell::new(None),
@@ -144,6 +186,13 @@ impl Panel {
         };
         *slot.borrow_mut() = Some(panel.clone());
         // A reference cycle through the slot is fine: the panel lives as long as the app.
+        let polled = panel.clone();
+        gtk::glib::timeout_add_local(ITEM_POLL, move || {
+            if let Some(viewer) = polled.active_viewer().filter(|v| v.widget().is_mapped()) {
+                viewer.refresh();
+            }
+            gtk::glib::ControlFlow::Continue
+        });
         panel
     }
 
@@ -153,6 +202,10 @@ impl Panel {
 
     pub fn set_session(&self, ctx: Option<PanelCtx>, layout: PanelLayout) {
         let i = &self.inner;
+        for (_, viewer) in i.viewers.borrow_mut().drain() {
+            i.stack.remove(&viewer.widget());
+        }
+        *i.session.borrow_mut() = ctx.as_ref().map(|c| (c.client.clone(), c.session_id.clone()));
         match ctx {
             None => {
                 i.has_session.set(false);
@@ -164,31 +217,60 @@ impl Panel {
                 i.stack.set_visible_child_name("empty");
             }
             Some(ctx) => {
-                let layout = if visible_kinds(&layout).is_empty() {
+                let layout = if visible_tabs(&layout).is_empty() {
                     PanelLayout { maximized: layout.maximized, ..default_layout() }
                 } else {
                     layout
                 };
-                let url = layout
-                    .tabs
-                    .iter()
-                    .find(|t| t.kind == "browser")
-                    .and_then(|t| t.state.get("url"))
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string);
+                let url = browser_url(&layout).map(str::to_string);
                 i.has_session.set(true);
                 *i.layout.borrow_mut() = layout;
                 i.terminal.set_session(Some((ctx.client.clone(), ctx.session_id.clone(), ctx.cwd.clone())));
                 i.git.set_session(Some((ctx.client.clone(), ctx.session_id.clone())));
                 i.browser.set_session(ctx.local, url);
                 i.tabbar.set_visible(true);
-                let active = active_kind(&i.layout.borrow());
+                let active = active_tab(&i.layout.borrow()).map(|t| t.id.clone());
                 i.layout.borrow_mut().active = active.clone();
                 self.rebuild_tabs();
-                if let Some(k) = active {
-                    self.show(&k);
+                if let Some(id) = active {
+                    self.show(&id);
                 }
             }
+        }
+    }
+
+    /// The daemon's layout changed under an open session: something was shown
+    /// or closed. The tab in use stays, so nothing is pulled from under the keys.
+    pub fn update_layout(&self, theirs: PanelLayout) {
+        let i = &self.inner;
+        if !i.has_session.get() {
+            return;
+        }
+        let url = browser_url(&theirs).filter(|u| Some(*u) != browser_url(&i.layout.borrow())).map(str::to_string);
+        let focused = self.has_focus();
+        let their_active = theirs.active.clone();
+        let layout = merged(&i.layout.borrow(), theirs, focused);
+        i.viewers.borrow_mut().retain(|id, viewer| {
+            let kept = layout.tabs.iter().any(|t| &t.id == id);
+            if !kept {
+                i.stack.remove(&viewer.widget());
+            }
+            kept
+        });
+        let lost_focus = focused && layout.active != i.layout.borrow().active;
+        let differs = layout.active != their_active;
+        *i.layout.borrow_mut() = layout;
+        if let Some(url) = url {
+            i.browser.navigate(&url);
+        }
+        if let Some(id) = self.active().map(|t| t.id) {
+            self.show(&id);
+        }
+        if differs {
+            self.emit();
+        }
+        if lost_focus {
+            self.rest_focus();
         }
     }
 
@@ -230,15 +312,33 @@ impl Panel {
     pub fn set_theme(&self, theme: &Theme) {
         self.inner.terminal.set_theme(theme);
         self.inner.git.set_theme(theme);
+        for viewer in self.inner.viewers.borrow().values() {
+            viewer.set_theme(theme);
+        }
+        *self.inner.theme.borrow_mut() = Some(theme.clone());
     }
 
     // ---- tabs ----
 
-    fn active(&self) -> Option<String> {
+    fn active(&self) -> Option<PanelTab> {
         if !self.inner.has_session.get() {
             return None;
         }
-        active_kind(&self.inner.layout.borrow())
+        active_tab(&self.inner.layout.borrow()).cloned()
+    }
+
+    fn active_kind(&self) -> Option<String> {
+        self.active().map(|t| t.kind)
+    }
+
+    fn active_viewer(&self) -> Option<Viewer> {
+        let tab = self.active().filter(is_item)?;
+        self.inner.viewers.borrow().get(&tab.id).cloned()
+    }
+
+    /// What the tab bar calls the active tab.
+    pub fn active_label(&self) -> Option<String> {
+        self.active().and_then(|t| label_of(&t).map(str::to_string))
     }
 
     fn rebuild_tabs(&self) {
@@ -246,30 +346,55 @@ impl Panel {
         while let Some(c) = i.tab_strip.first_child() {
             i.tab_strip.remove(&c);
         }
-        let active = self.active();
-        for kind in visible_kinds(&i.layout.borrow()) {
-            let l = gtk::Label::new(label_of(&kind));
-            l.add_css_class("ptab");
-            if active.as_deref() == Some(kind.as_str()) {
-                l.add_css_class("active");
-            }
-            let click = gtk::GestureClick::new();
-            let (p, k) = (self.clone(), kind.clone());
-            click.connect_pressed(move |_, _, _, _| p.show_tab(&k));
-            l.add_controller(click);
-            crate::ui::clickable(&l);
-            i.tab_strip.append(&l);
+        let active = self.active().map(|t| t.id);
+        for tab in visible_tabs(&i.layout.borrow()) {
+            let is_active = active.as_ref() == Some(&tab.id);
+            i.tab_strip.append(&self.tab_button(tab, is_active));
         }
     }
 
-    /// Makes `kind` the visible tab without moving focus.
-    fn show(&self, kind: &str) {
+    fn tab_button(&self, tab: &PanelTab, is_active: bool) -> gtk::Box {
+        let button = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        button.add_css_class("ptab");
+        let title = gtk::Label::new(label_of(tab));
+        if title.text().chars().count() > TAB_TITLE_CHARS as usize {
+            title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            title.set_width_chars(TAB_TITLE_CHARS);
+            title.set_max_width_chars(TAB_TITLE_CHARS);
+        }
+        button.append(&title);
+        let id = tab.id.clone();
+        on_press(&title, self, {
+            let id = id.clone();
+            move |panel| panel.open_tab(&id)
+        });
+        if is_active {
+            button.add_css_class("active");
+            if is_item(tab) {
+                let close = gtk::Label::new(Some("\u{d7}"));
+                close.add_css_class("ptab-close");
+                close.set_tooltip_text(Some("Close (x)"));
+                on_press(&close, self, move |panel| panel.close_tab(&id));
+                button.append(&close);
+            }
+            scroll_into_view(&button);
+        }
+        button
+    }
+
+    /// Makes `id` the visible tab without moving focus.
+    fn show(&self, id: &str) {
         let i = &self.inner;
-        let changed = i.layout.borrow().active.as_deref() != Some(kind);
-        i.layout.borrow_mut().active = Some(kind.to_string());
-        i.stack.set_visible_child_name(kind);
+        let Some(tab) = i.layout.borrow().tabs.iter().find(|t| t.id == id).cloned() else { return };
+        let changed = i.layout.borrow().active.as_deref() != Some(id);
+        i.layout.borrow_mut().active = Some(id.to_string());
         self.rebuild_tabs();
-        match kind {
+        if is_item(&tab) {
+            self.show_viewer(id);
+        } else {
+            i.stack.set_visible_child_name(&tab.kind);
+        }
+        match tab.kind.as_str() {
             "git" => i.git.refresh(),
             "terminal" => i.terminal.maybe_open(),
             "browser" => i.browser.shown(),
@@ -280,32 +405,56 @@ impl Panel {
         }
     }
 
-    fn add_tab(&self, kind: &str) {
-        let mut l = self.inner.layout.borrow_mut();
-        if !l.tabs.iter().any(|t| t.kind == kind) {
-            l.tabs.push(PanelTab { id: kind.into(), kind: kind.into(), state: Default::default() });
-        }
+    fn show_viewer(&self, id: &str) {
+        let i = &self.inner;
+        let Some((client, session)) = i.session.borrow().clone() else { return };
+        let mut viewers = i.viewers.borrow_mut();
+        let viewer = viewers.entry(id.to_string()).or_insert_with(|| {
+            let viewer = Viewer::new(client, &session, id, i.theme.borrow().as_ref());
+            i.stack.add_child(&viewer.widget());
+            viewer
+        });
+        i.stack.set_visible_child(&viewer.widget());
+        viewer.refresh();
     }
 
-    pub fn show_tab(&self, kind: &str) {
-        if !self.inner.has_session.get() || label_of(kind).is_none() {
-            return;
-        }
-        self.add_tab(kind);
-        self.show(kind);
+    /// Shows a tab and gives it the keyboard.
+    fn open_tab(&self, id: &str) {
+        self.show(id);
         self.grab_focus();
     }
 
+    /// The daemon answers with a layout that lacks it.
+    fn close_tab(&self, id: &str) {
+        if let Some((client, session)) = self.inner.session.borrow().as_ref() {
+            client.close_panel_tab(session, id, |_| {});
+        }
+    }
+
+    /// The git, terminal or browser tab, added if this session has none.
+    pub fn show_tab(&self, kind: &str) {
+        if !self.inner.has_session.get() {
+            return;
+        }
+        let existing = self.inner.layout.borrow().tabs.iter().find(|t| t.kind == kind).map(|t| t.id.clone());
+        let id = existing.unwrap_or_else(|| {
+            self.inner.layout.borrow_mut().tabs.push(PanelTab { id: kind.into(), kind: kind.into(), state: Default::default() });
+            kind.to_string()
+        });
+        self.open_tab(&id);
+    }
+
     /// Shows a tab without giving it the keyboard, so the next key still switches.
-    fn browse_tab(&self, kind: &str) {
+    fn browse_tab(&self, id: &str) {
         if self.has_focus() {
             self.rest_focus();
         }
-        self.show(kind);
+        self.show(id);
     }
 
     fn has_focus(&self) -> bool {
-        self.inner.root.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
+        let root = self.inner.root.upcast_ref::<gtk::Widget>();
+        root.root().and_then(|w| w.focus()).is_some_and(|w| &w == root || w.is_ancestor(root))
     }
 
     /// Focus on the panel itself, in Normal mode whichever tab is showing.
@@ -316,26 +465,30 @@ impl Panel {
         i.root.grab_focus();
     }
 
+    fn visible_ids(&self) -> Vec<String> {
+        visible_tabs(&self.inner.layout.borrow()).into_iter().map(|t| t.id.clone()).collect()
+    }
+
     fn cycle(&self, delta: i32) {
-        let kinds = visible_kinds(&self.inner.layout.borrow());
-        let Some(cur) = self.active().and_then(|a| kinds.iter().position(|k| *k == a)) else { return };
-        let n = kinds.len() as i32;
-        let next = (cur as i32 + delta).rem_euclid(n) as usize;
-        self.browse_tab(&kinds[next]);
+        let ids = self.visible_ids();
+        let Some(cur) = self.active().and_then(|a| ids.iter().position(|id| *id == a.id)) else { return };
+        let next = (cur as i32 + delta).rem_euclid(ids.len() as i32) as usize;
+        self.browse_tab(&ids[next]);
     }
 
     pub fn contexts(&self) -> Vec<Context> {
-        match self.active().as_deref() {
+        match self.active_kind().as_deref() {
             Some("git") => vec![Context::PanelGit, Context::Panel],
             Some("terminal") => vec![Context::PanelTerminal, Context::Panel],
             Some("browser") => vec![Context::PanelBrowser, Context::Panel],
-            _ => vec![Context::Panel],
+            Some(_) => vec![Context::PanelView, Context::Panel],
+            None => vec![Context::Panel],
         }
     }
 
     pub fn mode(&self) -> Mode {
         let i = &self.inner;
-        match self.active().as_deref() {
+        match self.active_kind().as_deref() {
             Some("terminal") if !i.terminal.released() => Mode::Passthrough,
             Some("git") if i.git.in_entry() => Mode::Insert,
             Some("browser") => {
@@ -354,19 +507,28 @@ impl Panel {
     pub fn handle_action(&self, action: &str) -> bool {
         let i = &self.inner;
         if let Some(n) = action.strip_prefix("panel.tab_").and_then(|n| n.parse::<usize>().ok()) {
-            let kinds = visible_kinds(&i.layout.borrow());
-            if let Some(k) = kinds.get(n.wrapping_sub(1)) {
-                self.browse_tab(k);
+            if let Some(id) = self.visible_ids().get(n.wrapping_sub(1)) {
+                self.browse_tab(id);
             }
             return true;
+        }
+        if let Some(viewer) = self.active_viewer() {
+            if viewer.handle_action(action) {
+                return true;
+            }
         }
         match action {
             "tab.next" => self.cycle(1),
             "tab.prev" => self.cycle(-1),
             "panel.maximize" => self.toggle_maximized(),
+            "panel.close_tab" => {
+                if let Some(tab) = self.active().filter(is_item) {
+                    self.close_tab(&tab.id);
+                }
+            }
             "keys.release" => self.rest_focus(),
             "terminal.vi_toggle" => {
-                if self.active().as_deref() != Some("terminal") {
+                if self.active_kind().as_deref() != Some("terminal") {
                     self.show_tab("terminal");
                 }
                 i.terminal.set_released(false);
@@ -386,9 +548,9 @@ impl Panel {
                 }
             }
             a if a.starts_with("git.") || a.starts_with("list.") || a == "mode.normal" => {
-                if a.starts_with("git.") && self.active().as_deref() != Some("git") {
+                if a.starts_with("git.") && self.active_kind().as_deref() != Some("git") {
                     self.show_tab("git");
-                } else if self.active().as_deref() != Some("git") {
+                } else if self.active_kind().as_deref() != Some("git") {
                     return false;
                 }
                 return i.git.handle_action(a);
@@ -414,7 +576,7 @@ impl Panel {
 
     pub fn grab_focus(&self) {
         let i = &self.inner;
-        match self.active().as_deref() {
+        match self.active_kind().as_deref() {
             Some("terminal") => i.terminal.grab_focus(),
             Some("git") => i.git.grab_focus(),
             Some("browser") => i.browser.grab_focus(),
@@ -425,7 +587,7 @@ impl Panel {
     }
 
     pub fn status_text(&self) -> Option<String> {
-        match self.active().as_deref() {
+        match self.active_kind().as_deref() {
             Some("terminal") => self.inner.terminal.status_text(),
             _ => None,
         }
@@ -433,7 +595,7 @@ impl Panel {
 
     /// Only keys that work right now: a terminal, page or text field gets the rest.
     pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
-        match (self.active().as_deref(), self.mode()) {
+        match (self.active_kind().as_deref(), self.mode()) {
             (Some("terminal"), Mode::Passthrough) => {
                 &[("Ctrl-h", "chat"), ("Alt-h l", "tab"), ("Alt-j k", "session"), ("Ctrl-\\", "stop typing"), ("Ctrl-Shift-Space", "vi mode")]
             }
@@ -445,13 +607,38 @@ impl Panel {
             (Some("terminal" | "browser"), _) => {
                 &[("Ctrl-h", "chat"), ("i", "type here"), ("H L", "tab"), ("J K", "session"), ("Space", "keys")]
             }
-            _ => &[("Ctrl-h", "chat"), ("H L", "tab"), ("J K", "session"), ("Space", "keys")],
+            (Some("diff"), _) => &[("Ctrl-h", "chat"), ("j k", "scroll"), ("]g [g", "changes"), ("y", "copy"), ("x", "close"), ("H L", "tab")],
+            _ => &[("Ctrl-h", "chat"), ("j k", "scroll"), ("y", "copy"), ("x", "close"), ("H L", "tab"), ("J K", "session")],
         }
     }
 
     pub fn set_confirm(&self, f: impl Fn(&str, Box<dyn FnOnce(bool)>) + 'static) {
         self.inner.git.set_confirm(Rc::new(f));
     }
+}
+
+fn on_press(label: &gtk::Label, panel: &Panel, act: impl Fn(&Panel) + 'static) {
+    let click = gtk::GestureClick::new();
+    let panel = panel.clone();
+    click.connect_pressed(move |_, _, _, _| act(&panel));
+    label.add_controller(click);
+    crate::ui::clickable(label);
+}
+
+/// Once it has a place in the tab bar, which a new widget gets with the next frame.
+fn scroll_into_view(button: &gtk::Box) {
+    let first = Cell::new(true);
+    button.add_tick_callback(move |button, _| {
+        if first.replace(false) {
+            return gtk::glib::ControlFlow::Continue;
+        }
+        let Some(strip) = button.parent() else { return gtk::glib::ControlFlow::Break };
+        let scroller = strip.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>();
+        if let (Some(scroller), Some(at)) = (scroller, button.compute_bounds(&strip)) {
+            scroller.hadjustment().clamp_page(at.x() as f64, (at.x() + at.width()) as f64);
+        }
+        gtk::glib::ControlFlow::Break
+    });
 }
 
 #[cfg(test)]
@@ -462,18 +649,53 @@ mod tests {
         PanelTab { id: kind.into(), kind: kind.into(), state: Default::default() }
     }
 
+    fn item(id: &str) -> PanelTab {
+        PanelTab { id: id.into(), kind: "file".into(), state: [("title".to_string(), "a.rs".into())].into_iter().collect() }
+    }
+
+    fn layout(tabs: Vec<PanelTab>, active: &str) -> PanelLayout {
+        PanelLayout { tabs, active: Some(active.into()), maximized: false }
+    }
+
+    fn shown(l: &PanelLayout) -> Vec<&str> {
+        visible_tabs(l).into_iter().filter_map(label_of).collect()
+    }
+
     #[test]
     fn default_layout_has_the_three_tabs() {
         let l = default_layout();
-        assert_eq!(visible_kinds(&l), ["git", "terminal", "browser"]);
-        assert_eq!(active_kind(&l).as_deref(), Some("git"));
+        assert_eq!(shown(&l), ["Git", "Terminal", "Browser"]);
+        assert_eq!(active_tab(&l).unwrap().id, "git");
     }
 
     #[test]
     fn unknown_tabs_stay_hidden_and_active_falls_back() {
-        let l = PanelLayout { tabs: vec![tab("editor"), tab("terminal")], active: Some("editor".into()), maximized: true };
-        assert_eq!(visible_kinds(&l), ["terminal"]);
-        assert_eq!(active_kind(&l).as_deref(), Some("terminal"));
+        let l = layout(vec![tab("hologram"), tab("terminal")], "hologram");
+        assert_eq!(shown(&l), ["Terminal"]);
+        assert_eq!(active_tab(&l).unwrap().id, "terminal");
+    }
+
+    #[test]
+    fn several_tabs_of_one_kind_are_told_apart_by_id() {
+        let l = layout(vec![tab("git"), item("p1"), item("p2")], "p2");
+        assert_eq!(shown(&l), ["Git", "a.rs", "a.rs"]);
+        assert_eq!(active_tab(&l).unwrap().id, "p2");
+    }
+
+    #[test]
+    fn a_shown_tab_comes_forward_unless_the_panel_is_in_use() {
+        let mine = layout(vec![tab("git")], "git");
+        let theirs = || layout(vec![tab("git"), item("p1")], "p1");
+        assert_eq!(merged(&mine, theirs(), false).active.as_deref(), Some("p1"));
+        let kept = merged(&mine, theirs(), true);
+        assert_eq!((kept.active.as_deref(), kept.tabs.len()), (Some("git"), 2));
+    }
+
+    #[test]
+    fn closing_the_active_tab_leaves_the_one_before_it() {
+        let mine = layout(vec![tab("git"), item("p1"), item("p2")], "p2");
+        let theirs = layout(vec![tab("git"), item("p1")], "git");
+        assert_eq!(merged(&mine, theirs, true).active.as_deref(), Some("p1"));
     }
 
     #[test]

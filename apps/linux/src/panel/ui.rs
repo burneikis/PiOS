@@ -1,7 +1,9 @@
 //! Small helpers shared by the tabs.
 use gtk::prelude::*;
 use gtk4 as gtk;
+use picode_core::client::HttpResponse;
 use picode_core::theme::Rgb;
+use serde::Deserialize;
 
 /// "Space stage  a stage all": key in the text colour, description muted.
 pub fn hint_row(items: &[(&str, &str)]) -> gtk::FlowBox {
@@ -29,6 +31,21 @@ pub fn hint_row(items: &[(&str, &str)]) -> gtk::FlowBox {
 
 pub fn rgba(c: Rgb) -> gtk::gdk::RGBA {
     gtk::gdk::RGBA::new(c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0, 1.0)
+}
+
+/// The body of a good answer, or the reason there is none.
+pub fn http_json(r: Result<HttpResponse, String>) -> Result<Vec<u8>, String> {
+    let r = r?;
+    if (200..300).contains(&r.status) {
+        return Ok(r.body);
+    }
+    #[derive(Deserialize)]
+    struct E {
+        message: Option<String>,
+        error: Option<String>,
+    }
+    let msg = serde_json::from_slice::<E>(&r.body).ok().and_then(|e| e.message.or(e.error));
+    Err(msg.unwrap_or_else(|| format!("request failed ({})", r.status)))
 }
 
 /// Percent-encodes a query value.

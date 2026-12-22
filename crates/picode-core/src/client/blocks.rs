@@ -931,6 +931,12 @@ pub fn tool_summary(name: &str, args: Option<&Value>) -> String {
                 return format!("ask_user {}", first_line(&question));
             }
         }
+        "panel" => {
+            if let Some(action) = field(&["action"]) {
+                let subject = field(&["path", "title", "id"]).unwrap_or_default();
+                return format!("panel {action} {subject}").trim_end().to_string();
+            }
+        }
         "agent" => {
             if let Some(action) = field(&["action"]) {
                 let subject = field(&["prompt", "id"]).unwrap_or_default();
@@ -972,6 +978,12 @@ fn readable_error(raw: &str) -> String {
         }
     }
     t.to_string()
+}
+
+/// A markdown document as the blocks a reply with the same text would have.
+pub fn document(text: &str) -> Vec<Block> {
+    let pieces = split_text(text).into_iter().enumerate();
+    pieces.map(|(n, p)| Block { id: n.to_string(), kind: p.kind, text: p.text, live: false }).collect()
 }
 
 struct Piece {
@@ -1398,5 +1410,7 @@ mod ask_summary_tests {
         let args = serde_json::json!({ "action": "spawn", "prompt": "Find the test\nthat flakes", "worktree": true });
         assert_eq!(super::tool_summary("agent", Some(&args)), "agent spawn Find the test");
         assert_eq!(super::tool_summary("agent", Some(&serde_json::json!({ "action": "status" }))), "agent status");
+        let args = serde_json::json!({ "action": "show", "path": "src/a.rs:3" });
+        assert_eq!(super::tool_summary("panel", Some(&args)), "panel show src/a.rs:3");
     }
 }

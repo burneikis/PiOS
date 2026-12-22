@@ -1256,6 +1256,69 @@
         },
         "type": {
           "type": "string",
+          "const": "panel"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "show",
+            "close"
+          ],
+          "title": "ClientFramePanelAction"
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "markdown",
+            "file",
+            "diff",
+            "image",
+            "output",
+            "url"
+          ],
+          "title": "ClientFramePanelKind"
+        },
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 1048576,
+          "title": "ClientFramePanelContent"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "title": "ClientFramePanelTitle"
+        }
+      },
+      "required": [
+        "v",
+        "commandId",
+        "sessionId",
+        "type",
+        "action"
+      ],
+      "title": "ClientFramePanel"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 2
+        },
+        "commandId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
           "const": "session_open"
         },
         "sinceSeq": {

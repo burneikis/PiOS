@@ -44,6 +44,7 @@ const toolCall = (name: string, args: object) => ({
 /** The model's part in the agent test: the parent delegates, the child answers. */
 function delegation(messages: ModelCall["messages"]) {
   const said = JSON.stringify(messages);
+  if (said.includes("show me:")) return toolCall("panel", { action: "show", content: "# The plan" });
   if (said.includes("delegate:")) return toolCall("agent", { action: "spawn", prompt: "count the files" });
   return said.includes("count the files") ? { role: "assistant", content: "There are 42." } : undefined;
 }
@@ -209,5 +210,24 @@ test("Full: agent starts a child on its parent's model and returns its answer", 
   const [child] = daemon.metadata!.childrenOf(sessionId);
   assert.equal(child!.mode, "plain");
   assert.equal(daemon.registry.get(child!.id)!.info.model?.modelId, "fake");
+  client.close();
+});
+
+test("Full: panel puts what the model wrote in a tab, and tells it only the tab's id", { skip: !hasPi }, async () => {
+  const client = await SocketClient.connect(join(dir, "home", "run", "picode.sock"));
+  await client.hello();
+  const sessionId = crypto.randomUUID();
+  await client.reply(
+    client.send({ type: "session_create", sessionId, cwd: join(dir, "project"), mode: "full", prompt: "show me: the plan", worktree: false }),
+    60_000,
+  );
+  await client.reply(client.send({ type: "session_open", sessionId }), 30_000);
+  const reply = await client.waitFor(
+    (f) => f.type === "agent_event" && f.sessionId === sessionId && f.event.type === "message_end" && JSON.stringify(f.event).includes("You chose"),
+    60_000,
+  );
+  assert.match(JSON.stringify(reply), /ok p\d+/);
+  const [item] = daemon.metadata!.panelItems(sessionId);
+  assert.deepEqual([item!.kind, item!.title, item!.content], ["markdown", "The plan", "# The plan"]);
   client.close();
 });

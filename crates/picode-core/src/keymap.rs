@@ -136,6 +136,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("panel.git", "git panel"),
     ("panel.terminal", "terminal panel"),
     ("panel.browser", "browser panel"),
+    ("panel.close_tab", "close tab"),
     ("panel.maximize", "maximize panel"),
     ("pane.wider", "widen pane"),
     ("pane.narrower", "narrow pane"),
@@ -169,6 +170,10 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("chat.abort", "abort run"),
     ("queue.edit", "edit waiting prompts"),
     ("chat.copy", "copy selected text"),
+    ("chat.open_in_panel", "open tool output in panel"),
+    ("view.copy", "copy selection, or all"),
+    ("view.next_hunk", "next change"),
+    ("view.prev_hunk", "previous change"),
     ("mode.normal", "normal mode"),
     ("mode.full", "full mode"),
     ("mode.plain", "plain mode"),
@@ -251,10 +256,11 @@ pub enum Context {
     PanelGit,
     PanelTerminal,
     PanelBrowser,
+    PanelView,
 }
 
 impl Context {
-    pub const ALL: [Context; 11] = [
+    pub const ALL: [Context; 12] = [
         Context::Global,
         Context::Hosts,
         Context::Inbox,
@@ -266,6 +272,7 @@ impl Context {
         Context::PanelGit,
         Context::PanelTerminal,
         Context::PanelBrowser,
+        Context::PanelView,
     ];
 
     pub fn name(self) -> &'static str {
@@ -281,6 +288,7 @@ impl Context {
             Context::PanelGit => "panel.git",
             Context::PanelTerminal => "panel.terminal",
             Context::PanelBrowser => "panel.browser",
+            Context::PanelView => "panel.view",
         }
     }
 

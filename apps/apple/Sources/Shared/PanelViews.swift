@@ -30,7 +30,7 @@ struct PanelView: View {
                 case "terminal": TerminalPane(panel: panel, conn: conn)
                 case "git": GitPane(git: panel.git)
                 case "browser": BrowserPane(panel: panel, browser: panel.browser, local: conn.isLocal)
-                default: Color.clear
+                default: Text("This app cannot show this tab yet.").frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }

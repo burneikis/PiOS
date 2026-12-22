@@ -7,6 +7,8 @@
 .ptab { padding: 4px 9px; border-radius: 6px; color: @text2; font-size: 13px; }
 .ptab:hover { color: @text; }
 .ptab.active { background: @raised; color: @text; border: 1px solid @line; padding: 3px 8px; }
+.ptab-close { color: @muted; padding: 0 2px; }
+.ptab-close:hover { color: @text; }
 .tab-hint .kbd { font-family: monospace; font-size: 11px; color: @muted; background: @surface; border: 1px solid @line2; border-radius: 4px; padding: 0 5px; }
 
 .tab-head { padding: 8px 14px; border-bottom: 1px solid @line; }
@@ -60,3 +62,9 @@
 .addr-entry { background: @surface; color: @text; border: 1px solid @line; border-radius: 6px; font-family: "JetBrains Mono", monospace; font-size: 12px; min-height: 0; padding: 4px 8px; box-shadow: none; }
 .webview { background: @bg; }
 .hint-row, .hint-row flowboxchild { background: transparent; padding: 0; min-height: 0; }
+
+.viewer-path { font-family: "JetBrains Mono", monospace; font-size: 12px; padding: 8px 14px 6px 14px; }
+.viewer-problem { padding: 8px 14px; }
+.viewer-document { padding: 10px 18px 24px 18px; }
+.viewer-picture { padding: 14px; }
+.git-diff-view border, .git-diff-view gutter, .git-diff-view gutterrenderer { background: transparent; color: @muted; }

@@ -7,6 +7,7 @@ import {
   HttpRequestSchema,
   AgentActionSchema,
   AgentSummarySchema,
+  PanelItemKindSchema,
   PanelLayoutSchema,
   SessionModeSchema,
   SessionRowSchema,
@@ -360,6 +361,24 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     wait: z.boolean().default(false),
     /** Where in a long answer to carry on reading. */
     offset: z.number().int().min(0).default(0),
+  }),
+  /**
+   * Shows something in a session's panel, or closes a tab shown this way.
+   * Answered with `panel_tab`; every client with the session open gets the
+   * new `panel_layout`.
+   */
+  Envelope({
+    type: z.literal("panel"),
+    sessionId: z.string(),
+    action: z.enum(["show", "close"]),
+    /** An existing tab, to replace what it shows. */
+    tabId: z.string().optional(),
+    /** Told from the path when left out; `url` goes to the browser tab. */
+    kind: z.enum([...PanelItemKindSchema.options, "url"]).optional(),
+    /** A file, `file:line`, or for `diff` a path to compare with HEAD. */
+    path: z.string().optional(),
+    content: z.string().max(1024 * 1024).optional(),
+    title: z.string().max(200).optional(),
   }),
   /**
    * Subscribes like `subscribe`, marks the session seen and answers with its
@@ -723,7 +742,9 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     /** Length of the whole answer, of which `text` is a part. */
     total: z.number().optional(),
   }),
-  /** The saved layout, sent when a session opens. */
+  /** Reply to `panel`. */
+  ServerEnvelope({ type: z.literal("panel_tab"), tabId: z.string() }),
+  /** The layout, sent when a session opens and when `panel` changed it. */
   ServerEnvelope({
     type: z.literal("panel_layout"),
     sessionId: z.string(),

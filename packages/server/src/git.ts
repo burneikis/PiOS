@@ -345,6 +345,15 @@ export function checkStash(name: string): string {
   return name.trim();
 }
 
+/** Everything not yet committed at a path, staged or not. */
+export async function gitDiffFromHead(cwd: string, path: string): Promise<string> {
+  const root = await repoRoot(cwd);
+  if (!root) throw new GitError("not a git repository");
+  const inside = repoPath(root, path);
+  if (!inside) throw new GitError("path outside repository");
+  return git(root, ["diff", "--no-color", "HEAD", "--", inside]);
+}
+
 /** Unified diff for one file, or for the whole tree when `path` is omitted. */
 export async function gitDiff(
   cwd: string,

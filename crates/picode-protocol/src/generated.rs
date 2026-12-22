@@ -6654,6 +6654,70 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///          "additionalProperties": false
 ///        },
 ///        {
+///          "title": "WireClientPanel",
+///          "type": "object",
+///          "required": [
+///            "action",
+///            "commandId",
+///            "sessionId",
+///            "type",
+///            "v"
+///          ],
+///          "properties": {
+///            "action": {
+///              "title": "WireClientPanelAction",
+///              "type": "string",
+///              "enum": [
+///                "show",
+///                "close"
+///              ]
+///            },
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "content": {
+///              "title": "WireClientPanelContent",
+///              "type": "string",
+///              "maxLength": 1048576
+///            },
+///            "kind": {
+///              "title": "WireClientPanelKind",
+///              "type": "string",
+///              "enum": [
+///                "markdown",
+///                "file",
+///                "diff",
+///                "image",
+///                "output",
+///                "url"
+///              ]
+///            },
+///            "path": {
+///              "type": "string"
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "tabId": {
+///              "type": "string"
+///            },
+///            "title": {
+///              "title": "WireClientPanelTitle",
+///              "type": "string",
+///              "maxLength": 200
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "panel"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
 ///          "title": "WireClientSessionOpen",
 ///          "type": "object",
 ///          "required": [
@@ -7932,6 +7996,35 @@ impl ::std::convert::TryFrom<::std::string::String> for WidgetItemPlacement {
 ///            "type": {
 ///              "type": "string",
 ///              "const": "agent_report"
+///            },
+///            "v": {
+///              "type": "number",
+///              "const": 2
+///            }
+///          },
+///          "additionalProperties": false
+///        },
+///        {
+///          "title": "WireServerPanelTab",
+///          "type": "object",
+///          "required": [
+///            "tabId",
+///            "type",
+///            "v"
+///          ],
+///          "properties": {
+///            "commandId": {
+///              "type": "string"
+///            },
+///            "sessionId": {
+///              "type": "string"
+///            },
+///            "tabId": {
+///              "type": "string"
+///            },
+///            "type": {
+///              "type": "string",
+///              "const": "panel_tab"
 ///            },
 ///            "v": {
 ///              "type": "number",
@@ -9326,6 +9419,70 @@ impl ::std::convert::From<&Wire> for Wire {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireClientPanel",
+///      "type": "object",
+///      "required": [
+///        "action",
+///        "commandId",
+///        "sessionId",
+///        "type",
+///        "v"
+///      ],
+///      "properties": {
+///        "action": {
+///          "title": "WireClientPanelAction",
+///          "type": "string",
+///          "enum": [
+///            "show",
+///            "close"
+///          ]
+///        },
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "content": {
+///          "title": "WireClientPanelContent",
+///          "type": "string",
+///          "maxLength": 1048576
+///        },
+///        "kind": {
+///          "title": "WireClientPanelKind",
+///          "type": "string",
+///          "enum": [
+///            "markdown",
+///            "file",
+///            "diff",
+///            "image",
+///            "output",
+///            "url"
+///          ]
+///        },
+///        "path": {
+///          "type": "string"
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "tabId": {
+///          "type": "string"
+///        },
+///        "title": {
+///          "title": "WireClientPanelTitle",
+///          "type": "string",
+///          "maxLength": 200
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "panel"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireClientSessionOpen",
 ///      "type": "object",
 ///      "required": [
@@ -9987,6 +10144,30 @@ pub enum WireClient {
         wait: bool,
         worktree: bool,
     },
+    ///WireClientPanel
+    #[serde(rename = "panel")]
+    Panel {
+        action: WireClientPanelAction,
+        #[serde(rename = "commandId")]
+        command_id: ::std::string::String,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        content: ::std::option::Option<WireClientPanelContent>,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        kind: ::std::option::Option<WireClientPanelKind>,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        path: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "sessionId")]
+        session_id: ::std::string::String,
+        #[serde(
+            rename = "tabId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        tab_id: ::std::option::Option<::std::string::String>,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        title: ::std::option::Option<WireClientPanelTitle>,
+        v: f64,
+    },
     ///WireClientSessionOpen
     #[serde(rename = "session_open")]
     SessionOpen {
@@ -10271,6 +10452,346 @@ pub struct WireClientListModelsCreate {
 impl ::std::convert::From<&WireClientListModelsCreate> for WireClientListModelsCreate {
     fn from(value: &WireClientListModelsCreate) -> Self {
         value.clone()
+    }
+}
+///`WireClientPanelAction`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientPanelAction",
+///  "type": "string",
+///  "enum": [
+///    "show",
+///    "close"
+///  ]
+///}
+/// ```
+/// </details>
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum WireClientPanelAction {
+    #[serde(rename = "show")]
+    Show,
+    #[serde(rename = "close")]
+    Close,
+}
+impl ::std::convert::From<&Self> for WireClientPanelAction {
+    fn from(value: &WireClientPanelAction) -> Self {
+        value.clone()
+    }
+}
+impl ::std::fmt::Display for WireClientPanelAction {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Show => f.write_str("show"),
+            Self::Close => f.write_str("close"),
+        }
+    }
+}
+impl ::std::str::FromStr for WireClientPanelAction {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "show" => Ok(Self::Show),
+            "close" => Ok(Self::Close),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientPanelAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientPanelAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientPanelAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`WireClientPanelContent`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientPanelContent",
+///  "type": "string",
+///  "maxLength": 1048576
+///}
+/// ```
+/// </details>
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WireClientPanelContent(::std::string::String);
+impl ::std::ops::Deref for WireClientPanelContent {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WireClientPanelContent> for ::std::string::String {
+    fn from(value: WireClientPanelContent) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<&WireClientPanelContent> for WireClientPanelContent {
+    fn from(value: &WireClientPanelContent) -> Self {
+        value.clone()
+    }
+}
+impl ::std::str::FromStr for WireClientPanelContent {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1048576usize {
+            return Err("longer than 1048576 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientPanelContent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientPanelContent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientPanelContent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WireClientPanelContent {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`WireClientPanelKind`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientPanelKind",
+///  "type": "string",
+///  "enum": [
+///    "markdown",
+///    "file",
+///    "diff",
+///    "image",
+///    "output",
+///    "url"
+///  ]
+///}
+/// ```
+/// </details>
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum WireClientPanelKind {
+    #[serde(rename = "markdown")]
+    Markdown,
+    #[serde(rename = "file")]
+    File,
+    #[serde(rename = "diff")]
+    Diff,
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "output")]
+    Output,
+    #[serde(rename = "url")]
+    Url,
+}
+impl ::std::convert::From<&Self> for WireClientPanelKind {
+    fn from(value: &WireClientPanelKind) -> Self {
+        value.clone()
+    }
+}
+impl ::std::fmt::Display for WireClientPanelKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Markdown => f.write_str("markdown"),
+            Self::File => f.write_str("file"),
+            Self::Diff => f.write_str("diff"),
+            Self::Image => f.write_str("image"),
+            Self::Output => f.write_str("output"),
+            Self::Url => f.write_str("url"),
+        }
+    }
+}
+impl ::std::str::FromStr for WireClientPanelKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "markdown" => Ok(Self::Markdown),
+            "file" => Ok(Self::File),
+            "diff" => Ok(Self::Diff),
+            "image" => Ok(Self::Image),
+            "output" => Ok(Self::Output),
+            "url" => Ok(Self::Url),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientPanelKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientPanelKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientPanelKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`WireClientPanelTitle`
+///
+/// <details><summary>JSON schema</summary>
+///
+/// ```json
+///{
+///  "title": "WireClientPanelTitle",
+///  "type": "string",
+///  "maxLength": 200
+///}
+/// ```
+/// </details>
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WireClientPanelTitle(::std::string::String);
+impl ::std::ops::Deref for WireClientPanelTitle {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WireClientPanelTitle> for ::std::string::String {
+    fn from(value: WireClientPanelTitle) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<&WireClientPanelTitle> for WireClientPanelTitle {
+    fn from(value: &WireClientPanelTitle) -> Self {
+        value.clone()
+    }
+}
+impl ::std::str::FromStr for WireClientPanelTitle {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 200usize {
+            return Err("longer than 200 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WireClientPanelTitle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for WireClientPanelTitle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WireClientPanelTitle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WireClientPanelTitle {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 ///`WireClientPromptCreate`
@@ -12429,6 +12950,35 @@ impl<'de> ::serde::Deserialize<'de> for WireClientTriggerSource {
 ///      "additionalProperties": false
 ///    },
 ///    {
+///      "title": "WireServerPanelTab",
+///      "type": "object",
+///      "required": [
+///        "tabId",
+///        "type",
+///        "v"
+///      ],
+///      "properties": {
+///        "commandId": {
+///          "type": "string"
+///        },
+///        "sessionId": {
+///          "type": "string"
+///        },
+///        "tabId": {
+///          "type": "string"
+///        },
+///        "type": {
+///          "type": "string",
+///          "const": "panel_tab"
+///        },
+///        "v": {
+///          "type": "number",
+///          "const": 2
+///        }
+///      },
+///      "additionalProperties": false
+///    },
+///    {
 ///      "title": "WireServerPanelLayout",
 ///      "type": "object",
 ///      "required": [
@@ -13022,6 +13572,25 @@ pub enum WireServer {
         text: ::std::option::Option<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         total: ::std::option::Option<f64>,
+        v: f64,
+    },
+    ///WireServerPanelTab
+    #[serde(rename = "panel_tab")]
+    PanelTab {
+        #[serde(
+            rename = "commandId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        command_id: ::std::option::Option<::std::string::String>,
+        #[serde(
+            rename = "sessionId",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        session_id: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "tabId")]
+        tab_id: ::std::string::String,
         v: f64,
     },
     ///WireServerPanelLayout

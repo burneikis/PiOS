@@ -12,8 +12,9 @@ use picode_core::client::{Client, HttpResponse};
 use picode_core::theme::Theme;
 use serde::Deserialize;
 
-use super::diff::{self, LineKind, Token};
-use super::ui::{enc, hint_row, rgba};
+use super::code_view::CodeView;
+use super::diff;
+use super::ui::{enc, hint_row, http_json};
 use crate::ui::entry_focused;
 use crate::ui::scroll::SmoothScroll;
 
@@ -264,109 +265,19 @@ struct Data {
     stashes: Vec<GStash>,
 }
 
-/// Later tags win, so code colours come after line colours, and changed words last.
-struct DiffTags {
-    add: gtk::TextTag,
-    del: gtk::TextTag,
-    file: gtk::TextTag,
-    hunk: gtk::TextTag,
-    meta: gtk::TextTag,
-    tokens: Vec<(Token, &'static str, gtk::TextTag)>,
-    /// The usual comment colour is too faint on a changed line's background.
-    changed_comment: gtk::TextTag,
-    added_words: gtk::TextTag,
-    removed_words: gtk::TextTag,
-}
-
-impl DiffTags {
-    fn new(table: &gtk::TextTagTable) -> DiffTags {
-        let tag = || {
-            let t = gtk::TextTag::new(None);
-            table.add(&t);
-            t
-        };
-        let tags = DiffTags {
-            add: tag(),
-            del: tag(),
-            file: tag(),
-            hunk: tag(),
-            meta: tag(),
-            tokens: [
-                (Token::Keyword, "kw"),
-                (Token::Type, "type"),
-                (Token::Number, "num"),
-                (Token::Comment, "comment"),
-                (Token::String, "ok"),
-                (Token::Function, "accent"),
-            ]
-            .map(|(token, colour)| (token, colour, tag()))
-            .into(),
-            changed_comment: tag(),
-            added_words: tag(),
-            removed_words: tag(),
-        };
-        tags.file.set_weight(700);
-        tags
-    }
-
-    fn set_theme(&self, theme: &Theme) {
-        let colour = |name: &str| theme.color(name).map(rgba);
-        let stronger = |line: &str, towards: &str| Some(mix(colour(line)?, colour(towards)?, CHANGED_WORD_STRENGTH));
-        self.add.set_paragraph_background_rgba(colour("add-bg").as_ref());
-        self.del.set_paragraph_background_rgba(colour("del-bg").as_ref());
-        self.added_words.set_background_rgba(stronger("add-bg", "ok").as_ref());
-        self.removed_words.set_background_rgba(stronger("del-bg", "danger").as_ref());
-        self.file.set_foreground_rgba(colour("text").as_ref());
-        self.hunk.set_foreground_rgba(colour("accent").as_ref());
-        self.meta.set_foreground_rgba(colour("muted").as_ref());
-        self.changed_comment.set_foreground_rgba(colour("muted").as_ref());
-        for (_, name, tag) in &self.tokens {
-            tag.set_foreground_rgba(colour(name).as_ref());
-        }
-    }
-
-    fn token(&self, token: Token, on: LineKind) -> &gtk::TextTag {
-        if token == Token::Comment && on != LineKind::Ctx {
-            return &self.changed_comment;
-        }
-        &self.tokens.iter().find(|(t, ..)| *t == token).expect("a tag for every token").2
-    }
-
-    fn line(&self, kind: LineKind) -> Option<&gtk::TextTag> {
-        match kind {
-            LineKind::Add => Some(&self.add),
-            LineKind::Del => Some(&self.del),
-            LineKind::File => Some(&self.file),
-            LineKind::Hunk => Some(&self.hunk),
-            LineKind::Meta => Some(&self.meta),
-            LineKind::Ctx => None,
-        }
-    }
-}
-
-const CHANGED_WORD_STRENGTH: f32 = 0.3;
-
-fn mix(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA, t: f32) -> gtk::gdk::RGBA {
-    let m = |x: f32, y: f32| x + (y - x) * t;
-    gtk::gdk::RGBA::new(m(a.red(), b.red()), m(a.green(), b.green()), m(a.blue(), b.blue()), 1.0)
-}
-
 struct Inner {
     root: gtk::Box,
     sections: Vec<Section>,
     diff_frame: gtk::Box,
     diff_title: gtk::Label,
     diff_badge: gtk::Label,
-    view: gtk::TextView,
-    scroller: gtk::ScrolledWindow,
-    diff_scroll: SmoothScroll,
+    diff: CodeView,
     commit_entry: gtk::Entry,
     bottom: gtk::Stack,
     notice: gtk::Label,
     progress: gtk::Box,
     progress_text: gtk::Label,
     tasks: RefCell<HashMap<String, Progress>>,
-    tags: DiffTags,
     focus: Cell<usize>,
     populating: Cell<bool>,
     data: RefCell<Data>,
@@ -377,7 +288,6 @@ struct Inner {
     diff_focus: Cell<bool>,
     /// The Branches box shows remotes instead of local branches.
     remotes_shown: Cell<bool>,
-    hunks: RefCell<Vec<usize>>,
     notice_gen: Cell<u64>,
     confirm: RefCell<Option<Rc<dyn Fn(&str, Box<dyn FnOnce(bool)>)>>>,
     tx: async_channel::Sender<Msg>,
@@ -445,26 +355,9 @@ impl GitTab {
         diff_badge.set_visible(false);
         head.append(&diff_title);
         head.append(&diff_badge);
-        let table = gtk::TextTagTable::new();
-        let tags = DiffTags::new(&table);
-        let buffer = gtk::TextBuffer::new(Some(&table));
-        let view = gtk::TextView::with_buffer(&buffer);
-        view.set_editable(false);
-        view.set_cursor_visible(false);
-        view.set_focusable(false);
-        view.set_monospace(true);
-        view.set_wrap_mode(gtk::WrapMode::None);
-        view.set_left_margin(8);
-        view.set_right_margin(8);
-        view.set_top_margin(4);
-        view.set_bottom_margin(4);
-        view.add_css_class("git-diff-view");
-        let scroller = gtk::ScrolledWindow::new();
-        scroller.set_child(Some(&view));
-        scroller.set_vexpand(true);
-        scroller.set_focusable(false);
+        let diff = CodeView::new();
         diff_frame.append(&head);
-        diff_frame.append(&scroller);
+        diff_frame.append(&diff.scroller);
 
         body.append(&left);
         body.append(&diff_frame);
@@ -511,16 +404,13 @@ impl GitTab {
             diff_frame,
             diff_title,
             diff_badge,
-            view,
-            diff_scroll: SmoothScroll::new(&scroller),
-            scroller,
+            diff,
             commit_entry,
             bottom,
             notice,
             progress,
             progress_text,
             tasks: RefCell::default(),
-            tags,
             focus: Cell::new(1),
             populating: Cell::new(false),
             data: RefCell::new(Data::default()),
@@ -530,7 +420,6 @@ impl GitTab {
             merge_base: Cell::new(false),
             diff_focus: Cell::new(false),
             remotes_shown: Cell::new(false),
-            hunks: RefCell::new(Vec::new()),
             notice_gen: Cell::new(0),
             confirm: RefCell::new(None),
             tx,
@@ -824,7 +713,7 @@ impl GitTab {
                         i.diff_badge.set_visible(badge.is_some());
                         i.diff_badge.set_text(&badge.unwrap_or_default());
                     }
-                    Err(e) => self.show_diff(&title, &[diff::Line::new(LineKind::Meta, e)]),
+                    Err(e) => self.show_diff(&title, &[diff::Line::new(diff::LineKind::Meta, e)]),
                 }
             }
         }
@@ -1104,70 +993,16 @@ impl GitTab {
         if i.merge_base.get() {
             i.diff_badge.set_text("vs merge base");
         }
-        *i.hunks.borrow_mut() = diff::hunk_lines(lines);
-        let buf = i.view.buffer();
         if lines.is_empty() && !title.is_empty() {
-            buf.set_text("no changes");
-            buf.apply_tag(&i.tags.meta, &buf.start_iter(), &buf.end_iter());
+            i.diff.set_message("no changes");
         } else {
-            buf.set_text(&lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n"));
+            i.diff.set_lines(lines);
         }
-        for (n, line) in lines.iter().enumerate() {
-            let tag = |tag: &gtk::TextTag, range: &std::ops::Range<usize>| {
-                let at = |byte: usize| buf.iter_at_line_index(n as i32, byte as i32);
-                if let (Some(from), Some(to)) = (at(range.start), at(range.end)) {
-                    buf.apply_tag(tag, &from, &to);
-                }
-            };
-            if let Some(t) = i.tags.line(line.kind) {
-                tag(t, &(0..line.text.len()));
-            }
-            for (range, token) in &line.tokens {
-                tag(i.tags.token(*token, line.kind), range);
-            }
-            let words = if line.kind == LineKind::Add { &i.tags.added_words } else { &i.tags.removed_words };
-            for range in &line.changed {
-                tag(words, range);
-            }
-        }
-        i.diff_scroll.cancel();
-        i.scroller.vadjustment().set_value(0.0);
-    }
-
-    fn top_line(&self) -> usize {
-        let v = &self.inner.view;
-        let y = self.inner.diff_scroll.destination() as i32;
-        v.line_at_y(y).0.line().max(0) as usize
-    }
-
-    fn scroll_to_line(&self, line: usize) {
-        let i = &self.inner;
-        if let Some(iter) = i.view.buffer().iter_at_line(line as i32) {
-            let (y, _) = i.view.line_yrange(&iter);
-            i.diff_scroll.to(y as f64);
-        }
-    }
-
-    fn jump_hunk(&self, forward: bool) {
-        let cur = self.top_line();
-        let h = self.inner.hunks.borrow();
-        let t = if forward { diff::next_hunk(&h, cur) } else { diff::prev_hunk(&h, cur) };
-        drop(h);
-        if let Some(t) = t {
-            self.scroll_to_line(t);
-        }
-    }
-
-    fn scroll_diff(&self, rows: f64) {
-        let line_h = {
-            let it = self.inner.view.buffer().start_iter();
-            self.inner.view.line_yrange(&it).1.max(12) as f64
-        };
-        self.inner.diff_scroll.by(rows * line_h);
+        i.diff.jump_to_top();
     }
 
     pub fn set_theme(&self, theme: &Theme) {
-        self.inner.tags.set_theme(theme);
+        self.inner.diff.set_theme(theme);
     }
 
     // ---- notices, confirm, commit entry ----
@@ -1253,12 +1088,12 @@ impl GitTab {
             "git.branches" => self.set_focus(2),
             "git.commits" => self.set_focus(3),
             "git.stash" => self.set_focus(4),
-            "list.down" if dfocus => self.scroll_diff(3.0),
-            "list.up" if dfocus => self.scroll_diff(-3.0),
-            "list.half_down" if dfocus => i.diff_scroll.half_page(true),
-            "list.half_up" if dfocus => i.diff_scroll.half_page(false),
-            "list.top" if dfocus => i.diff_scroll.top(),
-            "list.bottom" if dfocus => i.diff_scroll.bottom(),
+            "list.down" if dfocus => i.diff.scroll_lines(3.0),
+            "list.up" if dfocus => i.diff.scroll_lines(-3.0),
+            "list.half_down" if dfocus => i.diff.scroll.half_page(true),
+            "list.half_up" if dfocus => i.diff.scroll.half_page(false),
+            "list.top" if dfocus => i.diff.scroll.top(),
+            "list.bottom" if dfocus => i.diff.scroll.bottom(),
             "list.down" => self.move_selection(1, None),
             "list.up" => self.move_selection(-1, None),
             "list.half_down" => self.move_selection(8, None),
@@ -1275,8 +1110,8 @@ impl GitTab {
             "git.pull" => self.action(serde_json::json!({"type": "pull"})),
             "git.push" => self.push(),
             "git.discard" => self.discard(),
-            "git.next_hunk" => self.jump_hunk(true),
-            "git.prev_hunk" => self.jump_hunk(false),
+            "git.next_hunk" => i.diff.jump_hunk(true),
+            "git.prev_hunk" => i.diff.jump_hunk(false),
             "git.merge_base" => {
                 i.merge_base.set(!i.merge_base.get());
                 self.preview();
@@ -1363,20 +1198,6 @@ fn row_label(text: &str, class: &str) -> gtk::Label {
 }
 
 /// Body of a successful reply, or the daemon's message for a failed one.
-fn http_json(r: Result<HttpResponse, String>) -> Result<Vec<u8>, String> {
-    let r = r?;
-    if (200..300).contains(&r.status) {
-        return Ok(r.body);
-    }
-    #[derive(Deserialize)]
-    struct E {
-        message: Option<String>,
-        error: Option<String>,
-    }
-    let msg = serde_json::from_slice::<E>(&r.body).ok().and_then(|e| e.message.or(e.error));
-    Err(msg.unwrap_or_else(|| format!("request failed ({})", r.status)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

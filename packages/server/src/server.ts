@@ -28,6 +28,7 @@ import type { FrameSocket } from "./connection.ts";
 import { SessionService, type PicodeDeps } from "./session-service.ts";
 import { Triggers } from "./triggers.ts";
 import { Agents } from "./agents.ts";
+import { Panels } from "./panels.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
   authStorePath,
@@ -85,6 +86,7 @@ export class PiosServer {
   private readonly sessions: SessionService;
   private readonly triggers: Triggers | undefined;
   private readonly agents: Agents | undefined;
+  private readonly panels: Panels | undefined;
   private unixServer: NetServer | null = null;
   private readonly unixSockets = new Set<NdjsonSocket>();
   readonly metadata: MetadataStore | undefined;
@@ -186,6 +188,15 @@ export class PiosServer {
     });
     this.triggers = this.picodeDeps && new Triggers(this.sessions, this.picodeDeps);
     this.agents = this.picodeDeps && new Agents(this.sessions, this.picodeDeps);
+    this.panels =
+      this.metadata &&
+      new Panels({
+        metadata: this.metadata,
+        cwdOf: (sessionId) => this.cwdOf(sessionId),
+        announce: (sessionId) => {
+          for (const connection of this.connections) connection.sendPanelLayout(sessionId);
+        },
+      });
 
     this.http = createServer((req, res) =>
       void handleRequest(
@@ -197,6 +208,7 @@ export class PiosServer {
           push: this.push,
           images: this.images,
           usage: this.usage,
+          panels: this.panels,
         },
         req,
         res,
@@ -212,6 +224,14 @@ export class PiosServer {
 
   private readonly piVersion: string;
   private localAuth: { device: import("./auth.ts").DeviceRecord; httpToken: string } | undefined;
+
+  private async cwdOf(sessionId: string): Promise<string | undefined> {
+    return (
+      this.registry.get(sessionId)?.info.cwd ??
+      this.metadata?.get(sessionId)?.cwd ??
+      (await this.index.find(sessionId))?.cwd
+    );
+  }
 
   /** One client, on either transport. */
   private accept(socket: FrameSocket, local = false): void {
@@ -230,6 +250,7 @@ export class PiosServer {
       picode: this.picodeDeps,
       triggers: this.triggers,
       agents: this.agents,
+      panels: this.panels,
       local: local ? this.localAuth : undefined,
       host: { name: hostname(), platform: process.platform },
       httpBase: () => `http://127.0.0.1:${this.port}`,
