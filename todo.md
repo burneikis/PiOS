@@ -15,6 +15,9 @@
    - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
  - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for things that arent picode's concern into picode yet
+ - ctrl shift n to open new session in same dir
+ - ctrl w to close a tab in sidebar
+ - should we just embed lazygit rather than reimplementing all of it?
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested
