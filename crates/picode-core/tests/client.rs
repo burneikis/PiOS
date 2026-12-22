@@ -620,3 +620,19 @@ fn waiting_prompts_can_be_taken_back_and_never_run() {
     rig.wait("idle", |r| r.client.session_info(&id).is_some_and(|i| !i.running));
     assert!(!rig.texts(&id).iter().any(|(_, t)| t.contains("sooner") || t.contains("later")));
 }
+
+#[test]
+fn context_is_known_without_waking_a_session_only_looked_at() {
+    let (daemon, rig) = Rig::start();
+    rig.open("seed-tui-1");
+    rig.wait("its state", |r| r.client.session_info("seed-tui-1").is_some());
+    assert!(!rig.client.session_info("seed-tui-1").unwrap().awake);
+
+    let id = create(&rig, &daemon.repo, SessionMode::Plain, "hi");
+    rig.open(&id);
+    rig.wait("awake", |r| r.client.session_info(&id).is_some_and(|i| i.awake));
+    let (tx, rx) = std::sync::mpsc::channel();
+    rig.client.context_usage(&id, move |r| tx.send(r).unwrap());
+    let usage = rx.recv_timeout(WAIT).unwrap().unwrap();
+    assert_eq!(usage, ContextUsage { tokens: Some(24_000), window: Some(200_000), percent: Some(12.0) });
+}

@@ -17,6 +17,7 @@ pub mod scroll;
 pub mod select;
 pub mod split;
 pub mod statusbar;
+pub mod usage;
 pub mod whichkey;
 
 use gtk4 as gtk;

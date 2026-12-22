@@ -453,6 +453,30 @@ impl Transcript {
         self.rerender_tools(&ids);
     }
 
+    /// The context the last finished reply used; none after a compaction.
+    pub fn context_tokens(&self) -> Option<u64> {
+        let live = self.live_msgs.iter().rev().map(|m| (false, &m.value));
+        let settled = self.entries.iter().rev().map(|e| (e.value["type"] == "compaction", &e.value["message"]));
+        for (compacted, msg) in live.chain(settled) {
+            if compacted {
+                return None;
+            }
+            // pi reports nothing useful for a reply that was cut off.
+            if msg["role"] != "assistant" || matches!(msg["stopReason"].as_str(), Some("error" | "aborted")) {
+                continue;
+            }
+            let usage = &msg["usage"];
+            let count = |k: &str| usage[k].as_u64().unwrap_or(0);
+            let parts = count("input") + count("output") + count("cacheRead") + count("cacheWrite");
+            match count("totalTokens") {
+                0 if parts == 0 => continue,
+                0 => return Some(parts),
+                total => return Some(total),
+            }
+        }
+        None
+    }
+
     fn stream_update(&mut self, ev: &Value) {
         if self.stream.is_none() {
             let seq = self.bump();
@@ -1257,6 +1281,22 @@ mod tests {
         let shown = BlockImage { source: ImageSource::Inline("aGk=".into()), size: None };
         assert_eq!(t.blocks().len(), 1, "no empty bubble");
         assert_eq!(t.blocks()[0].kind, BlockKind::Image { image: shown, from_user: true });
+    }
+
+    #[test]
+    fn context_comes_from_the_last_whole_reply_since_a_compaction() {
+        let reply = |id: &str, usage: Value, stop: &str| {
+            json!({ "id": id, "type": "message", "message": { "role": "assistant", "content": [], "timestamp": 1, "usage": usage, "stopReason": stop } })
+        };
+        let first = reply("e1", json!({ "input": 10, "output": 5, "cacheRead": 100, "cacheWrite": 0 }), "stop");
+        let cut_off = reply("e2", json!({ "totalTokens": 7 }), "aborted");
+        let mut t = Transcript::new();
+        t.replace_entries(&[first.clone(), cut_off], 0, 2);
+        assert_eq!(t.context_tokens(), Some(115));
+        t.replace_entries(&[first, json!({ "id": "c", "type": "compaction", "summary": "s" })], 0, 2);
+        assert_eq!(t.context_tokens(), None);
+        t.apply_event(&json!({ "type": "message_end", "message": { "role": "assistant", "content": [], "timestamp": 3, "usage": { "totalTokens": 40 } } }));
+        assert_eq!(t.context_tokens(), Some(40));
     }
 
     #[test]

@@ -716,6 +716,7 @@ impl Actor {
                     .flatten()
                     .filter_map(|l| l.as_str().map(str::to_string))
                     .collect(),
+                awake: summary.get("status").and_then(Value::as_str).is_some_and(|s| s != "cold" && s != "crashed"),
             };
             let changes = doc.transcript.set_running(running);
             let event = (doc.info.as_ref() != Some(&info)).then(|| info.clone());
@@ -798,8 +799,10 @@ impl Actor {
             let running = doc.transcript.running();
             let mut ev = None;
             let info = doc.info.get_or_insert_with(|| SessionInfo { id: id.clone(), ..Default::default() });
-            if info.running != running {
+            // Only a live process sends events.
+            if info.running != running || !info.awake {
                 info.running = running;
+                info.awake = true;
                 ev = Some(info.clone());
             }
             (changes, ev)

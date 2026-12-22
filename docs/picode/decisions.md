@@ -58,3 +58,4 @@ each names where it lives.
 - **Alt-Up edits waiting prompts** as in pi's TUI: all of them come back to the composer as one, ahead of what is typed (`clear_queue`). pi returns text only, so the client puts back the images it sent.
 - **Selecting chat text** is our own (`apps/linux/src/ui/select.rs`): GTK selects within one label, and every paragraph is a row. Copies are the text as shown, not its markdown; `/copy` gives markdown.
 - **Hover** is one style, on what can be clicked and only that; key hints like `J K` stay plain.
+- **Context usage** is asked of pi only for sessions that are awake; a sleeping one shows the tokens its last reply reported, since asking would start pi for every session looked at. **Plan usage** is the daemon's `/usage`, polled each minute from a five-minute cache.

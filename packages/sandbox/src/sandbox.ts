@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,6 +72,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
   const trust = new TrustStore(join(dir, "agent"));
   for (const session of sessions) trust.set(session.cwd, session.trusted);
 
+  seedPlanUsage(join(dir, "usage-cache.json"));
   const picodeHome = options.picode === true ? join(dir, "home") : options.picode;
   const server = new PiosServer({
     picode: picodeHome
@@ -212,4 +213,15 @@ async function pair(baseUrl: string, server: PiosServer): Promise<string> {
   });
   if (!response.ok) throw new Error(`sandbox pairing failed (${response.status})`);
   return ((await response.json()) as { deviceToken: string }).deviceToken;
+}
+
+/** A cached answer from Anthropic: with no login here, the server keeps showing it. */
+function seedPlanUsage(path: string): void {
+  const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  const limits = [
+    { kind: "session", percent: 34, resets_at: inHours(2.2) },
+    { kind: "weekly_all", percent: 78, resets_at: inHours(75) },
+    { kind: "weekly_opus", percent: 93, resets_at: inHours(75) },
+  ];
+  writeFileSync(path, JSON.stringify({ timestamp: Date.now(), data: { limits } }));
 }

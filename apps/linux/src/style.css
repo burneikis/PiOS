@@ -135,13 +135,23 @@ label.thinking-head, label.thinking-line, label.thinking-body { color: @aside; }
 .composer { margin: 8px 20px 16px 20px; padding: 10px 12px 8px 12px; background-color: @surface; border: 1px solid @line2; border-radius: 8px; }
 .composer:hover, .ask-entry:hover, .ask-text-wrap:hover { border-color: @muted; }
 .composer-text, .composer-text text { background: transparent; color: @text; caret-color: @text; }
+.context-usage { padding: 3px 5px; border-radius: 5px; }
+.context-usage label { font-size: 11px; }
+.level-high, .level-high label { color: @needs; }
+.level-out, .level-out label { color: @danger; }
+.plan-window label { font-size: 11px; }
+.usage-bar { background-color: @line2; border-radius: 2px; min-height: 4px; }
+.usage-fill { background-color: @accent; border-radius: 2px; min-height: 4px; }
+.level-high .usage-fill { background-color: @needs; }
+.level-out .usage-fill { background-color: @danger; }
+tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6px; }
 .inline-image { border: 1px solid @line2; border-radius: 6px; background-color: @surface; }
 .thumbnail { border: 1px solid @line2; border-radius: 6px; }
 .inline-image:hover, .thumbnail:hover { border-color: @accent; }
 .completions { border-bottom: 1px solid @line2; padding-bottom: 6px; }
 .completion { padding: 3px 8px; border-radius: 4px; color: @text2; }
 .completion.cursor { background-color: @raised; color: @text; }
-.pill { border: 1px solid @line2; border-radius: 5px; padding: 3px 9px; background-color: @bg; color: @text; }
+.pill { border: 1px solid @line2; border-radius: 5px; padding: 3px 6px; background-color: @bg; color: @text; }
 .pill label { font-size: 12px; }
 .pill.locked label, .pill.locked { color: @muted; }
 .pill.focused { border-color: @text; background-color: @raised; }

@@ -23,6 +23,8 @@ export const say = (text: string): EntrySeed => ({
     model: "deep-1",
     provider: "acme",
     content: [{ type: "text", text }],
+    // What the stub pi says the context holds.
+    usage: { input: 1_200, output: 300, cacheRead: 22_500, cacheWrite: 0 },
   },
 });
 

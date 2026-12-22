@@ -15,7 +15,7 @@ use picode_core::client::PromptImage;
 
 use super::attach::Attachments;
 use super::complete::Completions;
-use super::{hbox, label, on_click, vbox};
+use super::{hbox, label, on_click, usage, vbox};
 
 /// What Escape means to the composer right now.
 #[derive(Clone, Copy, PartialEq)]
@@ -66,6 +66,7 @@ pub struct Composer {
     typing: Rc<Cell<bool>>,
     on_vim_status: Rc<RefCell<Box<dyn Fn()>>>,
     pills: gtk::Box,
+    pub context: gtk::Box,
     shown_pills: RefCell<Vec<PillSpec>>,
     on_pill: PillCb,
     on_send: SendCb,
@@ -96,7 +97,7 @@ impl Composer {
     pub fn new() -> Composer {
         let root = vbox(8);
         root.add_css_class("composer");
-        let pills = hbox(8);
+        let pills = hbox(5);
         let buffer = sourceview5::Buffer::new(None);
         buffer.set_style_scheme(None);
         buffer.set_highlight_matching_brackets(false);
@@ -116,7 +117,12 @@ impl Composer {
         attachments.accept_drops(&root, &view);
         let completions = Completions::new(&view.buffer());
         root.append(&completions.root);
-        root.append(&pills);
+        let top = hbox(5);
+        pills.set_hexpand(true);
+        let context = usage::context_meter();
+        top.append(&pills);
+        top.append(&context);
+        root.append(&top);
         root.append(&attachments.row);
         root.append(&sc);
 
@@ -205,7 +211,7 @@ impl Composer {
         let vim_keys = gtk::EventControllerKey::new();
         vim_keys.set_im_context(Some(&vim));
         view.add_controller(vim_keys.clone());
-        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, shown_pills: RefCell::default(), on_pill: Rc::default(), on_send, on_tab, attachments, completions };
+        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, context, shown_pills: RefCell::default(), on_pill: Rc::default(), on_send, on_tab, attachments, completions };
         composer.start_typing();
         composer
     }

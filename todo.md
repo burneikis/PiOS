@@ -1,5 +1,3 @@
- - session context usage
- - claude plan usage (show in app top bar)
  - chat alacritty-like copy mode
  - file viewer/editor
  - fast way to copy chat lines with keyboard only similar to terminal alacritty copy mode

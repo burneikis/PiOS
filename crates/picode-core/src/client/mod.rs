@@ -89,6 +89,17 @@ pub struct SessionInfo {
     pub model: Option<String>,
     /// What the model accepts, lowest first.
     pub thinking_levels: Vec<String>,
+    /// It has a process. Asking a sleeping session anything starts one.
+    pub awake: bool,
+}
+
+/// How full the model's context is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ContextUsage {
+    /// Unknown right after a compaction, until the next reply.
+    pub tokens: Option<u64>,
+    pub window: Option<u64>,
+    pub percent: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -490,6 +501,23 @@ impl Client {
                     .collect()
             }))
         });
+    }
+    /// Asks pi. Wakes a sleeping session; `context_tokens` doesn't.
+    pub fn context_usage(&self, session_id: &str, done: impl FnOnce(Result<ContextUsage, String>) + Send + 'static) {
+        self.request("get_stats", json!({ "sessionId": session_id }), move |r| {
+            done(r.map(|v| {
+                let usage = &v["stats"]["contextUsage"];
+                ContextUsage {
+                    tokens: usage["tokens"].as_u64(),
+                    window: usage["contextWindow"].as_u64(),
+                    percent: usage["percent"].as_f64(),
+                }
+            }))
+        });
+    }
+    /// What the last reply reported, from the transcript.
+    pub fn context_tokens(&self, session_id: &str) -> Option<u64> {
+        self.shared.lock().sessions.get(session_id)?.transcript.context_tokens()
     }
     pub fn models(&self, session_id: &str, done: impl FnOnce(Result<Vec<ModelChoice>, String>) + Send + 'static) {
         self.request("list_models", json!({ "sessionId": session_id }), move |r| {

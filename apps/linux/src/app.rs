@@ -10,7 +10,7 @@ use gtk4 as gtk;
 use gtk::glib;
 use gtk::prelude::*;
 use picode_core::client::{
-    Block, BlockKind, Client, ClientEvent, ClientListener, ConnectionState, CreateSession, HostKind, HostList, ModelChoice, PromptImage,
+    Block, BlockKind, Client, ClientEvent, ClientListener, ConnectionState, ContextUsage, CreateSession, HostKind, HostList, ModelChoice, PromptImage,
     SlashCommand, UiRequest, UiResponse,
 };
 use picode_core::config::{Config, ConfigWatcher, MidRun};
@@ -27,7 +27,7 @@ use crate::theme;
 use crate::ui::{
     self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
-    picker::Item, split::Side, split::Split, statusbar::StatusBar, whichkey::WhichKey,
+    picker::Item, split::Side, split::Split, statusbar::StatusBar, usage, usage::PlanUsage, whichkey::WhichKey,
 };
 use crate::widths::Widths;
 
@@ -41,6 +41,8 @@ pub enum Msg {
     Commands { session: String, commands: Vec<SlashCommand> },
     Models { session: String, models: Vec<ModelChoice> },
     Flash(String),
+    Context { session: String, usage: Option<ContextUsage> },
+    Plan { host: usize, usage: Option<PlanUsage> },
     Recalled { session: String, prompts: Vec<(String, Vec<PromptImage>)> },
     Image { name: String, texture: Option<gtk::gdk::Texture> },
     Branches { folder: String, current: Option<String>, branches: Vec<String> },
@@ -133,6 +135,9 @@ pub struct App {
     pi_models: RefCell<Option<Listed<ModelChoice>>>,
     chat_col: gtk::Box,
     host_pill: gtk::Box,
+    plan: gtk::Box,
+    /// What the context shown was asked for, so it is asked once per change.
+    context_asked: RefCell<Option<ContextKey>>,
     pill_name: gtk::Label,
     pill_group: gtk::Label,
     top_right: gtk::Label,
@@ -223,6 +228,9 @@ impl App {
         host_pill.set_visible(false);
         top.append(&host_pill);
         top.append(&ui::spacer());
+        let plan = ui::hbox(16);
+        plan.set_visible(false);
+        top.append(&plan);
         let top_right = ui::label("", &["muted"]);
         top.append(&top_right);
 
@@ -288,6 +296,8 @@ impl App {
             pi_models: RefCell::default(),
             chat_col,
             host_pill,
+            plan,
+            context_asked: RefCell::default(),
             pill_name,
             pill_group,
             top_right,
@@ -338,6 +348,14 @@ impl App {
                 if app.st.borrow().flash.is_some() {
                     app.update_status();
                 }
+                glib::ControlFlow::Continue
+            });
+        }
+        {
+            let weak = Rc::downgrade(&app);
+            glib::timeout_add_local(PLAN_REFRESH, move || {
+                let Some(app) = weak.upgrade() else { return glib::ControlFlow::Break };
+                app.refresh_plan();
                 glib::ControlFlow::Continue
             });
         }
@@ -583,7 +601,13 @@ impl App {
         }
         if self.st.borrow().host != Some(idx) {
             self.leave_session_view();
+            // The plan already shows the first machine's.
+            let same_plan = self.plan_host() == idx;
             self.st.borrow_mut().host = Some(idx);
+            if !same_plan {
+                usage::show_plan(&self.plan, None);
+                self.refresh_plan();
+            }
             self.inbox.clear();
             *self.model.borrow_mut() = InboxModel::new();
         }
@@ -709,6 +733,7 @@ impl App {
             Some(PanelCtx { client: client.clone(), session_id: id.to_string(), cwd, local }),
             empty_layout(),
         );
+        self.refresh_context();
         self.measure_open(id, t0);
         self.apply_maximized();
         self.update_status();
@@ -796,7 +821,7 @@ impl App {
         if let Some(mo) = mode {
             pills.push(PillSpec { kind: PillKind::Mode, text: mo.into(), locked: true });
         }
-        pills.push(PillSpec { kind: PillKind::Model, text: format!("Model: {}", model.as_deref().unwrap_or("default")), locked: false });
+        pills.push(PillSpec { kind: PillKind::Model, text: model.unwrap_or_else(|| "default model".into()), locked: false });
         self.chat.composer.set_pills(&pills);
     }
 
@@ -1142,6 +1167,12 @@ impl App {
         on_click(&self.host_pill, Rc::new(|a| a.show_hosts()));
         on_click(&self.confirm.yes, Rc::new(|a| a.confirm.answer(true)));
         on_click(&self.confirm.no, Rc::new(|a| a.confirm.answer(false)));
+        let app = self.weak();
+        ui::on_click(&self.chat.composer.context, move || {
+            if let Some(a) = app.upgrade().filter(|a| !a.chat.composer.start_command("/compact ")) {
+                a.flash("Send or clear the prompt first, then compact");
+            }
+        });
         on_click(&self.chat.waiting, Rc::new(|a| a.edit_waiting()));
         for (card, (mode, ..)) in self.newv.cards.iter().zip(ui::newsession::MODES) {
             on_click(card, Rc::new(move |a| a.new_set_mode(mode.clone())));
@@ -1176,6 +1207,56 @@ impl App {
         }
         self.window.clipboard().set_text(&text);
         self.flash("Copied");
+    }
+
+    /// The machine whose Claude login the top bar shows.
+    fn plan_host(&self) -> usize {
+        self.st.borrow().host.unwrap_or(0)
+    }
+
+    /// Cheap to repeat: the daemon keeps the answer for five minutes.
+    fn refresh_plan(&self) {
+        let host = self.plan_host();
+        let Some(h) = self.hosts.get(host) else { return };
+        if *h.conn.borrow() != ConnectionState::Connected {
+            return;
+        }
+        let tx = self.tx.clone();
+        h.client.http(
+            "GET",
+            "/usage",
+            None,
+            Box::new(move |res| {
+                let Ok(r) = res else { return };
+                let body = serde_json::from_slice::<serde_json::Value>(&r.body).unwrap_or_default();
+                let usage = serde_json::from_value(body["usage"].clone()).ok().flatten();
+                let _ = tx.send_blocking(Msg::Plan { host, usage });
+            }),
+        );
+    }
+
+    fn refresh_context(&self) {
+        let (Some(c), Some(session)) = (self.cur_client(), self.cur_session()) else { return };
+        let info = c.session_info(&session).unwrap_or_default();
+        let tokens = c.context_tokens(&session);
+        let key = ContextKey { session: session.clone(), awake: info.awake, running: info.running, model: info.model, tokens };
+        if self.context_asked.borrow().as_ref() == Some(&key) {
+            return;
+        }
+        let same_session = self.context_asked.borrow().as_ref().is_some_and(|k| k.session == session);
+        *self.context_asked.borrow_mut() = Some(key);
+        if !info.awake || !same_session {
+            let known = ContextUsage { tokens, ..Default::default() };
+            usage::show_context(&self.chat.composer.context, Some(&known));
+        }
+        // Asking would start pi, for every session merely looked at.
+        if !info.awake {
+            return;
+        }
+        let tx = self.tx.clone();
+        c.context_usage(&session.clone(), move |r| {
+            let _ = tx.send_blocking(Msg::Context { session, usage: r.ok() });
+        });
     }
 
     fn fetch_image(&self, name: String) {
@@ -1506,6 +1587,9 @@ impl App {
                             }
                             *host.conn.borrow_mut() = s;
                             hosts_dirty = true;
+                            if i == self.plan_host() {
+                                self.refresh_plan();
+                            }
                             if Some(i) == cur {
                                 inbox_dirty = true;
                             }
@@ -1572,6 +1656,20 @@ impl App {
                     self.search_again();
                 }
                 Msg::Flash(m) => self.flash(&m),
+                Msg::Context { session, usage } => {
+                    if self.cur_session().as_deref() == Some(&session) {
+                        match usage {
+                            Some(u) => usage::show_context(&self.chat.composer.context, Some(&u)),
+                            // Asked again with the next change.
+                            None => *self.context_asked.borrow_mut() = None,
+                        }
+                    }
+                }
+                Msg::Plan { host, usage } => {
+                    if host == self.plan_host() {
+                        usage::show_plan(&self.plan, usage.as_ref());
+                    }
+                }
                 Msg::Recalled { session, prompts } => self.put_back(&session, prompts),
                 Msg::Image { name, texture } => self.chat.transcript.image_loaded(&name, texture),
                 Msg::Branches { folder, current, branches } => {
@@ -1600,6 +1698,9 @@ impl App {
         }
         if pills_dirty {
             self.refresh_composer_pills();
+        }
+        if pills_dirty || resync {
+            self.refresh_context();
         }
         if ask_dirty {
             self.refresh_ask();
@@ -1901,6 +2002,17 @@ fn last_answer(blocks: &[Block]) -> Option<String> {
         _ => b.text.clone(),
     };
     Some(blocks[start..end].iter().map(part).collect::<Vec<_>>().join("\n\n"))
+}
+
+const PLAN_REFRESH: Duration = Duration::from_secs(60);
+
+#[derive(Clone, PartialEq)]
+struct ContextKey {
+    session: String,
+    awake: bool,
+    running: bool,
+    model: Option<String>,
+    tokens: Option<u64>,
 }
 
 fn empty_layout() -> PanelLayout {
