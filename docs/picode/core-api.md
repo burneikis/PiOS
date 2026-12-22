@@ -221,8 +221,9 @@ FFI compile against them).
   plus live `agent_event`s become blocks. User prompt = one `User` block.
   Assistant text splits on blank lines outside fences; fenced code becomes a
   `Code` block; thinking one `Thinking` block; each tool call one `Tool` block
-  (summary from the args: `read <path>`, `bash <command first line>`, `edit
-  <path>`, else the tool name + compact args; status from
+  (summary from the args: `read <path>`, `bash <command, its lines joined>`,
+  `edit <path>`, else the tool name + compact args; `command` is all of what a
+  shell call ran; status from
   `tool_execution_*`; `detail` is the result text, capped at 64 KB). Retries,
   compaction and errors are `Notice` blocks. Streaming only touches the tail:
   the last block updates (`Update`) and new ones append (`Insert`). A

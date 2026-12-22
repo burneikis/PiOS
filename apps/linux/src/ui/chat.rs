@@ -84,13 +84,14 @@ pub use obj::BlockObj;
 
 const CODE_LINES: usize = 24;
 const DETAIL_LINES: usize = 60;
+const DETAIL_CHARS: usize = 12_000;
 const LIST_INDENT: i32 = 20;
 const COPIED_SHOWN: Duration = Duration::from_millis(1500);
 const MAX_WAITING_SHOWN: usize = 5;
 
 fn expandable(b: &Block) -> bool {
     match &b.kind {
-        BlockKind::Tool { detail, .. } => detail.as_ref().is_some_and(|d| !d.trim().is_empty()),
+        BlockKind::Tool { command, detail, .. } => command.is_some() || detail.as_ref().is_some_and(|d| !d.trim().is_empty()),
         BlockKind::Thinking | BlockKind::Image { .. } => true,
         BlockKind::Code { .. } => b.text.lines().count() > CODE_LINES,
         _ => false,
@@ -103,6 +104,16 @@ fn capped(text: &str, lines: usize) -> (String, usize) {
         return (text.trim_end().to_string(), 0);
     }
     (text.lines().take(lines).collect::<Vec<_>>().join("\n"), total - lines)
+}
+
+/// As much of a call's command or output as an expanded row shows.
+fn excerpt(text: &str) -> String {
+    let (lines, more) = capped(text, DETAIL_LINES);
+    let mut shown: String = lines.chars().take(DETAIL_CHARS).collect();
+    if more > 0 {
+        shown.push_str(&format!("\n\u{2026} {more} more lines"));
+    }
+    shown
 }
 
 fn mono_label(text: &str, classes: &[&str]) -> gtk::Label {
@@ -246,16 +257,28 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
             }
             v.upcast()
         }
-        BlockKind::Tool { name, summary, status, detail } => {
+        BlockKind::Tool { name, summary, command, status, detail } => {
             let v = vbox(0);
             v.add_css_class("toolrow");
             let top = hbox(14);
             let n = mono_label(name, &["tool-name"]);
             n.set_width_chars(6);
+            n.set_valign(gtk::Align::Start);
             top.append(&n);
             let rest = summary.strip_prefix(name.as_str()).map(str::trim_start).unwrap_or(summary);
-            let s = mono_label(rest, &["tool-summary"]);
-            s.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            let s = match command.as_ref().filter(|_| expanded) {
+                Some(command) => {
+                    let l = mono_label(&excerpt(command), &["tool-summary"]);
+                    l.set_wrap(true);
+                    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+                    l
+                }
+                None => {
+                    let l = mono_label(rest, &["tool-summary"]);
+                    l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                    l
+                }
+            };
             s.set_hexpand(true);
             top.append(&s);
             let (txt, cls) = match status {
@@ -271,17 +294,14 @@ fn build(b: &Block, expanded: bool, images: &Images) -> gtk::Widget {
                     "tool-ok",
                 ),
             };
-            top.append(&mono_label(&txt, &[cls, NOT_TEXT]));
+            let outcome = mono_label(&txt, &[cls, NOT_TEXT]);
+            outcome.set_valign(gtk::Align::Start);
+            top.append(&outcome);
             v.append(&top);
             if expanded {
                 if let Some(d) = detail.as_ref().filter(|d| !d.trim().is_empty()) {
-                    let (t, more) = capped(d, DETAIL_LINES);
-                    let mut t: String = t.chars().take(12_000).collect();
-                    if more > 0 {
-                        t.push_str(&format!("\n\u{2026} {more} more lines"));
-                    }
                     let l = mono_label("", &["tool-detail"]);
-                    l.set_markup(&markdown::linkify(&t));
+                    l.set_markup(&markdown::linkify(&excerpt(d)));
                     l.set_wrap(true);
                     l.set_wrap_mode(gtk::pango::WrapMode::Char);
                     v.append(&l);

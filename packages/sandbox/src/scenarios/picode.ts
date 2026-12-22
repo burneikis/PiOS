@@ -94,7 +94,7 @@ export default scenario("picode", {
         say("I'll add a rank to the session state and sort on it, newest first within a rank."),
         ...tool("t1", "read", { path: "packages/core/src/inbox.rs" }, "pub fn sort(rows: &mut Vec<Row>) {}\n"),
         ...tool("t2", "edit", { path: "packages/core/src/inbox.rs" }, "Applied 1 edit"),
-        ...tool("t3", "bash", { command: "cargo test -p picode-core inbox" }, "running 14 tests\ntest result: ok. 14 passed"),
+        ...tool("t3", "bash", { command: "cd packages/core\ncargo test -p picode-core inbox" }, "running 14 tests\ntest result: ok. 14 passed"),
         say("Sorting works, and the 14 inbox tests pass. The pi TUI sessions keep their place because the sort reads pi's own session files."),
       ],
       prompt: "ASK_USER which order for idle sessions?",

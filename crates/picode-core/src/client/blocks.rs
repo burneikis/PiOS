@@ -23,8 +23,9 @@ pub enum BlockKind {
     Code { lang: Option<String> },
     Thinking,
     /// A tool call, collapsed to one line: `summary` is e.g. `read src/inbox.rs`.
-    /// `text` holds the full output for when it is expanded.
-    Tool { name: String, summary: String, status: ToolStatus, detail: Option<String> },
+    /// `text` holds the full output for when it is expanded, and `command` all
+    /// of what a shell call ran.
+    Tool { name: String, summary: String, command: Option<String>, status: ToolStatus, detail: Option<String> },
     /// Retry, compaction, errors and other notices from pi.
     Notice { error: bool },
     /// One the user attached, or one a tool call above it returned.
@@ -70,6 +71,7 @@ pub enum SessionChange {
 // The builder: entries and live events in, blocks and changes out.
 // ---------------------------------------------------------------------------
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
@@ -807,7 +809,8 @@ fn render_message(msg: &Value, prefix: &str, ctx: &Ctx) -> Vec<Block> {
             let status = if code.unwrap_or(1) == 0 { ToolStatus::Ok } else { ToolStatus::Error };
             let kind = BlockKind::Tool {
                 name: "bash".into(),
-                summary: format!("$ {}", first_line(command)),
+                summary: format!("$ {}", one_line(command)),
+                command: Some(cap(command.to_string())),
                 status,
                 detail: Some(output.clone()).filter(|o| !o.is_empty()),
             };
@@ -860,7 +863,8 @@ fn tool_block(id: &str, name: &str, args: Option<&Value>, ctx: &Ctx) -> (BlockKi
     };
     let detail = info.and_then(|i| i.detail.clone());
     let text = detail.clone().unwrap_or_default();
-    (BlockKind::Tool { name: name.to_string(), summary: tool_summary(name, args), status, detail }, text)
+    let command = if name == "bash" { bash_command(&parsed_args(args)).map(|c| cap(c.to_string())) } else { None };
+    (BlockKind::Tool { name: name.to_string(), summary: tool_summary(name, args), command, status, detail }, text)
 }
 
 fn render_stream(s: &Stream, ctx: &Ctx) -> Vec<Block> {
@@ -902,17 +906,22 @@ fn render_stream(s: &Stream, ctx: &Ctx) -> Vec<Block> {
     out
 }
 
+/// A call still streaming has its arguments as JSON text.
+fn parsed_args(args: Option<&Value>) -> Cow<'_, Value> {
+    match args {
+        Some(Value::String(s)) => Cow::Owned(serde_json::from_str(s).unwrap_or(Value::Null)),
+        Some(v) => Cow::Borrowed(v),
+        None => Cow::Owned(Value::Null),
+    }
+}
+
+fn bash_command(args: &Value) -> Option<&str> {
+    ["command", "cmd"].iter().find_map(|k| args.get(*k).and_then(Value::as_str))
+}
+
 /// The one-line form of a tool call: what it did, to what.
 pub fn tool_summary(name: &str, args: Option<&Value>) -> String {
-    let parsed;
-    let args = match args {
-        Some(Value::String(s)) => {
-            parsed = serde_json::from_str::<Value>(s).unwrap_or(Value::Null);
-            &parsed
-        }
-        Some(v) => v,
-        None => &Value::Null,
-    };
+    let args = &*parsed_args(args);
     let field = |keys: &[&str]| keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str)).map(str::to_string);
     match name {
         "read" | "edit" | "write" => {
@@ -921,8 +930,8 @@ pub fn tool_summary(name: &str, args: Option<&Value>) -> String {
             }
         }
         "bash" => {
-            if let Some(cmd) = field(&["command", "cmd"]) {
-                return format!("bash {}", first_line(&cmd));
+            if let Some(command) = bash_command(args) {
+                return format!("bash {}", one_line(command));
             }
         }
         // The question is the point; its options show on the card.
@@ -962,6 +971,18 @@ pub fn tool_summary(name: &str, args: Option<&Value>) -> String {
 
 fn first_line(s: &str) -> &str {
     s.lines().next().unwrap_or("").trim()
+}
+
+const ONE_LINE_MAX: usize = 300;
+
+/// Every line of a command, as the first is often only a `cd`.
+fn one_line(command: &str) -> String {
+    let lines: Vec<_> = command.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let joined = lines.join(" \u{23ce} ");
+    match joined.char_indices().nth(ONE_LINE_MAX) {
+        Some((end, _)) => format!("{}\u{2026}", &joined[..end]),
+        None => joined,
+    }
 }
 
 /// pi reports HTTP failures as `<status>: <json body>`; the body's message is the sentence a person needs.
@@ -1129,13 +1150,44 @@ mod tests {
             })
             .collect();
         assert_eq!(tools[0], ("read src/inbox.rs".into(), ToolStatus::Ok, Some("file body".into())));
-        assert_eq!(tools[1], ("bash ls -la".into(), ToolStatus::Error, Some("boom".into())));
+        assert_eq!(tools[1], ("bash ls -la \u{23ce} echo hi".into(), ToolStatus::Error, Some("boom".into())));
         assert_eq!(tools[2].0, "edit a.rs");
         // No result and the agent idle: it can never finish.
         assert_eq!(tools[3].0, "grep {\"pattern\":\"x\"}");
         assert_eq!(tools[3].1, ToolStatus::Error);
         // Results are not blocks of their own.
         assert_eq!(t.blocks().len(), 4);
+    }
+
+    #[test]
+    fn a_shell_call_keeps_its_whole_command() {
+        let script = "cd ~/Code/PiOS\n\n  cargo test";
+        let command_and_summary = |entry: Value| {
+            let mut t = Transcript::new();
+            t.replace_entries(&[entry], 0, 1);
+            match t.blocks()[0].kind.clone() {
+                BlockKind::Tool { command, summary, .. } => (command, summary),
+                k => panic!("{k:?}"),
+            }
+        };
+        let call = |name: &str, args: Value| assistant("e", json!([{ "type": "toolCall", "id": "c", "name": name, "arguments": args }]), 1);
+
+        let (command, summary) = command_and_summary(call("bash", json!({ "command": script })));
+        assert_eq!(command.as_deref(), Some(script));
+        assert_eq!(summary, "bash cd ~/Code/PiOS \u{23ce} cargo test");
+
+        let by_user = json!({ "id": "e", "type": "message", "message": { "role": "bashExecution", "command": script, "output": "", "exitCode": 0 } });
+        let (command, summary) = command_and_summary(by_user);
+        assert_eq!(command.as_deref(), Some(script));
+        assert_eq!(summary, "$ cd ~/Code/PiOS \u{23ce} cargo test");
+
+        assert_eq!(command_and_summary(call("read", json!({ "path": "a.rs" }))).0, None);
+    }
+
+    #[test]
+    fn a_long_command_is_cut_in_its_summary_only() {
+        let long = "\u{e9}".repeat(ONE_LINE_MAX + 1);
+        assert_eq!(one_line(&long), format!("{}\u{2026}", "\u{e9}".repeat(ONE_LINE_MAX)));
     }
 
     fn live_turn(t: &mut Transcript) -> Vec<Vec<SessionChange>> {

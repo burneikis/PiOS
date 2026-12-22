@@ -231,7 +231,7 @@ impl From<c::Block> for Block {
                 c::BlockKind::Assistant => BlockKind::Assistant,
                 c::BlockKind::Code { lang } => BlockKind::Code { lang },
                 c::BlockKind::Thinking => BlockKind::Thinking,
-                c::BlockKind::Tool { name, summary, status, detail } => BlockKind::Tool {
+                c::BlockKind::Tool { name, summary, command: _, status, detail } => BlockKind::Tool {
                     name,
                     summary,
                     detail,
