@@ -20,7 +20,7 @@ use crate::ui::scroll::SmoothScroll;
 
 // ---- wire shapes (packages/protocol/src/http.ts) ----
 
-#[derive(Deserialize, Default, Clone, Debug)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct GFile {
     pub path: String,
@@ -30,7 +30,7 @@ pub struct GFile {
     pub unmerged: bool,
 }
 
-#[derive(Deserialize, Default, Clone, Debug)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct GUpstream {
     pub name: String,
@@ -38,7 +38,7 @@ pub struct GUpstream {
     pub behind: u32,
 }
 
-#[derive(Deserialize, Default, Clone, Debug)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GStatus {
     pub branch: Option<String>,
@@ -65,7 +65,7 @@ pub struct GBranch {
     pub gone: bool,
 }
 
-#[derive(Deserialize, Default, Clone, Debug)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct GBranches {
     pub local: Vec<GBranch>,
@@ -125,7 +125,7 @@ fn sync_mark(b: &GBranch) -> Option<(String, &'static str)> {
     })
 }
 
-#[derive(Deserialize, Default, Clone, Debug)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct GCommit {
     pub sha: String,
@@ -145,7 +145,7 @@ impl GCommit {
     }
 }
 
-#[derive(Deserialize, Default, Clone, Debug)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct GStash {
     #[serde(rename = "ref")]
@@ -265,6 +265,23 @@ struct Data {
     stashes: Vec<GStash>,
 }
 
+impl Data {
+    /// What each row of a section is about, to find it again among new ones.
+    fn keys(&self, section: usize, remotes: bool) -> Vec<String> {
+        match section {
+            1 => self.status.iter().flat_map(|s| &s.files).map(|f| f.path.clone()).collect(),
+            2 => self.branches.rows(remotes).iter().map(|r| match r {
+                BranchRow::Local(b) => b.name.clone(),
+                BranchRow::Remote { name, .. } | BranchRow::RemoteBranch { name, .. } => name.to_string(),
+            }).collect(),
+            3 => self.commits.iter().map(|c| c.sha.clone()).collect(),
+            // A new stash renumbers the others, which only keep their place from the end.
+            4 => self.stashes.iter().rev().enumerate().map(|(n, s)| format!("{n} {}", s.message)).rev().collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 struct Inner {
     root: gtk::Box,
     sections: Vec<Section>,
@@ -280,6 +297,9 @@ struct Inner {
     tasks: RefCell<HashMap<String, Progress>>,
     focus: Cell<usize>,
     populating: Cell<bool>,
+    asking_status: Cell<bool>,
+    asking_diff: Cell<bool>,
+    shown_diff: RefCell<(String, Vec<diff::Line>)>,
     data: RefCell<Data>,
     session: RefCell<Option<(Arc<Client>, String)>>,
     gen: Cell<u64>,
@@ -413,6 +433,9 @@ impl GitTab {
             tasks: RefCell::default(),
             focus: Cell::new(1),
             populating: Cell::new(false),
+            asking_status: Cell::new(false),
+            asking_diff: Cell::new(false),
+            shown_diff: RefCell::default(),
             data: RefCell::new(Data::default()),
             session: RefCell::new(None),
             gen: Cell::new(0),
@@ -510,6 +533,7 @@ impl GitTab {
     pub fn set_session(&self, s: Option<(Arc<Client>, String)>) {
         let i = &self.inner;
         i.gen.set(i.gen.get() + 1);
+        i.asking_status.set(false);
         *i.data.borrow_mut() = Data::default();
         i.merge_base.set(false);
         i.diff_focus.set(false);
@@ -523,7 +547,7 @@ impl GitTab {
         }
         self.show_progress();
         self.rebuild_all();
-        self.show_diff("", &[]);
+        self.show_diff("", Vec::new());
         if has {
             self.refresh();
         }
@@ -556,6 +580,24 @@ impl GitTab {
 
     /// Status, branches, log and stashes; the tab shows again when they land.
     pub fn refresh(&self) {
+        self.ask_status();
+        self.ask_branches();
+        self.ask_log();
+        self.ask_stashes();
+    }
+
+    /// Catches what an agent or a terminal did. The rest is asked for once
+    /// something changed.
+    pub fn poll(&self) {
+        let i = &self.inner;
+        if i.root.is_mapped() && !i.asking_status.get() && !i.asking_diff.get() {
+            self.ask_status();
+            self.ask_log();
+        }
+    }
+
+    fn ask_status(&self) {
+        self.inner.asking_status.set(true);
         self.get("/git/status", |b| {
             #[derive(Deserialize)]
             struct R {
@@ -563,6 +605,9 @@ impl GitTab {
             }
             serde_json::from_slice::<R>(b).map(|r| r.status).map_err(|e| e.to_string())
         }, Msg::Status);
+    }
+
+    fn ask_branches(&self) {
         self.get("/git/branches", |b| {
             #[derive(Deserialize)]
             struct R {
@@ -571,6 +616,9 @@ impl GitTab {
             let r: R = serde_json::from_slice(b).map_err(|e| e.to_string())?;
             Ok(r.branches.unwrap_or_default())
         }, Msg::Branches);
+    }
+
+    fn ask_log(&self) {
         self.get("/git/log?limit=60", |b| {
             #[derive(Deserialize)]
             struct R {
@@ -578,6 +626,9 @@ impl GitTab {
             }
             serde_json::from_slice::<R>(b).map(|r| r.commits).map_err(|e| e.to_string())
         }, Msg::Log);
+    }
+
+    fn ask_stashes(&self) {
         self.get("/git/stashes", |b| {
             #[derive(Deserialize)]
             struct R {
@@ -667,53 +718,62 @@ impl GitTab {
             return;
         }
         match m {
-            Msg::Status(_, r) => match r {
-                Ok(s) => {
-                    {
-                        let mut d = i.data.borrow_mut();
-                        d.status = s;
-                        d.has_status = true;
+            Msg::Status(_, r) => {
+                i.asking_status.set(false);
+                let had_status = i.data.borrow().has_status;
+                match r {
+                    Ok(s) => {
+                        if !had_status || i.data.borrow().status != s {
+                            // Until now an empty stash list said nothing.
+                            self.update(if had_status { &[0, 1] } else { &[0, 1, 4] }, |d| {
+                                d.status = s;
+                                d.has_status = true;
+                            });
+                            if had_status {
+                                self.ask_branches();
+                                self.ask_stashes();
+                            }
+                        }
+                        // A file can change again without its status changing.
+                        if i.merge_base.get() {
+                            self.preview();
+                        } else {
+                            self.preview_if(&[0, 1]);
+                        }
                     }
-                    self.rebuild(0);
-                    self.rebuild(1);
-                    self.preview_if(&[0, 1]);
-                }
-                Err(e) => self.notify(&e, true),
-            },
-            Msg::Branches(_, r) => {
-                if let Ok(b) = r {
-                    i.data.borrow_mut().branches = b;
-                    self.rebuild(2);
-                    self.preview_if(&[2]);
+                    // Later on, what is on screen is still the best there is.
+                    Err(e) if !had_status => self.notify(&e, true),
+                    Err(_) => {}
                 }
             }
-            Msg::Log(_, r) => {
-                if let Ok(c) = r {
-                    i.data.borrow_mut().commits = c;
-                    self.rebuild(3);
-                    self.preview_if(&[3]);
-                }
+            Msg::Branches(_, Ok(b)) if i.data.borrow().branches != b => {
+                self.update(&[2], |d| d.branches = b);
+                self.preview_if(&[2]);
             }
-            Msg::Stashes(_, r) => {
-                if let Ok(s) = r {
-                    i.data.borrow_mut().stashes = s;
-                    self.rebuild(4);
-                    self.preview_if(&[4]);
-                }
+            Msg::Log(_, Ok(c)) if i.data.borrow().commits != c => {
+                self.update(&[3], |d| d.commits = c);
+                self.preview_if(&[3]);
+                self.ask_branches();
             }
+            Msg::Stashes(_, Ok(s)) if i.data.borrow().stashes != s => {
+                self.update(&[4], |d| d.stashes = s);
+                self.preview_if(&[4]);
+            }
+            Msg::Branches(..) | Msg::Log(..) | Msg::Stashes(..) => {}
             Msg::Action { session, task, result } => self.action_ended(session, task, result),
             Msg::Diff(req, title, r) => {
                 if req != i.diff_req.get() {
                     return;
                 }
+                i.asking_diff.set(false);
                 match r {
                     Ok(d) => {
-                        self.show_diff(&title, &d.lines);
+                        self.show_diff(&title, d.lines);
                         let badge = d.base.map(|b| format!("vs {b}"));
                         i.diff_badge.set_visible(badge.is_some());
                         i.diff_badge.set_text(&badge.unwrap_or_default());
                     }
-                    Err(e) => self.show_diff(&title, &[diff::Line::new(diff::LineKind::Meta, e)]),
+                    Err(e) => self.show_diff(&title, vec![diff::Line::new(diff::LineKind::Meta, e)]),
                 }
             }
         }
@@ -726,6 +786,24 @@ impl GitTab {
     }
 
     // ---- lists ----
+
+    /// Redraws sections around new data, with the same things selected.
+    fn update(&self, sections: &[usize], change: impl FnOnce(&mut Data)) {
+        let i = &self.inner;
+        let remotes = i.remotes_shown.get();
+        let selected: Vec<Option<String>> =
+            sections.iter().map(|&n| i.data.borrow().keys(n, remotes).into_iter().nth(self.selected(n)?)).collect();
+        change(&mut i.data.borrow_mut());
+        for (&n, key) in sections.iter().zip(selected) {
+            self.rebuild(n);
+            let at = key.and_then(|key| i.data.borrow().keys(n, remotes).iter().position(|k| *k == key));
+            if let Some(row) = at.and_then(|at| i.sections[n].list.row_at_index(at as i32)) {
+                i.populating.set(true);
+                i.sections[n].list.select_row(Some(&row));
+                i.populating.set(false);
+            }
+        }
+    }
 
     fn rebuild_all(&self) {
         for n in 0..5 {
@@ -929,6 +1007,7 @@ impl GitTab {
         // Before anything else, so a slow answer can't replace an empty preview.
         let req = i.diff_req.get() + 1;
         i.diff_req.set(req);
+        i.asking_diff.set(false);
         let n = i.focus.get();
         let mb = i.merge_base.get();
         let base = if mb { "/git/diff?mergeBase=1".to_string() } else { "/git/diff?context=3".to_string() };
@@ -940,7 +1019,7 @@ impl GitTab {
                 None if mb => (base, "branch changes".to_string()),
                 None => {
                     drop(d);
-                    self.show_diff("", &[]);
+                    self.show_diff("", Vec::new());
                     return;
                 }
             },
@@ -966,10 +1045,11 @@ impl GitTab {
         };
         drop(d);
         if url.is_empty() {
-            self.show_diff("", &[]);
+            self.show_diff("", Vec::new());
             return;
         }
         let Some((client, full)) = self.url(&url) else { return };
+        i.asking_diff.set(true);
         let tx = i.tx.clone();
         client.http(
             "GET",
@@ -986,19 +1066,30 @@ impl GitTab {
         );
     }
 
-    fn show_diff(&self, title: &str, lines: &[diff::Line]) {
+    fn show_diff(&self, title: &str, lines: Vec<diff::Line>) {
         let i = &self.inner;
+        let shown = (title.to_string(), lines);
+        let same_subject = i.shown_diff.borrow().0 == title;
         i.diff_title.set_text(title);
         i.diff_badge.set_visible(i.merge_base.get());
         if i.merge_base.get() {
             i.diff_badge.set_text("vs merge base");
         }
-        if lines.is_empty() && !title.is_empty() {
+        if *i.shown_diff.borrow() == shown {
+            return;
+        }
+        let top = i.diff.top_line();
+        if shown.1.is_empty() && !title.is_empty() {
             i.diff.set_message("no changes");
         } else {
-            i.diff.set_lines(lines);
+            i.diff.set_lines(&shown.1);
         }
-        i.diff.jump_to_top();
+        if same_subject {
+            i.diff.reveal(top, 0.0);
+        } else {
+            i.diff.jump_to_top();
+        }
+        *i.shown_diff.borrow_mut() = shown;
     }
 
     pub fn set_theme(&self, theme: &Theme) {
@@ -1227,6 +1318,15 @@ mod tests {
         assert_eq!(b.checkout(true, 1), Some(("main".into(), None)), "the local one that exists");
         assert_eq!(b.checkout(true, 0), None);
         assert_eq!(shown, ["fork 1", "- main", "origin 2", "- main", "- feat/x", "empty 0"]);
+    }
+
+    #[test]
+    fn a_stash_is_still_found_after_a_new_one_like_it() {
+        let stash = |n: usize| GStash { name: format!("stash@{{{n}}}"), message: "WIP on main".into() };
+        let before = Data { stashes: vec![stash(0), stash(1)], ..Default::default() };
+        let after = Data { stashes: vec![stash(0), stash(1), stash(2)], ..Default::default() };
+        let selected = &before.keys(4, false)[0];
+        assert_eq!(after.keys(4, false).iter().position(|k| k == selected), Some(1));
     }
 
     #[test]

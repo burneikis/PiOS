@@ -205,6 +205,7 @@ impl Panel {
             if let Some(viewer) = polled.active_viewer().filter(|v| v.widget().is_mapped()) {
                 viewer.refresh();
             }
+            polled.inner.git.poll();
             gtk::glib::ControlFlow::Continue
         });
         panel

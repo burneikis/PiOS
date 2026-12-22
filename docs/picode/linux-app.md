@@ -103,7 +103,8 @@ impl Panel {
   opens a file's diff or a commit's diff, Space stages/unstages the file,
   `a` stages all, `c` commit (a small message entry), `p` pull, `P` push and
   `d` discard after a confirm, `]g` `[g` next/previous hunk in the diff view,
-  `gm` toggles the diff against the merge base. Diff lines use `@add_bg`,
+  `gm` toggles the diff against the merge base. While it shows, `GitTab::poll`
+  asks for the status every 2 s and redraws only what changed. Diff lines use `@add_bg`,
   `@del_bg`, `@kw`, `@type`, `@num`, `@comment`.
 - **Viewer tabs** (`panel/viewer.rs`, context `panel.view`). One per item the
   daemon keeps: markdown drawn with the chat's own rows, files and tool output

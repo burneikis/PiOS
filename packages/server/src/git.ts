@@ -48,6 +48,8 @@ const NON_INTERACTIVE = {
   SSH_ASKPASS_REQUIRE: "never",
   GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
   GIT_EDITOR: "true",
+  // Clients poll status; its index refresh would hold the lock an agent's commit needs.
+  GIT_OPTIONAL_LOCKS: "0",
 };
 
 export class GitError extends Error {
