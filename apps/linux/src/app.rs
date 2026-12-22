@@ -14,11 +14,11 @@ use picode_core::client::{
     SlashCommand, UiRequest, UiResponse,
 };
 use picode_core::config::{Config, ConfigWatcher, MidRun};
-use picode_core::inbox::InboxModel;
+use picode_core::inbox::{has_new_waiting, InboxModel};
 use picode_core::keymap::{Context, Key, KeyState, Keymap, WhichKeyEntry};
 use picode_core::paths::Paths;
 use picode_core::theme::ThemeSet;
-use picode_protocol::{PanelLayout, SessionMode};
+use picode_protocol::{InboxState, PanelLayout, SessionMode};
 use serde_json::json;
 
 use crate::panel::{Panel, PanelCtx};
@@ -78,6 +78,8 @@ pub struct HostEntry {
     pub platform: RefCell<Option<String>>,
     pub host_name: RefCell<Option<String>>,
     pub last_seen: Cell<Option<SystemTime>>,
+    /// Who waited on the user when last looked at; None before the first inbox.
+    waiting: RefCell<Option<HashMap<String, InboxState>>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -199,6 +201,7 @@ impl App {
                 platform: RefCell::new(None),
                 host_name: RefCell::new(None),
                 last_seen: Cell::new(None),
+                waiting: RefCell::new(None),
             });
         }
 
@@ -569,6 +572,9 @@ impl App {
             move |_| {
                 if let Some(a) = w.upgrade() {
                     a.report_activity();
+                    if a.window.is_active() {
+                        crate::urgent::clear(&a.window);
+                    }
                 }
             }
         });
@@ -1744,6 +1750,11 @@ impl App {
                             hosts_dirty = true;
                         }
                         ClientEvent::Inbox => {
+                            let now = host.client.inbox().waiting();
+                            let before = host.waiting.replace(Some(now.clone()));
+                            if before.is_some_and(|before| has_new_waiting(&before, &now)) {
+                                crate::urgent::mark(&self.window);
+                            }
                             hosts_dirty = true;
                             if Some(i) == cur {
                                 inbox_dirty = true;
@@ -2135,7 +2146,7 @@ impl App {
             Pane::Picker => PICKER,
             Pane::Panel => self.panel.hints(),
         };
-        let wanted = if crate::keys::hints_shown() { wanted } else { &[Bind(&["hints.toggle"], "keys")] };
+        let wanted = if crate::keys::hints_shown() { wanted } else { &[] };
         let hints = crate::keys::hints(&crate::keys::focus_for(self, pane), wanted);
         let right = match self.st.borrow().host.and_then(|i| self.hosts.get(i)) {
             Some(h) if self.view() != View::Hosts => {

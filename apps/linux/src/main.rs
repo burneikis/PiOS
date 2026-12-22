@@ -7,6 +7,7 @@ mod markdown;
 mod panel;
 mod theme;
 mod ui;
+mod urgent;
 mod widths;
 
 use gtk4 as gtk;

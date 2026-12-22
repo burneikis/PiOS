@@ -182,6 +182,13 @@ impl InboxModel {
         c
     }
 
+    /// Sessions that wait on the user, to answer or to look at what they did.
+    /// Agents only while they need you: a finished one is its parent's.
+    pub fn waiting(&self) -> HashMap<String, InboxState> {
+        let waits = |r: &&&SessionRow| matches!(r.state, InboxState::NeedsYou | InboxState::DoneUnread);
+        self.top_level().iter().filter(waits).map(|r| (r.id.clone(), r.state)).collect()
+    }
+
     /// Row after `id` in display order, wrapping. Unknown id gives the first row.
     pub fn next(&self, id: &str) -> Option<&SessionRow> {
         step(&self.rows(), id, 1, |_| true)
@@ -228,6 +235,11 @@ fn step<'a>(
         .map(|k| (start + dir * k).rem_euclid(n) as usize)
         .map(|i| rows[i])
         .find(|r| ok(r))
+}
+
+/// Whether a session began to wait, or waits for something else, since `before`.
+pub fn has_new_waiting(before: &HashMap<String, InboxState>, now: &HashMap<String, InboxState>) -> bool {
+    now.iter().any(|(id, state)| before.get(id) != Some(state))
 }
 
 #[cfg(test)]
@@ -412,5 +424,26 @@ mod tests {
         let mut m = sample();
         assert!(m.replace(vec![row("z", InboxState::Idle, 1.0)]));
         assert_eq!(ids(&m), ["z"]);
+    }
+
+    #[test]
+    fn waiting_begins_when_a_session_asks_or_finishes() {
+        use InboxState::*;
+        let agent = |state| SessionRow { parent_id: Some("p".into()), ..row("a", state, 1.0) };
+        let waiting = |rows: Vec<SessionRow>| {
+            let mut m = InboxModel::new();
+            m.replace(rows);
+            m.waiting()
+        };
+        let running = waiting(vec![row("p", Running, 1.0), agent(Running)]);
+        let done = waiting(vec![row("p", DoneUnread, 2.0), agent(Running)]);
+        let asks = waiting(vec![row("p", NeedsYou, 3.0), agent(Running)]);
+        assert!(has_new_waiting(&running, &done));
+        assert!(has_new_waiting(&running, &asks));
+        assert!(has_new_waiting(&done, &asks));
+        assert!(!has_new_waiting(&done, &done));
+        assert!(!has_new_waiting(&done, &waiting(vec![row("p", Idle, 4.0)])), "resolved");
+        assert!(!has_new_waiting(&running, &waiting(vec![row("p", Running, 1.0), agent(DoneUnread)])), "its parent reads it");
+        assert!(has_new_waiting(&running, &waiting(vec![row("p", Running, 1.0), agent(NeedsYou)])));
     }
 }

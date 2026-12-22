@@ -313,7 +313,7 @@ struct StatusBar: View {
     }
     var hints: String {
         if model.statusHint != "" { return model.statusHint }
-        if !model.showHints { return model.modeBadge == "INSERT" ? "" : "? keys" }
+        if !model.showHints { return "" }
         switch model.modeBadge {
         case "ASK": return "1-9 pick   y n confirm   i type   Esc later"
         case "INSERT": return "Enter send   Esc normal"

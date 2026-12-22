@@ -19,6 +19,7 @@ browser = ["dep:webkit6"]
 picode-core = { path = "../../crates/picode-core" }
 picode-protocol = { path = "../../crates/picode-protocol" }
 gtk4 = { version = "0.11", features = ["v4_12"] }
+gdk4-x11 = "0.11"
 webkit6 = { version = "0.6", optional = true }
 async-channel = "2"
 serde = { version = "1", features = ["derive"] }
