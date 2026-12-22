@@ -130,7 +130,7 @@ test("inbox states: running, done unread, idle once opened, unread on request", 
 
   const open = client.send({ type: "session_open", sessionId });
   const layout = await client.waitFor((f) => f.type === "panel_layout" && f.sessionId === sessionId);
-  assert.equal(layout.type === "panel_layout" && layout.layout.active, "git");
+  assert.deepEqual(layout.type === "panel_layout" && layout.layout.tabs, []);
   await client.reply(open);
   await client.row(sessionId, (r) => r.state === "idle" && !r.unread);
 

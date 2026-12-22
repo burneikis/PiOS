@@ -517,6 +517,16 @@ impl App {
                 }
             }
         });
+        self.panel.connect_focus_lost({
+            let w = w.clone();
+            move || {
+                if let Some(a) = w.upgrade() {
+                    // The chat may have been hidden behind a maximized panel.
+                    a.apply_maximized();
+                    a.focus_pane(Pane::Chat);
+                }
+            }
+        });
         self.panel.connect_layout_changed({
             let w = w.clone();
             move |layout| {
@@ -741,7 +751,7 @@ impl App {
         if let (Some(h), Some(id)) = (host, session) {
             self.hosts[h].client.close_session(&id);
             self.show_draft_of(None);
-            self.panel.set_session(None, empty_layout());
+            self.panel.set_session(None, None);
             self.chat.transcript.reset();
             self.chat.ask.set_request(None);
             self.chat.show_session(false);
@@ -845,7 +855,7 @@ impl App {
         let local = matches!(self.hosts[self.st.borrow().host.unwrap_or(0)].kind, HostKind::Local { .. });
         self.panel.set_session(
             Some(PanelCtx { client: client.clone(), session_id: id.to_string(), cwd, local }),
-            empty_layout(),
+            None,
         );
         self.refresh_context();
         self.measure_open(id, t0);
@@ -909,7 +919,7 @@ impl App {
             self.hosts[h].client.set_activity(self.window.is_active(), vec![]);
         }
         self.show_draft_of(None);
-        self.panel.set_session(None, empty_layout());
+        self.panel.set_session(None, None);
         self.chat.transcript.reset();
         self.chat.ask.set_request(None);
         self.chat.show_session(false);
@@ -1677,7 +1687,7 @@ impl App {
         }
         let (Some(h), Some(id)) = (s.host, s.session.clone()) else { return };
         // Until the stored layout arrived (or a second passed) the panel only
-        // has its empty default; saving that would wipe the real one.
+        // has nothing in it; saving that would wipe the real one.
         let waited = s.opened_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500));
         if s.layout_ready || waited {
             self.hosts[h].client.set_panel_layout(&id, layout);
@@ -1850,12 +1860,13 @@ impl App {
             }
         }
         if !first {
-            return self.panel.update_layout(layout);
+            self.panel.update_layout(layout);
+            return self.apply_maximized();
         }
         if let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) {
             let cwd = self.session_cwd(&id);
             let local = matches!(self.hosts[self.st.borrow().host.unwrap_or(0)].kind, HostKind::Local { .. });
-            self.panel.set_session(Some(PanelCtx { client: c, session_id: id, cwd, local }), layout);
+            self.panel.set_session(Some(PanelCtx { client: c, session_id: id, cwd, local }), Some(layout));
         }
         self.st.borrow_mut().layout_applying = false;
         self.apply_maximized();
@@ -1984,6 +1995,7 @@ impl App {
         }
         match pane {
             Pane::Hosts => {}
+            Pane::Chat | Pane::Composer | Pane::AskInput if !self.panel.is_open() => {}
             Pane::Inbox => self.inbox_split.nudge(wider),
             Pane::NewPills | Pane::NewComposer | Pane::Picker => self.inbox_split.nudge(!wider),
             Pane::Chat | Pane::Composer | Pane::AskInput => self.panel_split.nudge(!wider),
@@ -2156,10 +2168,6 @@ fn tool_as_panel_item(block: &Block) -> Option<serde_json::Value> {
     let output = detail.as_ref().filter(|d| !d.trim().is_empty())?;
     let title: String = summary.chars().take(TAB_TITLE_MAX).collect();
     Some(json!({ "kind": "output", "content": output, "title": title }))
-}
-
-fn empty_layout() -> PanelLayout {
-    PanelLayout { tabs: vec![], active: None, maximized: false }
 }
 
 fn pretty_platform(p: &str) -> String {

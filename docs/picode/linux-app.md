@@ -48,10 +48,11 @@ pub struct PanelCtx {
 }
 
 impl Panel {
-    pub fn new() -> Panel;                         // empty: "Open a session"
+    pub fn new() -> Panel;                         // hidden until a session has a tab in it
     pub fn widget(&self) -> gtk4::Widget;
-    /// A session was opened (or None: closed). Restores `layout`.
-    pub fn set_session(&self, ctx: Option<PanelCtx>, layout: PanelLayout);
+    /// A session was opened (or None: closed). Restores `layout`; None while
+    /// the daemon hasn't sent it.
+    pub fn set_session(&self, ctx: Option<PanelCtx>, layout: Option<PanelLayout>);
     /// Called whenever tabs/active/maximized change, to persist through
     /// `Client::set_panel_layout`.
     pub fn connect_layout_changed(&self, f: impl Fn(PanelLayout) + 'static);

@@ -542,7 +542,7 @@ impl App {
                 _ if has_session => Pane::Chat,
                 _ => Pane::Inbox,
             }),
-            ("right", Pane::Chat | Pane::Composer | Pane::AskInput) if has_session => Some(Pane::Panel),
+            ("right", Pane::Chat | Pane::Composer | Pane::AskInput) if has_session && self.panel.is_open() => Some(Pane::Panel),
             ("down", Pane::Chat) => Some(Pane::Composer),
             ("down", Pane::NewPills) => Some(Pane::NewComposer),
             ("up", Pane::Composer | Pane::AskInput) => Some(Pane::Chat),

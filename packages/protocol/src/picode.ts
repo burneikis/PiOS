@@ -100,12 +100,8 @@ export type PanelLayout = z.infer<typeof PanelLayoutSchema>;
 
 /** What a fresh session's panel looks like before anyone changes it. */
 export const DEFAULT_PANEL_LAYOUT: PanelLayout = {
-  tabs: [
-    { id: "terminal", kind: "terminal" },
-    { id: "git", kind: "git" },
-    { id: "browser", kind: "browser" },
-  ],
-  active: "git",
+  tabs: [],
+  active: null,
   maximized: false,
 };
 
