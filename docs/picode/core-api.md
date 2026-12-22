@@ -248,3 +248,26 @@ FFI compile against them).
   `streamingBehavior: "followUp"` (on the wire only, the stored entry is
   unchanged) to a prompt that sits behind another prompt for the same session
   or whose session is running, so a replayed batch is never refused.
+
+## `picode_core::editor`
+
+A vim-style editor without a screen. Positions are characters from the start
+of the text, as in GTK's and Apple's text views; the text has no newline of
+its own at the end (the client adds the file's back on saving).
+
+- `Editor::new(text)`; `key(&Key) -> Vec<Effect>` for every key,
+  `insert_text` for input methods and accepted suggestions, `point(from, to)`
+  for clicks and drags.
+- `Effect`: `Copy`, `PasteClipboard` (answer with `paste`), `Save`, `Quit`,
+  `Open(path)`, `Reload` (answer with `reload`), `Scroll`.
+- To draw: `take_edits()` (replacements in order, for a view that mirrors the
+  text), `cursor`, `mode`, `selections`, `search_matches`, `labels` (for `s`),
+  `prompt` (`/ ? :`), `message`. Tell it what is in view with `set_view`.
+- `is_mid_command()`: the next key belongs to something begun, so it must not
+  be taken for a shortcut. `is_modified`, `mark_saved`.
+- In scope: the spec's motions, operators, text objects, Visual modes, counts,
+  `.`, undo, registers `"`, `"+` and `"_`, jumps, `/ ? n N * #`, and
+  `:w :q :wq :e :s :N :noh`. Not: macros, marks, splits.
+- Checked against nvim with random keys; it differs on purpose in keeping the
+  selection after `>`, in looking ahead for a bracket only on the same line,
+  and in `aw` on an empty line.

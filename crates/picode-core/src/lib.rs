@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod config;
+pub mod editor;
 pub mod inbox;
 pub mod keymap;
 pub mod paths;

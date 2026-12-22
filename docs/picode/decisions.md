@@ -73,3 +73,5 @@ each names where it lives.
 - **A tab an agent opens comes forward only while the keyboard is elsewhere.** With the panel in use it waits in the tab bar.
 - **Open tabs follow their file** by asking every two seconds while visible, with an etag so that an unchanged one costs a `stat`. A diff against HEAD runs git each time.
 - **`o` in the chat** opens the last tool call in view in the panel: the file for read, edit and write, the output for the rest.
+- **Patterns in the editor are Rust's regex**, not vim's: `(\w+)`, not `\(\w\+\)`. What doesn't parse is searched for literally. `:s` takes vim's `&` and `\1` in the replacement.
+- **`:w` drops trailing blanks**, and the indent follows the file, two spaces when it doesn't say: the first is Alex's nvim config, the second its better half.
