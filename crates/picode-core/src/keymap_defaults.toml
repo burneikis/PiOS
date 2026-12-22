@@ -16,6 +16,9 @@
 "Space t" = "panel.terminal"
 "Space b" = "panel.browser"
 "Space z" = "panel.maximize"
+">" = "pane.wider"
+"<" = "pane.narrower"
+"=" = "pane.reset"
 "q" = "view.close"
 "?" = "keys.show"
 

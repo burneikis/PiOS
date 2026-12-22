@@ -24,9 +24,12 @@ use crate::panel::{Panel, PanelCtx};
 use crate::theme;
 use crate::ui::{
     self, chat::ChatView, composer::PillSpec, confirm::Confirm, help::Help, hosts::HostRowData,
-    hosts::HostsView, inbox::mode_name, inbox::InboxView, newsession::BranchChoice, newsession::NewView,
-    picker::Item, statusbar::StatusBar, whichkey::WhichKey,
+    hosts::HostsView, inbox::mode_name, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewView,
+    picker::Item, split::Side, split::Split, statusbar::StatusBar, whichkey::WhichKey,
 };
+use crate::widths::Widths;
+
+const PANEL_MIN_WIDTH: i32 = 200;
 
 pub enum Msg {
     Client(usize, ClientEvent),
@@ -109,7 +112,10 @@ pub struct App {
     pub chat: ChatView,
     pub newv: NewView,
     pub panel: Panel,
-    pub paned: gtk::Paned,
+    panel_split: Rc<Split>,
+    inbox_split: Rc<Split>,
+    widths: RefCell<Widths>,
+    default_widths: Cell<(u32, u32)>,
     chat_col: gtk::Box,
     host_pill: gtk::Box,
     pill_name: gtk::Label,
@@ -165,34 +171,25 @@ impl App {
             .build();
         let panel = Panel::new();
         panel.set_theme(&th);
-        let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
         let chat = ChatView::new();
         let chat_col = ui::vbox(0);
         chat_col.set_hexpand(true);
         chat_col.append(&chat.root);
-        paned.set_start_child(Some(&chat_col));
-        paned.set_end_child(Some(&panel.widget()));
-        paned.set_resize_start_child(true);
-        paned.set_resize_end_child(false);
         // The chat keeps its minimum: shrunk below it, GTK clips it from the left.
         chat_col.set_size_request(380, -1);
-        paned.set_shrink_start_child(false);
-        paned.set_shrink_end_child(true);
-        paned.set_wide_handle(false);
+        let panel_split = Split::new(&chat_col, &panel.widget(), Side::End, PANEL_MIN_WIDTH);
         let newv = NewView::new();
         let right_stack = gtk::Stack::new();
         right_stack.set_hexpand(true);
-        right_stack.add_named(&paned, Some("chat"));
+        right_stack.add_named(&panel_split.paned, Some("chat"));
         right_stack.add_named(&newv.root, Some("new"));
         let inbox = InboxView::new();
-        let session_page = ui::hbox(0);
-        session_page.append(&inbox.root);
-        session_page.append(&right_stack);
+        let inbox_split = Split::new(&inbox.root, &right_stack, Side::Start, INBOX_MIN_WIDTH);
         let hosts_view = HostsView::new();
         let main_stack = gtk::Stack::new();
         main_stack.set_vexpand(true);
         main_stack.add_named(&hosts_view.root, Some("hosts"));
-        main_stack.add_named(&session_page, Some("session"));
+        main_stack.add_named(&inbox_split.paned, Some("session"));
 
         let top = ui::hbox(14);
         top.add_css_class("topbar");
@@ -265,7 +262,10 @@ impl App {
             chat,
             newv,
             panel,
-            paned,
+            panel_split,
+            inbox_split,
+            widths: RefCell::new(Widths::load(&paths)),
+            default_widths: Cell::new((config.inbox_width, config.panel_width)),
             chat_col,
             host_pill,
             pill_name,
@@ -278,6 +278,7 @@ impl App {
             watcher: RefCell::new(None),
         });
         app.wire();
+        app.wire_widths();
         crate::keys::install(&app);
 
         // Event pump: one batch per wake-up, so a burst of stream events costs one resync.
@@ -310,20 +311,6 @@ impl App {
 
         app.show_hosts();
         app.window.present();
-        // Park the panel divider at ~580 px once the window has a size.
-        {
-            let done = Cell::new(false);
-            let app2 = app.clone();
-            app.paned.add_tick_callback(move |p, _| {
-                if !done.get() && p.width() > 300 {
-                    done.set(true);
-                    p.set_position((p.width() - 580).max(p.width() / 2));
-                    let _ = &app2;
-                    return glib::ControlFlow::Break;
-                }
-                glib::ControlFlow::Continue
-            });
-        }
         {
             let weak = Rc::downgrade(&app);
             glib::timeout_add_local(Duration::from_secs(1), move || {
@@ -1279,6 +1266,10 @@ impl App {
         theme::apply(&th);
         self.panel.set_theme(&th);
         *self.themes.borrow_mut() = set;
+        let defaults = (c.inbox_width, c.panel_width);
+        if self.default_widths.replace(defaults) != defaults {
+            self.reset_widths();
+        }
     }
 
     // ----- focus, status -----
@@ -1355,6 +1346,46 @@ impl App {
             (ConnectionState::Unsupported { .. }, _) => "unsupported",
         };
         self.top_right.set_text(if in_hosts { "online" } else { t });
+    }
+
+    fn wire_widths(self: &Rc<Self>) {
+        let keep = |set: fn(&mut Widths, i32)| {
+            let weak = Rc::downgrade(self);
+            move |width| {
+                let Some(app) = weak.upgrade() else { return };
+                set(&mut app.widths.borrow_mut(), width);
+                app.widths.borrow().save(&app.paths);
+            }
+        };
+        self.inbox_split.connect_resize(keep(|w, width| w.inbox = Some(width)));
+        self.panel_split.connect_resize(keep(|w, width| w.panel = Some(width)));
+        self.apply_widths();
+    }
+
+    fn apply_widths(&self) {
+        let (inbox, panel) = self.default_widths.get();
+        let kept = self.widths.borrow();
+        self.inbox_split.set_width(kept.inbox.unwrap_or(inbox as i32));
+        self.panel_split.set_width(kept.panel.unwrap_or(panel as i32));
+    }
+
+    pub fn reset_widths(&self) {
+        *self.widths.borrow_mut() = Widths::default();
+        self.widths.borrow().save(&self.paths);
+        self.apply_widths();
+    }
+
+    pub fn resize_pane(&self, pane: Pane, wider: bool) {
+        if self.panel_covers_chat() {
+            return;
+        }
+        match pane {
+            Pane::Hosts => {}
+            Pane::Inbox => self.inbox_split.nudge(wider),
+            Pane::NewPills | Pane::NewComposer | Pane::Picker => self.inbox_split.nudge(!wider),
+            Pane::Chat | Pane::Composer | Pane::AskInput => self.panel_split.nudge(!wider),
+            Pane::Panel => self.panel_split.nudge(wider),
+        }
     }
 
     fn mark_focused_pane(&self, pane: Pane) {

@@ -19,6 +19,8 @@ pub fn mode_name(m: &SessionMode) -> &'static str {
     }
 }
 
+pub const INBOX_MIN_WIDTH: i32 = 200;
+
 pub struct InboxView {
     pub root: gtk::Box,
     pub focus: gtk::ScrolledWindow,
@@ -36,7 +38,7 @@ impl InboxView {
     pub fn new() -> InboxView {
         let root = vbox(0);
         root.add_css_class("inbox");
-        root.set_size_request(296, -1);
+        root.set_size_request(INBOX_MIN_WIDTH, -1);
         root.set_hexpand(false);
         let head = hbox(8);
         head.add_css_class("pane-head");

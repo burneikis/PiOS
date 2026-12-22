@@ -11,6 +11,7 @@ pub mod inbox;
 pub mod newsession;
 pub mod picker;
 pub mod scroll;
+pub mod split;
 pub mod statusbar;
 pub mod whichkey;
 

@@ -11,11 +11,14 @@ use std::time::Duration;
 pub struct Config {
     pub theme: String,
     pub ask_user_timeout_hours: u64,
+    /// Desktop pane widths in px, until the user drags a divider.
+    pub inbox_width: u32,
+    pub panel_width: u32,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { theme: "minimal".into(), ask_user_timeout_hours: 24 }
+        Self { theme: "minimal".into(), ask_user_timeout_hours: 24, inbox_width: 296, panel_width: 580 }
     }
 }
 

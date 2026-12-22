@@ -267,6 +267,14 @@ impl App {
                 }
                 true
             }
+            "pane.wider" | "pane.narrower" => {
+                self.resize_pane(pane, action == "pane.wider");
+                true
+            }
+            "pane.reset" => {
+                self.reset_widths();
+                true
+            }
             "tab.next" | "tab.prev" => self.panel.handle_action(action),
             "view.close" => {
                 self.close_view();

@@ -6,6 +6,7 @@ mod markdown;
 mod panel;
 mod theme;
 mod ui;
+mod widths;
 
 use gtk4 as gtk;
 use gtk::prelude::*;
