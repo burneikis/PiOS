@@ -8,16 +8,20 @@ dir=/tmp/headless-sway-$name
 case "$1" in
 start)
   mkdir -p "$dir"
+  rm -f "$dir/display"
   WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=${WLR_RENDERER:-gles2} \
     SWAYSOCK=$dir/ipc.sock setsid sway -c "$here/sway.config" >"$dir/sway.log" 2>&1 &
   pid=$!
   echo $pid > "$dir/pid"
   new=""
-  # Ask the kernel which wayland socket this sway listens on; stale wayland-N
-  # files from earlier compositors make guessing by name unreliable.
+  # Ask this sway itself: stale wayland-N files make guessing by name unreliable,
+  # and ss can't see the sockets of a sway that has file capabilities.
   for i in $(seq 50); do
-    new=$(ss -xlp 2>/dev/null | grep "pid=$pid," | grep -o 'wayland-[0-9]*' | head -1 || true)
-    [ -n "$new" ] && [ -S "$dir/ipc.sock" ] && break
+    if [ -S "$dir/ipc.sock" ]; then
+      swaymsg -s "$dir/ipc.sock" exec "echo \$WAYLAND_DISPLAY > '$dir/display'" >/dev/null 2>&1 || true
+      new=$(cat "$dir/display" 2>/dev/null || true)
+      [ -n "$new" ] && break
+    fi
     sleep 0.2
   done
   # Never fall back to the caller's display: that is the user's real desktop.
