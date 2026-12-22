@@ -14,13 +14,12 @@
    - check there: `WAYLAND_DEBUG=1 picode 2>&1 | grep -E 'set_shape|set_cursor'`; `set_cursor` means GTK draws it
    - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
- - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for thigns that arent picode's concern into picode yet
+ - automated and/or subagent sessions should prob autoresolve, but we dont want to put any logic for things that arent picode's concern into picode yet
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested
- - evening test on real pi: docs/picode/m1-checklist.md, every box unticked
+ - evening test on real pi: docs/picode/m1-checklist.md, some box unticked
  - a real push delivered to the iPhone (only tested at the daemon)
- - terminal GL area and frame times on the NVIDIA desktop (only run in headless sway on Mesa)
  - apple: panel layout restore (check 6) and the theme file watcher (check 11)
  - update docs/picode/status.md: it predates the editor, agent and panel tools, triggers and the Done state
 
