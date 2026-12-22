@@ -29,7 +29,7 @@ sandbox daemon with the stub pi (`pnpm picode:sandbox`); "real pi" means
 | 5 Ask user | yes: `shell-ask`, `shell-ask-answered`, dialog `shell-dialog`; cross-client close in daemon and core tests | yes: `shell-ask`, `shell-ask-answered` |
 | 6 Panel layout | yes: `panel-maximized`, `panel-layout-restored-after-restart` | written; layout restore not screenshotted |
 | 7 Terminal | yes: libghostty-vt in GtkGLArea, vim/lazygit `panel-terminal-*`, vi mode `panel-terminal-vi-copy` | Canvas renderer over libghostty-vt (not Metal yet): `panel-terminal` |
-| 8 Git | yes: `panel-git-*` incl. push confirm; gm merge-base route tested | yes: `panel-git` (stage verified with git) |
+| 8 Git | yes: lazygit in a terminal of its own (`panel-git-*` show the tab it replaced) | yes: `panel-git` (stage verified with git) |
 | 9 Browser | yes: `panel-browser`, Ctrl-h out of the page `panel-browser-ctrl-h-back-to-chat`; S1: 50/50 focus returns | WKWebView: `panel-browser` |
 | 10 Keys | yes: all from picode-core; which-key `shell-whichkey`; override `shell-keymap-override` | yes: `shell-whichkey` (UIKeyCommand on iOS) |
 | 11 Themes | yes: `shell-nord`, `shell-tokyo`, `shell-user-theme`, live from config.toml | nord applied (`shell-nord`); the file watcher didn't fire under x86sim |

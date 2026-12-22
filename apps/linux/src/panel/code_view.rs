@@ -161,10 +161,6 @@ impl CodeView {
         self.tags.set_theme(theme);
     }
 
-    pub fn set_message(&self, text: &str) {
-        self.set_lines(&[Line::new(LineKind::Meta, text)]);
-    }
-
     pub fn set_lines(&self, lines: &[Line]) {
         *self.hunks.borrow_mut() = diff::hunk_lines(lines);
         let buf = self.view.buffer();
@@ -272,10 +268,6 @@ impl CodeView {
 
     pub fn top_line(&self) -> usize {
         self.view.line_at_y(self.scroll.destination() as i32).0.line().max(0) as usize
-    }
-
-    pub fn jump_to_top(&self) {
-        self.reveal(0, 0.0);
     }
 
     pub fn jump_hunk(&self, forward: bool) {

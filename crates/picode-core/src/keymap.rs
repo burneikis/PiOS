@@ -283,7 +283,8 @@ fn closes_by_chord((seq, action): &Bind) -> bool {
 /// (backspace), Ctrl-l (clear) and friends. A bind in a more specific context doesn't.
 fn is_for_typing(ctx: Context, (seq, action): &Bind, focus: &Focus) -> bool {
     let k = &seq[0];
-    let in_shell = focus.mode == Mode::Passthrough && focus.contexts.contains(&Context::PanelTerminal);
+    let is_shell = |c: &Context| matches!(c, Context::PanelTerminal | Context::PanelLazygit);
+    let in_shell = focus.mode == Mode::Passthrough && focus.contexts.iter().any(is_shell);
     let is_arrow = matches!(k.name.as_str(), "Left" | "Right" | "Up" | "Down");
     ctx == Context::Global
         && action.starts_with("focus.")
@@ -328,6 +329,7 @@ pub enum Context {
     PanelGit,
     PanelGitDiff,
     PanelGitCommit,
+    PanelLazygit,
     PanelTerminal,
     /// On top of `PanelTerminal` while its shell has no use for Escape.
     PanelTerminalIdle,
@@ -337,7 +339,7 @@ pub enum Context {
 }
 
 impl Context {
-    pub const ALL: [Context; 22] = [
+    pub const ALL: [Context; 23] = [
         Context::Global,
         Context::Hosts,
         Context::Inbox,
@@ -355,6 +357,7 @@ impl Context {
         Context::PanelGit,
         Context::PanelGitDiff,
         Context::PanelGitCommit,
+        Context::PanelLazygit,
         Context::PanelTerminal,
         Context::PanelTerminalIdle,
         Context::PanelBrowser,
@@ -381,6 +384,7 @@ impl Context {
             Context::PanelGit => "panel.git",
             Context::PanelGitDiff => "panel.git.diff",
             Context::PanelGitCommit => "panel.git.commit",
+            Context::PanelLazygit => "panel.lazygit",
             Context::PanelTerminal => "panel.terminal",
             Context::PanelTerminalIdle => "panel.terminal.idle",
             Context::PanelBrowser => "panel.browser",
@@ -873,6 +877,18 @@ mod tests {
         assert_eq!(ks.feed(k("Ctrl-\\"), &b), act("keys.release"));
         assert_eq!(ks.feed(k("Ctrl-h"), &b), act("focus.left"));
         assert_eq!(ks.feed(k("Ctrl-o"), &b), Outcome::Unhandled);
+    }
+
+    #[test]
+    fn lazygit_has_every_key_but_the_ways_out() {
+        let mut ks = state();
+        let f = focus(&[Context::PanelLazygit, Context::Panel, Context::Global], Mode::Passthrough);
+        for c in ["j", "x", "Space", "Enter", "Escape", "?", "1", "Ctrl-j", "Ctrl-k", "Ctrl-l", "Ctrl-w", "Ctrl-Left"] {
+            assert_eq!(ks.feed(k(c), &f), Outcome::Unhandled, "{c}");
+        }
+        assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
+        assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
+        assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
     }
 
     #[test]

@@ -5,7 +5,6 @@ mod browser;
 mod code_view;
 mod diff;
 mod editor;
-mod git;
 mod marked_view;
 mod term_font;
 mod term_gl;
@@ -25,6 +24,7 @@ use picode_core::client::{Client, ClientEvent};
 use picode_core::keymap::{Context, Key, Mode};
 use picode_core::theme::Theme;
 use picode_protocol::{PanelLayout, PanelTab};
+use terminal::{Program, TerminalTab};
 use viewer::{TabEvent, Viewer};
 
 use crate::keys::{hint, only_with_hints, Hint};
@@ -92,8 +92,9 @@ struct Inner {
     root: gtk::Box,
     tab_strip: gtk::Box,
     stack: gtk::Stack,
-    terminal: terminal::TerminalTab,
-    git: git::GitTab,
+    terminal: TerminalTab,
+    /// lazygit, in a terminal of its own.
+    git: TerminalTab,
     browser: browser::BrowserTab,
     /// By tab id, made when first shown.
     viewers: RefCell<HashMap<String, Viewer>>,
@@ -150,8 +151,8 @@ impl Panel {
         stack.set_hexpand(true);
         stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("empty"));
 
-        let terminal = terminal::TerminalTab::new();
-        let git = git::GitTab::new();
+        let terminal = TerminalTab::new(Program::Shell);
+        let git = TerminalTab::new(Program::Lazygit);
         stack.add_named(&terminal.widget(), Some("terminal"));
         stack.add_named(&git.widget(), Some("git"));
 
@@ -196,7 +197,6 @@ impl Panel {
             if let Some(viewer) = polled.active_viewer().filter(|v| v.widget().is_mapped()) {
                 viewer.refresh();
             }
-            polled.inner.git.poll();
             gtk::glib::ControlFlow::Continue
         });
         panel
@@ -254,7 +254,7 @@ impl Panel {
                 i.has_session.set(true);
                 *i.layout.borrow_mut() = layout;
                 i.terminal.set_session(Some((ctx.client.clone(), ctx.session_id.clone(), ctx.cwd.clone())));
-                i.git.set_session(Some((ctx.client.clone(), ctx.session_id.clone())));
+                i.git.set_session(Some((ctx.client.clone(), ctx.session_id.clone(), ctx.cwd.clone())));
                 i.browser.set_session(ctx.local, url);
                 let active = active_tab(&i.layout.borrow()).map(|t| t.id.clone());
                 i.layout.borrow_mut().active = active.clone();
@@ -339,11 +339,17 @@ impl Panel {
 
     pub fn on_client_event(&self, event: &ClientEvent) {
         match event {
-            ClientEvent::TerminalOutput { terminal_id, data, reset } => self.inner.terminal.on_output(terminal_id, data, *reset),
+            ClientEvent::TerminalOutput { terminal_id, data, reset } => {
+                for terminal in [&self.inner.terminal, &self.inner.git] {
+                    terminal.on_output(terminal_id, data, *reset);
+                }
+            }
             ClientEvent::TerminalExit { terminal_id, code } => {
-                let tab = self.inner.layout.borrow().tabs.iter().find(|t| t.kind == "terminal").map(|t| t.id.clone());
-                if let (true, Some(tab)) = (self.inner.terminal.on_exit(terminal_id, *code), tab) {
-                    self.close_tab(&tab);
+                for (kind, terminal) in [("terminal", &self.inner.terminal), ("git", &self.inner.git)] {
+                    let tab = self.inner.layout.borrow().tabs.iter().find(|t| t.kind == kind).map(|t| t.id.clone());
+                    if let (true, Some(tab)) = (terminal.on_exit(terminal_id, *code), tab) {
+                        self.close_tab(&tab);
+                    }
                 }
             }
             _ => {}
@@ -370,6 +376,15 @@ impl Panel {
 
     fn active_kind(&self) -> Option<String> {
         self.active().map(|t| t.kind)
+    }
+
+    /// The active tab, when it is a terminal: a shell or lazygit.
+    fn active_terminal(&self) -> Option<TerminalTab> {
+        match self.active_kind()?.as_str() {
+            "terminal" => Some(self.inner.terminal.clone()),
+            "git" => Some(self.inner.git.clone()),
+            _ => None,
+        }
     }
 
     fn active_viewer(&self) -> Option<Viewer> {
@@ -438,8 +453,8 @@ impl Panel {
         self.rebuild_tabs();
         self.show_if_open(self.has_focus());
         match tab.kind.as_str() {
-            "git" => i.git.refresh(),
-            "terminal" => i.terminal.maybe_open(),
+            "git" => i.git.shown(),
+            "terminal" => i.terminal.shown(),
             "browser" => i.browser.shown(),
             _ => {}
         }
@@ -524,8 +539,10 @@ impl Panel {
             rest.tabs.retain(|t| t.id != id);
             rest.active = rest.tabs.first().map(|t| t.id.clone());
             self.update_layout(rest);
-            if id == "terminal" {
-                self.inner.terminal.close();
+            match id {
+                "terminal" => self.inner.terminal.close(),
+                "git" => self.inner.git.close(),
+                _ => {}
             }
             return self.emit();
         }
@@ -564,6 +581,7 @@ impl Panel {
     pub fn rest_focus(&self) {
         let i = &self.inner;
         i.terminal.set_released(true);
+        i.git.set_released(true);
         i.browser.set_released(true);
         if let Some(viewer) = self.active_viewer() {
             viewer.release();
@@ -584,7 +602,7 @@ impl Panel {
 
     pub fn contexts(&self) -> Vec<Context> {
         match self.active_kind().as_deref() {
-            Some("git") => [self.inner.git.contexts(), vec![Context::Panel]].concat(),
+            Some("git") => vec![Context::PanelLazygit, Context::Panel],
             Some("terminal") if self.inner.terminal.shell_is_idle() => vec![Context::PanelTerminalIdle, Context::PanelTerminal, Context::Panel],
             Some("terminal") => vec![Context::PanelTerminal, Context::Panel],
             Some("browser") => vec![Context::PanelBrowser, Context::Panel],
@@ -597,7 +615,7 @@ impl Panel {
         let i = &self.inner;
         match self.active_kind().as_deref() {
             Some("terminal") if !i.terminal.released() => Mode::Passthrough,
-            Some("git") if i.git.in_entry() => Mode::Insert,
+            Some("git") if !i.git.released() => Mode::Passthrough,
             Some("browser") => {
                 if i.browser.address_focused() {
                     Mode::Insert
@@ -616,11 +634,7 @@ impl Panel {
         if let Some(viewer) = self.active_viewer() {
             return Some(viewer.scroll());
         }
-        match self.active_kind().as_deref() {
-            Some("git") => self.inner.git.line_scroll(),
-            Some("terminal") => Some(self.inner.terminal.scroll()),
-            _ => None,
-        }
+        self.active_terminal().map(|t| t.scroll())
     }
 
     pub fn handle_action(&self, action: &str) -> bool {
@@ -648,19 +662,19 @@ impl Panel {
             "editor.focus" => self.grab_focus(),
             "keys.release" => self.rest_focus(),
             "terminal.vi_toggle" => {
-                if self.active_kind().as_deref() != Some("terminal") {
+                let terminal = self.active_terminal().unwrap_or_else(|| {
                     self.show_tab("terminal");
-                }
-                i.terminal.set_released(false);
-                i.terminal.toggle_vi();
-                i.terminal.grab_focus();
+                    i.terminal.clone()
+                });
+                terminal.set_released(false);
+                terminal.toggle_vi();
+                terminal.grab_focus();
             }
             "terminal.focus" => {
-                i.terminal.start_typing();
-                self.show_tab("terminal");
+                self.active_terminal().unwrap_or_else(|| i.terminal.clone()).start_typing();
             }
-            a if a.starts_with("list.") && self.active_kind().as_deref() == Some("terminal") => {
-                let scroll = i.terminal.scroll();
+            a if a.starts_with("list.") && self.active_terminal().is_some() => {
+                let Some(scroll) = self.line_scroll() else { return false };
                 match a {
                     "list.half_down" => scroll.half_page(true),
                     "list.half_up" => scroll.half_page(false),
@@ -676,14 +690,6 @@ impl Panel {
                 if a == "browser.focus" {
                     self.show_tab("browser");
                 }
-            }
-            a if a.starts_with("git.") || a.starts_with("list.") || a == "mode.normal" => {
-                if a.starts_with("git.") && self.active_kind().as_deref() != Some("git") {
-                    self.show_tab("git");
-                } else if self.active_kind().as_deref() != Some("git") {
-                    return false;
-                }
-                return i.git.handle_action(a);
             }
             _ => return false,
         }
@@ -722,10 +728,7 @@ impl Panel {
     }
 
     pub fn status_text(&self) -> Option<String> {
-        match self.active_kind().as_deref() {
-            Some("terminal") => self.inner.terminal.status_text(),
-            _ => None,
-        }
+        self.active_terminal()?.status_text()
     }
 
     pub fn hints(&self) -> &'static [Hint] {
@@ -741,11 +744,9 @@ impl Panel {
         match (self.active_kind().as_deref(), self.mode()) {
             (Some("terminal"), Mode::Passthrough) => &[RELEASE, TAB, SESSION, Bind(&["terminal.vi_toggle"], "vi mode")],
             (Some("browser"), Mode::Passthrough | Mode::Insert) => &[CHAT, TAB, SESSION, RELEASE],
-            (Some("git"), Mode::Insert) => &[Bind(&["git.commit_send"], "commit"), Bind(&["git.commit_cancel"], "cancel"), CHAT],
-            (Some("git"), _) => {
-                const SECTION: Hint = Bind(&["git.status", "git.files", "git.branches", "git.commits", "git.stash"], "section");
-                &[Bind(&["git.leave_diff"], "list"), CHAT, SECTION, CLOSE, TAB, SESSION, KEYS]
-            }
+            // lazygit shows its own.
+            (Some("git"), Mode::Passthrough) => &[CHAT, TAB, SESSION, RELEASE],
+            (Some("git"), _) => &[Bind(&["terminal.focus"], "type here"), CHAT, CLOSE, TAB, SESSION, KEYS],
             (Some("terminal"), _) => {
                 &[Bind(&["terminal.focus"], "type here"), SCROLL, Bind(&["terminal.vi_toggle"], "select"), CHAT, CLOSE, TAB, SESSION, KEYS]
             }
@@ -759,9 +760,7 @@ impl Panel {
     }
 
     pub fn set_confirm(&self, f: impl Fn(&str, Box<dyn FnOnce(bool)>) + 'static) {
-        let confirm: Confirm = Rc::new(f);
-        self.inner.git.set_confirm(confirm.clone());
-        *self.inner.confirm.borrow_mut() = Some(confirm);
+        *self.inner.confirm.borrow_mut() = Some(Rc::new(f));
     }
 }
 

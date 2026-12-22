@@ -22,46 +22,13 @@
 .hint-key { font-family: "JetBrains Mono", monospace; font-size: 12px; color: @text2; }
 .hint-desc { font-size: 12px; color: @muted; }
 
-.git-tab { background: @panel; }
-.git-body { padding: 8px; }
-.git-box { border: 1px solid @line; border-radius: 8px; padding: 6px 4px 6px 4px; background: transparent; }
-.git-box.focused { border-color: @gutter; }
-.pane-focused .git-box.focused { border-color: @accent; }
-.git-box-title { color: @text2; font-weight: 600; font-size: 12.5px; padding: 0 6px 4px 6px; }
-.git-box.focused .git-box-title { color: @text; }
-.git-list, .git-list row { background: transparent; }
-.git-list row:hover { background-image: linear-gradient(alpha(@text, 0.07), alpha(@text, 0.07)); }
-.addr-entry:hover, .commit-entry:hover { border-color: @muted; }
-.git-list row { padding: 1px 6px; border-radius: 4px; min-height: 0; }
-.git-list row:selected { background: transparent; color: @text; }
-.git-box.focused .git-list row:selected { background: @sel; }
-.git-status-1 { color: @text; }
-.git-status-2 { color: @text2; }
-.git-staged { color: @ok; }
-.git-unstaged { color: @needs; }
-.git-untracked { color: @muted; }
-.git-path, .git-subject, .git-branch { color: @text; }
-.git-sha { color: @num; }
-.git-unpushed { color: @danger; }
-.git-pushed { color: @needs; }
-.git-merged { color: @ok; }
-.git-remote { color: @text; font-weight: bold; }
-.git-diff-title { font-family: "JetBrains Mono", monospace; font-size: 12px; color: @text2; padding: 0 6px 6px 6px; }
+.addr-entry:hover { border-color: @muted; }
 .git-diff-view, .git-diff-view text { background: transparent; color: @text; font-family: "JetBrains Mono", monospace; font-size: 12px; }
-.git-diff scrolledwindow { background: transparent; }
-.git-progress { padding: 4px 14px; }
-.git-progress label { color: @text; }
-.git-progress spinner { color: @accent; min-width: 14px; min-height: 14px; }
-.git-notice { padding: 4px 14px; color: @text2; }
-.git-notice.error { color: @danger; }
-.git-bottom { padding: 8px 14px 10px 14px; border-top: 1px solid @line; min-height: 20px; }
-.commit-entry { background: @surface; color: @text; border: 1px solid @line2; border-radius: 6px; font-family: "JetBrains Mono", monospace; font-size: 12px; min-height: 0; padding: 4px 8px; }
 
 .addr-bar { padding: 6px 8px; border-bottom: 1px solid @line; }
 .nav-btn { color: @text2; min-height: 0; min-width: 0; padding: 3px 7px; }
 .addr-entry { background: @surface; color: @text; border: 1px solid @line; border-radius: 6px; font-family: "JetBrains Mono", monospace; font-size: 12px; min-height: 0; padding: 4px 8px; box-shadow: none; }
 .webview { background: @bg; }
-.hint-row, .hint-row flowboxchild { background: transparent; padding: 0; min-height: 0; }
 
 .viewer-path { font-family: "JetBrains Mono", monospace; font-size: 12px; padding: 8px 14px 6px 14px; }
 .viewer-problem { padding: 8px 14px; }

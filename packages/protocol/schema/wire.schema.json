@@ -840,6 +840,14 @@
             "restart": {
               "default": false,
               "type": "boolean"
+            },
+            "program": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/TerminalProgram",
+                  "title": "WireClientTerminalOpenProgram0"
+                }
+              ]
             }
           },
           "required": [
@@ -2839,6 +2847,12 @@
         "offset"
       ],
       "additionalProperties": false
+    },
+    "TerminalProgram": {
+      "type": "string",
+      "enum": [
+        "lazygit"
+      ]
     },
     "SessionMode": {
       "type": "string",

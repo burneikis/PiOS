@@ -17,7 +17,6 @@
    - check there: `WAYLAND_DEBUG=1 picode 2>&1 | grep -E 'set_shape|set_cursor'`; `set_cursor` means GTK draws it
    - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
- - should we just embed lazygit rather than reimplementing all of it?
  - disable vim mode setting, settings menu in general
  - keep draft prompts from chat input, dont close drafts from session picker immediately if they have a prompt typed in them, store them
 
@@ -27,6 +26,3 @@
  - a real push delivered to the iPhone (only tested at the daemon)
  - apple: panel layout restore (check 6) and the theme file watcher (check 11)
  - update docs/picode/status.md: it predates the editor, agent and panel tools, triggers and the Done state
-
-## UI (from the Dec 22 review)
- - git tab: one list with section headings instead of five boxes, diff only when a file is open

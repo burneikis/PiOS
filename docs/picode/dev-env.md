@@ -12,6 +12,7 @@ What the M1 build needed beyond the repo, all installed without root.
 | libghostty-vt 1.1.0 | `~/.local/opt/ghostty-vt/{include,lib}` | Built from the release tarball with its deps tarball (`--system`). `crates/ghostty-vt-sys` finds it through `GHOSTTY_VT_DIR` (default that path) |
 | Headless Wayland for GUI tests | `scripts/gui-test/headless-sway` (needs `sway`, `ss`) | `eval "$(headless-sway start NAME)"` gives a private 1440x900 sway (own `WAYLAND_DISPLAY`, `SWAYSOCK`); `headless-sway stop NAME`. Never test on Alex's live desktop. |
 | Key injection | `~/.local/opt/picode-tools/bin/wtype` | Built from source. The first key after connecting can be lost: send a harmless key first. |
+| The terminal in a headless sway | release build, `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1` | A debug build freezes for a long time as the first terminal opens |
 | Screenshots | `grim` (system) | `grim out.png` under the headless `WAYLAND_DISPLAY` |
 | Apple builds | `x86sim dev` (Swift 6.4.3, darwin SDK incl. MacOSX, xtool, XcodeGen) | macOS apps compile here but cannot run; the iOS simulator runs in x86sim |
 

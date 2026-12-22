@@ -1,4 +1,4 @@
-//! Terminal tab: a GtkGLArea drawing picode_core's Terminal grid. The PTY lives
+//! Terminal tab, and the git tab, which is one with lazygit in it: a GtkGLArea drawing picode_core's Terminal grid. The PTY lives
 //! on the daemon; output arrives through `on_output`, keys go out through the client.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -10,7 +10,7 @@ use gtk::prelude::*;
 use gtk4 as gtk;
 use picode_core::client::Client;
 use picode_core::keymap::Context;
-use picode_core::terminal::{Grid, TermKey, Terminal, TerminalPalette, ViOutcome};
+use picode_core::terminal::{Grid, MouseAction, MouseButton, MouseEvent, TermKey, Terminal, TerminalPalette, ViOutcome};
 use picode_core::theme::Theme;
 
 use super::term_gl::{load_gl, Renderer};
@@ -22,6 +22,22 @@ use crate::ui::scroll::SmoothScroll;
 const FONT_PX: f32 = 13.0;
 const FAILED_START: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// What runs in the tab.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Program {
+    Shell,
+    Lazygit,
+}
+
+impl Program {
+    fn terminal_id(self, session: &str) -> String {
+        match self {
+            Program::Shell => format!("{session}:term:1"),
+            Program::Lazygit => format!("{session}:git:1"),
+        }
+    }
+}
+
 struct Session {
     client: Arc<Client>,
     id: String,
@@ -29,6 +45,7 @@ struct Session {
 }
 
 struct Inner {
+    program: Program,
     root: gtk::Box,
     area: gtk::GLArea,
     title: gtk::Label,
@@ -49,6 +66,9 @@ struct Inner {
     up: Cell<i32>,
     syncing: Cell<bool>,
     px: Cell<(i32, i32)>,
+    /// The session has this tab. Until its layout is known the one before may
+    /// still be on screen, which must not start anything.
+    wanted: Cell<bool>,
     opened: Cell<bool>,
     exited: Cell<bool>,
     opened_at: Cell<Option<std::time::Instant>>,
@@ -56,6 +76,10 @@ struct Inner {
     dirty: Cell<bool>,
     focused: Cell<bool>,
     released: Cell<bool>,
+    /// The button down in a program that follows the mouse, and the cell last told.
+    pressed: Cell<Option<(MouseButton, (u16, u16))>>,
+    /// Touchpad scrolling not yet worth a row.
+    wheel_px: Cell<f64>,
     /// Shown in the vi bar after a copy, until the next key.
     flash: RefCell<Option<String>>,
 }
@@ -66,7 +90,7 @@ pub struct TerminalTab {
 }
 
 impl TerminalTab {
-    pub fn new() -> Self {
+    pub fn new(program: Program) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("term-tab");
 
@@ -86,6 +110,9 @@ impl TerminalTab {
         head.append(&title);
         head.append(&vi_badge);
         head.append(&vi_note);
+
+        // lazygit says where it is itself.
+        head.set_visible(program == Program::Shell);
 
         let area = gtk::GLArea::new();
         // 3.0 admits GLES. NVIDIA can't share a desktop GL context with GTK's GLES one,
@@ -121,6 +148,7 @@ impl TerminalTab {
         let adjustment = gtk::Adjustment::default();
         let scroll = SmoothScroll::drawn_by(&area, &adjustment);
         let inner = Rc::new(Inner {
+            program,
             root,
             area,
             title,
@@ -139,6 +167,7 @@ impl TerminalTab {
             up: Cell::new(0),
             syncing: Cell::new(false),
             px: Cell::new((1, 1)),
+            wanted: Cell::new(false),
             opened: Cell::new(false),
             exited: Cell::new(false),
             opened_at: Cell::new(None),
@@ -146,6 +175,8 @@ impl TerminalTab {
             dirty: Cell::new(true),
             focused: Cell::new(false),
             released: Cell::new(false),
+            pressed: Cell::new(None),
+            wheel_px: Cell::new(0.0),
             flash: RefCell::new(None),
         });
         let tab = TerminalTab { inner };
@@ -209,10 +240,12 @@ impl TerminalTab {
             let (t1, t2) = (self.clone(), self.clone());
             fc.connect_enter(move |_| {
                 t1.inner.focused.set(true);
+                t1.tell_focus(true);
                 t1.inner.dirty.set(true);
             });
             fc.connect_leave(move |_| {
                 t2.inner.focused.set(false);
+                t2.tell_focus(false);
                 t2.inner.dirty.set(true);
             });
             area.add_controller(fc);
@@ -242,6 +275,108 @@ impl TerminalTab {
             });
             area.add_controller(click);
         }
+        self.wire_mouse();
+    }
+
+    /// The mouse belongs to a program that asks for it, as in any terminal.
+    fn wire_mouse(&self) {
+        let area = &self.inner.area;
+        let click = gtk::GestureClick::new();
+        click.set_button(0);
+        let t = self.clone();
+        click.connect_pressed(move |g, _, x, y| {
+            let button = match g.current_button() {
+                gdk::BUTTON_PRIMARY => MouseButton::Left,
+                gdk::BUTTON_MIDDLE => MouseButton::Middle,
+                gdk::BUTTON_SECONDARY => MouseButton::Right,
+                _ => return,
+            };
+            if let Some(cell) = t.cell_at(x, y).filter(|c| t.tell_mouse(button, MouseAction::Press, *c, g.current_event_state())) {
+                t.inner.pressed.set(Some((button, cell)));
+            }
+        });
+        let t = self.clone();
+        click.connect_released(move |g, _, x, y| {
+            if let (Some((button, last)), at) = (t.inner.pressed.take(), t.cell_at(x, y)) {
+                t.tell_mouse(button, MouseAction::Release, at.unwrap_or(last), g.current_event_state());
+            }
+        });
+        area.add_controller(click);
+        let motion = gtk::EventControllerMotion::new();
+        let t = self.clone();
+        motion.connect_motion(move |c, x, y| {
+            let (Some((button, last)), Some(cell)) = (t.inner.pressed.get(), t.cell_at(x, y)) else { return };
+            if cell != last {
+                t.inner.pressed.set(Some((button, cell)));
+                t.tell_mouse(button, MouseAction::Drag, cell, c.current_event_state());
+            }
+        });
+        area.add_controller(motion);
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        // Added after the scrollback's own, so it is asked first.
+        wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let at = Rc::new(Cell::new((0.0, 0.0)));
+        let pointer = gtk::EventControllerMotion::new();
+        pointer.connect_motion({
+            let at = at.clone();
+            move |_, x, y| at.set((x, y))
+        });
+        area.add_controller(pointer);
+        let t = self.clone();
+        wheel.connect_scroll(move |c, _, dy| {
+            let (x, y) = at.get();
+            let is_the_programs = t.inner.term.borrow().mouse_tracking() && !t.is_vi();
+            let Some(cell) = t.cell_at(x, y).filter(|_| is_the_programs) else { return glib::Propagation::Proceed };
+            let row_height = t.row_height().unwrap_or(1.0);
+            let rows = if c.unit() == gdk::ScrollUnit::Wheel { dy } else { dy / row_height };
+            let owed = t.inner.wheel_px.get() + rows;
+            t.inner.wheel_px.set(owed.fract());
+            let button = if owed < 0.0 { MouseButton::WheelUp } else { MouseButton::WheelDown };
+            for _ in 0..owed.abs() as usize {
+                t.tell_mouse(button, MouseAction::Press, cell, c.current_event_state());
+            }
+            glib::Propagation::Stop
+        });
+        area.add_controller(wheel);
+    }
+
+    fn cell_at(&self, x: f64, y: f64) -> Option<(u16, u16)> {
+        let i = &self.inner;
+        let m = i.renderer.borrow().as_ref()?.fonts.metrics;
+        let scale = i.area.scale_factor().max(1) as f64;
+        let (cols, rows) = i.size.get();
+        let cell = |at: f64, size: u32, count: u16| ((at * scale / size as f64).max(0.0) as u16).min(count.saturating_sub(1));
+        Some((cell(x, m.cell_w, cols), cell(y, m.cell_h, rows)))
+    }
+
+    /// False when the program doesn't follow the mouse.
+    fn tell_mouse(&self, button: MouseButton, action: MouseAction, (col, row): (u16, u16), held: gdk::ModifierType) -> bool {
+        use gdk::ModifierType as M;
+        if self.is_vi() {
+            return false;
+        }
+        let event = MouseEvent {
+            button,
+            action,
+            col,
+            row,
+            ctrl: held.contains(M::CONTROL_MASK),
+            alt: held.contains(M::ALT_MASK),
+            shift: held.contains(M::SHIFT_MASK),
+        };
+        let bytes = self.inner.term.borrow().encode_mouse(&event);
+        if !bytes.is_empty() {
+            self.send(&bytes);
+        }
+        !bytes.is_empty()
+    }
+
+    /// Programs look again at what may have changed meanwhile.
+    fn tell_focus(&self, focused: bool) {
+        let bytes = self.inner.term.borrow().encode_focus(focused);
+        if !bytes.is_empty() && self.inner.opened.get() {
+            self.send(&bytes);
+        }
     }
 
     // ---- session and output ----
@@ -250,9 +385,10 @@ impl TerminalTab {
         let i = &self.inner;
         if let Some(old) = i.session.borrow_mut().take() {
             if i.opened.get() {
-                old.client.terminal_detach(&format!("{}:term:1", old.id));
+                old.client.terminal_detach(&i.program.terminal_id(&old.id));
             }
         }
+        i.wanted.set(false);
         i.opened.set(false);
         i.exited.set(false);
         self.reset_screen();
@@ -260,7 +396,6 @@ impl TerminalTab {
             Some((client, id, cwd)) => {
                 i.title.set_text(&format!("terminal · {}", tilde(&cwd)));
                 *i.session.borrow_mut() = Some(Session { client, id, cwd });
-                self.maybe_open();
             }
             None => i.title.set_text("terminal"),
         }
@@ -273,23 +408,33 @@ impl TerminalTab {
             s.client.terminal_detach(&id);
             s.client.terminal_close_if_idle(&id);
         }
+        i.wanted.set(false);
         i.opened.set(false);
         self.reset_screen();
     }
 
     fn terminal_id(&self) -> Option<String> {
-        self.inner.session.borrow().as_ref().map(|s| format!("{}:term:1", s.id))
+        self.inner.session.borrow().as_ref().map(|s| self.inner.program.terminal_id(&s.id))
+    }
+
+    /// The session's tab is the one on screen.
+    pub fn shown(&self) {
+        self.inner.wanted.set(true);
+        self.maybe_open();
     }
 
     /// Opens (attaches to) the daemon's PTY once the size is known and the tab is visible.
-    pub fn maybe_open(&self) {
+    fn maybe_open(&self) {
         let i = &self.inner;
         let (cols, rows) = i.size.get();
-        if i.opened.get() || cols == 0 || !i.area.is_mapped() {
+        if i.opened.get() || !i.wanted.get() || cols == 0 || !i.area.is_mapped() {
             return;
         }
         if let (Some(id), Some(s)) = (self.terminal_id(), i.session.borrow().as_ref()) {
-            s.client.terminal_open(&id, &s.cwd, cols, rows);
+            match i.program {
+                Program::Shell => s.client.terminal_open(&id, &s.cwd, cols, rows),
+                Program::Lazygit => s.client.lazygit_open(&id, &s.cwd, cols, rows),
+            }
             i.opened.set(true);
             i.opened_at.set(Some(std::time::Instant::now()));
             i.exited.set(false);
@@ -344,12 +489,17 @@ impl TerminalTab {
     }
 
     /// True when the shell is done and its tab can go. One that ends as it
-    /// starts has something wrong with it, and stays to show what.
+    /// starts has something wrong with it, and stays to show what, as does a
+    /// lazygit that wasn't quit but failed.
     pub fn on_exit(&self, terminal_id: &str, code: i32) -> bool {
         if self.terminal_id().as_deref() != Some(terminal_id) {
             return false;
         }
-        if self.inner.opened_at.get().is_some_and(|t| t.elapsed() > FAILED_START) {
+        let is_done = match self.inner.program {
+            Program::Shell => self.inner.opened_at.get().is_some_and(|t| t.elapsed() > FAILED_START),
+            Program::Lazygit => code == 0,
+        };
+        if is_done {
             return true;
         }
         self.inner.term.borrow_mut().feed(format!("\r\n[process exited: {code}; press a key to restart]\r\n").as_bytes());
@@ -411,13 +561,13 @@ impl TerminalTab {
     /// Escape has nothing left to do in the shell.
     pub fn shell_is_idle(&self) -> bool {
         let term = self.inner.term.borrow();
-        !term.is_vi() && term.shell_is_idle()
+        self.inner.program == Program::Shell && !term.is_vi() && term.shell_is_idle()
     }
 
     /// Back to typing, also when the shell was left in its normal mode.
     pub fn start_typing(&self) {
         let normal = self.inner.term.borrow().shell_is_normal();
-        if normal && self.released() {
+        if normal && self.released() && self.inner.program == Program::Shell {
             self.type_key(&TermKey::new("i"));
         }
         self.grab_focus();

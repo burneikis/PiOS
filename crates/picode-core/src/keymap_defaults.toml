@@ -211,6 +211,14 @@
 [panel.terminal.idle]
 "Escape" = "keys.release"
 
+# lazygit has the keyboard, but for the way back to the chat.
+[panel.lazygit]
+"Ctrl-h" = "focus.left"
+"Ctrl-Shift-Space" = "terminal.vi_toggle"
+# After the keys were released.
+"i" = "terminal.focus"
+"Enter" = "terminal.focus"
+
 [panel.browser]
 "i" = "browser.focus"
 "Enter" = "browser.focus"

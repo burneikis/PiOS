@@ -861,3 +861,25 @@ fn vi_status_and_snapshot_marks() {
     press(&mut t, "k");
     assert!(t.vi_state().unwrap().cursor.is_some(), "a motion brings it back");
 }
+
+#[test]
+fn the_mouse_and_focus_are_reported_as_far_as_asked() {
+    let event = |button, action| MouseEvent { button, action, col: 4, row: 2, ctrl: false, alt: false, shift: false };
+    let press = event(MouseButton::Left, MouseAction::Press);
+    let text = |t: &Terminal, e: &MouseEvent| String::from_utf8(t.encode_mouse(e)).unwrap();
+    let mut t = term(20, 5);
+    assert_eq!((text(&t, &press), t.encode_focus(true)), (String::new(), vec![]), "a shell asks for nothing");
+
+    feed(&mut t, "\x1b[?1000h\x1b[?1006h\x1b[?1004h");
+    assert_eq!(text(&t, &press), "\x1b[<0;5;3M");
+    assert_eq!(text(&t, &event(MouseButton::Left, MouseAction::Release)), "\x1b[<0;5;3m");
+    assert_eq!(text(&t, &event(MouseButton::WheelDown, MouseAction::Press)), "\x1b[<65;5;3M");
+    assert_eq!(text(&t, &MouseEvent { ctrl: true, ..event(MouseButton::Right, MouseAction::Press) }), "\x1b[<18;5;3M");
+    assert_eq!(text(&t, &event(MouseButton::Left, MouseAction::Drag)), "", "clicks only");
+    assert_eq!((t.encode_focus(true), t.encode_focus(false)), (b"\x1b[I".to_vec(), b"\x1b[O".to_vec()));
+
+    feed(&mut t, "\x1b[?1002h");
+    assert_eq!(text(&t, &event(MouseButton::Left, MouseAction::Drag)), "\x1b[<32;5;3M");
+    feed(&mut t, "\x1b[?1000l\x1b[?1002l");
+    assert_eq!(text(&t, &press), "");
+}

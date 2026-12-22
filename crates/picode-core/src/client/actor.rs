@@ -35,7 +35,7 @@ pub type HttpDone = Box<dyn FnOnce(Result<HttpResponse, String>) + Send>;
 pub type RequestDone = Box<dyn FnOnce(Result<Value, String>) + Send>;
 
 pub enum TermCmd {
-    Open { id: String, cwd: String, cols: u16, rows: u16 },
+    Open { id: String, cwd: String, cols: u16, rows: u16, program: Option<&'static str> },
     Input { id: String, data: Vec<u8> },
     Resize { id: String, cols: u16, rows: u16 },
     Detach { id: String },
@@ -114,6 +114,7 @@ struct Term {
     cwd: String,
     cols: u16,
     rows: u16,
+    program: Option<&'static str>,
     exited: bool,
 }
 
@@ -902,10 +903,10 @@ impl Actor {
 
     fn handle_term_cmd(&mut self, cmd: TermCmd) {
         match cmd {
-            TermCmd::Open { id, cwd, cols, rows } => {
+            TermCmd::Open { id, cwd, cols, rows, program } => {
                 self.terms.insert(
                     id.clone(),
-                    Term { instance: None, offset: 0, cwd, cols, rows, exited: false },
+                    Term { instance: None, offset: 0, cwd, cols, rows, program, exited: false },
                 );
                 self.send_terminal_open(&id);
             }
@@ -937,6 +938,9 @@ impl Actor {
     fn send_terminal_open(&mut self, id: &str) {
         let Some(t) = self.terms.get(id) else { return };
         let mut body = json!({ "terminalId": id, "cwd": t.cwd, "cols": t.cols, "rows": t.rows });
+        if let Some(program) = t.program {
+            body["program"] = program.into();
+        }
         // After a reconnect the daemon only replays what we missed.
         if let Some(instance) = &t.instance {
             body["since"] = json!({ "instance": instance, "offset": t.offset });

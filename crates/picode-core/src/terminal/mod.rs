@@ -51,6 +51,35 @@ pub struct TermKey {
     pub super_: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseButton {
+    Left,
+    Middle,
+    Right,
+    WheelUp,
+    WheelDown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseAction {
+    Press,
+    Release,
+    /// Moved to another cell with the button down.
+    Drag,
+}
+
+/// Something the mouse did on a cell, counted from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MouseEvent {
+    pub button: MouseButton,
+    pub action: MouseAction,
+    pub col: u16,
+    pub row: u16,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+}
+
 impl TermKey {
     pub fn new(name: &str) -> Self {
         Self { name: name.to_string(), ..Default::default() }
@@ -409,6 +438,36 @@ impl Terminal {
             let mut s = false;
             ghostty_terminal_get(self.term, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &mut s as *mut _ as *mut c_void);
             s
+        }
+    }
+
+    /// Bytes that tell the program what the mouse did; empty when it didn't ask
+    /// for that. Only the SGR form, which whatever asks today understands.
+    pub fn encode_mouse(&self, event: &MouseEvent) -> Vec<u8> {
+        let wants_drags = self.mode(1002, false) || self.mode(1003, false);
+        let is_wanted = event.action != MouseAction::Drag || wants_drags;
+        if !self.mouse_tracking() || !self.mode(1006, false) || !is_wanted {
+            return Vec::new();
+        }
+        let button = match event.button {
+            MouseButton::Left => 0,
+            MouseButton::Middle => 1,
+            MouseButton::Right => 2,
+            MouseButton::WheelUp => 64,
+            MouseButton::WheelDown => 65,
+        };
+        let held = [(event.shift, 4), (event.alt, 8), (event.ctrl, 16), (event.action == MouseAction::Drag, 32)];
+        let code = button + held.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum::<u32>();
+        let end = if event.action == MouseAction::Release { 'm' } else { 'M' };
+        format!("\x1b[<{code};{};{}{end}", event.col + 1, event.row + 1).into_bytes()
+    }
+
+    /// Bytes for the keyboard coming or going; empty when the program didn't ask.
+    pub fn encode_focus(&self, focused: bool) -> Vec<u8> {
+        match (self.mode(1004, false), focused) {
+            (false, _) => Vec::new(),
+            (true, true) => b"\x1b[I".to_vec(),
+            (true, false) => b"\x1b[O".to_vec(),
         }
     }
 

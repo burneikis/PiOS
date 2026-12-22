@@ -500,6 +500,7 @@ export class Connection {
         cols: frame.cols,
         rows: frame.rows,
         restart: frame.restart,
+        program: frame.program,
         since: frame.since,
       });
     } catch (error) {

@@ -230,6 +230,8 @@ test("a terminal open defaults to attaching, and sizes are bounded", () => {
     rows: 24,
   });
   assert.equal(open.type === "terminal_open" && open.restart, false);
+  assert.equal(ClientFrameSchema.safeParse({ ...open, program: "lazygit" }).success, true);
+  assert.equal(ClientFrameSchema.safeParse({ ...open, program: "rm" }).success, false, "not any command");
   const huge = { v: WIRE_VERSION, type: "terminal_resize", commandId: "c2", terminalId: "t1", cols: 0, rows: 24 };
   assert.equal(ClientFrameSchema.safeParse(huge).success, false);
 

@@ -4,6 +4,7 @@ export type ClientFrameSetSessionNameName = string
 export type ClientFrameExportSessionOutputPath = string
 export type ClientFramePromptStreamingBehavior0 = ("steer" | "followUp")
 export type ClientFrameTerminalOpenTerminalId = string
+export type ClientFrameTerminalOpenProgram0 = "lazygit"
 export type ClientFrameTerminalInputTerminalId = string
 export type ClientFrameTerminalInputData = string
 export type ClientFrameTerminalResizeTerminalId = string
@@ -226,6 +227,7 @@ cols: number
 rows: number
 since?: ClientFrameTerminalOpenSince0
 restart?: boolean
+program?: ClientFrameTerminalOpenProgram0
 }
 export interface ClientFrameTerminalOpenSince0 {
 instance: string

@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { spawn, type IPty } from "node-pty";
+import type { TerminalProgram } from "@pios/protocol";
 
 let helperChecked = false;
 
@@ -80,6 +81,11 @@ export interface TerminalHostOptions {
 const DEFAULT_MAX = 8;
 const DEFAULT_SCROLLBACK = 512 * 1024;
 const DEFAULT_IDLE_MS = 12 * 60 * 60_000;
+/**
+ * A program nobody looks at is closed much sooner: it keeps polling the
+ * repository, and starting it again loses little.
+ */
+const PROGRAM_IDLE_MS = 10 * 60_000;
 /** A PTY read is often a few bytes; one frame per read floods the relay. */
 const COALESCE_MS = 4;
 const CONGESTION_POLL_MS = 50;
@@ -96,6 +102,7 @@ const KILL_GRACE_MS = 1000;
 export class Terminal {
   readonly id: string;
   readonly cwd: string;
+  readonly program: TerminalProgram | undefined;
   /** Distinguishes this shell from a later one under the same id. */
   readonly instance = randomUUID();
   readonly startedAt = Date.now();
@@ -129,11 +136,13 @@ export class Terminal {
       env: Record<string, string>;
       scrollback: number;
       idleMs?: number;
+      program?: TerminalProgram;
     },
     hooks: TerminalHooks = {},
   ) {
     this.id = id;
     this.cwd = options.cwd;
+    this.program = options.program;
     this.cols = options.cols;
     this.rows = options.rows;
     this.scrollback = options.scrollback;
@@ -381,7 +390,14 @@ export class TerminalHost {
    */
   open(
     id: string,
-    args: { cwd: string; cols: number; rows: number; restart?: boolean; since?: { instance: string } },
+    args: {
+      cwd: string;
+      cols: number;
+      rows: number;
+      restart?: boolean;
+      since?: { instance: string };
+      program?: TerminalProgram;
+    },
   ): Terminal {
     const existing = this.terminals.get(id);
     const finished = existing?.exited && (args.restart || args.since?.instance !== existing.instance);
@@ -390,8 +406,8 @@ export class TerminalHost {
 
     checkDirectory(args.cwd);
     this.prune();
-    const live = [...this.terminals.values()].filter((t) => !t.exited).length;
-    if (live >= this.options.maxTerminals) {
+    const live = [...this.terminals.values()].filter((t) => !t.exited && !t.program).length;
+    if (!args.program && live >= this.options.maxTerminals) {
       throw new Error(`${live} terminals are already open; close one first`);
     }
     const terminal: Terminal = new Terminal(
@@ -401,10 +417,12 @@ export class TerminalHost {
         cols: args.cols,
         rows: args.rows,
         shell: this.options.shell,
-        args: this.options.args,
+        // Interactive too: many a PATH is only complete in the rc file.
+        args: args.program ? ["-l", "-i", "-c", `exec ${args.program}`] : this.options.args,
         env: this.options.env,
         scrollback: this.options.scrollback,
-        idleMs: this.options.idleMs,
+        idleMs: args.program ? PROGRAM_IDLE_MS : this.options.idleMs,
+        program: args.program,
       },
       {
         idle: () => {
@@ -434,9 +452,10 @@ export class TerminalHost {
     return idle === true && this.terminals.get(id) === terminal && this.close(id);
   }
 
-  /** The shells picode clients opened for a session, named `<session>:term:<n>`. */
+  /** What picode clients opened for a session: `<session>:term:<n>`, and `:git:` for lazygit. */
   closeForSession(sessionId: string): void {
-    for (const id of [...this.terminals.keys()]) if (id.startsWith(`${sessionId}:term:`)) this.close(id);
+    const prefixes = [`${sessionId}:term:`, `${sessionId}:git:`];
+    for (const id of [...this.terminals.keys()]) if (prefixes.some((p) => id.startsWith(p))) this.close(id);
   }
 
   closeAll(): void {

@@ -41,7 +41,9 @@ impl Help {
         let mut cols: Vec<gtk::Box> = (0..3).map(|_| vbox(14)).collect();
         for (i, ctx) in Context::ALL.iter().enumerate() {
             let binds = keymap.binds_for(*ctx);
-            if binds.is_empty() {
+            // Git here is lazygit, with keys of its own.
+            let is_elsewhere = matches!(ctx, Context::PanelGit | Context::PanelGitDiff | Context::PanelGitCommit);
+            if binds.is_empty() || is_elsewhere {
                 continue;
             }
             let sec = vbox(3);

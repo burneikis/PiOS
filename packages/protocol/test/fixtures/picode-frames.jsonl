@@ -29,5 +29,6 @@
 {"dir":"client","frame":{"v":2,"type":"agent","commandId":"c92","parentId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","action":"spawn","prompt":"Find the flaky test.","mode":"plain","worktree":false,"wait":false,"offset":0}}
 {"dir":"server","frame":{"v":2,"type":"agent_report","commandId":"c92","agents":[{"sessionId":"6a1f","title":"Find the flaky test.","state":"done"}],"text":"It is the third one.","offset":0,"total":20}}
 {"dir":"client","frame":{"v":2,"type":"panel","commandId":"c93","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","action":"show","kind":"file","path":"src/a.rs:54","title":"a.rs"}}
+{"dir":"client","frame":{"v":2,"type":"terminal_open","commandId":"c20","terminalId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10:git:1","cwd":"/home/sponge/Code/picode","cols":120,"rows":40,"restart":false,"program":"lazygit"}}
 {"dir":"server","frame":{"v":2,"type":"panel_tab","commandId":"c93","tabId":"p1"}}
 {"dir":"server","frame":{"v":2,"type":"panel_layout","sessionId":"0d7a1e9c-5c1f-4a53-9a43-2f1a8d1b6a10","layout":{"tabs":[{"id":"git","kind":"git"},{"id":"p1","kind":"file","state":{"title":"a.rs"}}],"active":"p1","maximized":false}}}

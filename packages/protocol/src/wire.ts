@@ -68,6 +68,10 @@ const TerminalCellsSchema = z.number().int().min(1).max(1000);
  * A position in one shell's output. `instance` changes when the shell is
  * replaced, which is what makes an offset from the old one meaningless.
  */
+/** What a terminal may run besides a shell. */
+export const TerminalProgramSchema = z.enum(["lazygit"]);
+export type TerminalProgram = z.infer<typeof TerminalProgramSchema>;
+
 export const TerminalCursorSchema = z.object({
   instance: z.string(),
   offset: z.number().int().min(0),
@@ -268,6 +272,8 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     since: TerminalCursorSchema.optional(),
     /** Replaces an exited shell even for a cursor into it. */
     restart: z.boolean().default(false),
+    /** Runs this in place of a prompt, found as the user's own shell would. */
+    program: TerminalProgramSchema.optional(),
   }),
   /** Keystrokes and pastes. Not acked: a reply per key doubles the traffic. */
   Envelope({

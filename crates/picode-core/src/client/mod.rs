@@ -561,11 +561,19 @@ impl Client {
         self.post(actor::Cmd::Request { frame: actor::frame(kind, fields), done: Box::new(done) });
     }
     pub fn terminal_open(&self, terminal_id: &str, cwd: &str, cols: u16, rows: u16) {
+        self.open_terminal(terminal_id, cwd, cols, rows, None);
+    }
+    /// A terminal with lazygit in it instead of a shell.
+    pub fn lazygit_open(&self, terminal_id: &str, cwd: &str, cols: u16, rows: u16) {
+        self.open_terminal(terminal_id, cwd, cols, rows, Some("lazygit"));
+    }
+    fn open_terminal(&self, terminal_id: &str, cwd: &str, cols: u16, rows: u16, program: Option<&'static str>) {
         self.post(actor::Cmd::Term(actor::TermCmd::Open {
             id: terminal_id.to_string(),
             cwd: cwd.to_string(),
             cols,
             rows,
+            program,
         }));
     }
     pub fn terminal_input(&self, terminal_id: &str, data: &[u8]) {

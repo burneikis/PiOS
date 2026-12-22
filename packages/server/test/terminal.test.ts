@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ServerFrame } from "@pios/protocol";
@@ -246,9 +246,44 @@ test("closing only if idle spares a running command, and ends a shell at its pro
 
 test("a session's shells close with it, and no others", async () => {
   const client = await hello(harness);
-  for (const id of ["s2:term:1", "s22:term:1"]) await open(client, id);
+  for (const id of ["s2:term:1", "s2:git:1", "s22:term:1"]) await open(client, id);
   harness.server.terminals.closeForSession("s2");
-  await client.waitFor((f) => f.type === "terminal_exit" && f.terminalId === "s2:term:1");
+  for (const id of ["s2:term:1", "s2:git:1"]) {
+    await client.waitFor((f) => f.type === "terminal_exit" && f.terminalId === id);
+  }
   assert.ok(harness.server.terminals.live().some((t) => t.id === "s22:term:1"));
   client.close();
+});
+
+test("a program runs in place of the shell, outside the cap, and says when it is missing", async () => {
+  const bin = mkdtempSync(join(tmpdir(), "pios-lazygit-"));
+  const run = async (host: TerminalHost) => {
+    const seen = sink();
+    const terminal = host.open("s:git:1", { cwd, cols: 80, rows: 24, program: "lazygit" });
+    seen.text += terminal.attach(seen).data;
+    for (let i = 0; i < 100 && !seen.exited; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    return { text: seen.text, exitCode: terminal.exited?.exitCode };
+  };
+  // Neither login nor interactive, as those read files that change the PATH.
+  const shell = join(bin, "shell");
+  writeFileSync(shell, '#!/bin/sh\ntest "$1 $2" = "-l -i" && shift 2\nexec /bin/sh "$@"\n', { mode: 0o755 });
+  const options = { ...SHELL, shell, env: { ...SHELL.env, PATH: bin } };
+  try {
+    writeFileSync(join(bin, "lazygit"), "#!/bin/sh\necho in $(pwd)\n", { mode: 0o755 });
+    const host = new TerminalHost({ ...options, maxTerminals: 1 });
+    host.open("shell", { cwd, cols: 80, rows: 24 });
+    const ran = await run(host);
+    assert.match(ran.text, new RegExp(`in ${cwd}`));
+    assert.equal(ran.exitCode, 0);
+    host.closeAll();
+
+    const without = new TerminalHost(options);
+    rmSync(join(bin, "lazygit"));
+    const failed = await run(without);
+    assert.match(failed.text, /lazygit.*not found/);
+    assert.equal(failed.exitCode, 127);
+    without.closeAll();
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
 });

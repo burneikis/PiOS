@@ -32,7 +32,7 @@ idle = faint hollow ring in `@gutter`; never colour alone.
 | `src/theme.rs`, `src/style.css` | shell | CSS provider from `Theme::gtk_css()` + the app stylesheet; swapped live on config change; `fn current_theme() -> Theme` for others |
 | `src/keys.rs` | shell | window capture-phase key controller: GDK event -> `picode_core::keymap::Key`, `Focus` from the focused pane, `KeyState::feed`, dispatch of actions, which-key timer (300 ms) |
 | `src/ui/*.rs` | shell | host list, inbox, chat (transcript `GtkListView` of blocks), composer with pills, new-session prompt + fuzzy picker, ask card, which-key popup, status bar, confirm dialog |
-| `src/panel/*.rs` | panel | `Panel` (tab strip + stack), `terminal.rs` (GtkGLArea renderer + vi mode UI), `git.rs` (lazygit-style tab), `browser.rs` (webview tab), `panel.css` |
+| `src/panel/*.rs` | panel | `Panel` (tab strip + stack), `terminal.rs` (GtkGLArea renderer + vi mode UI; the shell tab and lazygit), `browser.rs` (webview tab), `panel.css` |
 
 ## Contract between the shell and the panel
 
@@ -96,20 +96,12 @@ impl Panel {
   `ViOutcome::Copy` puts the text on the GDK clipboard. Scrolling is by the pixel through `SmoothScroll`
   over an adjustment of its own; between two rows the grid gets one more (`Terminal::row_below`). The PTY lives on the
   daemon: closing the app leaves the shell running; reopening attaches to it.
-- **Git tab.** Through `Client::http` on the daemon's git routes
-  (`/git/status`, `/git/diff` incl. `mergeBase=1`, `/git/log`,
-  `/git/branches`, `/git/stashes`, `POST /git/action` with the JSON in
-  `packages/protocol/src/http.ts`), always with `?session=<id>`. lazygit
-  keys: 1-5 sections (status, files, branches, commits, stash), j k, Enter
-  opens a file's diff or a commit's diff, Space stages/unstages the file,
-  `a` stages all, `c` commit (a small message entry), `p` pull, `P` push and
-  `d` discard after a confirm, `]g` `[g` next/previous hunk in the diff view,
-  `gm` toggles the diff against the merge base. While it shows, `GitTab::poll`
-  asks for the status every 2 s and redraws only what changed. Diff lines use `@add_bg`,
-  `@del_bg`, `@kw`, `@type`, `@num`, `@comment`.
+- **Git tab.** A second `TerminalTab`, made with `Program::Lazygit`: PTY id
+  `<session>:git:1`, opened with `program: "lazygit"` (`Client::lazygit_open`),
+  context `panel.lazygit`. It ends with the tab, and the tab with it.
 - **Viewer tabs** (`panel/viewer.rs`, context `panel.view`). One per item the
   daemon keeps: markdown drawn with the chat's own rows, files and tool output
-  in `panel/code_view.rs` (shared with the git tab's diff), diffs, images.
+  in `panel/code_view.rs` diffs, images.
   j k Ctrl-d Ctrl-u gg G scroll (held, j and k follow the key itself as in the chat:
   `App::hold_scroll`), `]g` `[g` changes, `y` copies the selection or
   everything, `x` closes. `Panel::update_layout` merges a layout the daemon

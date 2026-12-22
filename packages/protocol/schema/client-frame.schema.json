@@ -807,6 +807,14 @@
         "restart": {
           "default": false,
           "type": "boolean"
+        },
+        "program": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TerminalProgram",
+              "title": "ClientFrameTerminalOpenProgram0"
+            }
+          ]
         }
       },
       "required": [
@@ -1553,6 +1561,12 @@
       "required": [
         "instance",
         "offset"
+      ]
+    },
+    "TerminalProgram": {
+      "type": "string",
+      "enum": [
+        "lazygit"
       ]
     },
     "SessionMode": {
