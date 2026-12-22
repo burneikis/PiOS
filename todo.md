@@ -8,3 +8,4 @@
  - done -> resolved, not idle
  - are there some threads that we never need to pay attention to in the sidebar? maybe keep them seperate/auto-resolve?
  - check how we handle subagent thread/session statuses, they are always under the parent prob?
+ - fix jk slowed scroll start, no buffer, just start scrolling, no key-repeat delay
