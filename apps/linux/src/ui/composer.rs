@@ -1,4 +1,4 @@
-//! Prompt composer: pills on top, a growing text view, a hint line. The keys
+//! Prompt composer: pills on top, a growing text view below. The keys
 //! handled here are Enter and Alt-Enter (send), Shift-Enter (newline), Tab to
 //! the pills, Ctrl-V, and moving in the completion list. The text itself is edited
 //! with GtkSourceView's vim emulation; the rest comes from the keymap.
@@ -15,7 +15,7 @@ use picode_core::client::PromptImage;
 
 use super::attach::Attachments;
 use super::complete::Completions;
-use super::{hbox, label, spacer, vbox};
+use super::{hbox, label, vbox};
 
 /// What Escape means to the composer right now.
 #[derive(Clone, Copy, PartialEq)]
@@ -54,7 +54,6 @@ pub struct Composer {
     typing: Rc<Cell<bool>>,
     on_vim_status: Rc<RefCell<Box<dyn Fn()>>>,
     pills: gtk::Box,
-    hint: gtk::Label,
     on_send: SendCb,
     on_tab: TabCb,
     attachments: Attachments,
@@ -65,8 +64,22 @@ fn vim_command_open(vim: &VimIMContext) -> bool {
     vim.command_bar_text().starts_with([':', '/', '?'])
 }
 
+/// While the text view glides to a new line it misses that the box has grown
+/// for it, and leaves the first line scrolled off above empty space.
+fn settle_after_growth(scroller: &gtk::ScrolledWindow) {
+    scroller.add_tick_callback(|sc, _| {
+        let a = sc.vadjustment();
+        let height = sc.height() as f64;
+        if height > a.page_size() && a.upper() >= height {
+            let value = a.value().min(a.upper() - height);
+            a.configure(value, a.lower(), a.upper(), a.step_increment(), a.page_increment(), height);
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+}
+
 impl Composer {
-    pub fn new(hint: &str) -> Composer {
+    pub fn new() -> Composer {
         let root = vbox(8);
         root.add_css_class("composer");
         let pills = hbox(8);
@@ -80,14 +93,11 @@ impl Composer {
         view.set_bottom_margin(4);
         let sc = gtk::ScrolledWindow::new();
         sc.set_child(Some(&view));
-        sc.set_min_content_height(44);
-        sc.set_max_content_height(220);
+        sc.set_min_content_height(64);
+        sc.set_max_content_height(400);
         sc.set_propagate_natural_height(true);
         sc.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        let foot = hbox(0);
-        let hint = label(hint, &["muted", "composer-hint"]);
-        foot.append(&spacer());
-        foot.append(&hint);
+        settle_after_growth(&sc);
         let attachments = Attachments::new();
         attachments.accept_drops(&root, &view);
         let completions = Completions::new(&view.buffer());
@@ -95,7 +105,6 @@ impl Composer {
         root.append(&pills);
         root.append(&attachments.row);
         root.append(&sc);
-        root.append(&foot);
 
         let on_send: SendCb = Rc::new(RefCell::new(None));
         let on_tab: TabCb = Rc::new(RefCell::new(None));
@@ -182,7 +191,7 @@ impl Composer {
         let vim_keys = gtk::EventControllerKey::new();
         vim_keys.set_im_context(Some(&vim));
         view.add_controller(vim_keys.clone());
-        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, hint, on_send, on_tab, attachments, completions };
+        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, on_send, on_tab, attachments, completions };
         composer.start_typing();
         composer
     }
@@ -193,10 +202,6 @@ impl Composer {
 
     pub fn connect_tab_start(&self, f: impl Fn() + 'static) {
         *self.on_tab.borrow_mut() = Some(Rc::new(f));
-    }
-
-    pub fn set_hint(&self, t: &str) {
-        self.hint.set_text(t);
     }
 
     pub fn clear(&self) {

@@ -594,7 +594,7 @@ impl ChatView {
         waiting.add_css_class("waiting");
         waiting.set_visible(false);
         let ask = AskCard::new();
-        let composer = Composer::new("Enter send");
+        let composer = Composer::new();
         col.append(&head);
         col.append(&transcript.scroller);
         col.append(&waiting);

@@ -82,7 +82,7 @@ impl NewView {
         let fill = vbox(0);
         fill.set_vexpand(true);
         focus.append(&fill);
-        let composer = Composer::new("Tab pills \u{b7} Enter start");
+        let composer = Composer::new();
         focus.append(&composer.root);
 
         let root = gtk::Overlay::new();

@@ -1732,11 +1732,6 @@ impl App {
         let pane = self.pane();
         self.mark_focused_pane(pane);
         self.chat.transcript.set_working(self.agent_working());
-        self.chat.composer.set_hint(match (self.session_running(), self.enter_while_running.get()) {
-            (false, _) => "Enter send",
-            (true, MidRun::Steer) => "Enter steer \u{b7} Alt-Enter follow-up",
-            (true, MidRun::FollowUp) => "Enter follow-up \u{b7} Alt-Enter steer",
-        });
         self.chat.set_waiting(match (self.cur_client(), self.cur_session()) {
             (Some(c), Some(id)) => c.waiting_prompts(&id),
             _ => Vec::new(),
@@ -1799,7 +1794,12 @@ impl App {
             Pane::Chat => &[("j k", "scroll"), ("Enter", "expand"), ("i", "write"), ("Esc", "abort run"), ("Ctrl-h l", "focus"), ("Space", "keys")],
             Pane::Composer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "chat")],
             Pane::NewComposer if vim_normal => &[("i", "insert"), ("Enter", "send"), ("Esc", "pills")],
-            Pane::Composer | Pane::NewComposer => &[("Enter", "send"), ("Shift-Enter", "newline"), ("Esc", "normal")],
+            Pane::NewComposer => &[("Enter", "start"), ("Shift-Enter", "newline"), ("Tab", "pills"), ("Esc", "normal")],
+            Pane::Composer => match (self.session_running(), self.enter_while_running.get()) {
+                (false, _) => &[("Enter", "send"), ("Shift-Enter", "newline"), ("Esc", "normal")],
+                (true, MidRun::Steer) => &[("Enter", "steer"), ("Alt-Enter", "follow-up"), ("Shift-Enter", "newline"), ("Esc", "normal")],
+                (true, MidRun::FollowUp) => &[("Enter", "follow-up"), ("Alt-Enter", "steer"), ("Shift-Enter", "newline"), ("Esc", "normal")],
+            },
             Pane::AskInput => &[("Enter", "send"), ("Esc", "back")],
             Pane::NewPills => &[("1-3", "mode"), ("Enter", "open pill"), ("Tab", "next"), ("Esc", "composer")],
             Pane::Picker => &[("Up Down", "move"), ("Enter", "pick"), ("Esc", "close")],
