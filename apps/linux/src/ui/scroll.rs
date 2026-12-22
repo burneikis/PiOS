@@ -15,9 +15,11 @@ const MAX_FRAME_SECS: f64 = 1.0 / 30.0;
 /// Further than this is jumped, so `gg` in a long chat needn't lay out every row.
 const MAX_GLIDE_PAGES: f64 = 2.0;
 const VIEW_MARGIN: f64 = 8.0;
+/// What a tapped line key scrolls, however long the tap up to `TAP_SECS`.
 const LINE_PX: f64 = 56.0;
-/// Key repeat lands while the last line still glides, so holding a key speeds up.
-const HELD_LINE_PX: f64 = 140.0;
+const TAP_SECS: f64 = 0.15;
+const SPEED_UP_SECS: f64 = 0.1;
+const HELD_PX_PER_SEC: f64 = 1800.0;
 
 /// Distances are what is left to go, not a position: a list view moves its own
 /// value while it measures rows, and an absolute target would drift.
@@ -26,12 +28,53 @@ enum Goal {
     By(f64),
     Top,
     Bottom,
+    /// A line key is down. Follows the key itself: keyboard repeat starts late.
+    Held(Hold),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Hold {
+    keycode: u32,
+    down: bool,
+    secs: f64,
+    /// What an earlier tap still had to go.
+    owed: f64,
+}
+
+impl Hold {
+    fn direction(&self) -> f64 {
+        if self.down { 1.0 } else { -1.0 }
+    }
+
+    fn speed(&self) -> f64 {
+        let tap = LINE_PX / TAP_SECS;
+        tap + (HELD_PX_PER_SEC - tap) * ((self.secs - TAP_SECS) / SPEED_UP_SECS).clamp(0.0, 1.0)
+    }
+
+    /// Pixels since the key went down, without direction.
+    fn travelled(&self) -> f64 {
+        let tap = LINE_PX / TAP_SECS;
+        let speeding = (self.secs - TAP_SECS).clamp(0.0, SPEED_UP_SECS);
+        let full = (self.secs - TAP_SECS - SPEED_UP_SECS).max(0.0);
+        let gained = (HELD_PX_PER_SEC - tap) * speeding * speeding / (2.0 * SPEED_UP_SECS);
+        tap * (self.secs - full) + gained + HELD_PX_PER_SEC * full
+    }
+
+    /// A tap finishes its line; a hold runs out from the speed it had.
+    fn left_after_release(&self) -> f64 {
+        if self.secs <= TAP_SECS {
+            self.owed + self.direction() * (LINE_PX - self.travelled().round())
+        } else {
+            self.direction() * (self.speed() * TIME_CONSTANT_SECS).round()
+        }
+    }
 }
 
 impl Goal {
     fn remaining(self, value: f64, max: f64) -> f64 {
         match self {
             Goal::By(px) => px,
+            Goal::Held(_) => 0.0,
             Goal::Top => -value,
             Goal::Bottom => max - value,
         }
@@ -126,11 +169,32 @@ impl SmoothScroll {
         self.start(Goal::plus(self.motion.goal.get(), px.round(), value, self.max()));
     }
 
-    pub fn line(&self, down: bool) {
-        let direction = if down { 1.0 } else { -1.0 };
-        let heading = self.destination() - self.scroller.vadjustment().value();
-        let px = if heading * direction > 0.0 { HELD_LINE_PX } else { LINE_PX };
-        self.by(px * direction);
+    /// Scrolls for as long as the key stays down; its repeats change nothing.
+    pub fn hold(&self, down: bool, keycode: u32) {
+        let mut owed = self.destination() - self.scroller.vadjustment().value();
+        match self.motion.goal.get() {
+            Some(Goal::Held(h)) if h.keycode == keycode => return,
+            Some(Goal::Held(h)) => owed = h.left_after_release(),
+            _ => {}
+        }
+        let mut hold = Hold { keycode, down, secs: 0.0, owed: 0.0 };
+        if owed * hold.direction() > 0.0 {
+            hold.owed = owed;
+        }
+        self.start(Goal::Held(hold));
+    }
+
+    pub fn release(&self, keycode: u32) {
+        if matches!(self.motion.goal.get(), Some(Goal::Held(h)) if h.keycode == keycode) {
+            self.release_any();
+        }
+    }
+
+    pub fn release_any(&self) {
+        if let Some(Goal::Held(hold)) = self.motion.goal.get() {
+            self.cancel();
+            self.by(hold.left_after_release());
+        }
     }
 
     pub fn half_page(&self, down: bool) {
@@ -183,7 +247,7 @@ impl SmoothScroll {
         let adj = self.scroller.vadjustment();
         let remaining = goal.remaining(adj.value(), self.max());
         let furthest = adj.page_size() * MAX_GLIDE_PAGES;
-        if !matches!(goal, Goal::By(_)) && remaining.abs() > furthest {
+        if matches!(goal, Goal::Top | Goal::Bottom) && remaining.abs() > furthest {
             adj.set_value(adj.value() + remaining - furthest.copysign(remaining));
         }
         if !self.motion.ticking.replace(true) {
@@ -202,7 +266,22 @@ impl SmoothScroll {
             let now = clock.frame_time();
             let secs = last_frame.replace(Some(now)).map_or(FIRST_FRAME_SECS, |t: i64| (now - t) as f64 / 1e6).min(MAX_FRAME_SECS);
             let adj = scroller.vadjustment();
-            let remaining = goal.remaining(adj.value(), (adj.upper() - adj.page_size()).max(0.0));
+            let max = (adj.upper() - adj.page_size()).max(0.0);
+            if let Goal::Held(hold) = goal {
+                let next = Hold { secs: hold.secs + secs, ..hold };
+                let to = adj.value() + hold.direction() * (next.travelled().round() - hold.travelled().round());
+                adj.set_value(to);
+                let at_edge = if hold.down { to >= max } else { to <= 0.0 };
+                // The key may still be down, but new text should be followed from here.
+                if at_edge && hold.down {
+                    if let Some(f) = motion.on_start.borrow().as_ref() {
+                        f(true);
+                    }
+                }
+                motion.goal.set(Some(Goal::Held(next)));
+                return glib::ControlFlow::Continue;
+            }
+            let remaining = goal.remaining(adj.value(), max);
             let step = if scroller.settings().is_gtk_enable_animations() { eased(remaining, secs) } else { remaining };
             adj.set_value(adj.value() + step);
             motion.goal.set(match goal {
@@ -229,6 +308,18 @@ mod tests {
     fn reaching_an_edge_sticks_to_it() {
         assert_eq!(Goal::plus(None, 50.0, 960.0, 1000.0), Goal::Bottom);
         assert_eq!(Goal::plus(None, -50.0, 20.0, 1000.0), Goal::Top);
+    }
+
+    #[test]
+    fn a_tap_is_one_line_and_a_hold_is_soon_at_full_speed() {
+        let hold = |secs, down| Hold { keycode: 1, down, secs, owed: 0.0 };
+        for secs in [0.0, 0.05, 0.1, TAP_SECS] {
+            let h = hold(secs, false);
+            assert_eq!(h.left_after_release() - h.travelled().round(), -LINE_PX);
+        }
+        let full = TAP_SECS + SPEED_UP_SECS;
+        assert_eq!(hold(full, true).speed(), HELD_PX_PER_SEC);
+        assert!((hold(full + 1.0, true).travelled() - hold(full, true).travelled() - HELD_PX_PER_SEC).abs() < 1e-6);
     }
 
     #[test]

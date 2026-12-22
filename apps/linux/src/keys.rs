@@ -20,9 +20,25 @@ pub fn install(app: &Rc<App>) {
     let c = gtk::EventControllerKey::new();
     c.set_propagation_phase(gtk::PropagationPhase::Capture);
     let weak = Rc::downgrade(app);
-    c.connect_key_pressed(move |_, keyval, _, state| match weak.upgrade() {
-        Some(app) => on_key(&app, keyval, state),
+    c.connect_key_pressed(move |_, keyval, keycode, state| match weak.upgrade() {
+        Some(app) => {
+            app.pressed_keycode.set(keycode);
+            on_key(&app, keyval, state)
+        }
         None => Propagation::Proceed,
+    });
+    let weak = Rc::downgrade(app);
+    c.connect_key_released(move |_, _, keycode, _| {
+        if let Some(app) = weak.upgrade() {
+            app.chat.transcript.scroll.release(keycode);
+        }
+    });
+    // The release of a key held while the window loses focus goes elsewhere.
+    let weak = Rc::downgrade(app);
+    app.window.connect_is_active_notify(move |_| {
+        if let Some(app) = weak.upgrade() {
+            app.chat.transcript.scroll.release_any();
+        }
     });
     app.window.add_controller(c);
 }
@@ -437,8 +453,8 @@ impl App {
             Pane::Chat => {
                 let t = &self.chat.transcript.scroll;
                 match action {
-                    "list.down" => t.line(true),
-                    "list.up" => t.line(false),
+                    "list.down" => t.hold(true, self.pressed_keycode.get()),
+                    "list.up" => t.hold(false, self.pressed_keycode.get()),
                     "list.top" => t.top(),
                     "list.bottom" => t.bottom(),
                     "list.half_down" => t.half_page(true),
