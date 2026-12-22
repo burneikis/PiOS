@@ -192,6 +192,7 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .picker { padding: 0; }
 .picker-head { padding: 10px 14px; border-bottom: 1px solid @line; }
 .picker-entry, .picker-entry text { background: transparent; border: 0; box-shadow: none; color: @text; caret-color: @text; padding: 0; min-height: 18px; }
+.picker-entry, .picker-entry:focus-within { outline: none; }
 .picker-row { padding: 7px 14px; }
 .picker-row.cursor { background-color: @raised; }
 .picker-label { color: @text; }

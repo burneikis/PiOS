@@ -48,6 +48,8 @@ pub enum Msg {
     Files { pane: Pane, trigger: Trigger, files: Vec<String> },
     /// Matches for what is typed in the file finder.
     Found { query: String, files: Vec<String> },
+    /// Folders to start a session in, for what is typed in the picker.
+    Folders { query: String, found: Vec<Item> },
     Commands { session: String, commands: Vec<SlashCommand> },
     Models { session: String, models: Vec<ModelChoice> },
     Flash(String),
@@ -162,6 +164,7 @@ pub struct App {
     plan: gtk::Box,
     /// What the context shown was asked for, so it is asked once per change.
     context_asked: RefCell<Option<ContextKey>>,
+    recent_folders: RefCell<Vec<Item>>,
     /// By session, so coming back to one shows what was last known.
     git: RefCell<HashMap<String, GitSummary>>,
     git_asked: RefCell<Option<(String, Instant)>>,
@@ -341,6 +344,7 @@ impl App {
             host_pill,
             plan,
             context_asked: RefCell::default(),
+            recent_folders: RefCell::default(),
             git: RefCell::default(),
             git_asked: RefCell::default(),
             pill_name,
@@ -1631,28 +1635,63 @@ impl App {
         items
     }
 
+    pub fn open_folder_picker(self: &Rc<Self>) {
+        let recent = self.folder_candidates();
+        let (w, searching) = (self.weak(), self.weak());
+        *self.recent_folders.borrow_mut() = recent.clone();
+        self.newv.picker.open_folders(
+            recent,
+            move |query| {
+                if let Some(a) = searching.upgrade() {
+                    a.show_folders(&query, None);
+                    a.search_folders(query);
+                }
+            },
+            move |it| {
+                if let Some(a) = w.upgrade() {
+                    {
+                        let mut s = a.newv.st.borrow_mut();
+                        s.folder = it.value.clone();
+                        s.branch = BranchChoice::Current;
+                        s.current_branch = None;
+                        s.branches.clear();
+                    }
+                    a.inbox.set_draft(Some(format!("{} \u{b7} not started", ui::tilde(&it.value))));
+                    a.refresh_inbox();
+                    a.fetch_branches(&it.value);
+                    a.after_pick();
+                }
+            },
+        );
+        self.update_status();
+    }
+
+    fn search_folders(&self, query: String) {
+        let Some(c) = self.cur_client().filter(|_| !query.is_empty()) else { return };
+        let tx = self.tx.clone();
+        let route = format!("/dirs/search?q={}", urlencode(&query));
+        c.http("GET", &route, None, Box::new(move |reply| {
+            let found = folders_in(reply).unwrap_or_else(|e| {
+                let _ = tx.send_blocking(Msg::Flash(format!("Could not search folders: {e}")));
+                Vec::new()
+            });
+            let _ = tx.send_blocking(Msg::Folders { query, found });
+        }));
+    }
+
+    fn show_folders(&self, query: &str, found: Option<Vec<Item>>) {
+        // Else it answers what was typed a moment ago.
+        if self.newv.picker.is_open() && self.newv.picker.entry.text() == query {
+            let ranked = ui::picker::rank_folders(query, &self.recent_folders.borrow(), found);
+            self.newv.picker.set_items(ranked);
+        }
+    }
+
     pub fn open_pill(self: &Rc<Self>) {
         let Some(pill) = self.newv.st.borrow().pill else { return };
         let w = self.weak();
         match pill {
-            0 => {
-                let items = self.folder_candidates();
-                self.newv.picker.open("Folder", items, move |it| {
-                    if let Some(a) = w.upgrade() {
-                        {
-                            let mut s = a.newv.st.borrow_mut();
-                            s.folder = it.value.clone();
-                            s.branch = BranchChoice::Current;
-                            s.current_branch = None;
-                            s.branches.clear();
-                        }
-                        a.inbox.set_draft(Some(format!("{} \u{b7} not started", ui::tilde(&it.value))));
-                        a.refresh_inbox();
-                        a.fetch_branches(&it.value);
-                        a.after_pick();
-                    }
-                });
-            }
+            0 => return self.open_folder_picker(),
             1 => {
                 let (cur, list) = {
                     let s = self.newv.st.borrow();
@@ -1667,7 +1706,7 @@ impl App {
                     let is_cur = Some(&b) == cur.as_ref();
                     items.push(Item { label: b.clone(), detail: if is_cur { "current".into() } else { "worktree".into() }, value: b });
                 }
-                self.newv.picker.open("Branch", items, move |it| {
+                self.newv.picker.open_list("Branch", items, move |it| {
                     if let Some(a) = w.upgrade() {
                         {
                             let mut s = a.newv.st.borrow_mut();
@@ -1688,7 +1727,7 @@ impl App {
                     .iter()
                     .map(|(_, n, _, f)| Item { label: (*n).into(), detail: (*f).into(), value: (*n).into() })
                     .collect();
-                self.newv.picker.open("Mode", items, move |it| {
+                self.newv.picker.open_list("Mode", items, move |it| {
                     if let Some(a) = w.upgrade() {
                         if let Some((m, ..)) = ui::newsession::MODES.iter().find(|m| m.1 == it.value) {
                             a.new_set_mode(m.clone());
@@ -1703,16 +1742,15 @@ impl App {
     }
 
     fn after_pick(&self) {
-        self.newv.picker.close();
         self.newv.refresh();
-        self.newv.focus.grab_focus();
-        self.update_status();
+        self.close_picker();
     }
 
     pub fn close_picker(&self) {
         self.newv.picker.close();
-        self.newv.focus.grab_focus();
-        self.update_status();
+        // Back to where it was opened from: the pills, or the prompt.
+        let pill = self.newv.st.borrow().pill;
+        self.new_focus_pills(pill);
     }
 
     fn start_session(self: &Rc<Self>, draft: Draft) {
@@ -1884,6 +1922,7 @@ impl App {
                     let choices = files.iter().map(|f| Choice::file(f)).collect();
                     self.composer(pane).completions.set_choices(&trigger, choices);
                 }
+                Msg::Folders { query, found } => self.show_folders(&query, Some(found)),
                 Msg::Found { query, files } => self.show_found(&query, files),
                 Msg::FileOpened(tab) => self.panel.go_to_tab(&tab),
                 Msg::Commands { session, commands } => {
@@ -2215,7 +2254,7 @@ impl App {
             ],
             Pane::Composer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "chat")],
             Pane::NewComposer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "pills")],
-            Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["composer.pills"], "pills"), NORMAL],
+            Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["composer.pills"], "pills"), NORMAL],
             Pane::Composer => match (self.session_running(), self.enter_while_running.get()) {
                 (false, _) => &[Bind(SEND, "send"), NEWLINE, NORMAL],
                 (true, MidRun::Steer) => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, NORMAL],
@@ -2225,6 +2264,7 @@ impl App {
             Pane::NewPills => &[
                 Bind(&["mode.full", "mode.plain", "mode.bare"], "mode"),
                 Bind(&["pill.open"], "open pill"),
+                Bind(&["new.folder"], "folder"),
                 Bind(&["pill.next"], "next"),
                 Bind(&["view.back"], "composer"),
             ],
@@ -2299,6 +2339,24 @@ struct ContextKey {
 fn files_in(reply: Result<HttpResponse, String>) -> Vec<String> {
     let body = reply.ok().and_then(|r| serde_json::from_slice::<serde_json::Value>(&r.body).ok());
     body.and_then(|v| serde_json::from_value(v["files"].clone()).ok()).unwrap_or_default()
+}
+
+fn folders_in(reply: Result<HttpResponse, String>) -> Result<Vec<Item>, String> {
+    #[derive(serde::Deserialize)]
+    struct Dir {
+        path: String,
+        label: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Body {
+        dirs: Vec<Dir>,
+    }
+    let reply = reply?;
+    if reply.status == 404 {
+        return Err("this daemon is older than the app; restart it".into());
+    }
+    let body: Body = serde_json::from_slice(&reply.body).map_err(|e| e.to_string())?;
+    Ok(body.dirs.into_iter().map(|d| Item { label: d.label, detail: String::new(), value: d.path }).collect())
 }
 
 /// The file a tool call was about, or else its output.

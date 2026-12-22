@@ -105,9 +105,11 @@
 "Right" = "pill.next"
 "Left" = "pill.prev"
 "Enter" = "pill.open"
+"Ctrl-o" = "new.folder"
 "Escape" = "view.back"
 
 [new.composer]
+"Ctrl-o" = "new.folder"
 "Tab" = "composer.pills"
 
 [ask]

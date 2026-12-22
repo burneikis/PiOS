@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { accessSync, constants, readFileSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { searchFiles } from "./file-index.ts";
+import { fuzzyScore, searchFiles } from "./file-index.ts";
 
 /**
  * Paths for an `@` being typed, matched the way pi-fzfp does in pi's own TUI:
@@ -53,12 +53,72 @@ export async function searchMentions(cwd: string, query: string, limit: number):
   return matches.slice(0, limit).map((path) => prefix + path);
 }
 
-function listTree(fd: string, dir: string, ignored: string[]): Promise<string[]> {
-  const hit = cache.get(dir);
+export interface FoundDir {
+  path: string;
+  /** With `~` for this machine's home, which a remote client can't know. */
+  label: string;
+}
+
+/**
+ * Folders to start a session in: below home for a plain query, or below
+ * whatever folder a typed path (`~/x/`, `/x/`) names, that one included.
+ * Hidden ones only when asked for by their dot.
+ */
+export async function searchDirs(query: string, limit: number): Promise<FoundDir[]> {
+  const { dir, name } = parseMention(query, homedir());
+  const ignored = ignorePatterns();
+  const found = name ? await dirsBelow(dir, name, ignored) : await childDirs(dir, ignored);
+  if (query && !name && (await isDir(dir))) found.unshift("");
+  return found.slice(0, limit).map((below) => {
+    const path = join(dir, below).replace(/(.)\/$/, "$1");
+    return { path, label: tilde(path) };
+  });
+}
+
+async function dirsBelow(dir: string, name: string, ignored: string[]): Promise<string[]> {
+  const fd = findBinary(["fd", "fdfind"]);
+  const fzf = findBinary(["fzf"]);
+  if (fd && fzf) {
+    const dirs = (await listTree(fd, dir, ignored, name.startsWith(".") ? "hidden dirs" : "dirs")).map(unslash);
+    return run(fzf, ["--filter", name], dirs.join("\n"));
+  }
+  // One level: walking a home directory by hand would take too long.
+  const scored = (await childDirs(dir, ignored)).map((child) => ({ child, score: fuzzyScore(child, name) }));
+  return scored
+    .filter((match) => match.score !== null)
+    .sort((a, b) => b.score! - a.score!)
+    .map((match) => match.child);
+}
+
+async function childDirs(dir: string, ignored: string[]): Promise<string[]> {
+  return (await children(dir, ignored)).filter((path) => path.endsWith("/")).map(unslash);
+}
+
+const unslash = (path: string) => path.replace(/\/$/, "");
+
+async function isDir(path: string): Promise<boolean> {
+  return stat(path).then((s) => s.isDirectory(), () => false);
+}
+
+function tilde(path: string): string {
+  const home = homedir();
+  if (path === home) return "~";
+  return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
+const TREE_ARGS = {
+  all: ["--type", "f", "--type", "d", "--hidden"],
+  dirs: ["--type", "d"],
+  "hidden dirs": ["--type", "d", "--hidden"],
+};
+
+function listTree(fd: string, dir: string, ignored: string[], what: keyof typeof TREE_ARGS = "all"): Promise<string[]> {
+  const key = `${what}:${dir}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.paths;
   const excludes = [".git", ...ignored].flatMap((pattern) => ["--exclude", pattern]);
-  const paths = run(fd, ["--base-directory", dir, "--type", "f", "--type", "d", "--hidden", ...excludes]);
-  cache.set(dir, { at: Date.now(), paths });
+  const paths = run(fd, ["--base-directory", dir, ...TREE_ARGS[what], ...excludes]);
+  cache.set(key, { at: Date.now(), paths });
   return paths;
 }
 

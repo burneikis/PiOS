@@ -558,6 +558,10 @@ impl App {
                 }
                 true
             }
+            "new.folder" => {
+                self.open_folder_picker();
+                true
+            }
             "pill.open" => {
                 self.open_pill();
                 true

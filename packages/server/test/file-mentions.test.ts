@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseMention, searchMentions } from "../src/file-mentions.ts";
+import { parseMention, searchDirs, searchMentions } from "../src/file-mentions.ts";
 
 function project(): string {
   const dir = mkdtempSync(join(tmpdir(), "pios-mentions-"));
@@ -48,5 +48,28 @@ test("an empty name lists one level, and a directory can be walked into", async 
     assert.deepEqual(await searchMentions(dir, "nowhere/", 10), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("folders are found below home, by typed path, and hidden ones by their dot", async () => {
+  const home = mkdtempSync(join(tmpdir(), "pios-dirs-"));
+  for (const path of ["Code/site/src", "Code/api", "Documents", ".config/sway"]) mkdirSync(join(home, path), { recursive: true });
+  writeFileSync(join(home, "Code", "site.txt"), "");
+  const before = { HOME: process.env.HOME, PATH: process.env.PATH };
+  const labels = async (query: string) => (await searchDirs(query, 10)).map((dir) => dir.label);
+  try {
+    process.env.HOME = home;
+    assert.deepEqual((await searchDirs("site", 10))[0], { path: join(home, "Code/site"), label: "~/Code/site" });
+    assert.deepEqual(await labels("sway"), []);
+    assert.deepEqual(await labels(".conf"), ["~/.config", "~/.config/sway"]);
+    assert.deepEqual(await labels("~/Code/"), ["~/Code", "~/Code/api", "~/Code/site"]);
+    assert.deepEqual(await labels(`${home}/Code/ap`), ["~/Code/api"]);
+    assert.deepEqual(await labels("~/nowhere/"), []);
+    assert.equal((await labels("/"))[0], "/");
+    process.env.PATH = "";
+    assert.deepEqual(await labels("~/Code/st"), ["~/Code/site"]);
+  } finally {
+    Object.assign(process.env, before);
+    rmSync(home, { recursive: true, force: true });
   }
 });

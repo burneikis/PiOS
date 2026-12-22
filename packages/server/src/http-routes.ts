@@ -11,7 +11,7 @@ import type { Panels } from "./panels.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
 import { invalidateFileIndex } from "./file-index.ts";
-import { searchMentions } from "./file-mentions.ts";
+import { searchDirs, searchMentions } from "./file-mentions.ts";
 import { MAX_EDIT_BYTES, readTextFile, writeTextFile } from "./file-edit.ts";
 import { containedPath } from "./paths.ts";
 import { IMAGE_CONTENT_TYPES, type ImageStore } from "./image-store.ts";
@@ -52,6 +52,7 @@ const API_PATHS = new Set([
   "/health",
   "/sessions",
   "/dirs",
+  "/dirs/search",
   "/file",
   "/files",
   "/image",
@@ -68,6 +69,9 @@ const API_PATHS = new Set([
   "/git/stashes",
   "/git/action",
 ]);
+
+/** More than anyone reads; typing on narrows it. */
+const DIR_MATCHES = 50;
 
 export interface RouteContext {
   config: ServerConfig;
@@ -167,6 +171,9 @@ export async function handleRequest(
     if (req.method === "PUT" && url.pathname === "/file") return await saveFile(ctx, url, req, res);
     if (req.method === "GET" && url.pathname === "/panel/item") return await panelItem(ctx, url, res);
     if (req.method === "POST" && url.pathname === "/panel/item") return await savePanelItem(ctx, url, req, res);
+    if (req.method === "GET" && url.pathname === "/dirs/search") {
+      return json(res, 200, { dirs: await searchDirs(url.searchParams.get("q") ?? "", DIR_MATCHES) });
+    }
     if (req.method === "GET" && url.pathname === "/files") return await findFiles(ctx, url, res);
     if (req.method === "GET" && url.pathname === "/image") return serveImage(ctx, url, res);
     if (req.method === "POST" && url.pathname === "/upload") {

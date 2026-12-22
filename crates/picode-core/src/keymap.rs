@@ -131,6 +131,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("tab.prev", "previous tab"),
     ("tab.next", "next tab"),
     ("session.new", "new session"),
+    ("new.folder", "find a folder"),
     ("session.new_here", "new session in this folder"),
     ("session.mode", "change mode"),
     ("hosts.show", "host list"),

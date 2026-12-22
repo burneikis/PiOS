@@ -23,6 +23,8 @@ struct State {
     on_pick: Option<Box<dyn Fn(Item)>>,
     /// Matches are found elsewhere and arrive through `set_items`.
     on_query: Option<Rc<dyn Fn(String)>>,
+    /// Items are folders: accepting one looks inside instead of picking it.
+    descends: bool,
 }
 
 pub struct Picker {
@@ -59,6 +61,28 @@ pub fn fuzzy(q: &str, s: &str) -> Option<i32> {
     Some(score - s.len() as i32 / 8)
 }
 
+/// Folders for what is typed: recent ones named like it, then what the daemon
+/// found, then recent ones that match only loosely. A typed path wants just
+/// what is there, so there the recent ones stay behind. Before the daemon has
+/// answered, loose matches stay out: a quick Enter would pick one by mistake.
+pub fn rank_folders(query: &str, recent: &[Item], found: Option<Vec<Item>>) -> Vec<Item> {
+    if query.is_empty() {
+        return recent.to_vec();
+    }
+    let q = query.to_lowercase();
+    let is_named = |i: &&Item| {
+        let name = i.value.rsplit('/').next().unwrap_or_default().to_lowercase();
+        !q.contains('/') && name.contains(&q)
+    };
+    let (named, others): (Vec<&Item>, Vec<&Item>) = recent.iter().partition(is_named);
+    let is_answered = found.is_some();
+    let mut loose: Vec<_> = others.into_iter().filter(|_| is_answered).filter_map(|i| Some((fuzzy(query, &i.label)?, i))).collect();
+    loose.sort_by_key(|(score, _)| -score);
+    let mut seen = std::collections::HashSet::new();
+    let all = named.into_iter().cloned().chain(found.unwrap_or_default()).chain(loose.into_iter().map(|(_, i)| i.clone()));
+    all.filter(|i| seen.insert(i.value.clone())).collect()
+}
+
 impl Picker {
     pub fn new() -> Picker {
         let root = vbox(0);
@@ -83,7 +107,7 @@ impl Picker {
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         root.append(&head);
         root.append(&scroller);
-        let st = Rc::new(RefCell::new(State { items: vec![], shown: vec![], cursor: 0, on_pick: None, on_query: None }));
+        let st = Rc::new(RefCell::new(State { items: vec![], shown: vec![], cursor: 0, on_pick: None, on_query: None, descends: false }));
         let p = Picker { root, entry, title, list, scroll: SmoothScroll::new(&scroller), st };
         p.wire();
         p
@@ -113,6 +137,23 @@ impl Picker {
             }
         });
         self.list.add_controller(click);
+    }
+
+    /// Folders, matched by `on_query` as in `connect_query`, for this time only.
+    pub fn open_folders(&self, items: Vec<Item>, on_query: impl Fn(String) + 'static, on_pick: impl Fn(Item) + 'static) {
+        self.open("Folder", items, on_pick);
+        self.connect_query(on_query);
+        self.st.borrow_mut().descends = true;
+    }
+
+    /// Items to filter here, whatever this picker was last open for.
+    pub fn open_list(&self, title: &str, items: Vec<Item>, on_pick: impl Fn(Item) + 'static) {
+        {
+            let mut s = self.st.borrow_mut();
+            s.on_query = None;
+            s.descends = false;
+        }
+        self.open(title, items, on_pick);
     }
 
     pub fn open(&self, title: &str, items: Vec<Item>, on_pick: impl Fn(Item) + 'static) {
@@ -147,6 +188,17 @@ impl Picker {
         match action {
             "picker.next" => step(&self.st, &self.list, &self.scroll, 1),
             "picker.prev" => step(&self.st, &self.list, &self.scroll, -1),
+            "picker.accept" if self.st.borrow().descends => {
+                let into = {
+                    let s = self.st.borrow();
+                    s.shown.get(s.cursor).map(|i| format!("{}/", s.items[*i].label.trim_end_matches('/')))
+                };
+                if let Some(into) = into {
+                    self.entry.set_text(&into);
+                    self.entry.set_position(-1);
+                }
+            }
+            "picker.pick" | "picker.accept" if self.st.borrow().shown.is_empty() => {}
             "picker.pick" | "picker.accept" => {
                 pick(&self.st);
                 self.root.set_visible(false);
@@ -239,7 +291,28 @@ fn refilter(st: &Rc<RefCell<State>>, list: &gtk::Box, scroll: &SmoothScroll, q: 
 
 #[cfg(test)]
 mod tests {
-    use super::fuzzy;
+    use super::{fuzzy, rank_folders, Item};
+
+    fn folder(label: &str) -> Item {
+        Item { label: label.into(), detail: String::new(), value: label.replace('~', "/home/me") }
+    }
+
+    fn ranked(query: &str, recent: &[&str], found: &[&str]) -> Vec<String> {
+        let recent: Vec<_> = recent.iter().map(|l| folder(l)).collect();
+        let found = found.iter().map(|l| folder(l)).collect();
+        rank_folders(query, &recent, Some(found)).into_iter().map(|i| i.label).collect()
+    }
+
+    #[test]
+    fn recent_folders_lead_by_name_and_follow_otherwise() {
+        let recent = ["~/Code/website", "~/Code/site-tools", "~/Code/api"];
+        assert_eq!(ranked("", &recent, &[]), recent);
+        let found = ["~/Documents/site", "~/Code/website"];
+        assert_eq!(ranked("site", &recent, &found), ["~/Code/website", "~/Code/site-tools", "~/Documents/site"]);
+        assert!(rank_folders("cap", &recent.map(folder), None).is_empty(), "not answered yet");
+        assert_eq!(ranked("cap", &recent, &["~/Pictures/cap"]), ["~/Pictures/cap", "~/Code/api"]);
+        assert_eq!(ranked("~/Code/", &recent[..1], &["~/Code", "~/Code/api"]), ["~/Code", "~/Code/api", "~/Code/website"]);
+    }
 
     #[test]
     fn subsequence_and_order() {

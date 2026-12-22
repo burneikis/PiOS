@@ -54,6 +54,7 @@ test("every other route rejects an unauthenticated caller", async () => {
   for (const path of [
     "/sessions",
     "/dirs",
+    "/dirs/search",
     "/file?session=x&path=y",
     "/upload?session=x",
     "/push/key",
