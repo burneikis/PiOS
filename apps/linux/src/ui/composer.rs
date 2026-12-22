@@ -96,6 +96,8 @@ pub struct Composer {
     vim_keys: gtk::EventControllerKey,
     /// Vim is detached and must not be asked anything: its texts are null then.
     typing: Rc<Cell<bool>>,
+    /// Whether Escape starts vim or just leaves.
+    has_vim: Cell<bool>,
     on_vim_status: Rc<RefCell<Box<dyn Fn()>>>,
     pills: gtk::Box,
     pub context: gtk::Box,
@@ -204,7 +206,7 @@ impl Composer {
         let vim_keys = gtk::EventControllerKey::new();
         vim_keys.set_im_context(Some(&vim));
         view.add_controller(vim_keys.clone());
-        let composer = Composer { root, view, vim, vim_keys, typing, on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, context, shown_pills: RefCell::default(), shown_settings: RefCell::default(), is_active: Cell::new(false), on_pill: Rc::default(), on_send, attachments, completions };
+        let composer = Composer { root, view, vim, vim_keys, typing, has_vim: Cell::new(true), on_vim_status: Rc::new(RefCell::new(Box::new(|| {}))), pills, context, shown_pills: RefCell::default(), shown_settings: RefCell::default(), is_active: Cell::new(false), on_pill: Rc::default(), on_send, attachments, completions };
         composer.start_typing();
         composer
     }
@@ -423,7 +425,10 @@ impl Composer {
     /// GtkSourceView has no call to start in Insert, so until the first Escape
     /// vim is off and the text view takes the keys itself.
     fn start_typing(&self) {
-        self.typing.set(true);
+        if !self.typing.replace(true) {
+            // Out of Visual first: it looks for its marks in a view already gone.
+            self.vim.reset();
+        }
         self.vim_keys.set_propagation_phase(gtk::PropagationPhase::None);
         self.vim.set_client_widget(None::<&gtk::Widget>);
         self.view.set_overwrite(false);
@@ -442,8 +447,18 @@ impl Composer {
         (self.on_vim_status.borrow())();
     }
 
+    pub fn set_vim(&self, on: bool) {
+        self.has_vim.set(on);
+        if !on && !self.typing.get() {
+            self.start_typing();
+            (self.on_vim_status.borrow())();
+        }
+    }
+
     pub fn escape(&self) -> Escape {
-        if self.typing.get() {
+        if !self.has_vim.get() {
+            Escape::Leave
+        } else if self.typing.get() {
             self.start_vim();
             Escape::Done
         } else if self.vim_is_idle() {

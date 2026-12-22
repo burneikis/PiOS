@@ -33,6 +33,7 @@
 "Space b" = "panel.browser"
 "Space e" = "panel.files"
 "Space z" = "panel.maximize"
+"Space ," = "settings.show"
 ">" = "pane.wider"
 "<" = "pane.narrower"
 "=" = "pane.reset"
@@ -86,6 +87,7 @@
 "Escape" = "chat.abort"
 "Alt-Up" = "queue.edit"
 "y" = "chat.copy"
+"Ctrl-c" = "chat.copy"
 "o" = "chat.open_in_panel"
 
 [composer]
@@ -155,6 +157,19 @@
 [help]
 "Escape" = "help.close"
 "?" = "help.close"
+
+[settings]
+"j" = "list.down"
+"k" = "list.up"
+"Down" = "list.down"
+"Up" = "list.up"
+"l" = "settings.next"
+"h" = "settings.prev"
+"Right" = "settings.next"
+"Left" = "settings.prev"
+"Enter" = "settings.next"
+"Space" = "settings.next"
+"Escape" = "settings.close"
 
 [panel]
 "x" = "panel.close_tab"
@@ -236,6 +251,7 @@
 "]g" = "view.next_hunk"
 "[g" = "view.prev_hunk"
 "y" = "view.copy"
+"Ctrl-c" = "view.copy"
 "e" = "view.edit"
 
 # A file. While typing in it, all keys but Space and the global chords are vim's.

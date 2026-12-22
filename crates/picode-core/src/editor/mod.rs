@@ -10,6 +10,7 @@ mod insert;
 mod motion;
 mod normal;
 mod operator;
+mod plain;
 mod prompt;
 mod search;
 #[cfg(test)]
@@ -60,6 +61,8 @@ pub enum Effect {
     Save { then_quit: bool, force: bool },
     /// Unsaved changes were already asked about.
     Quit,
+    /// Escape with nothing left to cancel, outside vim: the keyboard goes back.
+    Leave,
     Open(String),
     /// Read the file again and answer with `reload`.
     Reload,
@@ -116,6 +119,10 @@ struct Change {
 }
 
 pub struct Editor {
+    /// Off, it types all the time and `mode` stays Insert.
+    vim: bool,
+    /// Without vim, `anchor` to the cursor is selected.
+    selecting: bool,
     buffer: Buffer,
     cursor: usize,
     /// Kept while moving over shorter lines; `usize::MAX` after `$`.
@@ -156,6 +163,8 @@ pub struct Editor {
 impl Editor {
     pub fn new(text: &str) -> Editor {
         Editor {
+            vim: true,
+            selecting: false,
             buffer: Buffer::new(text),
             cursor: 0,
             wanted_column: None,
@@ -210,6 +219,15 @@ impl Editor {
 
     /// A click, or a drag from one place to another.
     pub fn point(&mut self, from: usize, to: usize) {
+        if !self.vim {
+            self.commit_typing();
+            self.prompt = None;
+            self.anchor = from.min(self.buffer.len());
+            self.cursor = to.min(self.buffer.len());
+            self.selecting = from != to;
+            self.wanted_column = None;
+            return;
+        }
         if self.mode == Mode::Insert {
             self.leave_insert();
         }
@@ -224,6 +242,10 @@ impl Editor {
 
     fn input(&mut self, input: Input) -> Vec<Effect> {
         self.message = None;
+        if !self.vim {
+            self.plain_input(input);
+            return std::mem::take(&mut self.effects);
+        }
         if self.at_command_start() {
             self.begin_command();
         }
@@ -343,13 +365,14 @@ impl Editor {
     pub fn go_to_line(&mut self, line: usize) {
         self.cursor = self.buffer.first_non_blank(line.min(self.buffer.last_line()));
         self.wanted_column = None;
+        self.selecting = false;
         self.keep_cursor_on_a_character();
     }
 
     /// Selected text, one range per line for a block.
     pub fn selections(&self) -> Vec<Range<usize>> {
         if !self.mode.is_visual() {
-            return Vec::new();
+            return self.plain_selection().into_iter().collect();
         }
         self.ranges_of(&self.selected_span())
     }
@@ -394,13 +417,16 @@ impl Editor {
     /// The file changed on disk. Only what differs is replaced, so the cursor
     /// stays with its text, and the change can be undone.
     pub fn reload(&mut self, text: &str) {
-        if self.mode == Mode::Insert {
+        if !self.vim {
+            self.commit_typing();
+            self.selecting = false;
+        } else if self.mode == Mode::Insert {
             self.leave_insert();
             self.finish_command();
         }
         self.cancel_pending();
         self.prompt = None;
-        self.mode = Mode::Normal;
+        self.mode = if self.vim { Mode::Normal } else { Mode::Insert };
         let (old, new): (Vec<char>, Vec<char>) = (self.buffer.text().chars().collect(), text.chars().collect());
         let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
         let most = old.len().min(new.len()) - head;

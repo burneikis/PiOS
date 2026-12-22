@@ -31,7 +31,7 @@ idle = faint hollow ring in `@gutter`; never colour alone.
 | `src/main.rs`, `src/app.rs` | shell | startup (`--home DIR` overrides `PICODE_HOME`), `Paths`, `Config` + `ConfigWatcher`, `ThemeSet`, `Keymap`, `HostList`, one `Client` per host, event pump to the main loop |
 | `src/theme.rs`, `src/style.css` | shell | CSS provider from `Theme::gtk_css()` + the app stylesheet; swapped live on config change; `fn current_theme() -> Theme` for others |
 | `src/keys.rs` | shell | window capture-phase key controller: GDK event -> `picode_core::keymap::Key`, `Focus` from the focused pane, `KeyState::feed`, dispatch of actions, which-key timer (300 ms) |
-| `src/ui/*.rs` | shell | host list, inbox, chat (transcript `GtkListView` of blocks), composer with pills, new-session page + fuzzy picker, ask card, which-key popup, status bar, confirm dialog |
+| `src/ui/*.rs` | shell | host list, inbox, chat (transcript `GtkListView` of blocks), composer with pills, settings screen (`settings.rs`, context `settings`), new-session page + fuzzy picker, ask card, which-key popup, status bar, confirm dialog |
 | `src/panel/*.rs` | panel | `Panel` (tab strip + stack), `terminal.rs` (GtkGLArea renderer + vi mode UI; the shell tab and lazygit), `browser.rs` (webview tab), `panel.css` |
 
 ## Contract between the shell and the panel
@@ -114,6 +114,8 @@ impl Panel {
   `/panel/item`; a 409 means the file changed since it was read. Tabs with
   unsaved changes are kept when another session is shown, and asked about on
   closing them or the window. `Space e` finds a file (`App::open_file_finder`).
+  With `vim_mode = false` the mode is `Passthrough` instead: every key but the
+  global chords is the plain editor's, and Escape gives the keyboard back.
 - **Browser tab.** Address bar (default `http://localhost:5173`, remembered in
   the tab's `state.url`), back, reload, devtools (WebKit inspector). Loads
   only when `local`; otherwise one line: "Remote browsing comes later: the

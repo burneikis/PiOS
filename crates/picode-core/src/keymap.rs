@@ -7,7 +7,7 @@ use std::sync::Arc;
 pub const WHICH_KEY_DELAY_MS: u32 = 300;
 
 const NAMED: &[&str] = &[
-    "Space", "Enter", "Escape", "Tab", "Backspace", "Up", "Down", "Left", "Right", "Home", "End",
+    "Space", "Enter", "Escape", "Tab", "Backspace", "Delete", "Up", "Down", "Left", "Right", "Home", "End",
     "PageUp", "PageDown", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
 ];
 
@@ -147,6 +147,10 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("pane.reset", "default pane widths"),
     ("view.close", "close view"),
     ("keys.show", "all keys"),
+    ("settings.show", "settings"),
+    ("settings.next", "next choice"),
+    ("settings.prev", "previous choice"),
+    ("settings.close", "close"),
     ("hints.toggle", "show or hide key hints"),
     ("view.back", "back"),
     ("list.down", "down"),
@@ -322,6 +326,7 @@ pub enum Context {
     Picker,
     Confirm,
     Help,
+    Settings,
     Panel,
     PanelGit,
     PanelGitDiff,
@@ -336,7 +341,7 @@ pub enum Context {
 }
 
 impl Context {
-    pub const ALL: [Context; 23] = [
+    pub const ALL: [Context; 24] = [
         Context::Global,
         Context::Hosts,
         Context::Inbox,
@@ -350,6 +355,7 @@ impl Context {
         Context::Picker,
         Context::Confirm,
         Context::Help,
+        Context::Settings,
         Context::Panel,
         Context::PanelGit,
         Context::PanelGitDiff,
@@ -377,6 +383,7 @@ impl Context {
             Context::Picker => "picker",
             Context::Confirm => "confirm",
             Context::Help => "help",
+            Context::Settings => "settings",
             Context::Panel => "panel",
             Context::PanelGit => "panel.git",
             Context::PanelGitDiff => "panel.git.diff",
@@ -792,6 +799,7 @@ mod tests {
                 ("b", "browser panel"),
                 ("e", "open a file"),
                 ("z", "maximize panel"),
+                (",", "settings"),
                 ("?", "all keys"),
             ]
         );
@@ -1038,6 +1046,8 @@ mod tests {
         assert_eq!(hint(&git, &["git.next_hunk", "git.prev_hunk"]).as_deref(), Some("]g [g"));
         // The ask took Escape.
         assert_eq!(hint(&ask, &["chat.abort"]), None);
+        assert_eq!(hint(&chat, &["chat.copy"]).as_deref(), Some("y"));
+        assert_eq!(hint(&ask, &["chat.copy"]).as_deref(), Some("Ctrl-c"), "y answers yes");
         let (moved, _) = Keymap::defaults().with_overrides("[chat]\nj = \"none\"\nn = \"list.down\"\n");
         assert_eq!(moved.hint(&chat, &["list.down", "list.up"]).as_deref(), Some("n k"));
     }

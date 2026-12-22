@@ -27,6 +27,7 @@ use crate::keys::Hint;
 use crate::theme;
 use crate::ui::git_summary::GitSummary;
 use crate::ui::scroll::SmoothScroll;
+use crate::ui::settings::Settings;
 use crate::ui::{
     self, chat::ChatView, complete::Choice, complete::Trigger, composer::Composer, composer::Draft, composer::PillKind, composer::PillNote, composer::PillSpec, composer::SendKey, confirm::Confirm, help::Help, hosts::HostRowData,
     hosts::HostsView, inbox::mode_name, inbox::DraftRow, inbox::InboxView, inbox::INBOX_MIN_WIDTH, newsession::BranchChoice, newsession::NewState, newsession::NewView,
@@ -168,8 +169,7 @@ pub struct App {
     inbox_split: Rc<Split>,
     widths: RefCell<Widths>,
     folds: RefCell<Folds>,
-    default_widths: Cell<(u32, u32)>,
-    enter_while_running: Cell<MidRun>,
+    config: RefCell<Config>,
     /// Images of prompts sent mid-run, by session and text, in case they are taken back.
     queued_images: RefCell<Vec<(String, String, Vec<PromptImage>)>>,
     pi_commands: RefCell<Option<Listed<SlashCommand>>>,
@@ -185,6 +185,7 @@ pub struct App {
     pub whichkey: WhichKey,
     pub confirm: Confirm,
     pub help: Help,
+    pub settings: Settings,
     pub files: Picker,
     watcher: RefCell<Option<ConfigWatcher>>,
 }
@@ -262,6 +263,7 @@ impl App {
         let confirm = Confirm::new();
         let help = Help::new();
         help.fill(&keymap);
+        let settings = Settings::new(&paths.config().to_string_lossy());
 
         let body = ui::vbox(0);
         body.append(&main_stack);
@@ -271,6 +273,7 @@ impl App {
         overlay.add_overlay(&whichkey.root);
         overlay.add_overlay(&confirm.root);
         overlay.add_overlay(&help.root);
+        overlay.add_overlay(&settings.root);
         let files = Picker::new();
         files.root.set_halign(gtk::Align::Center);
         files.root.set_valign(gtk::Align::Start);
@@ -323,8 +326,7 @@ impl App {
             inbox_split,
             widths: RefCell::new(Widths::load(&paths)),
             folds: RefCell::new(Folds::load(&paths)),
-            default_widths: Cell::new((config.inbox_width, config.panel_width)),
-            enter_while_running: Cell::new(config.enter_while_running),
+            config: RefCell::new(config),
             queued_images: RefCell::default(),
             pi_commands: RefCell::default(),
             pi_models: RefCell::default(),
@@ -337,11 +339,13 @@ impl App {
             whichkey,
             confirm,
             help,
+            settings,
             files,
             watcher: RefCell::new(None),
         });
         app.wire();
         app.wire_widths();
+        app.apply_vim_mode();
         crate::keys::install(&app);
 
         // Event pump: one batch per wake-up, so a burst of stream events costs one resync.
@@ -1074,7 +1078,7 @@ impl App {
             return self.chat.composer.clear();
         }
         let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) else { return };
-        let enter = self.enter_while_running.get();
+        let enter = self.config.borrow().enter_while_running;
         if self.session_running() && !draft.images.is_empty() {
             let waiting = c.waiting_prompts(&id);
             let mut kept = self.queued_images.borrow_mut();
@@ -1440,6 +1444,7 @@ impl App {
             Native::New => return self.open_new(false),
             Native::Resume => return self.focus_pane(Pane::Inbox),
             Native::Hotkeys => return self.help.toggle(),
+            Native::Settings => return self.show_settings(),
             Native::Quit => return self.window.close(),
             _ => {}
         }
@@ -1471,7 +1476,7 @@ impl App {
                 };
                 ("set_model", json!({ "provider": provider, "modelId": model }), "Model set")
             }
-            Native::New | Native::Resume | Native::Hotkeys | Native::Quit => return,
+            Native::New | Native::Resume | Native::Hotkeys | Native::Settings | Native::Quit => return,
         };
         fields["sessionId"] = json!(id);
         if command == Native::Reload {
@@ -1500,6 +1505,12 @@ impl App {
             });
         };
         on_click(&self.inbox.host, Rc::new(|a| a.show_hosts()));
+        let app = self.weak();
+        self.settings.connect_click(move || {
+            if let Some(a) = app.upgrade() {
+                a.change_setting(true);
+            }
+        });
         on_click(&self.confirm.yes, Rc::new(|a| a.confirm.answer(true)));
         on_click(&self.confirm.no, Rc::new(|a| a.confirm.answer(false)));
         let app = self.weak();
@@ -2087,11 +2098,33 @@ impl App {
         theme::apply(&th);
         self.panel.set_theme(&th);
         *self.themes.borrow_mut() = set;
-        self.enter_while_running.set(c.enter_while_running);
-        let defaults = (c.inbox_width, c.panel_width);
-        if self.default_widths.replace(defaults) != defaults {
+        let before = self.config.replace(c.clone());
+        self.apply_vim_mode();
+        if (before.inbox_width, before.panel_width) != (c.inbox_width, c.panel_width) {
             self.reset_widths();
         }
+        self.settings.refresh(c, &self.themes.borrow());
+    }
+
+    fn apply_vim_mode(&self) {
+        let on = self.config.borrow().vim_mode;
+        self.chat.composer.set_vim(on);
+        self.newv.composer.set_vim(on);
+        self.panel.set_vim(on);
+    }
+
+    pub fn show_settings(&self) {
+        self.settings.show(&self.config.borrow(), &self.themes.borrow());
+    }
+
+    /// Applied from the file it is written to, as if edited there.
+    pub fn change_setting(&self, forward: bool) {
+        let stored = self.settings.selected().step(&self.config.borrow(), &self.themes.borrow(), forward, &self.paths);
+        match stored {
+            Ok(()) => self.apply_config(&Config::load(&self.paths)),
+            Err(e) => self.flash(&e),
+        }
+        self.update_status();
     }
 
     // ----- focus, status -----
@@ -2177,7 +2210,10 @@ impl App {
     }
 
     fn apply_widths(&self) {
-        let (inbox, panel) = self.default_widths.get();
+        let (inbox, panel) = {
+            let c = self.config.borrow();
+            (c.inbox_width, c.panel_width)
+        };
         let kept = self.widths.borrow();
         self.inbox_split.set_width(kept.inbox.unwrap_or(inbox as i32));
         self.panel_split.set_width(kept.panel.unwrap_or(panel as i32));
@@ -2287,10 +2323,12 @@ impl App {
         const KEYS: Hint = Bind(&["keys.show"], "all keys");
         const NEWLINE: Hint = Bind(&["composer.newline"], "newline");
         const NORMAL: Hint = Bind(&["mode.normal"], "normal");
+        const CHAT: Hint = Bind(&["mode.normal"], "chat");
         const SEND: &[&str] = &["composer.send"];
         const SEND_OTHER: &[&str] = &["composer.send_other"];
         const PICKER: &[Hint] = &[Bind(&["picker.next", "picker.prev"], "move"), Bind(&["picker.pick"], "pick"), Bind(&["picker.close"], "close")];
         let is_completing = self.composer_in(pane).is_some_and(|c| c.completions.is_open());
+        let vim_on = self.config.borrow().vim_mode;
         let wanted: &[Hint] = match pane {
             _ if is_completing => PICKER,
             Pane::Inbox | Pane::Chat if mode == "ASK" => {
@@ -2320,9 +2358,13 @@ impl App {
             ],
             Pane::Composer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "chat")],
             Pane::NewComposer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "start"), Bind(&["mode.normal"], "settings")],
+            Pane::NewComposer if !vim_on => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["mode.normal"], "settings")],
             Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["keys.release"], "settings"), NORMAL],
-            Pane::Composer => match (self.session_running(), self.enter_while_running.get()) {
+            Pane::Composer => match (self.session_running(), self.config.borrow().enter_while_running) {
+                (false, _) if !vim_on => &[Bind(SEND, "send"), NEWLINE, CHAT],
                 (false, _) => &[Bind(SEND, "send"), NEWLINE, NORMAL],
+                (true, MidRun::Steer) if !vim_on => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, CHAT],
+                (true, MidRun::FollowUp) if !vim_on => &[Bind(SEND, "follow-up"), Bind(SEND_OTHER, "steer"), NEWLINE, CHAT],
                 (true, MidRun::Steer) => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, NORMAL],
                 (true, MidRun::FollowUp) => &[Bind(SEND, "follow-up"), Bind(SEND_OTHER, "steer"), NEWLINE, NORMAL],
             },

@@ -187,7 +187,7 @@ pub fn focus_for(app: &App, pane: Pane) -> Focus {
 
 fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagation {
     let Some(key) = key_from_gdk(keyval, state) else {
-        return if app.confirm.is_open() || app.help.is_open() { Propagation::Stop } else { Propagation::Proceed };
+        return if app.confirm.is_open() || app.help.is_open() || app.settings.is_open() { Propagation::Stop } else { Propagation::Proceed };
     };
     let feed = |focus: &Focus| app.keystate.borrow_mut().feed(key.clone(), focus);
     // These own the keyboard while they show.
@@ -202,6 +202,17 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
     if app.help.is_open() {
         if feed(&Focus { contexts: vec![Context::Help], mode: Mode::Normal }) == Outcome::Action("help.close".into()) {
             app.help.hide();
+        }
+        return Propagation::Stop;
+    }
+    if app.settings.is_open() {
+        match feed(&Focus { contexts: vec![Context::Settings], mode: Mode::Normal }) {
+            Outcome::Action(a) if a == "settings.close" => app.settings.hide(),
+            Outcome::Action(a) if a == "list.down" => app.settings.move_by(1),
+            Outcome::Action(a) if a == "list.up" => app.settings.move_by(-1),
+            Outcome::Action(a) if a == "settings.next" => app.change_setting(true),
+            Outcome::Action(a) if a == "settings.prev" => app.change_setting(false),
+            _ => {}
         }
         return Propagation::Stop;
     }
@@ -416,6 +427,10 @@ impl App {
             "hints.toggle" => {
                 toggle_hints();
                 self.update_status();
+                true
+            }
+            "settings.show" => {
+                self.show_settings();
                 true
             }
             "keys.show" => {

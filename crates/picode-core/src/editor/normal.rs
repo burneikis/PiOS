@@ -244,7 +244,7 @@ impl Editor {
     }
 
     /// From here on, vertical moves aim for the column the cursor is in now.
-    fn want_this_column(&mut self) {
+    pub(super) fn want_this_column(&mut self) {
         let column = self.buffer.column(self.cursor);
         self.wanted_column.get_or_insert(column);
     }
@@ -566,7 +566,7 @@ impl Editor {
         self.effects.push(Effect::Scroll(Scroll::CursorToCentre));
     }
 
-    fn alt_key(&mut self, name: &str) {
+    pub(super) fn alt_key(&mut self, name: &str) {
         match name {
             "j" => self.carry_lines(true),
             "k" => self.carry_lines(false),

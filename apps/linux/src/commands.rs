@@ -19,6 +19,7 @@ pub enum Native {
     Quit,
     Reload,
     Resume,
+    Settings,
     Thinking,
 }
 
@@ -44,12 +45,13 @@ const NATIVE: &[Entry] = &[
     entry(Native::Quit, "quit", "Close picode; sessions keep running", false),
     entry(Native::Reload, "reload", "Reload extensions, skills, prompts and context files", false),
     entry(Native::Resume, "resume", "Pick another session in the inbox", false),
+    entry(Native::Settings, "settings", "Theme, vim keys and other settings", false),
     entry(Native::Thinking, "thinking", "Set the thinking level", true),
 ];
 
 /// pi's other terminal commands. As a prompt they would only puzzle the model.
 const TUI_ONLY: &[&str] = &[
-    "settings", "tree", "scoped-models", "import", "share", "bug", "session", "changelog", "fork", "clone", "trust",
+    "tree", "scoped-models", "import", "share", "bug", "session", "changelog", "fork", "clone", "trust",
     "login", "logout",
 ];
 

@@ -36,11 +36,13 @@ pub struct Config {
     pub panel_width: u32,
     /// What Enter does while the agent runs; Alt-Enter does the other.
     pub enter_while_running: MidRun,
+    /// Vim's modes in the prompt and the file editor.
+    pub vim_mode: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { theme: "minimal".into(), ask_user_timeout_hours: 24, inbox_width: 296, panel_width: 580, enter_while_running: MidRun::Steer }
+        Self { theme: "minimal".into(), ask_user_timeout_hours: 24, inbox_width: 296, panel_width: 580, enter_while_running: MidRun::Steer, vim_mode: true }
     }
 }
 
@@ -64,6 +66,29 @@ impl Config {
             log::warn!("{e}");
         }
         c
+    }
+
+    /// Sets one key in `config.toml` and leaves the rest of the file as it is,
+    /// which is all of it when it doesn't parse.
+    pub fn store(paths: &Paths, key: &str, value: impl Into<toml_edit::Value>) -> Result<(), String> {
+        let failed = |e: &dyn std::fmt::Display| format!("config.toml: {e}");
+        let text = match std::fs::read_to_string(paths.config()) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(failed(&e)),
+        };
+        let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| failed(&e.message()))?;
+        let mut value = value.into();
+        if let Some(old) = doc.get(key).and_then(|item| item.as_value()) {
+            // The comment behind it, too.
+            *value.decor_mut() = old.decor().clone();
+        }
+        doc[key] = toml_edit::Item::Value(value);
+        // A link into someone's dotfiles stays a link.
+        let target = std::fs::canonicalize(paths.config()).unwrap_or_else(|_| paths.config());
+        let next = target.with_extension("toml.new");
+        std::fs::create_dir_all(&paths.root).map_err(|e| failed(&e))?;
+        std::fs::write(&next, doc.to_string()).and_then(|()| std::fs::rename(&next, &target)).map_err(|e| failed(&e))
     }
 }
 
@@ -160,6 +185,39 @@ mod tests {
         let (c, err) = Config::load_checked(&paths);
         assert_eq!(c, Config::default());
         assert!(err.is_some());
+    }
+
+    #[test]
+    fn storing_a_setting_leaves_the_rest_of_the_file_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = Paths::at(d.path().join("new"));
+        Config::store(&paths, "vim_mode", false).unwrap();
+        assert!(!Config::load(&paths).vim_mode);
+        let text = "# mine\nvim_mode = true # hm\nauto_resolve = [\"agent\"]\n\n[other]\na = 1\n";
+        std::fs::write(paths.config(), text).unwrap();
+        Config::store(&paths, "vim_mode", false).unwrap();
+        Config::store(&paths, "theme", "nord").unwrap();
+        let now = std::fs::read_to_string(paths.config()).unwrap();
+        assert!(now.starts_with("# mine\nvim_mode = false # hm\nauto_resolve = [\"agent\"]\n"), "{now}");
+        assert!(now.ends_with("[other]\na = 1\n"), "{now}");
+        assert_eq!(Config::load(&paths).theme, "nord");
+        std::fs::write(paths.config(), "theme = [").unwrap();
+        assert!(Config::store(&paths, "theme", "nord").is_err());
+        assert_eq!(std::fs::read_to_string(paths.config()).unwrap(), "theme = [");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn storing_through_a_link_keeps_the_link() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = Paths::at(d.path().join("home"));
+        std::fs::create_dir_all(&paths.root).unwrap();
+        let real = d.path().join("dotfile.toml");
+        std::fs::write(&real, "theme = \"nord\"\n").unwrap();
+        std::os::unix::fs::symlink(&real, paths.config()).unwrap();
+        Config::store(&paths, "vim_mode", false).unwrap();
+        assert!(std::fs::symlink_metadata(paths.config()).unwrap().is_symlink());
+        assert!(std::fs::read_to_string(&real).unwrap().contains("vim_mode = false"));
     }
 
     #[test]

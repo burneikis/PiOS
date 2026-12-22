@@ -68,6 +68,14 @@ impl Editor {
         self.preview_search();
     }
 
+    /// A paste: only its first line fits.
+    pub(super) fn type_in_prompt(&mut self, text: &str) {
+        if let Some(prompt) = &mut self.prompt {
+            prompt.text.push_str(text.lines().next().unwrap_or(""));
+        }
+        self.preview_search();
+    }
+
     fn close_prompt(&mut self) {
         if let Some(prompt) = self.prompt.take() {
             self.cursor = prompt.origin;
@@ -175,7 +183,7 @@ impl Editor {
     }
 
     /// Trailing blanks go, as Alex's nvim does on every write.
-    fn save(&mut self, then_quit: bool, force: bool) {
+    pub(super) fn save(&mut self, then_quit: bool, force: bool) {
         for line in 0..self.buffer.line_count() {
             let text = self.buffer.line_text(line);
             let kept = text.trim_end().chars().count();

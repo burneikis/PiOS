@@ -108,6 +108,7 @@ struct Inner {
     theme: RefCell<Option<Theme>>,
     layout: RefCell<PanelLayout>,
     has_session: Cell<bool>,
+    has_vim: Cell<bool>,
     on_layout: RefCell<Option<Rc<dyn Fn(PanelLayout)>>>,
 }
 
@@ -187,6 +188,7 @@ impl Panel {
                 theme: RefCell::default(),
                 layout: RefCell::new(PanelLayout { tabs: vec![], active: None, maximized: false }),
                 has_session: Cell::new(false),
+                has_vim: Cell::new(true),
                 on_layout: RefCell::new(None),
             }),
         };
@@ -365,6 +367,16 @@ impl Panel {
         *self.inner.theme.borrow_mut() = Some(theme.clone());
     }
 
+    pub fn set_vim(&self, on: bool) {
+        let i = &self.inner;
+        if i.has_vim.replace(on) == on {
+            return;
+        }
+        for viewer in i.viewers.borrow().values().chain(i.set_aside.borrow().values()) {
+            viewer.set_vim(on);
+        }
+    }
+
     // ---- tabs ----
 
     fn active(&self) -> Option<PanelTab> {
@@ -479,8 +491,9 @@ impl Panel {
 
     fn new_viewer(&self, client: Arc<Client>, session: &str, id: &str) -> Viewer {
         let (panel, tab) = (self.clone(), id.to_string());
-        Viewer::new(client, session, id, self.inner.theme.borrow().as_ref(), move |event| match event {
+        Viewer::new(client, session, id, self.inner.theme.borrow().as_ref(), self.inner.has_vim.get(), move |event| match event {
             TabEvent::Close => panel.close_tab(&tab),
+            TabEvent::Released => panel.rest_focus(),
             TabEvent::Relabel => panel.rebuild_tabs(),
             TabEvent::Opened(tab) => panel.go_to_tab(&tab),
         })
@@ -751,6 +764,9 @@ impl Panel {
                 &[Bind(&["terminal.focus"], "type here"), SCROLL, Bind(&["terminal.vi_toggle"], "select"), CHAT, CLOSE, TAB, SESSION, KEYS]
             }
             (Some("browser"), _) => &[CHAT, Bind(&["browser.focus"], "type here"), CLOSE, TAB, SESSION, KEYS],
+            (_, Mode::Passthrough) if !self.inner.has_vim.get() => {
+                &[CHAT, Vim("Ctrl-s", "save"), Vim("Ctrl-f", "find"), TAB, Vim("Esc", "stop typing")]
+            }
             (_, Mode::Modal | Mode::Passthrough) => {
                 &[CHAT, Vim("i", "insert"), Vim(":w", "save"), Vim(":q", "close"), Bind(&["panel.files"], "file"), TAB, RELEASE]
             }

@@ -16,6 +16,7 @@ pub mod newsession;
 pub mod picker;
 pub mod scroll;
 pub mod select;
+pub mod settings;
 pub mod split;
 pub mod statusbar;
 pub mod usage;

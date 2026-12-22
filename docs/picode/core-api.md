@@ -14,11 +14,20 @@ Paths: `Paths::from_env()` roots everything at `$PICODE_HOME`, default
 `Config::load(&Paths) -> Config` reads `config.toml` (missing file or parse error
 = defaults, error logged; `Config::load_checked` also returns the error text):
 `theme = "minimal"`, `ask_user_timeout_hours = 24`, `inbox_width = 296`,
-`panel_width = 580`, `enter_while_running = "steer"` (or `"follow-up"`). `ConfigWatcher::spawn(paths,
+`panel_width = 580`, `enter_while_running = "steer"` (or `"follow-up"`),
+`vim_mode = true`. `Config::store(paths, key, value)` changes one key and leaves
+comments, order and unknown keys alone; it refuses a file that doesn't parse. `ConfigWatcher::spawn(paths,
 callback)` watches the file (`notify`) and calls back with the new `Config` on
 change (debounced ~100 ms, only when the parsed value differs; a file that fails
 to parse keeps the last good config), so a theme switch applies live. It watches
 the parent directory and stops when the `ConfigWatcher` is dropped.
+
+## settings (`src/settings.rs`)
+
+What a settings screen lists. For each `Setting::ALL`: `title()`, `about()`,
+`current(&config, &themes)` in words, and `step(&config, &themes, forward,
+&paths)`, which writes the next choice to `config.toml`. The client then loads
+and applies the file as if it had been edited by hand.
 
 ## theme (`src/theme.rs`)
 
@@ -276,6 +285,10 @@ its own at the end (the client adds the file's back on saving).
   `prompt` (`/ ? :`), `message`. Tell it what is in view with `set_view`.
 - `is_mid_command()`: the next key belongs to something begun, so it must not
   be taken for a shortcut. `is_modified`, `mark_saved`.
+- `set_vim(false)` makes it a plain editor (`editor/plain.rs`): `mode` stays
+  Insert, Shift with a motion selects, Ctrl-c/x/a/z/Shift-z/s/f do the usual,
+  F3 finds the next, Ctrl-r takes the file on disk and Ctrl-Shift-s saves over
+  it. Escape drops the selection, then the matches, then gives `Effect::Leave`.
 - In scope: the spec's motions, operators, text objects, Visual modes, counts,
   `.`, undo, registers `"`, `"+` and `"_`, jumps, `/ ? n N * #`, and
   `:w :q :wq :e :s :N :noh`. Not: macros, marks, splits.

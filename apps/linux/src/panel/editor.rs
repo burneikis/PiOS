@@ -26,6 +26,8 @@ pub enum Request {
     Quit,
     Open(String),
     Reload,
+    /// The keyboard goes back to picode.
+    Release,
     /// Whether there are unsaved changes is no longer what it was.
     ModifiedChanged,
 }
@@ -60,6 +62,7 @@ struct Inner {
     editor: RefCell<Editor>,
     ink: Cell<Option<Ink>>,
     cursor_line: Rc<Cell<usize>>,
+    counts_from_cursor: Rc<Cell<bool>>,
     path: String,
     coloured: RefCell<Vec<Line>>,
     touched: Cell<Option<Touched>>,
@@ -92,7 +95,8 @@ impl EditorView {
         tags.found.set_underline(gtk::pango::Underline::Single);
 
         let cursor_line = Rc::new(Cell::new(0));
-        let numbers = relative_numbers(cursor_line.clone());
+        let counts_from_cursor = Rc::new(Cell::new(true));
+        let numbers = line_numbers(cursor_line.clone(), counts_from_cursor.clone());
         ViewExt::gutter(&view, gtk::TextWindowType::Left).insert(&numbers, 0);
 
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -123,6 +127,7 @@ impl EditorView {
                 editor: RefCell::new(Editor::new(text)),
                 ink: Cell::default(),
                 cursor_line,
+                counts_from_cursor,
                 path: path.into(),
                 coloured: RefCell::new(lines),
                 touched: Cell::new(None),
@@ -162,6 +167,18 @@ impl EditorView {
     }
 
     // ---- state ----
+
+    pub fn set_vim(&self, on: bool) {
+        let i = &self.inner;
+        i.editor.borrow_mut().set_vim(on);
+        i.counts_from_cursor.set(on);
+        i.numbers.queue_draw();
+        self.after_change();
+    }
+
+    pub fn has_vim(&self) -> bool {
+        self.inner.editor.borrow().vim()
+    }
 
     pub fn mode(&self) -> Mode {
         self.inner.editor.borrow().mode()
@@ -238,6 +255,7 @@ impl EditorView {
                 (i.on_request)(Request::Save { text, then_quit, force });
             }
             Effect::Quit => (i.on_request)(Request::Quit),
+            Effect::Leave => (i.on_request)(Request::Release),
             Effect::Open(path) => (i.on_request)(Request::Open(path)),
             Effect::Reload => (i.on_request)(Request::Reload),
             Effect::Scroll(scroll) => self.scroll(scroll),
@@ -464,8 +482,8 @@ impl EditorView {
     }
 }
 
-/// The cursor's own line number, and distances from it for the others.
-fn relative_numbers(cursor_line: Rc<Cell<usize>>) -> sourceview5::GutterRendererText {
+/// The cursor's own line number, and for vim's counts distances from it for the others.
+fn line_numbers(cursor_line: Rc<Cell<usize>>, counts_from_cursor: Rc<Cell<bool>>) -> sourceview5::GutterRendererText {
     let numbers = sourceview5::GutterRendererText::new();
     numbers.set_xalign(1.0);
     numbers.set_xpad(8);
@@ -475,7 +493,8 @@ fn relative_numbers(cursor_line: Rc<Cell<usize>>) -> sourceview5::GutterRenderer
         if line == cursor {
             numbers.set_markup(&format!("<b>{}</b>", line + 1));
         } else {
-            numbers.set_text(&line.abs_diff(cursor).to_string());
+            let shown = if counts_from_cursor.get() { line.abs_diff(cursor) } else { line + 1 };
+            numbers.set_text(&shown.to_string());
         }
     });
     numbers

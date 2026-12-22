@@ -6,6 +6,7 @@ pub mod editor;
 pub mod inbox;
 pub mod keymap;
 pub mod paths;
+pub mod settings;
 pub mod theme;
 #[cfg(feature = "terminal")]
 pub mod terminal;

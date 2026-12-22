@@ -406,3 +406,87 @@ fn random_keys_do_no_harm() {
         }
     }
 }
+
+#[track_caller]
+fn check_plain(before: &str, keys: &str, after: &str) {
+    let mut e = open(before);
+    e.set_vim(false);
+    press(&mut e, keys);
+    assert_eq!(shown(&e), after, "{before:?} {keys}");
+    assert_eq!(e.mode(), Mode::Insert);
+}
+
+#[test]
+fn without_vim_it_types_moves_and_selects() {
+    check_plain("|b", "ja ", "ja |b");
+    check_plain("one two|", "<Ctrl-Left>x", "one x|two");
+    check_plain("on|e", "<Shift-Left><Shift-Left>x", "x|e");
+    check_plain("one| two", "<Shift-Left><Left>x", "onx|e two");
+    check_plain("|one", "<Shift-End><Right>x", "onex|");
+    check_plain("abc|\nd\nefg", "<Down><Down>x", "abc\nd\nefgx|");
+    check_plain("a\n|b", "<Left>x", "ax|\nb");
+    check_plain("|one two", "<Ctrl-a><Backspace>", "|");
+    check_plain("one two|", "<Ctrl-Backspace>", "one |");
+    check_plain("|one two", "<Ctrl-Delete>", "|two");
+    check_plain("|a\nb\nc", "<Shift-Down><Shift-Down><Tab>", "  a\n  b|\nc");
+    check_plain("  a|b", "<Shift-Tab>", "a|b");
+    check_plain("if {|", "<Enter>x", "if {\n  x|");
+}
+
+#[test]
+fn without_vim_undo_goes_by_word() {
+    check_plain("|", "one two<Ctrl-z>", "one |");
+    check_plain("|", "one two<Ctrl-z><Ctrl-z><Ctrl-z>", "|");
+    check_plain("|", "one two<Ctrl-z><Ctrl-Z>", "one |two");
+    check_plain("ab|", "<Shift-Left>x<Ctrl-z>", "a|b");
+}
+
+#[test]
+fn without_vim_the_clipboard_saving_and_finding_have_ctrl_keys() {
+    let mut e = open("one |two");
+    e.set_vim(false);
+    assert_eq!(press(&mut e, "<Shift-End><Ctrl-c>"), [Effect::Copy("two".into())]);
+    assert_eq!(e.selections(), [4..7]);
+    e.insert_text("x\ny");
+    assert_eq!(shown(&e), "one x\ny|");
+    assert_eq!(press(&mut e, "<Ctrl-a><Ctrl-x>"), [Effect::Copy("one x\ny".into())]);
+    press(&mut e, "<Ctrl-z>");
+    assert_eq!(press(&mut e, "<Ctrl-s>"), [Effect::Save { then_quit: false, force: false }]);
+    e.mark_saved();
+    assert!(!e.is_modified());
+    press(&mut e, "<Ctrl-Home><Ctrl-f>x<Enter>");
+    assert_eq!(e.cursor(), 4);
+    assert_eq!(press(&mut e, "<Escape>"), [], "the matches go first");
+    assert_eq!(press(&mut e, "<Escape>"), [Effect::Leave]);
+    press(&mut e, "<Ctrl-f>");
+    e.insert_text("y\nz");
+    assert_eq!(e.prompt().unwrap().text, "y");
+}
+
+#[test]
+fn vim_goes_off_and_on_in_the_middle_of_anything() {
+    for keys in ["", "ix", "v", "d", "Vj", "/o", "<Ctrl-v>jIx"] {
+        let mut e = open("|one\ntwo");
+        press(&mut e, keys);
+        e.set_vim(false);
+        assert!(e.selections().is_empty() && e.prompt().is_none(), "{keys}");
+        press(&mut e, "z<Shift-Left>");
+        e.set_vim(true);
+        assert_eq!(e.mode(), Mode::Normal);
+        assert!(e.selections().is_empty(), "{keys}");
+        let typed = e.text();
+        press(&mut e, "u");
+        assert_ne!(e.text(), typed, "{keys}");
+    }
+}
+
+#[test]
+fn without_vim_a_reload_keeps_typing() {
+    let mut e = open("one\n|two");
+    e.set_vim(false);
+    press(&mut e, "x");
+    e.reload("zero\none\nxtwo");
+    assert_eq!((shown(&e).as_str(), e.mode(), e.is_modified()), ("zero\none\nx|two", Mode::Insert, false));
+    press(&mut e, "y<Ctrl-z>");
+    assert_eq!(e.text(), "zero\none\nxtwo");
+}

@@ -71,6 +71,8 @@ struct Loaded {
 /// What a tab needs of the panel it is in.
 pub enum TabEvent {
     Close,
+    /// Its editor gave the keyboard back.
+    Released,
     /// Another tab was opened from this one, to go to.
     Opened(String),
     /// Its title gained or lost the sign of unsaved changes.
@@ -104,6 +106,7 @@ struct Inner {
     editor: RefCell<Option<EditorView>>,
     /// Keys go to picode, though the tab is an editor.
     released: Cell<bool>,
+    has_vim: Cell<bool>,
     on_event: Box<dyn Fn(TabEvent)>,
     theme: RefCell<Option<Theme>>,
     /// Of what was last read; `base` is of the text being edited.
@@ -127,6 +130,7 @@ impl Viewer {
         session: &str,
         tab: &str,
         theme: Option<&Theme>,
+        has_vim: bool,
         on_event: impl Fn(TabEvent) + 'static,
     ) -> Viewer {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -177,6 +181,7 @@ impl Viewer {
             tab: tab.into(),
             editor: RefCell::default(),
             released: Cell::new(true),
+            has_vim: Cell::new(has_vim),
             on_event: Box::new(on_event),
             theme: RefCell::new(theme.cloned()),
             etag: RefCell::default(),
@@ -284,7 +289,8 @@ impl Viewer {
         let editor = match editor {
             None => self.new_editor(&text, lines),
             Some(editor) if editor.is_modified() && !i.discard.take() => {
-                editor.say("Changed on disk. :e! takes that, :w! keeps yours");
+                let (theirs, mine) = conflict_keys(editor.has_vim());
+                editor.say(&format!("Changed on disk. {theirs} takes that, {mine} keeps yours"));
                 editor
             }
             Some(editor) => {
@@ -312,6 +318,7 @@ impl Viewer {
                 Viewer { inner }.on_request(request);
             }
         });
+        editor.set_vim(i.has_vim.get());
         i.stack.add_named(&editor.widget(), Some("editor"));
         *i.base.borrow_mut() = i.etag.borrow().clone();
         *i.editor.borrow_mut() = Some(editor.clone());
@@ -323,6 +330,7 @@ impl Viewer {
         match request {
             Request::Save { text, then_quit, force } => self.save(text, then_quit, force),
             Request::Quit => (i.on_event)(TabEvent::Close),
+            Request::Release => (i.on_event)(TabEvent::Released),
             Request::ModifiedChanged => (i.on_event)(TabEvent::Relabel),
             Request::Open(path) => self.open_file(&path),
             Request::Reload => {
@@ -339,6 +347,7 @@ impl Viewer {
         let etag = if force { "*".to_string() } else { i.base.borrow().clone() };
         let body = serde_json::json!({ "text": text, "etag": etag }).to_string();
         let tx = i.tx.clone();
+        let (theirs, mine) = conflict_keys(i.has_vim.get());
         i.client.http(
             "POST",
             &format!("/panel/item?session={}&tab={}", enc(&i.session), enc(&i.tab)),
@@ -348,7 +357,7 @@ impl Viewer {
                 let saved = http_json(reply).and_then(|b| serde_json::from_slice::<Saved>(&b).map_err(|e| e.to_string()));
                 let _ = tx.send_blocking(match saved {
                     Ok(Saved { etag }) => Answer::Saved { version, etag, then_quit },
-                    Err(_) if conflict => Answer::NotSaved("Not saved: changed on disk. :e! or :w!".into()),
+                    Err(_) if conflict => Answer::NotSaved(format!("Not saved: changed on disk. {theirs} takes that, {mine} keeps yours")),
                     Err(e) => Answer::NotSaved(format!("Not saved: {e}")),
                 });
             }),
@@ -456,6 +465,11 @@ impl Viewer {
         *self.inner.theme.borrow_mut() = Some(theme.clone());
     }
 
+    pub fn set_vim(&self, on: bool) {
+        self.inner.has_vim.set(on);
+        self.with_editor(|e| e.set_vim(on));
+    }
+
     pub fn scroll(&self) -> SmoothScroll {
         let i = &self.inner;
         if self.shows("document") {
@@ -495,6 +509,11 @@ impl Viewer {
             i.root.clipboard().set_text(&text);
         }
     }
+}
+
+/// To take the file on disk, and to save over it.
+fn conflict_keys(has_vim: bool) -> (&'static str, &'static str) {
+    if has_vim { (":e!", ":w!") } else { ("Ctrl-r", "Ctrl-Shift-s") }
 }
 
 fn alt(name: &str) -> Key {
