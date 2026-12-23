@@ -136,19 +136,19 @@ struct BlockView: View {
         case .user:
             HStack {
                 Spacer(minLength: 40)
-                Text(block.text).font(Fonts.ui(13.5)).textSelection(.enabled)
+                Text(block.text).font(Fonts.ui(13.5)).selectableText()
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(p.raised, in: RoundedRectangle(cornerRadius: 10))
             }
         case .assistant:
             Text(MarkdownCache.inline(block.text)).font(Fonts.ui(13.5)).lineSpacing(5)
-                .tint(p.accent).textSelection(.enabled)
+                .tint(p.accent).selectableText()
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .code(let lang):
             VStack(alignment: .leading, spacing: 4) {
                 if let lang, !lang.isEmpty { Text(lang).font(Fonts.mono(10.5)).foregroundStyle(p.muted) }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    Text(block.text).font(Fonts.mono(12)).foregroundStyle(p.code).textSelection(.enabled)
+                    Text(block.text).font(Fonts.mono(12)).foregroundStyle(p.code).selectableText()
                 }
             }
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)

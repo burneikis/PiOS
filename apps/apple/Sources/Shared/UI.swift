@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Small drawing primitives; every colour is a theme token.
 struct StateDot: View {
@@ -100,6 +103,17 @@ func modeName(_ m: SessionMode) -> String {
 func base(_ path: String) -> String { (path as NSString).lastPathComponent }
 
 extension View {
+    /// Selectable, with the I-beam over it on the Mac, where SwiftUI leaves the arrow.
+    func selectableText() -> some View {
+        #if os(macOS)
+        textSelection(.enabled).onHover { inside in
+            if inside { NSCursor.iBeam.push() } else { NSCursor.pop() }
+        }
+        #else
+        textSelection(.enabled)
+        #endif
+    }
+
     func card(_ p: PicodeColors, selected: Bool = false) -> some View {
         self.background(p.surface, in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? p.accent : p.line2, lineWidth: selected ? 1.5 : 1))

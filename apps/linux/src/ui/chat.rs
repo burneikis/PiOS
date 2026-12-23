@@ -338,6 +338,19 @@ fn keep_counting(label: &gtk::Label, time: ToolTime) {
 }
 
 /// A block of a document outside the chat: nothing is folded.
+/// The I-beam only where a drag selects: labels the selection skips get the arrow.
+fn arrow_where_not_text(w: &gtk::Widget) {
+    if w.has_css_class(NOT_TEXT) {
+        w.set_cursor_from_name(Some("default"));
+        return;
+    }
+    let mut child = w.first_child();
+    while let Some(c) = child {
+        arrow_where_not_text(&c);
+        child = c.next_sibling();
+    }
+}
+
 pub fn document_row(b: &Block, images: &Images) -> gtk::Widget {
     build(b, true, images)
 }
@@ -462,6 +475,7 @@ impl Transcript {
                         } else {
                             holder.remove_css_class("expandable");
                             holder.set_cursor_from_name(Some("text"));
+                            arrow_where_not_text(holder.upcast_ref());
                         }
                         if let Some(s) = selection.get().filter(|s| !s.is_empty()) {
                             s.paint();
