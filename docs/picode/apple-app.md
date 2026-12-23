@@ -29,7 +29,7 @@ Screens match the Linux app (docs/picode/linux-app.md):
 - **Hosts**: "This machine" over `~/.picode/run/picode.sock` on macOS (not listed on iOS), Direct hosts
   over WebSocket from `hosts.toml`, relay hosts show "relay: use the web app for now".
 - **Inbox** grouped by state (needs you, done unread, running, idle) with state dots and rings, mode
-  badges, the agents badge and indented agents (`a` lists them), relative time. No cursor on the Mac:
+  badges, the agents line under a parent and indented agents (`a` lists them), relative time. No cursor on the Mac:
   `J K` and `]` `[` open sessions, `r` `x` `u` act on the open one, and up to nine rows show the number
   that opens them (`Space 1`-`9`, `Ctrl-1`-`9`), from the core's `SessionNumbers`.
 - **Chat** of picode blocks: user bubbles, assistant paragraphs as `AttributedString` (inline

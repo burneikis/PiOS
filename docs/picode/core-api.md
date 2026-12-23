@@ -125,7 +125,7 @@ and applies the file as if it had been edited by hand.
   when `show_archived`. A session's agents (`parentId`) are left out until
   `toggle_agents(id)` lists them under it (`is_expanded`, `is_nested`,
   `agents(id)`); one that needs you is always a row of its own.
-  `agents_label(id)` is the parent's badge, "▸ 2 agents · 1 asking", counting
+  `agents_label(id)` is the line under the parent's row, "▸ 2 agents · 1 asking", counting
   asking, done and running agents. Clients toggle
   through `Client::toggle_agents`, which outlives the copies `inbox()` gives.
 - `groups() -> Vec<Group { state, label, rows }>` with labels "Needs you",

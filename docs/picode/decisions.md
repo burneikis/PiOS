@@ -68,7 +68,7 @@ each names where it lives.
 - **Interrupting a parent that waits on an agent stops the agent too.** One started with `wait: false` keeps going; the parent only learns its answer by asking.
 - **A subagent's failure isn't "needs you", and its settling sends no push**: both go to the parent. A question or dialog still does both, and puts the agent at the top of the inbox instead of under its parent.
 - **`o` in the inbox** lists a session's agents under it, or folds them. Resolving or archiving a session does the same to its agents.
-- **A session's agents badge says what they are doing**, as in "▸ 3 agents · 1 asking · 1 running": asking, done (unread) and running are counted, resolved ones only in the total. Folded agents would otherwise show nothing. picode-core writes it, so the apps agree.
+- **A session's agents line says what they are doing**, as in "▸ 3 agents · 1 asking · 1 running": asking, done (unread) and running are counted, resolved ones only in the total. Folded agents would otherwise show nothing. It is a third line under the parent's row, not a badge, because a badge that long pushed the folder and last line out of the sidebar (Alex picked it from three layouts, Dec 23). picode-core writes it, so the apps agree.
 - **Several tabs of a kind.** Git, terminal and browser stay one each; everything shown through `panel` is a tab of its own, known by id. A file shown twice goes back to its tab. `kind` is told from the path when left out.
 - **A tab an agent opens comes forward only while the keyboard is elsewhere.** With the panel in use it waits in the tab bar.
 - **Open tabs follow their file** by asking every two seconds while visible, with an etag so that an unchanged one costs a `stat`. A diff against HEAD runs git each time.

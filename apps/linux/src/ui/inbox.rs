@@ -286,9 +286,6 @@ impl InboxView {
         if r.mode != SessionMode::Full {
             sub.append(&label(mode_name(&r.mode), &["badge"]));
         }
-        if let Some(agents) = model.agents_label(&r.id) {
-            sub.append(&label(&agents, &["badge"]));
-        }
         if model.has_terminal(&r.id) {
             let live = label(">_", &["badge"]);
             live.set_tooltip_text(Some("Its terminal is running"));
@@ -304,6 +301,13 @@ impl InboxView {
         sub.append(&last);
         text.append(&top);
         text.append(&sub);
+        // A line of its own: as a badge it pushed the folder and last line out.
+        if let Some(agents) = model.agents_label(&r.id) {
+            let l = label(&agents, &["row-sub"]);
+            l.set_halign(gtk::Align::Start);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            text.append(&l);
+        }
         row.append(&d);
         row.append(&text);
         let click = gtk::GestureClick::new();
