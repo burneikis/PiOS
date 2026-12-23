@@ -42,7 +42,7 @@ Screens match the Linux app (docs/picode/linux-app.md):
 - **Panel**: terminal (core grid), git tab (lazygit keys `1-5 j k Enter Space a c p P d ]g [g gm`
   over `/git/*`), browser tab (WKWebView, address bar, back, reload, inspector toggle; loads only
   when the host is local, loopback Direct hosts count). Layout persists via `set_panel_layout`.
-- **Which-key** popup 300 ms after a pending prefix, **keys sheet** on `?`, status bar with mode badge
+- **Which-key** popup 300 ms after a pending prefix, **keys sheet** on the second `?` (the first shows hints) or `Space ?`, status bar with mode badge
   (NORMAL INSERT ASK SPACE TERM VI KEYS), pane, hints, queued count, "N blocks in X ms", host summary.
 - **Themes**: `PicodeColors` is an environment value built from the core's theme tokens; config
   changes (watcher, and a re-read whenever the app becomes active) swap it live, terminal included.

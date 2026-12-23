@@ -49,6 +49,26 @@ sandbox daemon with the stub pi (`pnpm picode:sandbox`); "real pi" means
 - **An evening on real pi**: only the harness test ran real pi; the UI was
   always on the stub, as the repo rules require.
 
+## Built since the twelve checks
+
+None of these were in the M1 contract. Tests cover the daemon and core side;
+the Linux UI ran only on the stub, and nothing here has new screenshots.
+
+| What | Linux | Apple | Evidence |
+|---|---|---|---|
+| Editor: file tabs with vim keys, `Space e` finds a file, `:w` refuses an unseen change | yes | no (says it can't show the tab) | `picode-core/src/editor/tests.rs` (checked against nvim), `packages/server/test/panels.test.ts` |
+| Panel tool: agents show markdown, files, diffs, images and pages; `o` opens a tool call there | yes | no | `panels.test.ts`, harness test, fixture replay |
+| Agent tool: a Full session starts, steers and reads others, listed under it | yes | `o` folds them | `packages/server/test/agents.test.ts`, harness test |
+| Triggers: `picode-daemon trigger` starts and follows up sessions | in the daemon; listed like any session | same | `packages/server/test/triggers.test.ts`; `daemon.md` |
+| Done until resolved: `r` resolves, `x` archives | yes | `x` too | `picode.test.ts`, `picode-units.test.ts` |
+| Git tab is lazygit in a terminal; terminals pass the mouse on | yes | no (the old git view) | `picode-core/tests/terminal.rs` |
+| New session is an empty page: just type | yes | yes | not screenshotted |
+| Drafts: unsent prompts kept across restarts (`client/drafts.json`) | yes | in memory only | none automated |
+| Settings screen (`Space ,`): theme, vim in the app, vim in the editor, Enter mid-run | yes | no | `picode-core/src/settings.rs` tests |
+| Tool timer: how long a call has run | yes | yes | fake pi in `packages/pi-host/test` |
+| `?` shows the hints, a second `?` all keys, `?` there hides both | yes | yes | keymap tests; GUI not run |
+| I-beam only over text a drag selects | yes | chat text | not run: cursors don't show in screenshots |
+
 ## After M1
 
 | Milestone | State | Spec |

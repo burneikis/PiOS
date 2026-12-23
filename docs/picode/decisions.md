@@ -95,7 +95,7 @@ each names where it lives.
 - **One outline at a time**: the pane, or the composer or ask card while one types in it.
 - **The composer's locked pills** (folder, mode) show only while it has the keyboard, after the others so that those stay put. The chat's header says the same all the time.
 - **Inbox sections fold** with `z` or a click on the heading, kept per client in `client/folds.json`; Resolved starts folded. The cursor stops on a folded heading, where Enter opens it, and J/K and `]`/`[` pass over what is folded. Only Plain and Bare get a mode badge, as Full is the default.
-- **Key hints are off until `?`**, which turns them on or off everywhere at once, until picode closes. The full list moved to `Space ?`. Keys that are the choice itself (an ask's 1-9, a confirm's y and n) always show.
+- **Key hints are off until `?`**, which turns them on everywhere at once, until picode closes. A second `?` opens the full list (also `Space ?`); `?` there closes it and hides the hints again, Esc closes it and keeps them. Keys that are the choice itself (an ask's 1-9, a confirm's y and n) always show.
 - **A file tab is always the editor**, in Normal mode, so there is no separate viewer to leave. Markdown opens rendered; `e` there opens its source.
 - **Saving never overwrites what the editor hasn't seen.** A file the agent changed reloads by itself while there are no unsaved changes, and otherwise waits for `:e!` or `:w!`.
 

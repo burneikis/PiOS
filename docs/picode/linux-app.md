@@ -15,7 +15,7 @@ Match the rendered mockups in `docs/picode/mockups/` (`hosts.png`,
 `whichkey.png`, `nord.png`, `tokyo.png`). The mockups' top bar is gone; left inbox column ~296 px, headed by the host's
 name, which leads to the host list; chat in the middle; panel on the right (~580 px, resizable with a
 GtkPaned; `client/widths.json` keeps dragged widths, `client/folds.json` the folded inbox sections, `client/drafts.json` unsent prompts); status bar 26 px at the bottom with a mode badge (NORMAL / INSERT /
-ASK / SPACE / VI), the focused pane ("panel · git"), key hints (none until `?` turns them on), and on the
+ASK / SPACE / VI), the focused pane ("panel · git"), key hints (none until `?` turns them on; a second `?` opens all keys), and on the
 right "N running · N need you" (or "<host> offline") and the Claude plan. Fonts: Inter (UI, 13 px) and
 JetBrains Mono (code, 12-12.5 px) when installed, else the system sans/mono.
 Colours only through the theme's named colours (`@bg`, `@surface`, `@line`,
