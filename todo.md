@@ -12,6 +12,8 @@
    - then match `gsettings get org.gnome.desktop.interface cursor-size` / `cursor-theme` with sway's `seat * xcursor_theme`
  - can we add support for the typing/selecting cursor for when hovering text etc?
  - showing keybinds and hiding keybinds is on ? but this means we can't show the full keybind menu, as pressing ? again just hides binds
+ - another full keybinds reset/audit/simplification. Start without vim mode stuff for the picode app, keep vim in editor/lazygit
+ - vim settings toggle should allow app vim mode, and text editor vim mode seperately
 
 ## M1 checks still open (spec: all 12 on both apps)
  - run the macOS app: it only compiles so far; socket path, key monitor and window behaviour untested
