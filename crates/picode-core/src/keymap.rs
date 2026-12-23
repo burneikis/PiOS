@@ -100,13 +100,21 @@ impl Key {
         if self.alt {
             s.push_str("Alt-");
         }
-        if self.shift {
+        // A chord on a capital reads as it is pressed: Ctrl-Shift-n, not Ctrl-N.
+        let caps = (self.ctrl || self.alt || self.super_)
+            && self.name.chars().count() == 1
+            && self.name.chars().all(|c| c.is_uppercase());
+        if self.shift || caps {
             s.push_str("Shift-");
         }
         if self.super_ {
             s.push_str("Super-");
         }
-        s.push_str(&self.name);
+        if caps {
+            s.push_str(&self.name.to_lowercase());
+        } else {
+            s.push_str(&self.name);
+        }
         s
     }
 }
@@ -122,38 +130,42 @@ pub fn seq_label(seq: &[Key]) -> String {
 }
 
 pub const ACTIONS: &[(&str, &str)] = &[
-    ("focus.left", "focus left"),
-    ("focus.down", "focus down"),
-    ("focus.up", "focus up"),
-    ("focus.right", "focus right"),
+    ("side.toggle", "switch between chat and panel"),
+    ("type", "start typing here"),
+    ("keys.release", "stop typing"),
     ("session.next", "next session"),
     ("session.prev", "previous session"),
+    ("session.pick_1", "session 1"),
+    ("session.pick_2", "session 2"),
+    ("session.pick_3", "session 3"),
+    ("session.pick_4", "session 4"),
+    ("session.pick_5", "session 5"),
+    ("session.pick_6", "session 6"),
+    ("session.pick_7", "session 7"),
+    ("session.pick_8", "session 8"),
+    ("session.pick_9", "session 9"),
     ("tab.prev", "previous tab"),
     ("tab.next", "next tab"),
     ("session.new", "new session"),
     ("new.folder", "folder"),
     ("new.branch", "branch"),
     ("new.mode", "mode"),
-    ("session.mode", "change mode"),
     ("hosts.show", "host list"),
-    ("panel.git", "git panel"),
-    ("panel.terminal", "terminal panel"),
-    ("panel.browser", "browser panel"),
+    ("panel.git", "git tab"),
+    ("panel.terminal", "terminal tab"),
+    ("panel.browser", "browser tab"),
     ("panel.files", "open a file"),
     ("panel.close_tab", "close tab"),
     ("panel.maximize", "maximize panel"),
     ("pane.wider", "widen pane"),
     ("pane.narrower", "narrow pane"),
     ("pane.reset", "default pane widths"),
-    ("view.close", "close view"),
-    ("keys.show", "all keys"),
     ("settings.show", "settings"),
     ("settings.next", "next choice"),
     ("settings.prev", "previous choice"),
     ("settings.close", "close"),
-    ("hints.toggle", "show or hide key hints"),
     ("keys.cycle", "key hints, then all keys"),
-    ("view.back", "back"),
+    ("view.back", "leave"),
     ("list.down", "down"),
     ("list.up", "up"),
     ("list.top", "top"),
@@ -170,7 +182,6 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("hosts.pick_7", "host 7"),
     ("hosts.pick_8", "host 8"),
     ("hosts.pick_9", "host 9"),
-    ("inbox.open", "open session"),
     ("inbox.next_needs_you", "next needing you"),
     ("inbox.prev_needs_you", "previous needing you"),
     ("inbox.toggle_agents", "show or hide agents"),
@@ -178,7 +189,6 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("session.resolve", "resolve"),
     ("session.archive", "archive (hide)"),
     ("session.mark_unread", "mark unread"),
-    ("composer.focus", "write a prompt"),
     ("text.delete_word", "delete the word before"),
     ("composer.send", "send"),
     ("composer.send_other", "send the other way while a run is on"),
@@ -191,22 +201,15 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("confirm.yes", "yes"),
     ("confirm.no", "no"),
     ("help.close", "close"),
-    ("chat.abort", "abort run"),
+    ("chat.abort", "clear selection, or abort run"),
     ("queue.edit", "edit waiting prompts"),
     ("chat.copy", "copy selected text"),
     ("chat.expand", "expand or fold a tool call"),
     ("chat.open_in_panel", "open tool output in panel"),
     ("view.copy", "copy selection, or all"),
     ("view.edit", "edit the file"),
-    ("editor.focus", "type in the editor"),
-    ("editor.line_down", "move line down"),
-    ("editor.line_up", "move line up"),
     ("view.next_hunk", "next change"),
     ("view.prev_hunk", "previous change"),
-    ("mode.normal", "normal mode"),
-    ("mode.full", "full mode"),
-    ("mode.plain", "plain mode"),
-    ("mode.bare", "bare mode"),
     ("ask.yes", "yes"),
     ("ask.no", "no"),
     ("ask.pick_1", "option 1"),
@@ -218,90 +221,64 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("ask.pick_7", "option 7"),
     ("ask.pick_8", "option 8"),
     ("ask.pick_9", "option 9"),
-    ("ask.type", "type an answer"),
     ("ask.later", "answer later"),
     ("ask.submit", "send the picked options"),
-    ("ask.send", "send the answer"),
-    ("ask.send_line", "send a one-line answer"),
-    ("panel.tab_1", "tab 1"),
-    ("panel.tab_2", "tab 2"),
-    ("panel.tab_3", "tab 3"),
-    ("panel.tab_4", "tab 4"),
-    ("panel.tab_5", "tab 5"),
-    ("panel.tab_6", "tab 6"),
-    ("panel.tab_7", "tab 7"),
-    ("panel.tab_8", "tab 8"),
-    ("panel.tab_9", "tab 9"),
-    ("git.status", "status"),
-    ("git.files", "files"),
-    ("git.branches", "branches"),
-    ("git.commits", "commits"),
-    ("git.stash", "stash"),
-    ("git.open", "open"),
-    ("git.stage", "stage or unstage"),
-    ("git.stage_all", "stage all"),
-    ("git.commit", "commit"),
-    ("git.commit_send", "commit with this message"),
-    ("git.commit_cancel", "cancel the commit"),
-    ("git.leave_diff", "back to the list"),
-    ("git.pull", "pull"),
-    ("git.push", "push"),
-    ("git.discard", "discard"),
-    ("git.next_hunk", "next hunk"),
-    ("git.prev_hunk", "previous hunk"),
-    ("git.merge_base", "diff against merge base"),
-    ("keys.release", "hand keys back"),
     ("terminal.vi_toggle", "terminal vi mode"),
-    ("terminal.focus", "focus terminal"),
-    ("browser.focus", "focus page"),
     ("browser.address", "address bar"),
     ("browser.reload", "reload"),
     ("browser.back", "back in history"),
 ];
 
-/// Actions that still work while a widget owns the keyboard (Insert, terminal, webview).
-const ESCAPE_ACTIONS: &[&str] = &[
-    "focus.left", "focus.down", "focus.up", "focus.right", "mode.normal", "keys.release",
-    "queue.edit",
+/// Actions and contexts of the keymap before the Dec 23 reset, with what took
+/// their place, so an old `keymap.toml` says what to change instead of "unknown".
+const RENAMED_ACTIONS: &[(&str, &str)] = &[
+    ("focus.left", "side.toggle"),
+    ("focus.right", "side.toggle"),
+    ("focus.up", "type"),
+    ("focus.down", "type"),
+    ("composer.focus", "type"),
+    ("terminal.focus", "type"),
+    ("editor.focus", "type"),
+    ("browser.focus", "type"),
+    ("ask.type", "type"),
+    ("ask.send", "composer.send"),
+    ("ask.send_line", "composer.send"),
+    ("mode.normal", "keys.release"),
+    ("view.close", "view.back"),
+    ("keys.show", "keys.cycle"),
+    ("hints.toggle", "keys.cycle"),
+    ("inbox.open", "session.next"),
+    ("session.mode", "new.mode"),
+    ("mode.full", "new.mode"),
+    ("mode.plain", "new.mode"),
+    ("mode.bare", "new.mode"),
 ];
 
-/// Actions that work there too, but only on a chord: their plain keys are text.
-const CHORD_ESCAPE_ACTIONS: &[&str] =
-    &["session.next", "session.prev", "session.new", "panel.git", "tab.next", "tab.prev", "editor.line_down", "editor.line_up", "terminal.vi_toggle"];
+const RENAMED_CONTEXTS: &[(&str, &str)] = &[
+    ("inbox", "chat"),
+    ("composer", "text"),
+    ("ask.multi", "ask"),
+    ("ask.input", "text"),
+    ("new.composer", "new.text"),
+    ("panel.lazygit", "panel.terminal"),
+    // Escape leaves a shell with two quick presses now, whatever its mode.
+    ("panel.terminal.idle", ""),
+    ("panel.editor", "panel.view"),
+    // The git tab is lazygit everywhere it has keys; lazygit keeps its own.
+    ("panel.git", ""),
+    ("panel.git.diff", ""),
+    ("panel.git.commit", ""),
+];
 
-fn reaches_past_typing((seq, action): &Bind) -> bool {
-    let is_chord = seq.first().is_some_and(|k| k.ctrl || k.alt || k.super_);
-    ESCAPE_ACTIONS.contains(&action.as_str()) || (is_chord && CHORD_ESCAPE_ACTIONS.contains(&action.as_str()))
+fn is_chord(k: &Key) -> bool {
+    k.ctrl || k.alt || k.super_
 }
 
-/// Ctrl-w deletes a word where one types, so it works in a modal pane's Normal
-/// mode but not past typing.
-fn closes_by_chord((seq, action): &Bind) -> bool {
-    action == "panel.close_tab" && seq[0].ctrl
-}
-
-/// The global focus moves give way to what the same keys do where one types:
-/// Ctrl-Left and Ctrl-Right go by word, and a shell has its own Ctrl-h
-/// (backspace), Ctrl-l (clear) and friends. A bind in a more specific context doesn't.
-fn is_for_typing(ctx: Context, (seq, action): &Bind, focus: &Focus) -> bool {
-    let k = &seq[0];
-    let is_shell = |c: &Context| matches!(c, Context::PanelTerminal | Context::PanelLazygit);
-    let in_shell = focus.mode == Mode::Passthrough && focus.contexts.iter().any(is_shell);
-    let is_arrow = matches!(k.name.as_str(), "Left" | "Right" | "Up" | "Down");
-    ctx == Context::Global
-        && action.starts_with("focus.")
-        && k.ctrl
-        && !(k.alt || k.super_ || k.shift)
-        && (matches!(k.name.as_str(), "Left" | "Right") || (in_shell && (is_arrow || k.name.chars().count() == 1)))
-}
-
-fn is_usable(ctx: Context, bind: &Bind, focus: &Focus) -> bool {
+/// Moving: every bind. Typing: the text box's own binds, and global chords.
+fn is_usable(ctx: Context, (seq, _): &Bind, focus: &Focus) -> bool {
     match focus.mode {
         Mode::Normal => true,
-        Mode::Modal => bind.0[0] == Key::plain("Space") || reaches_past_typing(bind) || closes_by_chord(bind),
-        Mode::Insert | Mode::Passthrough => {
-            ctx.is_text_field() || (reaches_past_typing(bind) && !is_for_typing(ctx, bind, focus))
-        }
+        Mode::Typing => ctx.is_text_field() || (ctx == Context::Global && is_chord(&seq[0])),
     }
 }
 
@@ -313,95 +290,69 @@ pub fn action_description(id: &str) -> Option<&'static str> {
 pub enum Context {
     Global,
     Hosts,
-    Inbox,
+    /// The chat side: transcript, prompt (while moving) and the inbox.
     Chat,
-    Composer,
-    New,
-    /// The prompt of a new session, on top of `Composer`.
-    NewComposer,
+    /// An ask on the chat side, on top of `Chat`.
     Ask,
-    /// An ask with several options to pick, on top of `Ask`.
-    AskMulti,
-    AskInput,
+    New,
+    /// Any text box picode draws.
+    Text,
+    /// The prompt of a new session, on top of `Text`.
+    NewText,
     /// A list to choose from, driven from a text field.
     Picker,
     Confirm,
     Help,
     Settings,
+    /// The panel side, under its tab's own context.
     Panel,
-    PanelGit,
-    PanelGitDiff,
-    PanelGitCommit,
-    PanelLazygit,
     PanelTerminal,
-    /// On top of `PanelTerminal` while its shell has no use for Escape.
-    PanelTerminalIdle,
     PanelBrowser,
     PanelView,
-    PanelEditor,
 }
 
 impl Context {
-    pub const ALL: [Context; 24] = [
+    pub const ALL: [Context; 15] = [
         Context::Global,
         Context::Hosts,
-        Context::Inbox,
         Context::Chat,
-        Context::Composer,
-        Context::New,
-        Context::NewComposer,
         Context::Ask,
-        Context::AskMulti,
-        Context::AskInput,
+        Context::New,
+        Context::Text,
+        Context::NewText,
         Context::Picker,
         Context::Confirm,
         Context::Help,
         Context::Settings,
         Context::Panel,
-        Context::PanelGit,
-        Context::PanelGitDiff,
-        Context::PanelGitCommit,
-        Context::PanelLazygit,
         Context::PanelTerminal,
-        Context::PanelTerminalIdle,
         Context::PanelBrowser,
         Context::PanelView,
-        Context::PanelEditor,
     ];
 
     pub fn name(self) -> &'static str {
         match self {
             Context::Global => "global",
             Context::Hosts => "hosts",
-            Context::Inbox => "inbox",
             Context::Chat => "chat",
-            Context::Composer => "composer",
-            Context::New => "new",
-            Context::NewComposer => "new.composer",
             Context::Ask => "ask",
-            Context::AskMulti => "ask.multi",
-            Context::AskInput => "ask.input",
+            Context::New => "new",
+            Context::Text => "text",
+            Context::NewText => "new.text",
             Context::Picker => "picker",
             Context::Confirm => "confirm",
             Context::Help => "help",
             Context::Settings => "settings",
             Context::Panel => "panel",
-            Context::PanelGit => "panel.git",
-            Context::PanelGitDiff => "panel.git.diff",
-            Context::PanelGitCommit => "panel.git.commit",
-            Context::PanelLazygit => "panel.lazygit",
             Context::PanelTerminal => "panel.terminal",
-            Context::PanelTerminalIdle => "panel.terminal.idle",
             Context::PanelBrowser => "panel.browser",
             Context::PanelView => "panel.view",
-            Context::PanelEditor => "panel.editor",
         }
     }
 
     /// Its binds are meant for typing, so they all work there.
     fn is_text_field(self) -> bool {
-        use Context::*;
-        matches!(self, Composer | NewComposer | AskInput | Picker | PanelGitCommit)
+        matches!(self, Context::Text | Context::NewText | Context::Picker)
     }
 
     pub fn from_name(s: &str) -> Option<Context> {
@@ -411,13 +362,11 @@ impl Context {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
+    /// Moving: nothing has the keyboard but picode.
     Normal,
-    Insert,
-    /// A terminal or webview owns the keyboard.
-    Passthrough,
-    /// The pane has a Normal mode of its own: it gives up only the leader and
-    /// what works from anywhere.
-    Modal,
+    /// A text box, the prompt, the terminal, lazygit, a page or the file editor
+    /// has the keyboard: only global chords and the field's own binds are picode's.
+    Typing,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -484,7 +433,12 @@ impl Keymap {
                 }
                 toml::Value::String(action) if !prefix.is_empty() => {
                     let Some(ctx) = Context::from_name(prefix) else {
-                        w.push(Warning { message: format!("{src}: unknown context [{prefix}]") });
+                        let message = match RENAMED_CONTEXTS.iter().find(|(old, _)| *old == prefix) {
+                            Some((_, "")) => format!("{src}: [{prefix}] is gone"),
+                            Some((_, new)) => format!("{src}: [{prefix}] is now [{new}]"),
+                            None => format!("{src}: unknown context [{prefix}]"),
+                        };
+                        w.push(Warning { message });
                         continue;
                     };
                     let seq = match Key::parse_seq(k) {
@@ -497,7 +451,11 @@ impl Keymap {
                     if action == "none" {
                         self.unbind(ctx, &seq);
                     } else if action_description(action).is_none() {
-                        w.push(Warning { message: format!("{src}: [{prefix}] {k:?}: unknown action {action:?}") });
+                        let message = match RENAMED_ACTIONS.iter().find(|(old, _)| *old == action.as_str()) {
+                            Some((_, new)) => format!("{src}: [{prefix}] {k:?}: {action:?} is now {new:?}"),
+                            None => format!("{src}: [{prefix}] {k:?}: unknown action {action:?}"),
+                        };
+                        w.push(Warning { message });
                     } else {
                         self.bind(ctx, seq, action.clone());
                     }
@@ -576,7 +534,10 @@ fn short_label(seqs: &[&[Key]]) -> String {
         // Letters typed one after the other are written as one: `gg`, `]g`.
         let is_word = seq.iter().all(|k| !is_chord(k) && k.name.chars().count() == 1);
         out.push(match (shared, is_word) {
-            (true, _) => seq[0].name.clone(),
+            (true, _) => match seq[0].label().rsplit_once('-') {
+                Some((_, n)) if !n.is_empty() => n.to_string(),
+                _ => seq[0].name.clone(),
+            },
             (_, true) => seq.iter().map(|k| k.name.as_str()).collect(),
             _ => seq_label(seq),
         });
@@ -758,52 +719,57 @@ mod tests {
             assert!(seen.insert(*a), "dup {a}");
             assert!(!d.is_empty());
         }
-        for e in ESCAPE_ACTIONS.iter().chain(CHORD_ESCAPE_ACTIONS) {
-            assert!(seen.contains(e));
+        for (old, new) in RENAMED_ACTIONS {
+            assert!(!seen.contains(old), "{old} is still an action");
+            assert!(seen.contains(new), "{old} points at no action {new}");
+        }
+        for (old, new) in RENAMED_CONTEXTS {
+            assert!(Context::from_name(old).is_none(), "{old} is still a context");
+            assert!(new.is_empty() || Context::from_name(new).is_some(), "{new}");
         }
     }
 
     #[test]
     fn context_precedence() {
         let mut ks = state();
-        let inbox = focus(&[Context::Inbox, Context::Global], Mode::Normal);
-        assert_eq!(ks.feed(k("j"), &inbox), act("list.down"));
-        assert_eq!(ks.feed(k("]"), &inbox), act("inbox.next_needs_you"));
         let chat = focus(&[Context::Chat, Context::Global], Mode::Normal);
+        assert_eq!(ks.feed(k("j"), &chat), act("list.down"));
+        assert_eq!(ks.feed(k("]"), &chat), act("inbox.next_needs_you"));
         assert_eq!(ks.feed(k("r"), &chat), act("session.resolve"));
+        assert_eq!(ks.feed(k("x"), &chat), act("session.archive"));
         assert_eq!(ks.feed(k("Escape"), &chat), act("chat.abort"));
         assert_eq!(ks.feed(k("J"), &chat), act("session.next"));
-        // Pane Space beats the global leader.
-        let git = focus(&[Context::PanelGit, Context::Panel, Context::Global], Mode::Normal);
-        assert_eq!(ks.feed(k("Space"), &git), act("git.stage"));
-        assert_eq!(ks.feed(k("3"), &git), act("git.branches"));
+        let ask = focus(&[Context::Ask, Context::Chat, Context::Global], Mode::Normal);
+        assert_eq!(ks.feed(k("3"), &ask), act("ask.pick_3"));
+        assert_eq!(ks.feed(k("y"), &ask), act("ask.yes"));
+        assert_eq!(ks.feed(k("Escape"), &ask), act("ask.later"));
+        // The same key means the same thing on the panel side, for the thing there.
         let term = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
+        assert_eq!(ks.feed(k("x"), &term), act("panel.close_tab"));
+        assert_eq!(ks.feed(k("v"), &term), act("terminal.vi_toggle"));
         assert_eq!(ks.feed(k("3"), &term), Outcome::Unhandled);
-        assert!(matches!(ks.feed(k("Space"), &term), Outcome::Pending { .. }));
+        let view = focus(&[Context::PanelView, Context::Panel, Context::Global], Mode::Normal);
+        assert_eq!(ks.feed(k("]"), &view), act("view.next_hunk"));
     }
 
     #[test]
     fn pending_prefix_and_which_key() {
         let mut ks = state();
-        let f = focus(&[Context::Inbox, Context::Global], Mode::Normal);
+        let f = focus(&[Context::Chat, Context::Global], Mode::Normal);
         let Outcome::Pending { prefix, next } = ks.feed(k("Space"), &f) else { panic!() };
         assert_eq!(prefix, vec![k("Space")]);
         let got: Vec<_> = next.iter().map(|e| (e.key_label.as_str(), e.description.as_str())).collect();
-        assert_eq!(
-            got,
-            [
-                ("n", "new session"),
-                ("m", "change mode"),
-                ("h", "host list"),
-                ("g", "git panel"),
-                ("t", "terminal panel"),
-                ("b", "browser panel"),
-                ("e", "open a file"),
-                ("z", "maximize panel"),
-                (",", "settings"),
-                ("?", "all keys"),
-            ]
-        );
+        assert_eq!(&got[..8], [
+            ("n", "new session"),
+            ("g", "git tab"),
+            ("t", "terminal tab"),
+            ("b", "browser tab"),
+            ("e", "open a file"),
+            ("h", "host list"),
+            ("z", "maximize panel"),
+            (",", "settings"),
+        ]);
+        assert_eq!(got[8..].iter().map(|(k, _)| *k).collect::<String>(), "123456789");
         assert_eq!(next[0].action, "session.new");
         assert_eq!(ks.feed(k("n"), &f), act("session.new"));
         assert!(ks.pending().is_empty());
@@ -812,240 +778,160 @@ mod tests {
         assert_eq!(ks.feed(k("Escape"), &f), Outcome::Cancelled);
         assert!(ks.pending().is_empty());
         ks.feed(k("Space"), &f);
-        assert_eq!(ks.feed(k("x"), &f), Outcome::Unhandled);
+        assert_eq!(ks.feed(k("q"), &f), Outcome::Unhandled);
         assert!(ks.pending().is_empty());
         // Not replayed: the next key starts fresh.
         assert_eq!(ks.feed(k("j"), &f), act("list.down"));
+        ks.feed(k("Space"), &f);
+        assert_eq!(ks.feed(k("4"), &f), act("session.pick_4"));
     }
 
     #[test]
     fn multi_key_binds() {
         let mut ks = state();
-        let git = focus(&[Context::PanelGit, Context::Panel, Context::Global], Mode::Normal);
-        assert!(matches!(ks.feed(k("g"), &git), Outcome::Pending { .. }));
-        assert_eq!(ks.feed(k("g"), &git), act("list.top"));
-        ks.feed(k("g"), &git);
-        assert_eq!(ks.feed(k("m"), &git), act("git.merge_base"));
-        assert!(matches!(ks.feed(k("]"), &git), Outcome::Pending { .. }));
-        assert_eq!(ks.feed(k("g"), &git), act("git.next_hunk"));
-        ks.feed(k("["), &git);
-        assert_eq!(ks.feed(k("g"), &git), act("git.prev_hunk"));
-        assert_eq!(ks.feed(k("G"), &git), act("list.bottom"));
+        let view = focus(&[Context::PanelView, Context::Panel, Context::Global], Mode::Normal);
+        assert!(matches!(ks.feed(k("g"), &view), Outcome::Pending { .. }));
+        assert_eq!(ks.feed(k("g"), &view), act("list.top"));
+        assert_eq!(ks.feed(k("G"), &view), act("list.bottom"));
     }
 
     #[test]
     fn full_match_that_is_also_a_prefix_waits() {
         let mut km = Keymap::defaults();
-        km.bind(Context::Inbox, Key::parse_seq("g").unwrap(), "list.top".into());
+        km.bind(Context::Chat, Key::parse_seq("g").unwrap(), "list.top".into());
         let mut ks = KeyState::new(Arc::new(km));
-        let f = focus(&[Context::Inbox, Context::Global], Mode::Normal);
+        let f = focus(&[Context::Chat, Context::Global], Mode::Normal);
         assert!(matches!(ks.feed(k("g"), &f), Outcome::Pending { .. }));
         assert_eq!(ks.feed(k("g"), &f), act("list.top"));
         // The shorter bind is not fired by an unrelated next key.
         ks.feed(k("g"), &f);
-        assert_eq!(ks.feed(k("x"), &f), Outcome::Unhandled);
+        assert_eq!(ks.feed(k("q"), &f), Outcome::Unhandled);
+    }
+
+    /// Everything that types: the prompt, a text box, the terminal, lazygit, a page,
+    /// the file editor. Only the field's own binds and the global chords are picode's.
+    fn typing_focuses() -> Vec<Focus> {
+        vec![
+            focus(&[Context::Text, Context::Global], Mode::Typing),
+            focus(&[Context::NewText, Context::Text, Context::Global], Mode::Typing),
+            focus(&[Context::Picker, Context::Text, Context::Global], Mode::Typing),
+            focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Typing),
+            focus(&[Context::PanelBrowser, Context::Panel, Context::Global], Mode::Typing),
+            focus(&[Context::PanelView, Context::Panel, Context::Global], Mode::Typing),
+        ]
     }
 
     #[test]
-    fn insert_mode_only_escape_actions() {
+    fn global_chords_work_from_anywhere() {
         let mut ks = state();
-        let f = focus(&[Context::Composer, Context::Global], Mode::Insert);
-        assert_eq!(ks.feed(k("j"), &f), Outcome::Unhandled);
-        assert_eq!(ks.feed(k("J"), &f), Outcome::Unhandled);
-        assert_eq!(ks.feed(k("Space"), &f), Outcome::Unhandled);
-        assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
-        assert_eq!(ks.feed(k("Ctrl-l"), &f), act("focus.right"));
-        assert_eq!(ks.feed(k("Escape"), &f), act("mode.normal"));
-        // Normal mode composer context still has Escape too.
-        let n = focus(&[Context::Composer, Context::Global], Mode::Normal);
-        assert_eq!(ks.feed(k("Escape"), &n), act("mode.normal"));
-    }
-
-    #[test]
-    fn passthrough_terminal() {
-        let mut ks = state();
-        let f = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
-        for c in ["a", "j", "i", "1", "q", "Enter", "Escape"] {
-            assert_eq!(ks.feed(k(c), &f), Outcome::Unhandled, "{c}");
-        }
-        assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
-        assert_eq!(ks.feed(k("Ctrl-Shift-Space"), &f), act("terminal.vi_toggle"));
-        // The shell's own: backspace, newline, kill, clear.
-        for c in ["Ctrl-h", "Ctrl-j", "Ctrl-k", "Ctrl-l"] {
-            assert_eq!(ks.feed(k(c), &f), Outcome::Unhandled, "{c}");
-        }
-        // After release, `i` or Enter refocuses the terminal.
-        let n = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
-        assert_eq!(ks.feed(k("i"), &n), act("terminal.focus"));
-        assert_eq!(ks.feed(k("Enter"), &n), act("terminal.focus"));
-        assert_eq!(ks.feed(k("Ctrl-h"), &n), act("focus.left"));
-        let b = focus(&[Context::PanelBrowser, Context::Panel, Context::Global], Mode::Passthrough);
-        assert_eq!(ks.feed(k("Ctrl-\\"), &b), act("keys.release"));
-        assert_eq!(ks.feed(k("Ctrl-h"), &b), act("focus.left"));
-        assert_eq!(ks.feed(k("Ctrl-o"), &b), Outcome::Unhandled);
-    }
-
-    #[test]
-    fn lazygit_has_every_key_but_the_ways_out() {
-        let mut ks = state();
-        let f = focus(&[Context::PanelLazygit, Context::Panel, Context::Global], Mode::Passthrough);
-        for c in ["j", "x", "Space", "Enter", "Escape", "?", "1", "Ctrl-j", "Ctrl-k", "Ctrl-l", "Ctrl-w", "Ctrl-Left"] {
-            assert_eq!(ks.feed(k(c), &f), Outcome::Unhandled, "{c}");
-        }
-        assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
-        assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
-        assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
-    }
-
-    #[test]
-    fn tabs_and_sessions_switch_while_typing_on_chords_only() {
-        let mut ks = state();
-        for f in [
-            focus(&[Context::Composer, Context::Global], Mode::Insert),
-            focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough),
-            focus(&[Context::PanelBrowser, Context::Panel, Context::Global], Mode::Passthrough),
-        ] {
-            assert_eq!(ks.feed(k("Alt-h"), &f), act("tab.prev"));
-            assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
-            assert_eq!(ks.feed(k("Ctrl-Tab"), &f), act("tab.next"));
-            assert_eq!(ks.feed(k("Ctrl-Shift-Tab"), &f), act("tab.prev"));
-            assert_eq!(ks.feed(k("Alt-j"), &f), act("session.next"));
-            assert_eq!(ks.feed(k("Alt-k"), &f), act("session.prev"));
-            for plain in ["H", "L", "J", "K"] {
-                assert_eq!(ks.feed(k(plain), &f), Outcome::Unhandled, "{plain}");
+        let mut all = typing_focuses();
+        all.push(focus(&[Context::Chat, Context::Global], Mode::Normal));
+        all.push(focus(&[Context::Hosts, Context::Global], Mode::Normal));
+        all.push(focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal));
+        for f in &all {
+            for (keys, action) in [
+                ("Ctrl-Shift-n", "session.new"),
+                ("Ctrl-Shift-g", "panel.git"),
+                ("Ctrl-Shift-t", "panel.terminal"),
+                ("Ctrl-Shift-b", "panel.browser"),
+                ("Ctrl-Shift-e", "panel.files"),
+                ("Ctrl-Shift-h", "hosts.show"),
+                ("Ctrl-Shift-z", "panel.maximize"),
+                ("Ctrl-,", "settings.show"),
+                ("Ctrl-Shift-j", "session.next"),
+                ("Ctrl-Shift-k", "session.prev"),
+                ("Ctrl-Tab", "tab.next"),
+                ("Ctrl-Shift-Tab", "tab.prev"),
+                ("Ctrl-Shift-Space", "terminal.vi_toggle"),
+                ("Ctrl-7", "session.pick_7"),
+            ] {
+                assert_eq!(ks.feed(k(keys), f), act(action), "{keys} in {f:?}");
             }
         }
     }
 
     #[test]
-    fn ctrl_arrows_move_the_focus_except_by_word_while_typing() {
+    fn typing_gives_every_plain_key_to_the_field() {
         let mut ks = state();
-        let moves = [("Ctrl-Left", "focus.left"), ("Ctrl-Right", "focus.right"), ("Ctrl-Up", "focus.up"), ("Ctrl-Down", "focus.down")];
-        let chat = focus(&[Context::Chat, Context::Global], Mode::Normal);
-        let editor = focus(&[Context::PanelEditor, Context::Panel, Context::Global], Mode::Modal);
-        let composer = focus(&[Context::Composer, Context::Global], Mode::Insert);
-        let shell = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
-        for (key, action) in moves {
-            assert_eq!(ks.feed(k(key), &chat), act(action));
-            assert_eq!(ks.feed(k(key), &editor), act(action));
+        for f in typing_focuses() {
+            for key in ["Space", "j", "J", "H", "i", "x", "Tab", "?", ">", "1", "v", "Ctrl-d", "Ctrl-u", "Ctrl-c", "Ctrl-o"] {
+                let got = ks.feed(k(key), &f);
+                let own = f.contexts[0].is_text_field() && got != Outcome::Unhandled;
+                assert!(got == Outcome::Unhandled || own, "{key} in {f:?}: {got:?}");
+            }
+        }
+        // The shell keeps every Ctrl key picode doesn't name: Ctrl-h, Ctrl-l, Ctrl-w, Ctrl-d.
+        let shell = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Typing);
+        for key in ["Ctrl-h", "Ctrl-j", "Ctrl-k", "Ctrl-l", "Ctrl-w", "Ctrl-d", "Ctrl-r", "Escape", "Ctrl-\\", "Alt-h"] {
             assert_eq!(ks.feed(k(key), &shell), Outcome::Unhandled, "{key}");
         }
-        assert_eq!(ks.feed(k("Ctrl-Up"), &composer), act("focus.up"));
-        assert_eq!(ks.feed(k("Ctrl-Left"), &composer), Outcome::Unhandled);
-        assert_eq!(ks.feed(k("Ctrl-Right"), &composer), Outcome::Unhandled);
     }
 
     #[test]
-    fn ctrl_w_closes_a_tab_unless_typing_and_ctrl_shift_n_and_g_work_anywhere() {
+    fn a_text_box_has_its_own_keys() {
         let mut ks = state();
-        let new_here = Key::ctrl("N");
-        assert_eq!(k("Ctrl-Shift-n"), new_here, "as GDK reports it");
-        for (ctx, mode, closes) in [
-            (Context::Chat, Mode::Normal, true),
-            (Context::Inbox, Mode::Normal, true),
-            (Context::PanelGit, Mode::Normal, true),
-            (Context::PanelTerminal, Mode::Normal, true),
-            (Context::PanelEditor, Mode::Modal, true),
-            (Context::PanelEditor, Mode::Passthrough, false),
-            (Context::PanelTerminal, Mode::Passthrough, false),
-            (Context::PanelBrowser, Mode::Passthrough, false),
+        let text = focus(&[Context::Text, Context::Global], Mode::Typing);
+        assert_eq!(ks.feed(k("Enter"), &text), act("composer.send"));
+        assert_eq!(ks.feed(k("Shift-Enter"), &text), act("composer.newline"));
+        assert_eq!(ks.feed(k("Ctrl-Enter"), &text), act("composer.send_other"));
+        assert_eq!(ks.feed(k("Ctrl-w"), &text), act("text.delete_word"));
+        assert_eq!(ks.feed(k("Escape"), &text), act("keys.release"));
+        let new = focus(&[Context::NewText, Context::Text, Context::Global], Mode::Typing);
+        assert_eq!(ks.feed(k("Ctrl-o"), &new), act("new.folder"));
+        let picker = focus(&[Context::Picker, Context::Text, Context::Global], Mode::Typing);
+        assert_eq!(ks.feed(k("Escape"), &picker), act("picker.close"));
+        assert_eq!(ks.feed(k("Enter"), &picker), act("picker.pick"));
+        assert_eq!(ks.feed(k("Tab"), &picker), act("picker.accept"));
+    }
+
+    #[test]
+    fn moving_keys_are_the_same_on_every_side() {
+        let mut ks = state();
+        for f in [
+            focus(&[Context::Chat, Context::Global], Mode::Normal),
+            focus(&[Context::Ask, Context::Chat, Context::Global], Mode::Normal),
+            focus(&[Context::New, Context::Global], Mode::Normal),
+            focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal),
+            focus(&[Context::PanelBrowser, Context::Panel, Context::Global], Mode::Normal),
+            focus(&[Context::PanelView, Context::Panel, Context::Global], Mode::Normal),
         ] {
-            let f = focus(&[ctx, Context::Global], mode);
-            let expected = if closes { act("panel.close_tab") } else { Outcome::Unhandled };
-            assert_eq!(ks.feed(k("Ctrl-w"), &f), expected, "{ctx:?} {mode:?}");
-            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new"), "{ctx:?} {mode:?}");
-            assert_eq!(ks.feed(k("Ctrl-Shift-g"), &f), act("panel.git"), "{ctx:?} {mode:?}");
-        }
-        for ctx in [Context::Composer, Context::AskInput, Context::PanelGitCommit] {
-            let f = focus(&[ctx, Context::Global], Mode::Insert);
-            assert_eq!(ks.feed(k("Ctrl-w"), &f), act("text.delete_word"), "{ctx:?}");
-            assert_eq!(ks.feed(new_here.clone(), &f), act("session.new"), "{ctx:?}");
+            assert_eq!(ks.feed(k("Tab"), &f), act("side.toggle"), "{f:?}");
+            assert_eq!(ks.feed(k("i"), &f), act("type"), "{f:?}");
+            assert_eq!(ks.feed(k("L"), &f), act("tab.next"), "{f:?}");
+            assert_eq!(ks.feed(k("K"), &f), act("session.prev"), "{f:?}");
+            assert!(matches!(ks.feed(k("Space"), &f), Outcome::Pending { .. }), "{f:?}");
+            assert_eq!(ks.feed(k("t"), &f), act("panel.terminal"), "{f:?}");
         }
     }
 
     #[test]
-    fn a_modal_pane_keeps_its_keys_but_not_the_leader() {
-        let mut ks = state();
-        let f = focus(&[Context::PanelEditor, Context::Panel, Context::Global], Mode::Modal);
-        for own in ["j", "J", "K", "H", "L", "x", "i", "1", "?", ":", "q", "Enter", "Escape"] {
-            assert_eq!(ks.feed(k(own), &f), Outcome::Unhandled, "{own}");
-        }
-        assert!(matches!(ks.feed(k("Space"), &f), Outcome::Pending { .. }));
-        assert_eq!(ks.feed(k("e"), &f), act("panel.files"));
-        assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
-        assert_eq!(ks.feed(k("Alt-l"), &f), act("tab.next"));
-        assert_eq!(ks.feed(k("Alt-j"), &f), act("session.next"));
-        assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"));
-        let released = focus(&[Context::PanelEditor, Context::Panel, Context::Global], Mode::Normal);
-        assert_eq!(ks.feed(k("L"), &released), act("tab.next"));
-        assert_eq!(ks.feed(k("i"), &released), act("editor.focus"));
-    }
-
-    #[test]
-    fn one_key_leaves_every_text_field_and_none_loses_its_own_binds() {
-        let mut ks = state();
-        for ctxs in [
-            &[Context::Composer, Context::Global][..],
-            &[Context::NewComposer, Context::Composer, Context::Global],
-            &[Context::AskInput, Context::Global],
-            &[Context::Picker, Context::Global],
-            &[Context::PanelGitCommit, Context::PanelGit, Context::Panel, Context::Global],
-        ] {
-            let f = focus(ctxs, Mode::Insert);
-            assert_eq!(ks.feed(k("Ctrl-\\"), &f), act("keys.release"), "{ctxs:?}");
-            assert!(matches!(ks.feed(k("Enter"), &f), Outcome::Action(_)), "{ctxs:?}");
-            for text in ["a", "j", "1", "Space", "?", "Backspace"] {
-                assert_eq!(ks.feed(k(text), &f), Outcome::Unhandled, "{ctxs:?} {text}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_terminal_bind_takes_a_focus_key_back_from_the_shell() {
-        let (km, w) = Keymap::defaults().with_overrides("[panel.terminal]\n\"Ctrl-h\" = \"focus.left\"\n");
-        assert!(w.is_empty());
-        let mut ks = KeyState::new(Arc::new(km));
-        let f = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
-        assert_eq!(ks.feed(k("Ctrl-h"), &f), act("focus.left"));
-        assert_eq!(ks.feed(k("Ctrl-l"), &f), Outcome::Unhandled);
-    }
-
-    #[test]
-    fn escape_leaves_the_terminal_only_when_the_shell_is_done_with_it() {
-        let mut ks = state();
-        let typing = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
-        let idle = focus(&[Context::PanelTerminalIdle, Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
-        assert_eq!(ks.feed(k("Escape"), &typing), Outcome::Unhandled);
-        assert_eq!(ks.feed(k("Escape"), &idle), act("keys.release"));
-        for shell in ["j", "v", "i", "g", "G", "Ctrl-d", "Ctrl-u"] {
-            assert_eq!(ks.feed(k(shell), &idle), Outcome::Unhandled, "{shell}");
-        }
-        let left = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
-        assert_eq!(ks.feed(k("j"), &left), act("list.down"));
-        assert_eq!(ks.feed(k("v"), &left), act("terminal.vi_toggle"));
+    fn ctrl_shift_letters_read_as_written() {
+        assert_eq!(k("Ctrl-Shift-n").label(), "Ctrl-Shift-n");
+        assert_eq!(k("Ctrl-N"), k("Ctrl-Shift-n"));
+        assert_eq!(k("J").label(), "J");
+        let km = Keymap::defaults();
+        let chat = focus(&[Context::Chat, Context::Global], Mode::Normal);
+        let text = focus(&[Context::Text, Context::Global], Mode::Typing);
+        assert_eq!(km.hint(&chat, &["session.new"]).as_deref(), Some("Space n"));
+        assert_eq!(km.hint(&text, &["session.new"]).as_deref(), Some("Ctrl-Shift-n"));
+        assert_eq!(km.hint(&text, &["session.next", "session.prev"]).as_deref(), Some("Ctrl-Shift-j k"));
     }
 
     #[test]
     fn hints_name_only_keys_that_work() {
         let km = Keymap::defaults();
         let chat = focus(&[Context::Chat, Context::Global], Mode::Normal);
-        let term = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Passthrough);
-        let git = focus(&[Context::PanelGit, Context::Panel, Context::Global], Mode::Normal);
+        let term = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Typing);
         let ask = focus(&[Context::Ask, Context::Chat, Context::Global], Mode::Normal);
         let hint = |f: &Focus, actions: &[&str]| km.hint(f, actions);
         assert_eq!(hint(&chat, &["list.down", "list.up"]).as_deref(), Some("j k"));
-        assert_eq!(hint(&chat, &["focus.left", "focus.right"]).as_deref(), Some("Ctrl-h l"));
+        assert_eq!(hint(&chat, &["side.toggle"]).as_deref(), Some("Tab"));
         assert_eq!(hint(&chat, &["tab.prev", "tab.next"]).as_deref(), Some("H L"));
         assert_eq!(hint(&chat, &["chat.abort"]).as_deref(), Some("Esc"));
         assert_eq!(hint(&chat, &["session.new"]).as_deref(), Some("Space n"));
-        assert_eq!(hint(&term, &["tab.prev", "tab.next"]).as_deref(), Some("Alt-h l"));
-        assert_eq!(hint(&term, &["focus.left"]), None);
-        // Space stages there, so the leader is out of reach.
-        assert_eq!(hint(&git, &["session.mode"]), None);
-        assert_eq!(hint(&git, &["session.new"]).as_deref(), Some("Ctrl-N"));
-        assert_eq!(hint(&git, &["git.status", "git.files", "git.branches", "git.commits", "git.stash"]).as_deref(), Some("1-5"));
-        assert_eq!(hint(&git, &["git.next_hunk", "git.prev_hunk"]).as_deref(), Some("]g [g"));
-        // The ask took Escape.
+        assert_eq!(hint(&term, &["tab.next", "tab.prev"]).as_deref(), Some("Ctrl-Tab Ctrl-Shift-Tab"));
+        assert_eq!(hint(&term, &["side.toggle"]), None);
+        // The ask took Escape and y.
         assert_eq!(hint(&ask, &["chat.abort"]), None);
         assert_eq!(hint(&chat, &["chat.copy"]).as_deref(), Some("y"));
         assert_eq!(hint(&ask, &["chat.copy"]).as_deref(), Some("Ctrl-c"), "y answers yes");
@@ -1054,12 +940,13 @@ mod tests {
     }
 
     #[test]
-    fn rebound_escape_action_stays_escape() {
-        let (km, w) = Keymap::defaults().with_overrides("[global]\n\"Ctrl-x\" = \"focus.left\"\n");
+    fn a_user_chord_works_while_typing_and_a_plain_key_does_not() {
+        let (km, w) = Keymap::defaults().with_overrides("[global]\n\"Ctrl-x\" = \"side.toggle\"\nq = \"side.toggle\"\n");
         assert!(w.is_empty());
         let mut ks = KeyState::new(Arc::new(km));
-        let f = focus(&[Context::Composer, Context::Global], Mode::Insert);
-        assert_eq!(ks.feed(k("Ctrl-x"), &f), act("focus.left"));
+        let f = focus(&[Context::Text, Context::Global], Mode::Typing);
+        assert_eq!(ks.feed(k("Ctrl-x"), &f), act("side.toggle"));
+        assert_eq!(ks.feed(k("q"), &f), Outcome::Unhandled);
     }
 
     #[test]
@@ -1075,10 +962,8 @@ mod tests {
 "Space q" = "no.such.action"
 "Ctrl-Bogus" = "session.new"
 
-[panel.git]
-"Space" = "none"
-c = "git.commit"
-x = "git.discard"
+[panel.terminal]
+"Space" = "terminal.vi_toggle"
 
 [nonsense]
 a = "session.new"
@@ -1090,16 +975,25 @@ a = "session.new"
         assert!(warnings.iter().any(|w| w.message.contains("no.such.action")));
         assert!(warnings.iter().any(|w| w.message.contains("nonsense")));
         let mut ks = KeyState::new(Arc::new(km));
-        let git = focus(&[Context::PanelGit, Context::Panel, Context::Global], Mode::Normal);
+        let term = focus(&[Context::PanelTerminal, Context::Panel, Context::Global], Mode::Normal);
         let g = focus(&[Context::Global], Mode::Normal);
         ks.feed(k("Space"), &g);
         assert_eq!(ks.feed(k("x"), &g), act("session.new"));
         ks.feed(k("Space"), &g);
         assert_eq!(ks.feed(k("n"), &g), Outcome::Unhandled);
-        // Unbinding the pane's Space lets the global leader through.
-        assert!(matches!(ks.feed(k("Space"), &git), Outcome::Pending { .. }));
-        ks.reset();
-        assert_eq!(ks.feed(k("x"), &git), act("git.discard"));
+        // A pane's own Space beats the global leader.
+        assert_eq!(ks.feed(k("Space"), &term), act("terminal.vi_toggle"));
+    }
+
+    #[test]
+    fn an_old_keymap_file_says_what_took_its_place() {
+        let (_, w) = Keymap::defaults().with_overrides(
+            "[composer]\nq = \"composer.send\"\n[panel.git]\nq = \"list.down\"\n[chat]\nq = \"composer.focus\"\n",
+        );
+        let msgs: Vec<_> = w.iter().map(|w| w.message.as_str()).collect();
+        assert!(msgs.contains(&"keymap.toml: [composer] is now [text]"), "{msgs:?}");
+        assert!(msgs.contains(&"keymap.toml: [panel.git] is gone"), "{msgs:?}");
+        assert!(msgs.contains(&"keymap.toml: [chat] \"q\": \"composer.focus\" is now \"type\""), "{msgs:?}");
     }
 
     #[test]
@@ -1123,19 +1017,14 @@ a = "session.new"
         has(Context::Global, "?", "keys.cycle");
         has(Context::Help, "?", "keys.cycle");
         has(Context::Help, "Escape", "help.close");
-        has(Context::Global, "Space ?", "keys.show");
         has(Context::Hosts, "9", "hosts.pick_9");
-        has(Context::Inbox, "Ctrl-u", "list.half_up");
-        has(Context::Chat, "i", "composer.focus");
+        has(Context::Global, "i", "type");
         has(Context::Chat, "Ctrl-d", "list.half_down");
         has(Context::Chat, "Ctrl-u", "list.half_up");
-        has(Context::New, "3", "mode.bare");
         has(Context::New, "f", "new.folder");
         has(Context::Ask, "9", "ask.pick_9");
         has(Context::Ask, "Escape", "ask.later");
-        has(Context::PanelGit, "P", "git.push");
-        has(Context::PanelGit, "Ctrl-d", "list.half_down");
-        has(Context::Global, "Ctrl-\\", "keys.release");
+        has(Context::Text, "Escape", "keys.release");
         has(Context::PanelBrowser, "Ctrl-o", "browser.back");
         assert_eq!(KeyState::new(Arc::new(km)).which_key_delay_ms(), 300);
     }

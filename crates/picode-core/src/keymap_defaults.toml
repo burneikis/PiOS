@@ -1,45 +1,63 @@
 # Default binds. Sections are contexts; "Space n" style sequences map to action ids.
+#
+# Two states: moving and typing. While moving, every bind of the focused side
+# and [global] works. While typing (a text box, the prompt, the terminal, lazygit,
+# a page, the file editor) only the field's own section and the [global] chords
+# (a key with Ctrl) reach picode. So each global action has a Space key for
+# moving and a Ctrl-Shift chord for anywhere.
 
 [global]
-"Ctrl-h" = "focus.left"
-"Ctrl-j" = "focus.down"
-"Ctrl-k" = "focus.up"
-"Ctrl-l" = "focus.right"
-"Ctrl-Left" = "focus.left"
-"Ctrl-Down" = "focus.down"
-"Ctrl-Up" = "focus.up"
-"Ctrl-Right" = "focus.right"
-"J" = "session.next"
-"K" = "session.prev"
-"H" = "tab.prev"
-"L" = "tab.next"
-# The same moves while typing, in a terminal or in a page.
-"Alt-j" = "session.next"
-"Alt-k" = "session.prev"
-"Alt-h" = "tab.prev"
-"Alt-l" = "tab.next"
-"Ctrl-Tab" = "tab.next"
-"Ctrl-Shift-Tab" = "tab.prev"
-# Out of whatever is being typed in.
-"Ctrl-\\" = "keys.release"
 "Space n" = "session.new"
 "Ctrl-Shift-n" = "session.new"
-"Ctrl-w" = "panel.close_tab"
-"Space m" = "session.mode"
-"Space h" = "hosts.show"
 "Space g" = "panel.git"
 "Ctrl-Shift-g" = "panel.git"
 "Space t" = "panel.terminal"
+"Ctrl-Shift-t" = "panel.terminal"
 "Space b" = "panel.browser"
+"Ctrl-Shift-b" = "panel.browser"
 "Space e" = "panel.files"
+"Ctrl-Shift-e" = "panel.files"
+"Space h" = "hosts.show"
+"Ctrl-Shift-h" = "hosts.show"
 "Space z" = "panel.maximize"
+"Ctrl-Shift-z" = "panel.maximize"
 "Space ," = "settings.show"
+"Ctrl-," = "settings.show"
+"J" = "session.next"
+"K" = "session.prev"
+"Ctrl-Shift-j" = "session.next"
+"Ctrl-Shift-k" = "session.prev"
+"L" = "tab.next"
+"H" = "tab.prev"
+"Ctrl-Tab" = "tab.next"
+"Ctrl-Shift-Tab" = "tab.prev"
+"Ctrl-Shift-Space" = "terminal.vi_toggle"
+# The numbers on the inbox rows. Plain 1-9 stay an ask's options.
+"Space 1" = "session.pick_1"
+"Space 2" = "session.pick_2"
+"Space 3" = "session.pick_3"
+"Space 4" = "session.pick_4"
+"Space 5" = "session.pick_5"
+"Space 6" = "session.pick_6"
+"Space 7" = "session.pick_7"
+"Space 8" = "session.pick_8"
+"Space 9" = "session.pick_9"
+"Ctrl-1" = "session.pick_1"
+"Ctrl-2" = "session.pick_2"
+"Ctrl-3" = "session.pick_3"
+"Ctrl-4" = "session.pick_4"
+"Ctrl-5" = "session.pick_5"
+"Ctrl-6" = "session.pick_6"
+"Ctrl-7" = "session.pick_7"
+"Ctrl-8" = "session.pick_8"
+"Ctrl-9" = "session.pick_9"
+"Tab" = "side.toggle"
+"i" = "type"
 ">" = "pane.wider"
 "<" = "pane.narrower"
 "=" = "pane.reset"
 # Once for the hints, again for every key.
 "?" = "keys.cycle"
-"Space ?" = "keys.show"
 
 [hosts]
 "j" = "list.down"
@@ -57,23 +75,7 @@
 "8" = "hosts.pick_8"
 "9" = "hosts.pick_9"
 
-[inbox]
-"j" = "list.down"
-"k" = "list.up"
-"gg" = "list.top"
-"G" = "list.bottom"
-"Ctrl-d" = "list.half_down"
-"Ctrl-u" = "list.half_up"
-"Enter" = "inbox.open"
-"Escape" = "view.back"
-"]" = "inbox.next_needs_you"
-"[" = "inbox.prev_needs_you"
-"o" = "inbox.toggle_agents"
-"z" = "inbox.toggle_group"
-"r" = "session.resolve"
-"x" = "session.archive"
-"u" = "session.mark_unread"
-
+# The chat side: the transcript, and the inbox, which has no cursor of its own.
 [chat]
 "j" = "list.down"
 "k" = "list.up"
@@ -82,37 +84,26 @@
 "Ctrl-d" = "list.half_down"
 "Ctrl-u" = "list.half_up"
 "Enter" = "chat.expand"
-"i" = "composer.focus"
-"r" = "session.resolve"
-# The client asks to confirm before aborting.
-"Escape" = "chat.abort"
-"Alt-Up" = "queue.edit"
+"o" = "chat.open_in_panel"
 "y" = "chat.copy"
 "Ctrl-c" = "chat.copy"
-"o" = "chat.open_in_panel"
+"e" = "queue.edit"
+"r" = "session.resolve"
+"x" = "session.archive"
+"u" = "session.mark_unread"
+"]" = "inbox.next_needs_you"
+"[" = "inbox.prev_needs_you"
+"a" = "inbox.toggle_agents"
+"z" = "inbox.toggle_group"
+# Clears a selection first; the client asks before aborting.
+"Escape" = "chat.abort"
 
-[composer]
-"Enter" = "composer.send"
-"Alt-Enter" = "composer.send_other"
-"Shift-Enter" = "composer.newline"
-"Ctrl-w" = "text.delete_word"
-"Escape" = "mode.normal"
-"Alt-Up" = "queue.edit"
-
-# A session not started yet, out of its prompt: what it starts with.
+# A session not started yet, out of its prompt.
 [new]
 "f" = "new.folder"
 "b" = "new.branch"
 "m" = "new.mode"
-"1" = "mode.full"
-"2" = "mode.plain"
-"3" = "mode.bare"
-"i" = "composer.focus"
-"Enter" = "composer.focus"
 "Escape" = "view.back"
-
-[new.composer]
-"Ctrl-o" = "new.folder"
 
 [ask]
 "y" = "ask.yes"
@@ -126,18 +117,21 @@
 "7" = "ask.pick_7"
 "8" = "ask.pick_8"
 "9" = "ask.pick_9"
-"i" = "ask.type"
+"Enter" = "ask.submit"
 "Escape" = "ask.later"
 
-[ask.multi]
-"Enter" = "ask.submit"
-
-# Enter is a new line where the answer may have several.
-[ask.input]
-"Enter" = "ask.send_line"
-"Ctrl-Enter" = "ask.send"
+# Every text box picode draws: the prompt, an ask's answer, the address bar.
+# Escape leaves; in the prompt's vim, only from a resting Normal mode.
+[text]
+"Enter" = "composer.send"
+"Shift-Enter" = "composer.newline"
+"Ctrl-Enter" = "composer.send_other"
 "Ctrl-w" = "text.delete_word"
-"Escape" = "mode.normal"
+"Escape" = "keys.release"
+
+# The prompt of a new session, on top of [text].
+[new.text]
+"Ctrl-o" = "new.folder"
 
 # Files, folders, branches, and what completes a prompt.
 [picker]
@@ -163,107 +157,33 @@
 [settings]
 "j" = "list.down"
 "k" = "list.up"
-"Down" = "list.down"
-"Up" = "list.up"
 "l" = "settings.next"
 "h" = "settings.prev"
-"Right" = "settings.next"
-"Left" = "settings.prev"
 "Enter" = "settings.next"
-"Space" = "settings.next"
 "Escape" = "settings.close"
 
+# The panel side, whatever its tab.
 [panel]
+"j" = "list.down"
+"k" = "list.up"
+"gg" = "list.top"
+"G" = "list.bottom"
+"Ctrl-d" = "list.half_down"
+"Ctrl-u" = "list.half_up"
 "x" = "panel.close_tab"
 
-# A pane bind beats the global Space leader, as in lazygit.
-[panel.git]
-"1" = "git.status"
-"2" = "git.files"
-"3" = "git.branches"
-"4" = "git.commits"
-"5" = "git.stash"
-"j" = "list.down"
-"k" = "list.up"
-"gg" = "list.top"
-"G" = "list.bottom"
-"Ctrl-d" = "list.half_down"
-"Ctrl-u" = "list.half_up"
-"Enter" = "git.open"
-"Space" = "git.stage"
-"a" = "git.stage_all"
-"c" = "git.commit"
-"p" = "git.pull"
-"P" = "git.push"
-"d" = "git.discard"
-"]g" = "git.next_hunk"
-"[g" = "git.prev_hunk"
-"gm" = "git.merge_base"
-
-[panel.git.diff]
-"Escape" = "git.leave_diff"
-"h" = "git.leave_diff"
-"Left" = "git.leave_diff"
-
-[panel.git.commit]
-"Enter" = "git.commit_send"
-"Ctrl-w" = "text.delete_word"
-"Escape" = "git.commit_cancel"
-
 [panel.terminal]
-"Ctrl-Shift-Space" = "terminal.vi_toggle"
-# After the keys were released.
-"i" = "terminal.focus"
-"Enter" = "terminal.focus"
 "v" = "terminal.vi_toggle"
-"j" = "list.down"
-"k" = "list.up"
-"gg" = "list.top"
-"G" = "list.bottom"
-"Ctrl-d" = "list.half_down"
-"Ctrl-u" = "list.half_up"
-
-# A shell with vi keys, already in its normal mode, after an Escape.
-[panel.terminal.idle]
-"Escape" = "keys.release"
-
-# lazygit has the keyboard, but for the way back to the chat.
-[panel.lazygit]
-"Ctrl-h" = "focus.left"
-"Ctrl-Shift-Space" = "terminal.vi_toggle"
-# After the keys were released.
-"i" = "terminal.focus"
-"Enter" = "terminal.focus"
 
 [panel.browser]
-"i" = "browser.focus"
-"Enter" = "browser.focus"
 "o" = "browser.address"
 "r" = "browser.reload"
 "Ctrl-o" = "browser.back"
 
-# Files, markdown, diffs, images and tool output.
+# Files, the file editor, markdown, diffs, images and tool output.
 [panel.view]
-"j" = "list.down"
-"k" = "list.up"
-"gg" = "list.top"
-"G" = "list.bottom"
-"Ctrl-d" = "list.half_down"
-"Ctrl-u" = "list.half_up"
-"]g" = "view.next_hunk"
-"[g" = "view.prev_hunk"
+"]" = "view.next_hunk"
+"[" = "view.prev_hunk"
 "y" = "view.copy"
 "Ctrl-c" = "view.copy"
 "e" = "view.edit"
-
-# A file. While typing in it, all keys but Space and the global chords are vim's.
-[panel.editor]
-# After the keys were released.
-"i" = "editor.focus"
-"Enter" = "editor.focus"
-"j" = "list.down"
-"k" = "list.up"
-"gg" = "list.top"
-"G" = "list.bottom"
-"Ctrl-d" = "list.half_down"
-"Ctrl-u" = "list.half_up"

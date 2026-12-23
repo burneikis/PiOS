@@ -30,18 +30,19 @@ impl From<&km::Key> for Key {
 pub enum KeyContext {
     Global,
     Hosts,
-    Inbox,
     Chat,
-    Composer,
-    New,
     Ask,
+    New,
+    Text,
+    NewText,
+    Picker,
+    Confirm,
     Help,
+    Settings,
     Panel,
-    PanelGit,
     PanelTerminal,
     PanelBrowser,
     PanelView,
-    PanelEditor,
 }
 
 impl From<KeyContext> for km::Context {
@@ -50,27 +51,29 @@ impl From<KeyContext> for km::Context {
         match c {
             KeyContext::Global => C::Global,
             KeyContext::Hosts => C::Hosts,
-            KeyContext::Inbox => C::Inbox,
             KeyContext::Chat => C::Chat,
-            KeyContext::Composer => C::Composer,
-            KeyContext::New => C::New,
             KeyContext::Ask => C::Ask,
+            KeyContext::New => C::New,
+            KeyContext::Text => C::Text,
+            KeyContext::NewText => C::NewText,
+            KeyContext::Picker => C::Picker,
+            KeyContext::Confirm => C::Confirm,
             KeyContext::Help => C::Help,
+            KeyContext::Settings => C::Settings,
             KeyContext::Panel => C::Panel,
-            KeyContext::PanelGit => C::PanelGit,
             KeyContext::PanelTerminal => C::PanelTerminal,
             KeyContext::PanelBrowser => C::PanelBrowser,
             KeyContext::PanelView => C::PanelView,
-            KeyContext::PanelEditor => C::PanelEditor,
         }
     }
 }
 
+/// Moving, or typing: a text box, the terminal or a page has the keyboard and
+/// only global chords and the box's own binds are picode's.
 #[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq)]
 pub enum KeyMode {
     Normal,
-    Insert,
-    Passthrough,
+    Typing,
 }
 
 #[derive(uniffi::Record, Clone)]
@@ -143,8 +146,7 @@ impl KeyResolver {
         }
         let mode = match focus.mode {
             KeyMode::Normal => km::Mode::Normal,
-            KeyMode::Insert => km::Mode::Insert,
-            KeyMode::Passthrough => km::Mode::Passthrough,
+            KeyMode::Typing => km::Mode::Typing,
         };
         let out = self.state.lock().unwrap().feed(key.into(), &km::Focus { contexts, mode });
         match out {
@@ -190,5 +192,38 @@ impl KeyResolver {
                 action,
             })
             .collect()
+    }
+}
+
+/// The numbers on inbox rows; see `picode_core::numbers`.
+#[derive(uniffi::Object)]
+pub struct SessionNumbers {
+    inner: Mutex<picode_core::numbers::SessionNumbers>,
+}
+
+#[uniffi::export]
+impl SessionNumbers {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<SessionNumbers> {
+        Arc::new(SessionNumbers { inner: Mutex::new(Default::default()) })
+    }
+
+    /// `shown`: the sessions on display, top to bottom. True if a number changed hands.
+    pub fn update(&self, shown: Vec<String>, now_ms: u64) -> bool {
+        let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
+        self.inner.lock().unwrap().update(&shown, now_ms)
+    }
+
+    pub fn number_of(&self, session_id: String) -> Option<u8> {
+        self.inner.lock().unwrap().number_of(&session_id)
+    }
+
+    pub fn session(&self, number: u8) -> Option<String> {
+        self.inner.lock().unwrap().session(number).map(str::to_string)
+    }
+
+    /// When to call `update` again for a number that is cooling down.
+    pub fn next_ready_in(&self, now_ms: u64) -> Option<u64> {
+        self.inner.lock().unwrap().next_ready_in(now_ms)
     }
 }

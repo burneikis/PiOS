@@ -5,6 +5,7 @@ pub mod config;
 pub mod editor;
 pub mod inbox;
 pub mod keymap;
+pub mod numbers;
 pub mod paths;
 pub mod settings;
 pub mod theme;
