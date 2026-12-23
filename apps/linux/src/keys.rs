@@ -202,7 +202,7 @@ fn escape_leaves_panel(app: &App) -> bool {
 
 fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagation {
     let Some(key) = key_from_gdk(keyval, state) else {
-        return if app.confirm.is_open() || app.help.is_open() || app.settings.is_open() { Propagation::Stop } else { Propagation::Proceed };
+        return if app.confirm.is_open() || app.help.is_open() || app.settings.is_open() || app.pair.is_open() { Propagation::Stop } else { Propagation::Proceed };
     };
     let feed = |focus: &Focus| app.keystate.borrow_mut().feed(key.clone(), focus);
     let normal = |ctx: Context| Focus { contexts: vec![ctx], mode: Mode::Normal };
@@ -224,6 +224,12 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
                 app.update_status();
             }
             _ => {}
+        }
+        return Propagation::Stop;
+    }
+    if app.pair.is_open() {
+        if matches!(feed(&normal(Context::Settings)), Outcome::Action(a) if a == "settings.close") {
+            app.pair.hide();
         }
         return Propagation::Stop;
     }
@@ -534,6 +540,10 @@ impl App {
             }
             "list.down" | "list.up" | "list.top" | "list.bottom" | "list.half_down" | "list.half_up" => {
                 self.list_action(action, pane);
+                true
+            }
+            "hosts.pair" => {
+                self.pair_device();
                 true
             }
             "hosts.open" => {

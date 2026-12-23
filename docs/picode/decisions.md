@@ -101,6 +101,7 @@ each names where it lives.
 - **The iPhone and iPad have no key binds and no vim**: touch only. Their terminal shows output but takes no typing.
 - **A file tab is always the editor**, in Normal mode, so there is no separate viewer to leave. Markdown opens rendered; `e` there opens its source.
 - **Saving never overwrites what the editor hasn't seen.** A file the agent changed reloads by itself while there are no unsaved changes, and otherwise waits for `:e!` or `:w!`.
+- **Native clients pair over Tailscale with plain http.** `picode-daemon pair` publishes the loopback port with `tailscale serve --http`, since the Rust core has no TLS and WireGuard already encrypts the route. The link is `picode://host:port/#pt=token`, so a phone's camera opens the app; the core redeems it (`client/pair.rs`) and keeps the token in `hosts.toml`, mode 0600.
 
 ## After M1: batched `ask_user` (M1.1, not built yet)
 

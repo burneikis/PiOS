@@ -18,7 +18,9 @@ commands:
   prompt ID TEXT             send a prompt to a session
   asks                       pending dialogs in sessions that need you
   answer ID VALUE            answer the session's dialog (y/n for confirm)
-  resolve ID                 mark a session resolved";
+  resolve ID                 mark a session resolved
+  pair LINK                  add the machine `picode-daemon pair` printed LINK on
+  forget HOST                remove a paired machine from hosts.toml";
 
 const WAIT: Duration = Duration::from_secs(15);
 
@@ -97,6 +99,23 @@ fn run(args: Vec<String>) -> Result<(), String> {
         Some(h) => Paths::at(h),
         None => Paths::from_env(),
     };
+    match (cmd.as_str(), rest) {
+        ("pair", [link]) => {
+            let label = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+            let label = Some(label.trim()).filter(|l| !l.is_empty()).unwrap_or("picode");
+            let host = pair::pair(&paths, link, label)?;
+            println!("paired with {} ({}); restart picode to see it", host.name, host.id);
+            return Ok(());
+        }
+        ("forget", [id]) => {
+            pair::forget(&paths, id)?;
+            println!("forgot {id}");
+            return Ok(());
+        }
+        ("pair", _) => return Err("usage: pair LINK".into()),
+        ("forget", _) => return Err("usage: forget HOST".into()),
+        _ => {}
+    }
     let host = match (&o.url, &o.token) {
         (Some(url), Some(token)) => HostConfig {
             id: "direct".into(),

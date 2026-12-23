@@ -5,7 +5,8 @@
  *
  *   picode-daemon [serve]       socket ~/.picode/run/picode.sock, port 4141
  *   picode-daemon trigger ...   an event from another program; see --help
- *   picode-daemon pair|devices|revoke ...   as pios-server, for this daemon
+ *   picode-daemon pair          a link and QR code for a phone, over Tailscale
+ *   picode-daemon devices|revoke ...   as pios-server, for this daemon
  *
  * Env: PICODE_HOME (default ~/.picode), PICODE_PORT (4141), PICODE_BIND
  * (127.0.0.1), PICODE_SOCKET, PICODE_RELAY_URL / PICODE_PUBLIC_URL. PiOS's own
@@ -15,6 +16,8 @@
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { pairCommand } from "./pair-cli.ts";
 import { PiosServer } from "./server.ts";
 import { triggerCommand } from "./trigger-cli.ts";
 
@@ -30,6 +33,10 @@ const socketPath = process.env.PICODE_SOCKET ?? join(home, "run", "picode.sock")
 const [command = "serve", ...rest] = process.argv.slice(2);
 if (command === "trigger") {
   process.exitCode = await triggerCommand(rest, socketPath);
+} else if (command === "pair" && !process.env.PIOS_RELAY_URL && !process.env.PIOS_PUBLIC_URL) {
+  // With a relay or a public URL, the link names that route instead.
+  const serve = [process.execPath, fileURLToPath(import.meta.url), "serve"];
+  process.exitCode = await pairCommand(rest, { home, port, serve });
 } else if (command !== "serve") {
   await import("./cli.ts");
 } else {

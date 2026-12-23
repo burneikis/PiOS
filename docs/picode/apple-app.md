@@ -58,6 +58,9 @@ Screens match the Linux app (docs/picode/linux-app.md):
   Confirm keys come from `[confirm]`; nothing in `AppModel` names a key.
 - iOS and iPadOS: no key binds and no vim, touch only. The terminal there shows output and takes no
   typing.
+- Pairing (`Pairing.swift`): Add host in the host list takes a link from `picode-daemon pair`; a
+  `picode://` link opens the same sheet filled in, and never pairs without a tap. `pair_host` in the
+  core redeems it and writes `hosts.toml`. Hold a host to forget it.
 - Terminal: while typing keys go to `Terminal.encode_key`; `i` takes them again, `v` or
   `Ctrl-Shift-Space` toggles vi mode (copy goes to the system clipboard).
 
@@ -70,6 +73,18 @@ plain data, so a Metal glyph-atlas renderer replaces only `TerminalCanvas`. Not 
 throughput on a real GPU.
 
 ## Build
+
+### An IPA for a phone (here or on a Mac)
+
+```sh
+./build-core.sh && xcodegen generate
+xcodebuild -project picode.xcodeproj -scheme picode-ios -configuration Release -sdk iphoneos \
+  -destination 'generic/platform=iOS' -derivedDataPath .build/device CODE_SIGNING_ALLOWED=NO build
+cd .build/device && rm -rf ipa && mkdir -p ipa/Payload && cp -R Build/Products/Release-iphoneos/picode.app ipa/Payload/
+cd ipa && zip -qry picode.ipa Payload
+```
+
+Unsigned: SideStore or AltStore sign it as they install, or `xtool install picode.ipa` with the phone on USB.
 
 ### On a Mac (Xcode 16+, Rust, XcodeGen)
 
@@ -163,8 +178,9 @@ than absolutes):
 - The Metal terminal (not written; Canvas is what exists), and terminal throughput on real hardware.
 - The config file watcher on Apple platforms (FSEvents does not report under x86Sim; the
   active-scene re-read did and is what the nord screenshot shows).
-- iPhone-sized layout (one pane at a time, back button, panel buttons in the chat header): written,
-  not exercised on a phone model.
+- iPhone-sized layout: pairing, the inbox, answering an ask and sending a prompt ran on a simulated
+  iPhone 17 Pro; the panel tabs and new session did not.
+- Scanning the QR code with a real camera; the link was opened with `x86sim openurl`.
 - Git commit entry, discard/push confirms, multi-select asks, relay hosts: wired, not screenshotted.
 - Release signing, device install (left to Alex, spikes/S2-ios.md has the free-account route).
 
@@ -173,10 +189,8 @@ than absolutes):
 1. On the Mac: `./build-core.sh && xcodegen generate`, open `picode.xcodeproj`, run scheme `picode`.
    With the daemon running (`picode` CLI), "This machine" connects over the unix socket; add Direct
    hosts to `~/.picode/hosts.toml` as for the Linux app.
-2. iPhone/iPad: pick `picode-ios`, select the device, set a signing team, run. Add a Direct host
-   (`ws://<tailnet name>:<port>/ws` and a device token from pairing) to `hosts.toml` in the app's
-   Application Support `picode` folder, or for a quick try set `PICODE_TEST_HOST` in the scheme's
-   environment. A hardware keyboard gives the full keymap; touch works for everything visible
+2. iPhone/iPad: pick `picode-ios`, select the device, set a signing team, run. Run `picode-daemon pair`
+   on the machine and scan the QR code with the camera, or paste its link under Add host. A hardware keyboard gives the full keymap; touch works for everything visible
    (rows, cards, tabs, options).
 3. Local phone-and-daemon check without a device: the x86Sim recipe above.
 

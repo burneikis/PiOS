@@ -65,6 +65,7 @@
 "gg" = "list.top"
 "G" = "list.bottom"
 "Enter" = "hosts.open"
+"p" = "hosts.pair"
 "1" = "hosts.pick_1"
 "2" = "hosts.pick_2"
 "3" = "hosts.pick_3"

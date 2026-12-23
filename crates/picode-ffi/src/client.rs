@@ -64,8 +64,32 @@ impl From<HostConfig> for c::HostConfig {
 /// reports itself offline, since there is no daemon socket on a phone.
 #[uniffi::export]
 pub fn load_hosts(paths: &Paths) -> HostList {
-    let l = host_list(paths);
+    let l = c::HostList::load(&paths.inner);
     HostList { hosts: l.hosts.into_iter().map(Into::into).collect(), warnings: l.warnings }
+}
+
+#[derive(uniffi::Error, Debug, thiserror::Error)]
+pub enum PairError {
+    #[error("{reason}")]
+    Failed { reason: String },
+}
+
+/// Whether text (a paste, an opened link) is a pairing link.
+#[uniffi::export]
+pub fn is_pair_link(link: String) -> bool {
+    c::pair::PairLink::parse(&link).is_ok()
+}
+
+/// Redeems a pairing link and saves the machine in `hosts.toml`. Blocks on the
+/// network: call it off the main thread.
+#[uniffi::export]
+pub fn pair_host(paths: &Paths, link: String, label: String) -> Result<HostConfig, PairError> {
+    c::pair::pair(&paths.inner, &link, &label).map(Into::into).map_err(|reason| PairError::Failed { reason })
+}
+
+#[uniffi::export]
+pub fn forget_host(paths: &Paths, id: String) -> Result<(), PairError> {
+    c::pair::forget(&paths.inner, &id).map_err(|reason| PairError::Failed { reason })
 }
 
 // ---- inbox -------------------------------------------------------------
@@ -673,18 +697,5 @@ impl Client {
     }
     pub fn outbox_pending(&self) -> u32 {
         self.inner.outbox_pending() as u32
-    }
-}
-
-fn host_list(paths: &Paths) -> c::HostList {
-    // TEMP until HostList::load lands in picode-core.
-    c::HostList {
-        hosts: vec![c::HostConfig {
-            id: "local".into(),
-            name: "This machine".into(),
-            group: "Personal".into(),
-            kind: c::HostKind::Local { socket: paths.inner.socket() },
-        }],
-        warnings: vec![],
     }
 }

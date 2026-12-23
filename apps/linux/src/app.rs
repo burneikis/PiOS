@@ -27,6 +27,7 @@ use crate::commands::{self, Line, Native};
 use crate::keys::Hint;
 use crate::theme;
 use crate::ui::git_summary::GitSummary;
+use crate::ui::pair::Pair;
 use crate::ui::scroll::SmoothScroll;
 use crate::ui::settings::Settings;
 use crate::ui::{
@@ -168,6 +169,7 @@ pub struct App {
     main_stack: gtk::Stack,
     right_stack: gtk::Stack,
     pub hosts_view: HostsView,
+    pub pair: Pair,
     pub inbox: InboxView,
     pub chat: ChatView,
     pub newv: NewView,
@@ -278,6 +280,8 @@ impl App {
         help.fill(&keymap);
         let settings = Settings::new(&paths.config().to_string_lossy());
 
+        let pair = Pair::new();
+
         let body = ui::vbox(0);
         body.append(&main_stack);
         body.append(&status.root);
@@ -287,6 +291,7 @@ impl App {
         overlay.add_overlay(&confirm.root);
         overlay.add_overlay(&help.root);
         overlay.add_overlay(&settings.root);
+        overlay.add_overlay(&pair.root);
         let files = Picker::new();
         files.root.set_halign(gtk::Align::Center);
         files.root.set_valign(gtk::Align::Start);
@@ -334,6 +339,7 @@ impl App {
             main_stack,
             right_stack,
             hosts_view,
+            pair,
             inbox,
             chat,
             newv,
@@ -1548,6 +1554,14 @@ impl App {
                 a.change_setting(true);
             }
         });
+        on_click(&self.hosts_view.pair, Rc::new(|a| a.pair_device()));
+        on_click(&self.pair.close, Rc::new(|a| a.pair.hide()));
+        on_click(&self.pair.copy, Rc::new(|a| {
+            if let Some(link) = a.pair.link() {
+                a.window.clipboard().set_text(&link);
+                a.flash("Copied");
+            }
+        }));
         on_click(&self.confirm.yes, Rc::new(|a| a.confirm.answer(true)));
         on_click(&self.confirm.no, Rc::new(|a| a.confirm.answer(false)));
         let app = self.weak();
@@ -2150,6 +2164,23 @@ impl App {
         self.panel.set_vim(c.editor_vim());
     }
 
+    /// Asks the daemon for a pairing link and shows it as a QR code.
+    pub fn pair_device(self: &Rc<Self>) {
+        let turn = self.pair.wait();
+        let (tx, rx) = async_channel::bounded(1);
+        let paths = self.paths.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send_blocking(ui::pair::ask_daemon(&paths));
+        });
+        let app = self.weak();
+        glib::spawn_future_local(async move {
+            let Ok(answer) = rx.recv().await else { return };
+            if let Some(a) = app.upgrade() {
+                a.pair.show(turn, answer);
+            }
+        });
+    }
+
     pub fn show_settings(&self) {
         self.settings.show(&self.config.borrow(), &self.themes.borrow());
     }
@@ -2362,7 +2393,7 @@ impl App {
             Pane::Chat if mode == "ASK" => {
                 &[Bind(PICKS, "pick"), Bind(&["ask.yes", "ask.no"], "confirm"), Bind(&["type"], "type"), Bind(&["ask.later"], "later")]
             }
-            Pane::Hosts => &[MOVE, Bind(&["hosts.open"], "open"), Bind(HOSTS, "pick")],
+            Pane::Hosts => &[MOVE, Bind(&["hosts.open"], "open"), Bind(HOSTS, "pick"), Bind(&["hosts.pair"], "pair a phone")],
             Pane::Chat => &[
                 Bind(&["type"], "write"),
                 SESSION,

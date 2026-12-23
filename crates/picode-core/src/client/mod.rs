@@ -11,6 +11,7 @@ pub mod blocks;
 pub mod daemon;
 pub mod hosts;
 pub mod outbox;
+pub mod pair;
 pub mod transport;
 
 use std::ffi::OsString;

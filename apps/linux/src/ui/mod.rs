@@ -10,6 +10,7 @@ pub mod confirm;
 pub mod git_summary;
 pub mod help;
 pub mod hosts;
+pub mod pair;
 pub mod images;
 pub mod inbox;
 pub mod newsession;

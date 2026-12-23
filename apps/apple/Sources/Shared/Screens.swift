@@ -29,6 +29,11 @@ struct RootView: View {
         .foregroundStyle(p.text)
         .tint(p.accent)
         .preferredColorScheme(.dark)
+        .onOpenURL { model.openLink($0) }
+        .sheet(item: $model.pairing) { r in
+            PairView(link: r.link).environmentObject(model).environment(\.picode, p)
+                .foregroundStyle(p.text).tint(p.accent).preferredColorScheme(.dark)
+        }
         .task { await model.runTestHooks() }
         // The file watcher is the live path; this catches edits made while the app was suspended.
         .onChange(of: phase) { _, ph in if ph == .active { model.applyConfig(loadConfig(paths: model.paths)) } }
@@ -101,6 +106,15 @@ struct HostListView: View {
                         HostRow(index: i, host: h, conn: model.conns[h.id])
                     }
                 }
+                if model.hosts.isEmpty {
+                    Text("No machines yet. Pair one to see its sessions here.")
+                        .font(Fonts.ui(14)).foregroundStyle(p.text2).padding(.horizontal, 16).padding(.vertical, 8)
+                }
+                Pill(action: { model.pairing = PairRequest() }) {
+                    HStack(spacing: 6) { Image(systemName: "plus"); Text("Add host") }
+                }
+                .padding(.horizontal, 16).padding(.top, 12)
+                .accessibilityIdentifier("add-host")
                 ForEach(model.warnings, id: \.self) { w in
                     Text(w).font(Fonts.ui(12)).foregroundStyle(p.needs).padding(.horizontal, 16).padding(.top, 8)
                 }
@@ -137,6 +151,14 @@ struct HostRow: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
         .accessibilityIdentifier("host-\(host.name)")
+        .contextMenu {
+            if case .direct = host.kind {
+                Button("Forget", role: .destructive) {
+                    model.confirm = ConfirmRequest(title: "Forget \(host.name)?",
+                                                   detail: "Pair again to come back.") { model.forget(host) }
+                }
+            }
+        }
     }
     var detail: String {
         switch host.kind {

@@ -188,6 +188,7 @@ tooltip { background-color: @surface; border: 1px solid @line2; border-radius: 6
 .confirm-text { font-size: 14px; }
 .confirm-choice { padding: 5px 10px; border-radius: 6px; border: 1px solid @line2; }
 .help { padding: 18px 22px; }
+.pair-button { padding: 7px 14px; border: 1px solid @line2; border-radius: 6px; background-color: @raised; }
 .settings-row { padding: 9px 12px; border-radius: 6px; }
 .settings-row.cursor { background-color: @raised; }
 .settings-value { color: @text; font-weight: 600; }

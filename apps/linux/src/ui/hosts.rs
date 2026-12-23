@@ -25,6 +25,8 @@ pub struct HostsView {
     pub root: gtk::ScrolledWindow,
     scroll: SmoothScroll,
     body: gtk::Box,
+    /// Shows the link that lets a phone in.
+    pub pair: gtk::Box,
     rows: RefCell<Vec<(usize, gtk::Box)>>,
     cursor: Cell<usize>,
     on_activate: Rc<RefCell<Option<Rc<dyn Fn(usize)>>>>,
@@ -43,11 +45,17 @@ impl HostsView {
         outer.append(&label("Hosts", &["page-title"]));
         outer.append(&label("Pick a machine to open its sessions. Counts update live.", &["page-sub"]));
         outer.append(&body);
+        let pair = hbox(8);
+        pair.set_halign(gtk::Align::Start);
+        pair.add_css_class("pair-button");
+        pair.append(&label("Pair a phone", &[]));
+        outer.append(&pair);
         root.set_child(Some(&outer));
         HostsView {
             scroll: SmoothScroll::new(&root),
             root,
             body,
+            pair,
             rows: RefCell::new(vec![]),
             cursor: Cell::new(0),
             on_activate: Rc::new(RefCell::new(None)),

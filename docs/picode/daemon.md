@@ -24,9 +24,27 @@ You rarely need to: the desktop apps start it when the socket is missing
 `PICODE_DAEMON=/path/to/script` overrides which command they run. Sessions
 keep running when the app closes, because the daemon is its own process.
 
-Pairing a phone with this daemon works as with PiOS: `picode-daemon pair`
-prints a link (set `PICODE_PUBLIC_URL` for a `tailscale serve` route, or
-`PICODE_RELAY_URL` for a second relay; one daemon per relay).
+## Use it from a phone, over Tailscale
+
+```
+picode-daemon pair           # or press p (Pair a phone) in the desktop app's host list
+```
+
+It starts the daemon if needed, publishes its port on the tailnet with
+`tailscale serve --bg --http=4141` and prints a `picode://` link and QR code
+that work once, for 10 minutes. Scan it with the phone's camera, or paste it
+under Add host. From another computer: `picode-core-cli pair LINK`.
+
+- The daemon itself stays on loopback. The route is plain http because the
+  clients have no TLS; WireGuard encrypts it, and every route but `/pair` and
+  `/health` needs a device token.
+- `picode-daemon devices` lists who is paired, `picode-daemon revoke ID` ends
+  it, and `tailscale serve --http=4141 off` stops publishing.
+- A port tailscale already serves for something else is never taken over.
+- The phone needs the daemon running: use the systemd unit below to have it
+  up without the desktop app.
+- With `PICODE_PUBLIC_URL` or `PICODE_RELAY_URL` set (one daemon per relay),
+  `pair` prints that route's https link, for the web app only.
 
 ## Triggers: sessions started by other programs
 

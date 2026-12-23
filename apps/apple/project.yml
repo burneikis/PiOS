@@ -63,6 +63,10 @@ targets:
       path: Sources/iOS/Info.plist
       properties:
         UILaunchScreen: {}
+        # Pairing links, which the camera app opens from a QR code.
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.picode.pair
+            CFBundleURLSchemes: [picode]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSAllowsArbitraryLoadsInWebContent: true

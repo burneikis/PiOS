@@ -245,6 +245,8 @@ FFI compile against them).
   (`setsid`), stdout+stderr appended to `~/.picode/logs/daemon.log`, then retry
   for 5 s. Command: `$PICODE_DAEMON`, else `picode-daemon` on `PATH`. The
   spawned daemon gets `PICODE_HOME` = the client's `Paths.root`.
+- **Pairing** (`pair.rs`): `pair::pair(&Paths, link, label)` redeems a `picode://host:port/#pt=token`
+  link and saves the host in `hosts.toml`; `pair::forget(&Paths, id)` removes it. Both block.
 - **Hosts** (`hosts.rs`): `HostList::load(&Paths)` = "This machine" (`id
   "local"`, group "Personal", `Local { socket: paths.socket() }`) + `hosts.toml`:
   `[[host]] id, name, group, url, token` (Direct) or `relay = "https://..."`

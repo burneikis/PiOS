@@ -173,6 +173,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("list.half_down", "half page down"),
     ("list.half_up", "half page up"),
     ("hosts.open", "open host"),
+    ("hosts.pair", "pair a device"),
     ("hosts.pick_1", "host 1"),
     ("hosts.pick_2", "host 2"),
     ("hosts.pick_3", "host 3"),

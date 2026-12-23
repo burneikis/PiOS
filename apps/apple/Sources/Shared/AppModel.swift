@@ -31,6 +31,11 @@ struct ConfirmRequest: Identifiable {
     var run: () -> Void
 }
 
+struct PairRequest: Identifiable {
+    let id = UUID()
+    var link = ""
+}
+
 struct WhichKeyState {
     var prefix: String
     var entries: [WhichKeyEntry]
@@ -66,6 +71,8 @@ final class AppModel: ObservableObject {
     @Published var statusHint = ""
     @Published var drafts: [String: String] = [:]
     @Published var picker: PickerKind?
+    /// The Add host sheet, and the link it opened with.
+    @Published var pairing: PairRequest?
 
     private var connSubs: [AnyCancellable] = []
     private var whichKeyTask: Task<Void, Never>?
@@ -136,6 +143,36 @@ final class AppModel: ObservableObject {
             // Derived state (mode badge, counts, ask) reads the connection, so its changes redraw the shell too.
             connSubs.append(c.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() })
         }
+    }
+
+    /// Trades a link from `picode-daemon pair` for a saved host, and opens it.
+    func pair(link: String, label: String) async throws {
+        let paths = self.paths
+        let host = try await Task.detached { try pairHost(paths: paths, link: link, label: label) }.value
+        // Paired again: the old connection holds the old token.
+        conns[host.id] = nil
+        reloadHosts()
+        pairing = nil
+        if let i = hosts.firstIndex(where: { $0.id == host.id }) {
+            hostCursor = i
+            openHost(hosts[i])
+        }
+    }
+
+    /// `picode://machine:4141/#pt=...`, from the camera or a tapped link.
+    /// Only fills in the sheet: a link must not add a machine by itself.
+    func openLink(_ url: URL) {
+        guard isPairLink(link: url.absoluteString) else { toast = "Not a pairing link"; return }
+        pairing = PairRequest(link: url.absoluteString)
+    }
+
+    func forget(_ host: HostConfig) {
+        do {
+            try forgetHost(paths: paths, id: host.id)
+            conns[host.id] = nil
+            reloadHosts()
+            hostCursor = min(hostCursor, max(0, hosts.count - 1))
+        } catch { toast = error.localizedDescription }
     }
 
     func applyConfig(_ c: Config) {
@@ -405,6 +442,7 @@ final class AppModel: ObservableObject {
         case "list.half_down": listMove(8)
         case "list.half_up": listMove(-8)
         case "hosts.open": if hosts.indices.contains(hostCursor) { openHost(hosts[hostCursor]) }
+        case "hosts.pair": pairing = PairRequest()
         case "inbox.next_needs_you":
             if let n = conn?.client.inboxNextNeedsYou(after: selected) { select(n) }
         case "inbox.prev_needs_you":
