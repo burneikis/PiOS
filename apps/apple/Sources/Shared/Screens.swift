@@ -272,11 +272,13 @@ struct InboxRowView: View {
                         Text([base(row.cwd), row.branch].compactMap { $0 }.joined(separator: " · "))
                             .font(Fonts.ui(11.5)).foregroundStyle(p.muted).lineLimit(1)
                         if row.mode != .full { Badge(text: modeName(row.mode)) }
+                        if let agents = row.agents { Badge(text: agents).fixedSize() }
                         Text(row.lastLine).font(Fonts.ui(11.5)).foregroundStyle(p.text2).lineLimit(1)
                     }
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.leading, row.nested ? 28 : 0)
             .background(isSel ? p.sel : (isCur ? p.cursorline : Color.clear), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }

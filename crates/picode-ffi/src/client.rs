@@ -120,13 +120,17 @@ pub struct InboxRow {
     /// `alex`, `tui`, `subagent`, `schedule`, `hook`.
     pub origin: String,
     pub parent_id: Option<String>,
+    /// "▸ 2 agents · 1 asking" on a session that started some.
+    pub agents: Option<String>,
+    /// Drawn under its parent rather than on its own.
+    pub nested: bool,
     pub unread: bool,
     pub archived: bool,
     /// Milliseconds since the epoch.
     pub updated_at: f64,
 }
 
-fn row(r: &proto::SessionRow) -> InboxRow {
+fn row(r: &proto::SessionRow, m: &InboxModel) -> InboxRow {
     InboxRow {
         id: r.id.clone(),
         title: r.title.clone(),
@@ -144,6 +148,8 @@ fn row(r: &proto::SessionRow) -> InboxRow {
         needs_reason: r.needs_reason.as_ref().map(|n| n.to_string()),
         origin: r.origin.to_string(),
         parent_id: r.parent_id.clone(),
+        agents: m.agents_label(&r.id),
+        nested: m.is_nested(r),
         unread: r.unread,
         archived: r.archived,
         updated_at: r.updated_at,
@@ -179,9 +185,9 @@ fn snapshot(m: &InboxModel) -> InboxSnapshot {
             .groups()
             .into_iter()
             .map(|g| InboxGroup {
-                state: row(g.rows[0]).state,
+                state: row(g.rows[0], m).state,
                 label: g.label.to_string(),
-                rows: g.rows.into_iter().map(row).collect(),
+                rows: g.rows.into_iter().map(|r| row(r, m)).collect(),
             })
             .collect(),
         counts: InboxCounts {

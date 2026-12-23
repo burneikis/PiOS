@@ -127,6 +127,27 @@ impl InboxModel {
         v
     }
 
+    /// "▸ 3 agents · 1 asking · 1 running", for a session that started some.
+    /// The states name what is folded away, so a parent shows its agents' news.
+    pub fn agents_label(&self, id: &str) -> Option<String> {
+        let agents = self.agents(id);
+        if agents.is_empty() {
+            return None;
+        }
+        let arrow = if self.is_expanded(id) { "\u{25be}" } else { "\u{25b8}" };
+        let noun = if agents.len() == 1 { "agent" } else { "agents" };
+        let mut label = format!("{arrow} {} {noun}", agents.len());
+        // A child's failure isn't needs-you, so needs-you here is always a question.
+        let named = [(InboxState::NeedsYou, "asking"), (InboxState::DoneUnread, "done"), (InboxState::Running, "running")];
+        for (state, word) in named {
+            let n = agents.iter().filter(|a| a.state == state).count();
+            if n > 0 {
+                label.push_str(&format!(" \u{b7} {n} {word}"));
+            }
+        }
+        Some(label)
+    }
+
     /// Whether the row is drawn under its parent rather than on its own.
     pub fn is_nested(&self, r: &SessionRow) -> bool {
         r.state != InboxState::NeedsYou && self.parent(r).is_some()
@@ -396,6 +417,24 @@ mod tests {
         m.toggle_agents("p");
         assert_eq!(ids(&m), ["a", "p"]);
         assert_eq!(m.next_needs_you(None).unwrap().id, "a");
+    }
+
+    #[test]
+    fn a_parent_says_what_its_agents_are_doing() {
+        use InboxState::*;
+        let mut m = InboxModel::new();
+        m.replace(vec![row("p", Running, 5.0), row("q", Idle, 1.0), agent("a1", "p", NeedsYou, 1.0)]);
+        assert_eq!(m.agents_label("p").unwrap(), "\u{25b8} 1 agent \u{b7} 1 asking");
+        assert!(m.agents_label("q").is_none());
+        m.replace(vec![
+            row("p", Running, 5.0),
+            agent("a1", "p", NeedsYou, 1.0),
+            agent("a2", "p", Running, 2.0),
+            agent("a3", "p", DoneUnread, 3.0),
+            agent("a4", "p", Idle, 4.0),
+        ]);
+        m.toggle_agents("p");
+        assert_eq!(m.agents_label("p").unwrap(), "\u{25be} 4 agents \u{b7} 1 asking \u{b7} 1 done \u{b7} 1 running");
     }
 
     #[test]

@@ -175,7 +175,7 @@ impl InboxView {
             for g in &groups {
                 (g.label, g.count, g.is_folded).hash(&mut h);
                 for r in &g.rows {
-                    agents_label(r, model).hash(&mut h);
+                    model.agents_label(&r.id).hash(&mut h);
                     model.has_terminal(&r.id).hash(&mut h);
                     model.is_nested(r).hash(&mut h);
                     (&r.id, &r.title, r.unread, &r.branch, &r.last_line.to_string(), &r.cwd).hash(&mut h);
@@ -278,7 +278,7 @@ impl InboxView {
         if r.mode != SessionMode::Full {
             sub.append(&label(mode_name(&r.mode), &["badge"]));
         }
-        if let Some(agents) = agents_label(r, model) {
+        if let Some(agents) = model.agents_label(&r.id) {
             sub.append(&label(&agents, &["badge"]));
         }
         if model.has_terminal(&r.id) {
@@ -442,17 +442,6 @@ impl InboxView {
 
 fn is_session(stop: &Stop, id: &str) -> bool {
     matches!(stop, Stop::Session(s) if s == id)
-}
-
-/// "2 agents", for a session that started some.
-fn agents_label(r: &SessionRow, model: &InboxModel) -> Option<String> {
-    let agents = model.agents(&r.id);
-    if agents.is_empty() {
-        return None;
-    }
-    let arrow = if model.is_expanded(&r.id) { "\u{25be}" } else { "\u{25b8}" };
-    let noun = if agents.len() == 1 { "agent" } else { "agents" };
-    Some(format!("{arrow} {} {noun}", agents.len()))
 }
 
 fn group_head(name: &str, count: Option<usize>, is_folded: bool) -> gtk::Box {

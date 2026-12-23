@@ -29,7 +29,7 @@ Screens match the Linux app (docs/picode/linux-app.md):
 - **Hosts**: "This machine" over `~/.picode/run/picode.sock` on macOS (not listed on iOS), Direct hosts
   over WebSocket from `hosts.toml`, relay hosts show "relay: use the web app for now".
 - **Inbox** grouped by state (needs you, done unread, running, idle) with state dots and rings, mode
-  badges, relative time; `J K` / `j k` / `]` `[` / `r` / `u` come from the keymap.
+  badges, the agents badge and indented agents (`o` lists them), relative time; `J K` / `j k` / `]` `[` / `r` / `u` come from the keymap.
 - **Chat** of picode blocks: user bubbles, assistant paragraphs as `AttributedString` (inline
   markdown), code blocks, one-line tool rows, notices. History comes from `Client.blocks`;
   streaming re-reads only from the first changed index, coalesced to one update per 16 ms.
