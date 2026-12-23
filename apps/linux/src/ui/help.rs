@@ -68,6 +68,10 @@ impl Help {
         self.root.set_visible(!self.root.is_visible());
     }
 
+    pub fn show(&self) {
+        self.root.set_visible(true);
+    }
+
     pub fn is_open(&self) -> bool {
         self.root.is_visible()
     }

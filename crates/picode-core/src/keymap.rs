@@ -152,6 +152,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("settings.prev", "previous choice"),
     ("settings.close", "close"),
     ("hints.toggle", "show or hide key hints"),
+    ("keys.cycle", "key hints, then all keys"),
     ("view.back", "back"),
     ("list.down", "down"),
     ("list.up", "up"),
@@ -1119,7 +1120,9 @@ a = "session.new"
             assert!(km.binds_for(ctx).iter().any(|(s, a)| *s == seq && a == action), "{ctx:?} {keys} {action}");
         };
         has(Context::Global, "Space b", "panel.browser");
-        has(Context::Global, "?", "hints.toggle");
+        has(Context::Global, "?", "keys.cycle");
+        has(Context::Help, "?", "keys.cycle");
+        has(Context::Help, "Escape", "help.close");
         has(Context::Global, "Space ?", "keys.show");
         has(Context::Hosts, "9", "hosts.pick_9");
         has(Context::Inbox, "Ctrl-u", "list.half_up");

@@ -37,7 +37,8 @@
 ">" = "pane.wider"
 "<" = "pane.narrower"
 "=" = "pane.reset"
-"?" = "hints.toggle"
+# Once for the hints, again for every key.
+"?" = "keys.cycle"
 "Space ?" = "keys.show"
 
 [hosts]
@@ -156,7 +157,8 @@
 
 [help]
 "Escape" = "help.close"
-"?" = "help.close"
+# Closes it and hides the hints: back to where the first ? started.
+"?" = "keys.cycle"
 
 [settings]
 "j" = "list.down"

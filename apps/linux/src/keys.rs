@@ -115,8 +115,7 @@ pub fn only_with_hints(w: &impl IsA<gtk::Widget>) {
     });
 }
 
-fn toggle_hints() {
-    let on = !hints_shown();
+fn set_hints(on: bool) {
     HINTS_SHOWN.set(on);
     let all: Vec<_> = HINT_WIDGETS.with_borrow(|all| all.iter().filter_map(|w| w.upgrade()).collect());
     all.iter().for_each(|w| w.set_visible(on));
@@ -200,8 +199,14 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
         return Propagation::Stop;
     }
     if app.help.is_open() {
-        if feed(&Focus { contexts: vec![Context::Help], mode: Mode::Normal }) == Outcome::Action("help.close".into()) {
-            app.help.hide();
+        match feed(&Focus { contexts: vec![Context::Help], mode: Mode::Normal }) {
+            Outcome::Action(a) if a == "help.close" => app.help.hide(),
+            Outcome::Action(a) if a == "keys.cycle" => {
+                app.help.hide();
+                set_hints(false);
+                app.update_status();
+            }
+            _ => {}
         }
         return Propagation::Stop;
     }
@@ -425,8 +430,17 @@ impl App {
                 true
             }
             "hints.toggle" => {
-                toggle_hints();
+                set_hints(!hints_shown());
                 self.update_status();
+                true
+            }
+            "keys.cycle" => {
+                if hints_shown() {
+                    self.help.show();
+                } else {
+                    set_hints(true);
+                    self.update_status();
+                }
                 true
             }
             "settings.show" => {

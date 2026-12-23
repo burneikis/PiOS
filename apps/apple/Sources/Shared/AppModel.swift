@@ -315,7 +315,11 @@ final class AppModel: ObservableObject {
         whichKey = nil
         let mode: KeyMode = ev.inTextInput ? .insert : self.mode
         if showKeys {
-            if ev.key.name == "Escape" || ev.key.name == "?" { showKeys = false }
+            switch resolver.feed(key: ev.key, focus: Focus(contexts: [.help], mode: .normal)) {
+            case .action("help.close"): showKeys = false
+            case .action("keys.cycle"): showKeys = false; showHints = false
+            default: break
+            }
             return true
         }
         if confirm != nil { return handleConfirm(ev) }
@@ -388,6 +392,7 @@ final class AppModel: ObservableObject {
             else if case .host = screen, a == "view.back" || a == "view.close" { showHosts() }
         case "keys.show": showKeys = true
         case "hints.toggle": showHints.toggle()
+        case "keys.cycle": if showHints { showKeys = true } else { showHints = true }
         case "list.down": listMove(1)
         case "list.up": listMove(-1)
         case "list.top": listJump(top: true)

@@ -317,7 +317,7 @@ struct StatusBar: View {
         switch model.modeBadge {
         case "ASK": return "1-9 pick   y n confirm   i type   Esc later"
         case "INSERT": return "Enter send   Esc normal"
-        default: return model.screen == .hosts ? "j k move   Enter open" : "Space ? all keys   Space leader"
+        default: return model.screen == .hosts ? "j k move   Enter open" : "? all keys   Space leader"
         }
     }
 }

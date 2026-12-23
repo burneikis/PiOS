@@ -2320,7 +2320,7 @@ impl App {
         const HOSTS: &[&str] = &["hosts.pick_1", "hosts.pick_2", "hosts.pick_3", "hosts.pick_4", "hosts.pick_5", "hosts.pick_6", "hosts.pick_7", "hosts.pick_8", "hosts.pick_9"];
         const MOVE: Hint = Bind(&["list.down", "list.up"], "move");
         const SESSION: Hint = Bind(&["session.next", "session.prev"], "session");
-        const KEYS: Hint = Bind(&["keys.show"], "all keys");
+        const KEYS: Hint = Bind(&["keys.cycle"], "all keys");
         const NEWLINE: Hint = Bind(&["composer.newline"], "newline");
         const NORMAL: Hint = Bind(&["mode.normal"], "normal");
         const CHAT: Hint = Bind(&["mode.normal"], "chat");

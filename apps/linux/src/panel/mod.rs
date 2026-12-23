@@ -753,7 +753,7 @@ impl Panel {
         const SCROLL: Hint = Bind(&["list.down", "list.up"], "scroll");
         const COPY: Hint = Bind(&["view.copy"], "copy");
         const CLOSE: Hint = Bind(&["panel.close_tab"], "close");
-        const KEYS: Hint = Bind(&["keys.show"], "all keys");
+        const KEYS: Hint = Bind(&["keys.cycle"], "all keys");
         match (self.active_kind().as_deref(), self.mode()) {
             (Some("terminal"), Mode::Passthrough) => &[RELEASE, TAB, SESSION, Bind(&["terminal.vi_toggle"], "vi mode")],
             (Some("browser"), Mode::Passthrough | Mode::Insert) => &[CHAT, TAB, SESSION, RELEASE],
