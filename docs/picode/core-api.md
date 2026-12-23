@@ -15,7 +15,8 @@ Paths: `Paths::from_env()` roots everything at `$PICODE_HOME`, default
 = defaults, error logged; `Config::load_checked` also returns the error text):
 `theme = "minimal"`, `ask_user_timeout_hours = 24`, `inbox_width = 296`,
 `panel_width = 580`, `enter_while_running = "steer"` (or `"follow-up"`),
-`vim_mode = true`. `Config::store(paths, key, value)` changes one key and leaves
+`vim_mode = true` (the prompt), `editor_vim_mode` (the file editor; unset follows
+`vim_mode`, read it through `Config::editor_vim()`). `Config::store(paths, key, value)` changes one key and leaves
 comments, order and unknown keys alone; it refuses a file that doesn't parse. `ConfigWatcher::spawn(paths,
 callback)` watches the file (`notify`) and calls back with the new `Config` on
 change (debounced ~100 ms, only when the parsed value differs; a file that fails

@@ -9,6 +9,7 @@ use crate::theme::ThemeSet;
 pub enum Setting {
     Theme,
     VimMode,
+    EditorVimMode,
     EnterWhileRunning,
 }
 
@@ -22,12 +23,13 @@ fn choice(value: impl Into<toml_edit::Value>, label: impl Into<String>) -> Choic
 }
 
 impl Setting {
-    pub const ALL: [Setting; 3] = [Setting::Theme, Setting::VimMode, Setting::EnterWhileRunning];
+    pub const ALL: [Setting; 4] = [Setting::Theme, Setting::VimMode, Setting::EditorVimMode, Setting::EnterWhileRunning];
 
     pub fn title(self) -> &'static str {
         match self {
             Setting::Theme => "Theme",
-            Setting::VimMode => "Vim keys",
+            Setting::VimMode => "Vim keys in the app",
+            Setting::EditorVimMode => "Vim keys in the editor",
             Setting::EnterWhileRunning => "Enter while the agent runs",
         }
     }
@@ -35,7 +37,8 @@ impl Setting {
     pub fn about(self) -> &'static str {
         match self {
             Setting::Theme => "Your own go in ~/.picode/themes",
-            Setting::VimMode => "Normal and Visual modes in the prompt and the file editor",
+            Setting::VimMode => "Normal and Visual modes in the prompt",
+            Setting::EditorVimMode => "Normal and Visual modes in the file editor",
             Setting::EnterWhileRunning => "Alt-Enter does the other",
         }
     }
@@ -44,6 +47,7 @@ impl Setting {
         match self {
             Setting::Theme => "theme",
             Setting::VimMode => "vim_mode",
+            Setting::EditorVimMode => "editor_vim_mode",
             Setting::EnterWhileRunning => "enter_while_running",
         }
     }
@@ -58,6 +62,7 @@ impl Setting {
                 (ids.iter().map(|id| choice(id.as_str(), themes.resolve(id).name)).collect(), at)
             }
             Setting::VimMode => (vec![choice(true, "On"), choice(false, "Off")], usize::from(!config.vim_mode)),
+            Setting::EditorVimMode => (vec![choice(true, "On"), choice(false, "Off")], usize::from(!config.editor_vim())),
             Setting::EnterWhileRunning => {
                 let at = usize::from(config.enter_while_running == MidRun::FollowUp);
                 (vec![choice("steer", "Steers it"), choice("follow-up", "Waits for the end")], at)

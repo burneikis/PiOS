@@ -36,17 +36,24 @@ pub struct Config {
     pub panel_width: u32,
     /// What Enter does while the agent runs; Alt-Enter does the other.
     pub enter_while_running: MidRun,
-    /// Vim's modes in the prompt and the file editor.
+    /// Vim's modes in the prompt.
     pub vim_mode: bool,
+    /// Vim's modes in the file editor; unset follows `vim_mode`, which used to
+    /// cover both.
+    pub editor_vim_mode: Option<bool>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { theme: "minimal".into(), ask_user_timeout_hours: 24, inbox_width: 296, panel_width: 580, enter_while_running: MidRun::Steer, vim_mode: true }
+        Self { theme: "minimal".into(), ask_user_timeout_hours: 24, inbox_width: 296, panel_width: 580, enter_while_running: MidRun::Steer, vim_mode: true, editor_vim_mode: None }
     }
 }
 
 impl Config {
+    pub fn editor_vim(&self) -> bool {
+        self.editor_vim_mode.unwrap_or(self.vim_mode)
+    }
+
     /// Defaults for a missing file; on a parse error also the error text.
     pub fn load_checked(paths: &Paths) -> (Config, Option<String>) {
         match std::fs::read_to_string(paths.config()) {
@@ -192,6 +199,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let paths = Paths::at(d.path().join("new"));
         Config::store(&paths, "vim_mode", false).unwrap();
+        assert!(!Config::load(&paths).vim_mode);
+        assert!(!Config::load(&paths).editor_vim(), "follows vim_mode until set");
+        Config::store(&paths, "editor_vim_mode", true).unwrap();
+        assert!(Config::load(&paths).editor_vim());
         assert!(!Config::load(&paths).vim_mode);
         let text = "# mine\nvim_mode = true # hm\nauto_resolve = [\"agent\"]\n\n[other]\na = 1\n";
         std::fs::write(paths.config(), text).unwrap();

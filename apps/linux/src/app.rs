@@ -2107,10 +2107,10 @@ impl App {
     }
 
     fn apply_vim_mode(&self) {
-        let on = self.config.borrow().vim_mode;
-        self.chat.composer.set_vim(on);
-        self.newv.composer.set_vim(on);
-        self.panel.set_vim(on);
+        let c = self.config.borrow();
+        self.chat.composer.set_vim(c.vim_mode);
+        self.newv.composer.set_vim(c.vim_mode);
+        self.panel.set_vim(c.editor_vim());
     }
 
     pub fn show_settings(&self) {

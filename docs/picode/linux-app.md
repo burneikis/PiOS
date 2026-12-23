@@ -114,7 +114,7 @@ impl Panel {
   `/panel/item`; a 409 means the file changed since it was read. Tabs with
   unsaved changes are kept when another session is shown, and asked about on
   closing them or the window. `Space e` finds a file (`App::open_file_finder`).
-  With `vim_mode = false` the mode is `Passthrough` instead: every key but the
+  With `editor_vim_mode = false` the mode is `Passthrough` instead: every key but the
   global chords is the plain editor's, and Escape gives the keyboard back.
 - **Browser tab.** Address bar (default `http://localhost:5173`, remembered in
   the tab's `state.url`), back, reload, devtools (WebKit inspector). Loads
