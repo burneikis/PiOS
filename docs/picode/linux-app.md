@@ -61,14 +61,14 @@ impl Panel {
     pub fn on_client_event(&self, event: &picode_core::client::ClientEvent);
     pub fn set_theme(&self, theme: &picode_core::theme::Theme);
     /// Keymap contexts for the focused tab, most specific first, without
-    /// global (the shell appends it): e.g. [Context::PanelGit, Context::Panel].
+    /// global (the shell appends it): e.g. [Context::PanelTerminal, Context::Panel].
     pub fn contexts(&self) -> Vec<picode_core::keymap::Context>;
-    /// Passthrough while the terminal or the webview owns the keyboard
-    /// (including vi mode); Normal otherwise.
+    /// Typing while the terminal, lazygit, the page, the address bar or the editor
+    /// owns the keyboard (including vi mode); Normal otherwise.
     pub fn mode(&self) -> picode_core::keymap::Mode;
     /// Runs an action the shell resolved while the panel had focus:
-    /// `panel.tab_N`, `tab.next/prev` (both show a tab without giving it the keyboard), `git.*`, `list.*` (in git),
-    /// `keys.release`, `terminal.vi_toggle`, `terminal.focus`, `browser.*`.
+    /// `tab.next/prev` (both show a tab without giving it the keyboard), `list.*`,
+    /// `keys.release`, `terminal.vi_toggle`, `browser.*`; `start_typing` is `i`.
     /// Returns false when the action isn't the panel's.
     pub fn handle_action(&self, action: &str) -> bool;
     /// `panel.git` / `panel.terminal` / `panel.browser` from anywhere:
@@ -89,39 +89,42 @@ impl Panel {
   `ClientEvent::TerminalOutput` and is fed to `picode_core::terminal::Terminal`;
   keys from the GLArea's own key controller go through `Terminal::encode_key`
   to `Client::terminal_input`. The shell lets keys through to the focused
-  GLArea whenever `KeyState` answers `Unhandled` in Passthrough. Escape keys
-  the shell handles first: Alt-h/l (tab), Alt-j/k (session),
-  Ctrl-\ (keys back to picode: terminal stays visible, mode becomes Normal;
-  `i` or Enter gives keys back to the shell), Ctrl-Shift-Space (vi mode). In vi mode keys go to `Terminal::vi_key`,
+  GLArea whenever `KeyState` answers `Unhandled` while typing. Only the global
+  chords reach picode first: `Ctrl-Tab` (tab), `Ctrl-Shift-j`/`k` (session),
+  `Ctrl-Shift-Space` (vi mode) and the other `Ctrl-Shift` leader chords. Two
+  Escapes within 300 ms give the keys back to picode (`keys.rs`,
+  `escape_leaves_panel`): the terminal stays visible and `i` gives the keys back
+  to the shell. In vi mode keys go to `Terminal::vi_key`,
   `ViOutcome::Copy` puts the text on the GDK clipboard. Scrolling is by the pixel through `SmoothScroll`
   over an adjustment of its own; between two rows the grid gets one more (`Terminal::row_below`). The PTY lives on the
   daemon: closing the app leaves the shell running; reopening attaches to it.
 - **Git tab.** A second `TerminalTab`, made with `Program::Lazygit`: PTY id
   `<session>:git:1`, opened with `program: "lazygit"` (`Client::lazygit_open`),
-  context `panel.lazygit`. It ends with the tab, and the tab with it.
+  context `panel.terminal` like the shell. It ends with the tab, and the tab with it.
 - **Viewer tabs** (`panel/viewer.rs`, context `panel.view`). One per item the
   daemon keeps: markdown drawn with the chat's own rows, files and tool output
   in `panel/code_view.rs` diffs, images.
   j k Ctrl-d Ctrl-u gg G scroll (held, j and k follow the key itself as in the chat:
-  `App::hold_scroll`), `]g` `[g` changes, `y` copies the selection or
+  `App::hold_scroll`), `]` `[` changes, `y` copies the selection or
   everything, `x` closes. `Panel::update_layout` merges a layout the daemon
   changed under an open session.
-- **Editor** (`panel/editor.rs`, context `panel.editor`). A file tab is
+- **Editor** (`panel/editor.rs`, context `panel.view`). A file tab is
   `picode_core::editor` drawn by a read-only GtkSourceView that mirrors its
   edits; `MarkedView` paints the cursor and the `s` labels over the text. While
-  it has the keyboard the panel's mode is `Modal`: Space, Ctrl-h/j/k/l,
-  Alt-h/j/k/l and Ctrl-\ are picode's, the rest vim's. `:w` posts to
+  it has the keyboard the panel is typing: the global chords are picode's, the
+  rest vim's, and Escape from a resting Normal mode leaves (`Viewer::escape_leaves`). `:w` posts to
   `/panel/item`; a 409 means the file changed since it was read. Tabs with
   unsaved changes are kept when another session is shown, and asked about on
   closing them or the window. `Space e` finds a file (`App::open_file_finder`).
-  With `editor_vim_mode = false` the mode is `Passthrough` instead: every key but the
-  global chords is the plain editor's, and Escape gives the keyboard back.
+  With `editor_vim_mode = false` every key but the global chords is the plain
+  editor's, and Escape gives the keyboard back at once.
 - **Browser tab.** Address bar (default `http://localhost:5173`, remembered in
   the tab's `state.url`), back, reload, devtools (WebKit inspector). Loads
   only when `local`; otherwise one line: "Remote browsing comes later: the
   browser loads localhost on this machine only." Built without the `browser`
-  feature it says so. The shell's capture-phase controller takes Ctrl-h/l,
-  Alt-h/j/k/l and Ctrl-\ before the page sees them (spike S1 proved this).
+  feature it says so. The shell's capture-phase controller takes the global
+  chords before the page sees them (spike S1 proved this); the address bar is
+  a text box (`[text]`, Escape leaves), the page takes two quick Escapes.
 
 ## After M1: batched `ask_user` (M1.1, not built yet)
 

@@ -64,27 +64,28 @@ and applies the file as if it had been edited by hand.
   Backspace Up Down Left Right Home End PageUp PageDown F1..F12`. Shift is
   implied by an uppercase letter or symbol and never set for those; it is set
   for named keys (`Ctrl-Shift-Space`).
-- Bind syntax: keys separated by spaces, chords with `-`: `"Space n"`, `"Ctrl-h"`,
-  `"Ctrl-\\"`, `"g g"` and `"gg"` (a run of plain letters with no space is
-  split into keys, so `gg`, `]g`, `gm` work), `"Ctrl-Shift-Space"`. `Key::parse_seq`
-  and `Key::label()` round-trip.
+- Bind syntax: keys separated by spaces, chords with `-`: `"Space n"`, `"Ctrl-Shift-n"`,
+  `"g g"` and `"gg"` (a run of plain letters with no space is split into keys, so
+  `gg` works), `"Ctrl-Shift-Space"`. `Key::parse_seq` and `Key::label()` round-trip;
+  a chord on a capital is labelled as pressed (`Ctrl-Shift-n`, the same key as `Ctrl-N`).
 - Actions are string ids with a description, registered as data
   (`ACTIONS: &[(&str, &str)]`). Unknown action ids in a user file are reported,
-  not fatal. The value `"none"` unbinds.
-- Contexts: `global hosts inbox chat composer new new.composer ask ask.multi
-  ask.input picker confirm help panel panel.git panel.git.diff panel.git.commit panel.lazygit
-  panel.terminal panel.terminal.idle panel.browser panel.view panel.editor`. All binds of the text
-  fields (`composer new.composer ask.input picker panel.git.commit`) work while
-  typing; elsewhere only the actions that leave it do. `keymap.toml` sections use the same names.
+  not fatal; one renamed in the Dec 23 reset says what took its place, as does
+  an old context name (`[composer] is now [text]`). The value `"none"` unbinds.
+- Contexts: `global hosts chat ask new text new.text picker confirm help settings
+  panel panel.terminal panel.browser panel.view`. `chat` is the chat side
+  (transcript and inbox), `text` every text box picode draws, `new.text` the new
+  session's prompt on top of it. `keymap.toml` sections use the same names.
 - `Keymap::load(&Paths) -> (Keymap, Vec<Warning>)`: defaults, then overrides
-  (`Keymap::defaults()`, `with_overrides(text)` for tests). `[panel.git]` is read
-  as the nested table `panel` -> `git`. `Warning { message }`.
+  (`Keymap::defaults()`, `with_overrides(text)` for tests). `[panel.view]` is read
+  as the nested table `panel` -> `view`. `Warning { message }`.
 - `Keymap::binds_for(context) -> Vec<(seq, action)>` for help screens.
 - `Keymap::hint(&Focus, &[action]) -> Option<String>`: the keys that run these
-  with that focus (`j k`, `Ctrl-h l`, `1-9`), None when none does.
+  with that focus (`j k`, `Ctrl-Shift-j k`, `1-9`), None when none does.
 - `KeyState::new(Arc<Keymap>)` is the resolver: `feed(&mut self, key, &Focus) -> Outcome`.
   `Focus { contexts: Vec<Context> (most specific first, global last),
-  mode: Normal | Insert | Passthrough }`.
+  mode: Normal | Typing }`: moving, or a text box, the terminal, lazygit, a page or
+  the file editor has the keyboard.
   - `Outcome::Action(action_id)`, `Outcome::Pending { prefix: Vec<Key>, next:
     Vec<WhichKeyEntry{ key_label, action, description }> }`, `Outcome::Unhandled`
     (client lets the widget have the key; any pending prefix is dropped and the
@@ -93,15 +94,25 @@ and applies the file as if it had been edited by hand.
   - Precedence: the first context in `contexts` with a matching bind (or
     prefix) wins, so a pane's binds beat global ones. A full match that is also
     a prefix of a longer bind in the same context waits for the next key.
-  - Insert and Passthrough: only *escape actions* are considered:
-    `focus.left/down/up/right`, `mode.normal`, `keys.release`,
-    `terminal.vi_toggle` (an action property, so a rebound escape action stays
-    one), plus `session.next/prev` and `tab.next/prev` when their bind starts with
-    a Ctrl, Alt or Super chord (`Alt-l`, not `L`). Everything else goes to the widget.
+  - Typing: only the binds of the text contexts (`text new.text picker`) and the
+    `global` binds that start with a Ctrl, Alt or Super chord are considered.
+    Everything else goes to the widget. So each global action has a `Space` key for
+    moving and a `Ctrl-Shift` chord for anywhere. Leaving a terminal program or a
+    page (two Escapes) and the prompt's vim (Escape from Normal) are the client's,
+    as only it knows the widget.
   - `which_key_delay_ms() == 300`: the client shows `Pending.next` as a popup if
     no key arrives within that time.
 - Default binds (Alex's): see `keymap_defaults.toml`; every row of the spec's
   table is there.
+
+## numbers (`src/numbers.rs`)
+
+- `SessionNumbers::update(&mut self, shown: &[&str], now_ms) -> bool`: up to nine
+  sessions on display get a number, the first free in display order. A number
+  stays with its session while it is listed, nobody shifts up when one leaves,
+  and a freed number waits `COOLDOWN_MS` (5 s) before another session gets it.
+  `number_of(id)`, `session(n)`, `next_ready_in(now_ms)` (when to update again).
+  The ffi has the same as the `SessionNumbers` object.
 
 ## inbox (`src/inbox.rs`)
 

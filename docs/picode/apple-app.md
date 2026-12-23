@@ -29,20 +29,22 @@ Screens match the Linux app (docs/picode/linux-app.md):
 - **Hosts**: "This machine" over `~/.picode/run/picode.sock` on macOS (not listed on iOS), Direct hosts
   over WebSocket from `hosts.toml`, relay hosts show "relay: use the web app for now".
 - **Inbox** grouped by state (needs you, done unread, running, idle) with state dots and rings, mode
-  badges, the agents badge and indented agents (`o` lists them), relative time; `J K` / `j k` / `]` `[` / `r` / `u` come from the keymap.
+  badges, the agents badge and indented agents (`a` lists them), relative time. No cursor on the Mac:
+  `J K` and `]` `[` open sessions, `r` `x` `u` act on the open one, and up to nine rows show the number
+  that opens them (`Space 1`-`9`, `Ctrl-1`-`9`), from the core's `SessionNumbers`.
 - **Chat** of picode blocks: user bubbles, assistant paragraphs as `AttributedString` (inline
   markdown), code blocks, one-line tool rows, notices. History comes from `Client.blocks`;
   streaming re-reads only from the first changed index, coalesced to one update per 16 ms.
 - **Composer** with pills (folder, branch, mode, locked after the first prompt) and the model.
 - **New session**: an empty page and a prompt, with one line for folder, branch and mode. Out of the
-  prompt (`Ctrl-\`), `f` opens the folder picker, `b` switches to a new worktree and back, `m` goes
+  prompt (Escape), `f` opens the folder picker, `b` switches to a new worktree and back, `m` goes
   through the modes.
-- **Ask card**: `y n 1-9 i Esc`; multi-select with Submit; an ask answered elsewhere disappears
+- **Ask card**: `y n 1-9 i Esc`, Enter submits a multi-select; Submit button; an ask answered elsewhere disappears
   (`UiClosed`).
-- **Panel**: terminal (core grid), git tab (lazygit keys `1-5 j k Enter Space a c p P d ]g [g gm`
-  over `/git/*`), browser tab (WKWebView, address bar, back, reload, inspector toggle; loads only
+- **Panel**: terminal (core grid), git tab (lazygit in a terminal on the Mac, as on Linux; on the
+  iPhone a touch view over `/git/*`), browser tab (WKWebView, address bar, back, reload, inspector toggle; loads only
   when the host is local, loopback Direct hosts count). Layout persists via `set_panel_layout`.
-- **Which-key** popup 300 ms after a pending prefix, **keys sheet** on the second `?` (the first shows hints) or `Space ?`, status bar with mode badge
+- **Which-key** popup 300 ms after a pending prefix, **keys sheet** on the second `?` (the first shows hints), status bar with mode badge
   (NORMAL INSERT ASK SPACE TERM VI KEYS), pane, hints, queued count, "N blocks in X ms", host summary.
 - **Themes**: `PicodeColors` is an environment value built from the core's theme tokens; config
   changes (watcher, and a re-read whenever the app becomes active) swap it live, terminal included.
@@ -51,13 +53,13 @@ Screens match the Linux app (docs/picode/linux-app.md):
 
 - macOS: one `NSEvent` local monitor sees every key before the focused view. Cmd shortcuts stay with
   the system. A key the keymap does not claim goes on to the text field (or to the terminal).
-- iOS: `.onKeyPress` never fired in the simulator, so keys are `UIKeyCommand`s on the root view
-  controller (above any focused field in the responder chain). While a text field has the keyboard
-  only Escape and Ctrl/Alt combos are registered, so typing is never intercepted; the set is
-  swapped when `AppModel.typing` changes.
-- Terminal: in Passthrough keys go to `Terminal.encode_key`; `Ctrl-\` hands them back,
-  `i` or Enter takes them again, `Ctrl-Shift-Space` toggles vi mode (copy goes to the system clipboard).
-  iOS has no soft keyboard for the terminal; it needs a hardware keyboard.
+- Two sides and two states as on Linux: `Tab` flips chat and panel, `i` types on the side, Escape
+  leaves a text box (from `[text]`), and two Escapes within 300 ms leave the terminal or lazygit.
+  Confirm keys come from `[confirm]`; nothing in `AppModel` names a key.
+- iOS and iPadOS: no key binds and no vim, touch only. The terminal there shows output and takes no
+  typing.
+- Terminal: while typing keys go to `Terminal.encode_key`; `i` takes them again, `v` or
+  `Ctrl-Shift-Space` toggles vi mode (copy goes to the system clipboard).
 
 ### Terminal renderer
 
