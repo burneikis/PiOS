@@ -64,7 +64,25 @@ final class HostConn: ObservableObject, Identifiable {
 
     var isConnected: Bool { if case .connected = state { return true } else { return false } }
 
-    func refreshInbox() { inbox = client.inbox(showArchived: showArchived) }
+    /// The numbers on inbox rows, which stay with their session.
+    let numbers = SessionNumbers()
+    private var renumberQueued = false
+
+    func refreshInbox() {
+        let snap = client.inbox(showArchived: showArchived)
+        let shown = snap.groups.flatMap { $0.rows.map(\.id) }
+        let now = UInt64(ProcessInfo.processInfo.systemUptime * 1000)
+        _ = numbers.update(shown: shown, nowMs: now)
+        inbox = snap
+        // A freed number waits before another session gets it; look again then.
+        if let wait = numbers.nextReadyIn(nowMs: now), !renumberQueued {
+            renumberQueued = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(wait) + 20)) { [weak self] in
+                self?.renumberQueued = false
+                self?.refreshInbox()
+            }
+        }
+    }
 
     func handle(_ e: ClientEvent) {
         switch e {
@@ -135,9 +153,9 @@ final class HostConn: ObservableObject, Identifiable {
         }
     }
 
-    func terminal(id: String, cwd: String, theme: Theme) -> TermSession {
+    func terminal(id: String, cwd: String, theme: Theme, lazygit: Bool = false) -> TermSession {
         if let t = terminals[id] { return t }
-        let t = TermSession(id: id, cwd: cwd, client: client, theme: theme)
+        let t = TermSession(id: id, cwd: cwd, client: client, theme: theme, lazygit: lazygit)
         terminals[id] = t
         return t
     }
@@ -166,10 +184,14 @@ final class TermSession: ObservableObject {
     private var rows: UInt16 = 24
     private var redrawScheduled = false
 
-    init(id: String, cwd: String, client: Client, theme: Theme) {
+    /// lazygit instead of a shell.
+    let lazygit: Bool
+
+    init(id: String, cwd: String, client: Client, theme: Theme, lazygit: Bool = false) {
         self.id = id
         self.cwd = cwd
         self.client = client
+        self.lazygit = lazygit
         term = Terminal(cols: 80, rows: 24, theme: theme)
     }
 
@@ -178,6 +200,7 @@ final class TermSession: ObservableObject {
         cols = c; rows = r
         term.resize(cols: c, rows: r)
         if opened { client.terminalResize(terminalId: id, cols: c, rows: r) }
+        else if lazygit { client.lazygitOpen(terminalId: id, cwd: cwd, cols: c, rows: r); opened = true }
         else { client.terminalOpen(terminalId: id, cwd: cwd, cols: c, rows: r); opened = true }
         scheduleRedraw()
     }

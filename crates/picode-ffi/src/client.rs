@@ -658,6 +658,10 @@ impl Client {
     pub fn terminal_open(&self, terminal_id: String, cwd: String, cols: u16, rows: u16) {
         self.inner.terminal_open(&terminal_id, &cwd, cols, rows)
     }
+    /// A terminal with lazygit in it instead of a shell: the git tab on the Mac.
+    pub fn lazygit_open(&self, terminal_id: String, cwd: String, cols: u16, rows: u16) {
+        self.inner.lazygit_open(&terminal_id, &cwd, cols, rows)
+    }
     pub fn terminal_input(&self, terminal_id: String, data: Vec<u8>) {
         self.inner.terminal_input(&terminal_id, &data)
     }

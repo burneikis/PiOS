@@ -282,38 +282,44 @@ final class AppModel: ObservableObject {
 
     // MARK: keys
 
-    var mode: KeyMode {
-        if let p = panel, pane == .panel, p.capturesKeys { return .passthrough }
-        return .normal
+    /// Moving, or typing: a text box, the terminal or lazygit has the keyboard.
+    var mode: KeyMode { typing ? .typing : .normal }
+
+    /// A text box, the terminal or lazygit owns the keyboard.
+    var typing: Bool {
+        if inTextBox { return true }
+        if pane == .panel, let p = panel { return p.capturesKeys }
+        return false
     }
 
-    /// A text field owns the keyboard.
-    var typing: Bool {
+    /// A text box picode draws has the keyboard: Enter and Escape are its own.
+    private var inTextBox: Bool {
         if pane == .composer || askTyping { return true }
         if pane == .panel, let p = panel { return p.git.committing || p.browser.addressFocus }
         return false
     }
 
+    /// Two sides, chat and panel. The inbox is never focused: the chat side does what it did.
     func contexts() -> [KeyContext] {
         switch screen {
         case .hosts: return [.hosts]
         case .host:
-            if newSession != nil && pane != .inbox && pane != .panel { return pane == .composer ? [.composer] : [.new] }
-            switch pane {
-            case .inbox: return [.inbox]
-            case .chat: return pendingAsk != nil ? [.ask, .chat] : [.chat]
-            case .composer: return [.composer]
-            case .panel: return (panel?.contexts() ?? []) + []
+            if inTextBox {
+                if pane == .panel { return [.text] + (panel?.contexts() ?? []) }
+                return newSession != nil && pane == .composer ? [.newText, .text] : [.text]
             }
+            if pane == .panel { return panel?.contexts() ?? [.panel] }
+            if newSession != nil { return [.new] }
+            return pendingAsk != nil ? [.ask, .chat] : [.chat]
         }
     }
+
+    private var lastEscape: Date?
 
     /// Returns true when the key was consumed; false lets the focused widget have it.
     func handleKey(_ ev: KeyEvent) -> Bool {
         whichKeyTask?.cancel()
-        let hadPopup = whichKey != nil
         whichKey = nil
-        let mode: KeyMode = ev.inTextInput ? .insert : self.mode
         if showKeys {
             switch resolver.feed(key: ev.key, focus: Focus(contexts: [.help], mode: .normal)) {
             case .action("help.close"): showKeys = false
@@ -322,13 +328,27 @@ final class AppModel: ObservableObject {
             }
             return true
         }
-        if confirm != nil { return handleConfirm(ev) }
-        if ev.key.name == "Escape", ev.inTextInput, pane == .panel, let p = panel,
-           p.git.committing || p.browser.addressFocus {
-            p.git.committing = false; p.browser.addressFocus = false
+        if let c = confirm {
+            switch resolver.feed(key: ev.key, focus: Focus(contexts: [.confirm], mode: .normal)) {
+            case .action("confirm.yes"): confirm = nil; c.run()
+            case .action("confirm.no"): confirm = nil
+            default: break
+            }
             return true
         }
-        if askTyping && ev.key.name == "Escape" { askTyping = false; return true }
+        let mode = self.mode
+        // A shell or lazygit doesn't say when it is done with Escape: a second one soon after leaves it.
+        let plainEscape = ev.key.name == "Escape" && !ev.key.ctrl && !ev.key.alt && !ev.key.shift
+        if plainEscape, mode == .typing, !inTextBox, pane == .panel, !resolver.hasPending(), let p = panel {
+            let now = Date()
+            if let t = lastEscape, now.timeIntervalSince(t) < 0.3 {
+                lastEscape = nil
+                _ = p.handle("keys.release")
+                return true
+            }
+            lastEscape = now
+            return p.passKey(ev)
+        }
         switch resolver.feed(key: ev.key, focus: Focus(contexts: contexts(), mode: mode)) {
         case .action(let a):
             return perform(a)
@@ -346,37 +366,24 @@ final class AppModel: ObservableObject {
             return true
         case .unhandled:
             statusHint = ""
-            _ = hadPopup
-            if mode == .passthrough, pane == .panel, let p = panel { return p.passKey(ev) }
-            if mode == .normal, pane == .panel, let p = panel, p.handleViKeyIfNeeded(ev) { return true }
-            if mode == .normal, askTyping { return false }
-            // Swallow bare printable keys in Normal mode so they never leak into a focused list.
-            return mode == .normal && !ev.inTextInput && ev.key.name.count == 1 && !ev.key.ctrl && !ev.key.cmd
+            if mode == .typing, pane == .panel, !inTextBox, let p = panel { return p.passKey(ev) }
+            if mode == .typing { return false }
+            // Swallow bare printable keys while moving so they never leak into a focused list.
+            return ev.key.name.count == 1 && !ev.key.ctrl && !ev.key.cmd
         }
-    }
-
-    private func handleConfirm(_ ev: KeyEvent) -> Bool {
-        guard let c = confirm else { return false }
-        if ev.key.name == "y" || ev.key.name == "Enter" { confirm = nil; c.run() }
-        else if ev.key.name == "n" || ev.key.name == "Escape" { confirm = nil }
-        return true
     }
 
     func perform(_ a: String) -> Bool {
         statusHint = ""
-        let rows = conn?.rows ?? []
         switch a {
-        case "focus.left": focusLeft()
-        case "focus.right": focusRight()
-        case "focus.down": if pane == .chat { pane = .composer } else if pane == .inbox, selected != nil { pane = .chat }
-        case "focus.up": if pane == .composer { pane = .chat }
+        case "side.toggle": toggleSide()
+        case "type": startTyping()
         case "session.next": stepAndOpen(1)
         case "session.prev": stepAndOpen(-1)
         case "tab.next": panel?.nextTab(1)
         case "tab.prev": panel?.nextTab(-1)
         // Already writing one: starting over would lose what is typed.
         case "session.new": if newSession == nil { startNew() }
-        case "session.mode": cycleMode()
         case "new.folder": if newSession != nil { picker = .folder }
         case "new.branch": newSession?.worktree.toggle(); pane = .composer
         case "new.mode": cycleMode(); pane = .composer
@@ -384,14 +391,12 @@ final class AppModel: ObservableObject {
         case "panel.git": showPanel("git")
         case "panel.terminal": showPanel("terminal")
         case "panel.browser": showPanel("browser")
-        case "panel.maximize": panel?.toggleMaximized()
-        case "view.close", "view.back":
+        case "panel.maximize": if ensureSession() { panel?.toggleMaximized() }
+        case "terminal.vi_toggle":
+            if ensureSession(), let p = panel { p.show("terminal"); _ = p.handle(a); pane = .panel }
+        case "view.back":
             if newSession != nil { newSession = nil; pane = .inbox }
-            else if pane == .panel || pane == .composer { pane = .chat }
-            else if pane == .chat { pane = .inbox }
-            else if case .host = screen, a == "view.back" || a == "view.close" { showHosts() }
-        case "keys.show": showKeys = true
-        case "hints.toggle": showHints.toggle()
+            else if case .host = screen, selected == nil { showHosts() }
         case "keys.cycle": if showHints { showKeys = true } else { showHints = true }
         case "list.down": listMove(1)
         case "list.up": listMove(-1)
@@ -400,73 +405,88 @@ final class AppModel: ObservableObject {
         case "list.half_down": listMove(8)
         case "list.half_up": listMove(-8)
         case "hosts.open": if hosts.indices.contains(hostCursor) { openHost(hosts[hostCursor]) }
-        case "inbox.open":
-            if let c = cursor { select(c) }
         case "inbox.next_needs_you":
-            if let n = conn?.client.inboxNextNeedsYou(after: cursor) { cursor = n }
+            if let n = conn?.client.inboxNextNeedsYou(after: selected) { select(n) }
         case "inbox.prev_needs_you":
-            if let n = conn?.client.inboxPrevNeedsYou(before: cursor) { cursor = n }
+            if let n = conn?.client.inboxPrevNeedsYou(before: selected) { select(n) }
         case "inbox.toggle_agents":
-            if let c = cursor, conn?.client.toggleAgents(sessionId: c) == true { conn?.refreshInbox() }
-        case "session.resolve": if let s = selected ?? cursor { conn?.client.resolve(sessionId: s) }
-        case "session.archive": if let s = selected ?? cursor { conn?.client.archive(sessionId: s) }
-        case "session.mark_unread": if let s = selected ?? cursor { conn?.client.markUnread(sessionId: s) }
-        case "composer.focus": pane = .composer
+            if let s = selected, conn?.client.toggleAgents(sessionId: s) == true { conn?.refreshInbox() }
+        case "session.resolve": if let s = selected { conn?.client.resolve(sessionId: s) }
+        case "session.archive":
+            if let s = selected { conn?.client.archive(sessionId: s) }
+            else if newSession != nil { newSession = nil; pane = .inbox }
+        case "session.mark_unread": if let s = selected { conn?.client.markUnread(sessionId: s) }
         case "chat.abort":
             if let s = selected, conn?.infos[s]?.running == true {
                 confirm = ConfirmRequest(title: "Abort the run?", detail: "y to abort, n to keep going") { [weak self] in
                     self?.conn?.client.abort(sessionId: s)
                 }
             }
-        case "mode.normal": pane = pane == .composer ? .chat : pane
         case "keys.release" where askTyping: askTyping = false
         case "keys.release" where pane == .composer: pane = .chat
-        case "keys.release" where typing: panel?.git.committing = false; panel?.browser.addressFocus = false
-        case "mode.full": newSession?.mode = .full; pane = .composer
-        case "mode.plain": newSession?.mode = .plain; pane = .composer
-        case "mode.bare": newSession?.mode = .bare; pane = .composer
+        case "keys.release" where pane == .panel: _ = panel?.handle(a)
         case "ask.yes", "ask.no":
             if let r = pendingAsk {
                 if r.method == "confirm" { answer(r, .confirmed(yes: a == "ask.yes")) }
                 else if let o = r.options.first(where: { $0.lowercased() == (a == "ask.yes" ? "yes" : "no") }) { answer(r, .value(value: o)) }
                 else if r.options.isEmpty { answer(r, .value(value: a == "ask.yes" ? "yes" : "no")) }
             }
-        case "ask.type": askTyping = true
+        case "ask.submit":
+            guard let r = pendingAsk, r.multi else { return false }
+            submitMulti(r)
         case "ask.later": pane = .inbox
         default:
-            if a.hasPrefix("hosts.pick_"), let n = Int(a.dropFirst(11)), hosts.indices.contains(n - 1) { hostCursor = n - 1; openHost(hosts[n - 1]) }
+            if a.hasPrefix("session.pick_"), let n = UInt8(a.dropFirst(13)) { pickSession(n) }
+            else if a.hasPrefix("hosts.pick_"), let n = Int(a.dropFirst(11)), hosts.indices.contains(n - 1) { hostCursor = n - 1; openHost(hosts[n - 1]) }
             else if a.hasPrefix("ask.pick_"), let n = Int(a.dropFirst(9)), let r = pendingAsk { pick(r, n) }
             else if let p = panel, p.handle(a) { /* handled */ }
             else { return false }
         }
-        _ = rows
         return true
     }
 
     private func stepAndOpen(_ d: Int) {
+        if let s = selected { cursor = s }
         step(d)
         if let c = cursor, c != selected { select(c) }
     }
 
+    /// The session with this number on its inbox row.
+    private func pickSession(_ n: UInt8) {
+        guard let id = conn?.numbers.session(number: n) else { toast = "No session has number \(n)"; return }
+        if id != selected { select(id) } else { pane = .chat }
+    }
+
+    /// An open session for a key that needs one: the open one, else the most recent.
+    private func ensureSession() -> Bool {
+        if selected != nil { return true }
+        guard let first = conn?.rows.first?.id else { toast = "No session yet: Space n starts one"; return false }
+        select(first)
+        return true
+    }
+
     func showPanel(_ kind: String) {
-        guard let p = panel else { return }
+        guard ensureSession(), let p = panel else { return }
         p.show(kind)
         pane = .panel
     }
 
-    private func focusLeft() {
-        switch pane {
-        case .panel: pane = .chat
-        case .chat, .composer: pane = .inbox
-        case .inbox: break
-        }
+    /// Tab: chat side to panel side and back. The panel side starts out moving.
+    private func toggleSide() {
+        if pane == .panel { pane = .chat; return }
+        guard selected != nil, let p = panel else { return }
+        p.rest()
+        pane = .panel
     }
 
-    private func focusRight() {
+    /// `i`: typing on the side one is on.
+    private func startTyping() {
         switch pane {
-        case .inbox: pane = selected != nil || newSession != nil ? .chat : .inbox
-        case .chat, .composer: if let p = panel { p.takeKeys(); pane = .panel }
-        case .panel: break
+        case .panel: panel?.takeKeys()
+        case .inbox, .chat:
+            if pendingAsk != nil { askTyping = true }
+            else if selected != nil || newSession != nil { pane = .composer }
+        case .composer: break
         }
     }
 
@@ -474,10 +494,8 @@ final class AppModel: ObservableObject {
         switch (screen, pane) {
         case (.hosts, _):
             hostCursor = max(0, min(hosts.count - 1, hostCursor + d))
-        case (_, .inbox):
-            if abs(d) == 1 { step(d) } else { (0..<abs(d)).forEach { _ in step(d > 0 ? 1 : -1) } }
         case (_, .panel): panel?.listMove(d)
-        case (_, .chat): scrollRequest = ScrollRequest(kind: d > 0 ? .down : .up, amount: abs(d))
+        case (_, .chat), (_, .inbox): scrollRequest = ScrollRequest(kind: d > 0 ? .down : .up, amount: abs(d))
         default: break
         }
     }
@@ -485,9 +503,8 @@ final class AppModel: ObservableObject {
     private func listJump(top: Bool) {
         switch (screen, pane) {
         case (.hosts, _): hostCursor = top ? 0 : max(0, hosts.count - 1)
-        case (_, .inbox): cursor = top ? conn?.rows.first?.id : conn?.rows.last?.id
         case (_, .panel): panel?.listJump(top: top)
-        case (_, .chat): scrollRequest = ScrollRequest(kind: top ? .top : .bottom, amount: 0)
+        case (_, .chat), (_, .inbox): scrollRequest = ScrollRequest(kind: top ? .top : .bottom, amount: 0)
         default: break
         }
     }
@@ -506,9 +523,9 @@ final class AppModel: ObservableObject {
         if showKeys { return "KEYS" }
         if panel?.isVi == true && pane == .panel { return "VI" }
         if statusHint != "" { return "SPACE" }
-        if pane == .composer { return "INSERT" }
+        if inTextBox { return "INSERT" }
         if pane == .chat, pendingAsk != nil { return "ASK" }
-        if mode == .passthrough { return "TERM" }
+        if typing { return "TERM" }
         return "NORMAL"
     }
 

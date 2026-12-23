@@ -28,7 +28,8 @@ struct PanelView: View {
             Group {
                 switch panel.activeKind {
                 case "terminal": TerminalPane(panel: panel, conn: conn)
-                case "git": GitPane(git: panel.git)
+                case "git":
+                    if PanelModel.gitIsLazygit { LazygitPane(panel: panel) } else { GitPane(git: panel.git) }
                 case "browser": BrowserPane(panel: panel, browser: panel.browser, local: conn.isLocal)
                 default: Text("This app cannot show this tab yet.").frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -53,6 +54,18 @@ struct TerminalPane: View {
     var body: some View {
         if let t = panel.ensureTerminal(theme: model.theme) {
             TerminalCanvas(term: t, active: model.pane == .panel && panel.termCaptured)
+        }
+    }
+}
+
+/// The git tab on the Mac: lazygit in a terminal of its own.
+struct LazygitPane: View {
+    @ObservedObject var panel: PanelModel
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if let t = panel.ensureLazygit(theme: model.theme) {
+            TerminalCanvas(term: t, active: model.pane == .panel && panel.gitCaptured)
         }
     }
 }

@@ -28,10 +28,13 @@ final class PanelModel: ObservableObject {
     @Published var tabs: [PanelTab] = []
     @Published var active: String?
     @Published var maximized = false
-    /// Keys go to the terminal / page until the user hands them back (Ctrl-\).
+    /// Keys go to the terminal, lazygit or the page until Escape twice hands them back.
     @Published var termCaptured = true
+    @Published var gitCaptured = false
     @Published var pageCaptured = false
     @Published var termSession: TermSession?
+    /// The git tab on the Mac: lazygit in a terminal, as on Linux.
+    @Published var gitTerm: TermSession?
     let git = GitModel()
     let browser = BrowserModel()
 
@@ -55,6 +58,22 @@ final class PanelModel: ObservableObject {
     var isVi: Bool { termSession?.isVi ?? false }
     var capturesKeys: Bool {
         (activeKind == "terminal" && termCaptured) || (activeKind == "browser" && pageCaptured)
+            || (activeKind == "git" && Self.gitIsLazygit && gitCaptured)
+    }
+
+    #if os(macOS)
+    static let gitIsLazygit = true
+    #else
+    static let gitIsLazygit = false
+    #endif
+
+    /// The terminal the keys go to: the shell, or lazygit on the Mac's git tab.
+    var activeTerm: TermSession? {
+        switch activeKind {
+        case "terminal": return termSession
+        case "git" where Self.gitIsLazygit: return gitTerm
+        default: return nil
+        }
     }
 
     func show(_ kind: String) {
@@ -62,13 +81,13 @@ final class PanelModel: ObservableObject {
             tabs.append(PanelTab(id: kind, kind: kind, stateJson: "{}"))
         }
         active = tabs.first { $0.kind == kind }?.id
-        if kind == "terminal" { termCaptured = true }
+        takeKeys()
         persist()
     }
 
     func select(_ id: String) {
         active = id
-        if activeKind == "terminal" { termCaptured = true }
+        takeKeys()
         persist()
     }
 
@@ -85,15 +104,25 @@ final class PanelModel: ObservableObject {
         persist()
     }
 
+    /// The panel side, moving: nothing in it has the keyboard.
+    func rest() { releaseKeys() }
+
     private func releaseKeys() {
         termCaptured = false
+        gitCaptured = false
         pageCaptured = false
         git.committing = false
         browser.addressFocus = false
     }
 
+    /// `i` on the panel side: the keyboard to the tab.
     func takeKeys() {
-        if activeKind == "terminal" { termCaptured = true }
+        switch activeKind {
+        case "terminal": termCaptured = true
+        case "git" where Self.gitIsLazygit: gitCaptured = true
+        case "browser": pageCaptured = true
+        default: break
+        }
     }
 
     func toggleMaximized() { maximized.toggle(); persist() }
@@ -111,9 +140,17 @@ final class PanelModel: ObservableObject {
         return t
     }
 
+    func ensureLazygit(theme: Theme) -> TermSession? {
+        guard let conn else { return nil }
+        if let t = gitTerm { return t }
+        let t = conn.terminal(id: "\(sessionId):git:1", cwd: cwd, theme: theme, lazygit: true)
+        gitTerm = t
+        return t
+    }
+
     func contexts() -> [KeyContext] {
         switch activeKind {
-        case "git": return [.panelGit, .panel]
+        case "git": return Self.gitIsLazygit ? [.panelTerminal, .panel] : [.panel]
         case "terminal": return [.panelTerminal, .panel]
         case "browser": return [.panelBrowser, .panel]
         default: return [.panel]
@@ -133,10 +170,8 @@ final class PanelModel: ObservableObject {
         case "keys.release":
             releaseKeys()
             return true
-        case "terminal.focus": termCaptured = true; return true
         case "terminal.vi_toggle":
             termSession?.toggleVi(); termCaptured = true; return true
-        case "browser.focus": pageCaptured = true; return true
         case "browser.address": browser.addressFocus.toggle(); return true
         case "browser.reload": browser.reload(); return true
         case "browser.back": browser.back(); return true
@@ -146,7 +181,7 @@ final class PanelModel: ObservableObject {
 
     /// A key while the terminal or page has the keyboard and no escape action matched.
     func passKey(_ ev: KeyEvent) -> Bool {
-        guard activeKind == "terminal", let t = termSession else { return false }
+        guard let t = activeTerm else { return false }
         let k = TermKey(name: ev.key.name, text: ev.text, ctrl: ev.key.ctrl, alt: ev.key.alt, shift: ev.key.shift, cmd: ev.key.cmd)
         if t.isVi {
             if let copied = t.viKey(k) { Clipboard.copy(copied) }
@@ -156,10 +191,8 @@ final class PanelModel: ObservableObject {
         return true
     }
 
-    func handleViKeyIfNeeded(_ ev: KeyEvent) -> Bool { false }
-
     var statusText: String? {
-        guard activeKind == "terminal", let v = termSession?.vi else { return nil }
+        guard let v = activeTerm?.vi else { return nil }
         if let s = v.search {
             if let i = s.input { return "\(s.forward ? "/" : "?")\(i)" }
             if s.total > 0 { return "\(v.mode)  \(s.current ?? 0)/\(s.total)" }

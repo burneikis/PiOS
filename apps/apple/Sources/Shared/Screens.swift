@@ -225,7 +225,7 @@ struct InboxView: View {
                     .buttonStyle(.plain).accessibilityIdentifier("new-session")
                 if model.showHints {
                     KeyCap(text: "J K")
-                    Text("move").font(Fonts.ui(12)).foregroundStyle(p.muted)
+                    Text("open").font(Fonts.ui(12)).foregroundStyle(p.muted)
                 }
             }
             .padding(.horizontal, 16).frame(height: 46)
@@ -267,6 +267,12 @@ struct InboxRowView: View {
                         Text(row.title).font(Fonts.ui(13.5, row.unread || row.state == .needsYou ? .semibold : .regular)).lineLimit(1)
                         Spacer(minLength: 4)
                         Text(ago(row.updatedAt)).font(Fonts.ui(11)).foregroundStyle(p.muted)
+                        #if os(macOS)
+                        // Space and the number, or Ctrl and the number from anywhere, open it.
+                        if let n = model.conn?.numbers.numberOf(sessionId: row.id) {
+                            Text("\(n)").font(Fonts.mono(11)).foregroundStyle(p.muted)
+                        }
+                        #endif
                     }
                     HStack(spacing: 6) {
                         Text([base(row.cwd), row.branch].compactMap { $0 }.joined(separator: " · "))
@@ -318,8 +324,9 @@ struct StatusBar: View {
         if !model.showHints { return "" }
         switch model.modeBadge {
         case "ASK": return "1-9 pick   y n confirm   i type   Esc later"
-        case "INSERT": return "Enter send   Esc normal"
-        default: return model.screen == .hosts ? "j k move   Enter open" : "? all keys   Space leader"
+        case "INSERT": return "Enter send   Esc stop typing"
+        case "TERM": return "Esc Esc stop typing   Ctrl-Tab tab   Ctrl-Shift-j k session"
+        default: return model.screen == .hosts ? "j k move   Enter open" : "i type   Tab panel   J K session   Space leader   ? all keys"
         }
     }
 }
@@ -350,9 +357,9 @@ struct KeysView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.picode) var p
     var body: some View {
-        let ctxs: [(String, KeyContext)] = [("Global", .global), ("Hosts", .hosts), ("Inbox", .inbox), ("Chat", .chat),
-            ("Composer", .composer), ("New", .new), ("Ask", .ask), ("Panel", .panel), ("Git", .panelGit),
-            ("Terminal", .panelTerminal), ("Browser", .panelBrowser)]
+        let ctxs: [(String, KeyContext)] = [("Global", .global), ("Hosts", .hosts), ("Chat", .chat), ("Ask", .ask),
+            ("New", .new), ("Text", .text), ("New prompt", .newText), ("Picker", .picker), ("Confirm", .confirm),
+            ("Panel", .panel), ("Terminal", .panelTerminal), ("Browser", .panelBrowser), ("File", .panelView)]
         ZStack {
             Color.black.opacity(0.5).ignoresSafeArea().onTapGesture { model.showKeys = false }
             ScrollView {
