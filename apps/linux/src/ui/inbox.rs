@@ -7,6 +7,7 @@ use gtk4 as gtk;
 use gtk::prelude::*;
 use picode_core::inbox::InboxModel;
 use picode_core::keymap::Context;
+use picode_core::numbers::SessionNumbers;
 use picode_protocol::{InboxState, SessionMode, SessionRow};
 
 use super::{age, dot, hbox, kbd, label, project_name, spacer, vbox};
@@ -76,7 +77,7 @@ impl InboxView {
         let host_name = label("", &["pane-title"]);
         host_name.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let host_note = label("", &["inbox-host-note"]);
-        let host_key = kbd(&hint(Context::Inbox, &["hosts.show"]));
+        let host_key = kbd(&hint(Context::Chat, &["hosts.show"]));
         only_with_hints(&host_key);
         host.append(&host_dot);
         host.append(&host_name);
@@ -164,7 +165,7 @@ impl InboxView {
         self.fingerprint.set(0);
     }
 
-    pub fn set_model(&self, model: &InboxModel) {
+    pub fn set_model(&self, model: &InboxModel, numbers: &SessionNumbers) {
         let groups = model.groups();
         let drafts = self.drafts.borrow().clone();
         // Rebuild only when something drawn changed; age text is refreshed on rebuild.
@@ -178,6 +179,7 @@ impl InboxView {
                     model.agents_label(&r.id).hash(&mut h);
                     model.has_terminal(&r.id).hash(&mut h);
                     model.is_nested(r).hash(&mut h);
+                    numbers.number_of(&r.id).hash(&mut h);
                     (&r.id, &r.title, r.unread, &r.branch, &r.last_line.to_string(), &r.cwd).hash(&mut h);
                     (format!("{:?}{:?}{:?}", r.state, r.mode, r.needs_reason), age(r.updated_at)).hash(&mut h);
                 }
@@ -221,7 +223,7 @@ impl InboxView {
                 rows.push((Stop::Heading(g.state), head.upcast::<gtk::Widget>()));
             }
             for r in &g.rows {
-                let w = self.row(r, model);
+                let w = self.row(r, model, numbers.number_of(&r.id));
                 self.body.append(&w);
                 rows.push((Stop::Session(r.id.clone()), w.upcast::<gtk::Widget>()));
             }
@@ -242,7 +244,7 @@ impl InboxView {
         self.mark();
     }
 
-    fn row(&self, r: &SessionRow, model: &InboxModel) -> gtk::Box {
+    fn row(&self, r: &SessionRow, model: &InboxModel, number: Option<u8>) -> gtk::Box {
         let row = hbox(10);
         row.add_css_class("inbox-row");
         if model.is_nested(r) {
@@ -263,6 +265,12 @@ impl InboxView {
         }
         top.append(&title);
         top.append(&label(&age(r.updated_at), &["row-age"]));
+        // Space and the number, or Ctrl and the number from anywhere, open it.
+        if let Some(n) = number {
+            let num = label(&n.to_string(), &["row-number"]);
+            num.set_tooltip_text(Some(&format!("Space {n} or Ctrl-{n}")));
+            top.append(&num);
+        }
         if r.state == InboxState::DoneUnread {
             top.append(&self.resolve_button(&r.id));
         }
@@ -328,23 +336,6 @@ impl InboxView {
         button
     }
 
-    /// Moves on from a row about to go elsewhere, so the next can be dealt with.
-    pub fn leave(&self, id: &str) {
-        if self.cursor_id().as_deref() != Some(id) {
-            return;
-        }
-        let next = {
-            let rows = self.rows.borrow();
-            let at = rows.iter().position(|r| is_session(&r.0, id)).unwrap_or(0);
-            let mut near = rows[at..].iter().skip(1).chain(rows[..at].iter().rev());
-            near.find(|r| matches!(r.0, Stop::Session(_))).map(|r| r.0.clone())
-        };
-        if next.is_some() {
-            *self.cursor.borrow_mut() = next;
-            self.mark();
-        }
-    }
-
     fn mark(&self) {
         let cur = self.cursor.borrow().clone();
         let open = self.opened.borrow().clone();
@@ -363,39 +354,6 @@ impl InboxView {
         }
     }
 
-    pub fn cursor_id(&self) -> Option<String> {
-        match &*self.cursor.borrow() {
-            Some(Stop::Session(id)) => Some(id.clone()),
-            _ => None,
-        }
-    }
-
-    pub fn cursor_draft(&self) -> Option<String> {
-        match &*self.cursor.borrow() {
-            Some(Stop::Draft(id)) => Some(id.clone()),
-            _ => None,
-        }
-    }
-
-    pub fn is_on_heading(&self) -> bool {
-        matches!(*self.cursor.borrow(), Some(Stop::Heading(_)))
-    }
-
-    pub fn cursor_group(&self, model: &InboxModel) -> Option<InboxState> {
-        match self.cursor.borrow().as_ref()? {
-            Stop::Session(id) => model.group_of(id),
-            Stop::Draft(_) => None,
-            Stop::Heading(group) => Some(*group),
-        }
-    }
-
-    /// On its heading when folded, else on its first session.
-    pub fn set_cursor_in_group(&self, group: InboxState, model: &InboxModel) {
-        let first = model.groups().iter().find(|g| g.state == group).and_then(|g| g.rows.first().map(|r| r.id.clone()));
-        *self.cursor.borrow_mut() = Some(first.map_or(Stop::Heading(group), Stop::Session));
-        self.mark();
-    }
-
     pub fn set_cursor(&self, id: &str) {
         if self.rows.borrow().iter().any(|r| is_session(&r.0, id)) {
             *self.cursor.borrow_mut() = Some(Stop::Session(id.to_string()));
@@ -403,41 +361,6 @@ impl InboxView {
         }
     }
 
-    fn pos(&self) -> Option<usize> {
-        let cur = self.cursor.borrow();
-        self.rows.borrow().iter().position(|r| Some(&r.0) == cur.as_ref())
-    }
-
-    pub fn move_by(&self, d: i32) {
-        let n = self.rows.borrow().len() as i32;
-        if n == 0 {
-            return;
-        }
-        let p = self.pos().map_or(0, |p| p as i32);
-        let np = (p + d).clamp(0, n - 1) as usize;
-        let id = self.rows.borrow()[np].0.clone();
-        *self.cursor.borrow_mut() = Some(id);
-        self.mark();
-    }
-
-    pub fn jump(&self, bottom: bool) {
-        let n = self.rows.borrow().len();
-        if n == 0 {
-            return;
-        }
-        let id = self.rows.borrow()[if bottom { n - 1 } else { 0 }].0.clone();
-        *self.cursor.borrow_mut() = Some(id);
-        self.mark();
-        // The first row's group heading is above it.
-        if !bottom {
-            self.scroll.top();
-        }
-    }
-
-    pub fn half_page(&self, down: bool) {
-        let per = (self.focus.vadjustment().page_size() / 56.0 / 2.0).max(1.0) as i32;
-        self.move_by(if down { per } else { -per });
-    }
 }
 
 fn is_session(stop: &Stop, id: &str) -> bool {

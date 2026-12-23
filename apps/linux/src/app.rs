@@ -16,6 +16,7 @@ use picode_core::client::{
 use picode_core::config::{Config, ConfigWatcher, MidRun};
 use picode_core::inbox::{has_new_waiting, InboxModel};
 use picode_core::keymap::{Key, KeyState, Keymap, WhichKeyEntry};
+use picode_core::numbers::SessionNumbers;
 use picode_core::paths::Paths;
 use picode_core::theme::ThemeSet;
 use picode_protocol::{InboxState, PanelLayout, SessionMode};
@@ -63,6 +64,8 @@ pub enum Msg {
     Image { name: String, texture: Option<gtk::gdk::Texture> },
     Git { session: String, summary: Result<Option<GitSummary>, String> },
     Branches { folder: String, current: Option<String>, branches: Vec<String> },
+    /// A number on an inbox row is free to give out again.
+    Renumber,
 }
 
 struct Pump {
@@ -111,7 +114,6 @@ pub enum View {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pane {
     Hosts,
-    Inbox,
     Chat,
     Composer,
     AskInput,
@@ -145,6 +147,11 @@ pub struct App {
     pub pressed_keycode: Cell<u32>,
     /// What a line key set moving, to stop when it is let go.
     pub held_scroll: RefCell<Option<SmoothScroll>>,
+    /// When Escape last went to a terminal program or page: a second one soon after leaves it.
+    pub last_escape: Cell<Option<Instant>>,
+    /// The numbers on inbox rows.
+    pub numbers: RefCell<SessionNumbers>,
+    numbers_wake: Cell<bool>,
     /// What was typed but not sent in the sessions that aren't open.
     drafts: RefCell<Drafts>,
     drafts_changed: Cell<bool>,
@@ -188,6 +195,12 @@ pub struct App {
     pub settings: Settings,
     pub files: Picker,
     watcher: RefCell<Option<ConfigWatcher>>,
+}
+
+/// Milliseconds on a clock that only goes forward, for the inbox numbers.
+fn clock_ms() -> u64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 fn trace(msg: &str) {
@@ -295,6 +308,9 @@ impl App {
             which_gen: Cell::new(0),
             pressed_keycode: Cell::new(0),
             held_scroll: RefCell::default(),
+            last_escape: Cell::new(None),
+            numbers: RefCell::default(),
+            numbers_wake: Cell::new(false),
             drafts: RefCell::new(Drafts::load(&paths)),
             drafts_changed: Cell::new(false),
             draft_session: RefCell::default(),
@@ -829,26 +845,47 @@ impl App {
         let Some(c) = self.cur_client() else { return };
         let mut m = c.inbox();
         m.set_folded(&self.folds.borrow().groups);
+        self.renumber(&m);
         self.inbox.set_drafts(self.draft_rows());
-        self.inbox.set_model(&m);
+        self.inbox.set_model(&m, &self.numbers.borrow());
         *self.model.borrow_mut() = m;
         self.update_header();
         self.update_host();
         self.update_status();
     }
 
+    /// Numbers for the rows on display; one that cools down comes back with a refresh.
+    fn renumber(&self, m: &InboxModel) {
+        let shown: Vec<&str> = m.rows().iter().map(|r| r.id.as_str()).collect();
+        let now = clock_ms();
+        self.numbers.borrow_mut().update(&shown, now);
+        let wait = self.numbers.borrow().next_ready_in(now);
+        if let (Some(ms), false) = (wait, self.numbers_wake.get()) {
+            self.numbers_wake.set(true);
+            let tx = self.tx.clone();
+            glib::timeout_add_local_once(Duration::from_millis(ms + 20), move || {
+                let _ = tx.send_blocking(Msg::Renumber);
+            });
+        }
+    }
+
     pub fn toggle_group(&self, group: InboxState) {
-        let had_cursor = self.inbox.cursor_group(&self.model.borrow()) == Some(group);
         self.folds.borrow_mut().toggle(group);
         self.folds.borrow().save(&self.paths);
         self.refresh_inbox();
-        if had_cursor {
-            self.inbox.set_cursor_in_group(group, &self.model.borrow());
+    }
+
+    /// The session with this number on its inbox row.
+    pub fn pick_session(self: &Rc<Self>, n: u8, pane: Pane) {
+        let id = self.numbers.borrow().session(n).map(str::to_string);
+        match id {
+            Some(id) => self.go_to_session(&id, pane),
+            None => self.flash(&format!("No session has number {n}")),
         }
     }
 
     pub fn step_session(self: &Rc<Self>, forward: bool, pane: Pane) {
-        let cur = self.cur_session().or_else(|| self.inbox.cursor_id());
+        let cur = self.cur_session();
         let next = {
             let m = self.model.borrow();
             match &cur {
@@ -857,26 +894,30 @@ impl App {
             }
         };
         if let Some(id) = next {
-            self.inbox.set_cursor(&id);
-            self.open_session(&id);
-            match pane {
-                Pane::Panel => self.panel.rest_focus(),
-                // What is typed stays behind, with its session.
-                Pane::Composer | Pane::AskInput | Pane::New | Pane::NewComposer | Pane::Picker => self.focus_pane(Pane::Chat),
-                _ => {}
-            }
+            self.go_to_session(&id, pane);
         }
     }
 
-    pub fn needs_you_jump(&self, forward: bool) {
-        let cur = self.inbox.cursor_id();
+    /// Opens a session from the keyboard, keeping the side the keys were on.
+    fn go_to_session(self: &Rc<Self>, id: &str, pane: Pane) {
+        self.inbox.set_cursor(id);
+        self.open_session(id);
+        match pane {
+            Pane::Panel => self.panel.rest_focus(),
+            // What is typed stays behind, with its session.
+            _ => self.focus_pane(Pane::Chat),
+        }
+    }
+
+    pub fn needs_you_jump(self: &Rc<Self>, forward: bool, pane: Pane) {
+        let cur = self.cur_session();
         let id = {
             let m = self.model.borrow();
             if forward { m.next_needs_you(cur.as_deref()) } else { m.prev_needs_you(cur.as_deref()) }
                 .map(|r| r.id.clone())
         };
         if let Some(id) = id {
-            self.inbox.set_cursor(&id);
+            self.go_to_session(&id, pane);
         }
     }
 
@@ -992,7 +1033,7 @@ impl App {
         self.chat.ask.set_request(None);
         self.chat.show_session(false);
         self.inbox.set_opened(None);
-        self.focus_pane(Pane::Inbox);
+        self.focus_pane(Pane::Chat);
         self.update_status();
     }
 
@@ -1160,11 +1201,8 @@ impl App {
         );
     }
 
-    pub fn resolve_target(&self, from_inbox: bool) -> Option<String> {
-        if from_inbox && (self.inbox.is_on_heading() || self.inbox.cursor_draft().is_some()) {
-            return None;
-        }
-        if from_inbox { self.inbox.cursor_id().or_else(|| self.cur_session()) } else { self.cur_session() }
+    pub fn resolve_target(&self) -> Option<String> {
+        self.cur_session()
     }
 
     // ----- ask -----
@@ -1223,11 +1261,11 @@ impl App {
 
     /// In the folder of the session one comes from: the one in use, or the one
     /// the inbox cursor is on.
-    pub fn open_new(self: &Rc<Self>, from_inbox: bool) {
-        let folder = if self.view() == View::New && !from_inbox {
+    pub fn open_new(self: &Rc<Self>) {
+        let folder = if self.view() == View::New {
             Some(self.newv.st.borrow().folder.clone())
         } else {
-            self.resolve_target(from_inbox).and_then(|id| self.model.borrow().get(&id).map(|r| r.cwd.clone()))
+            self.resolve_target().and_then(|id| self.model.borrow().get(&id).map(|r| r.cwd.clone()))
         };
         if self.view() == View::Hosts {
             match self.hosts_view.cursor_host() {
@@ -1308,7 +1346,6 @@ impl App {
             if a.view() == View::New && a.newv.st.borrow().id == id {
                 a.newv.composer.clear();
                 a.leave_new();
-                a.focus_pane(Pane::Inbox);
             } else {
                 a.drafts.borrow_mut().new.retain(|d| d.id != id);
                 a.drafts_changed.set(true);
@@ -1441,8 +1478,8 @@ impl App {
 
     fn run_native(self: &Rc<Self>, command: Native, argument: &str) {
         match command {
-            Native::New => return self.open_new(false),
-            Native::Resume => return self.focus_pane(Pane::Inbox),
+            Native::New => return self.open_new(),
+            Native::Resume => return self.focus_pane(Pane::Chat),
             Native::Hotkeys => return self.help.toggle(),
             Native::Settings => return self.show_settings(),
             Native::Quit => return self.window.close(),
@@ -1680,10 +1717,6 @@ impl App {
         self.update_status();
     }
 
-    pub fn new_cycle_mode(&self) {
-        let i = ui::newsession::mode_index(&self.newv.st.borrow().mode);
-        self.new_set_mode(ui::newsession::MODES[(i + 1) % 3].0.clone());
-    }
 
     fn folder_candidates(&self) -> Vec<Item> {
         let mut seen = HashSet::new();
@@ -1886,7 +1919,7 @@ impl App {
         self.inbox.set_opened(self.cur_session().as_deref());
         self.right_stack.set_visible_child_name("chat");
         self.refresh_inbox();
-        self.focus_pane(if self.cur_session().is_some() { Pane::Chat } else { Pane::Inbox });
+        self.focus_pane(Pane::Chat);
     }
 
     // ----- layout -----
@@ -2015,6 +2048,10 @@ impl App {
                     self.search_again();
                 }
                 Msg::Flash(m) => self.flash(&m),
+                Msg::Renumber => {
+                    self.numbers_wake.set(false);
+                    self.refresh_inbox();
+                }
                 Msg::Context { session, usage } => {
                     if self.cur_session().as_deref() == Some(&session) {
                         match usage {
@@ -2135,9 +2172,7 @@ impl App {
         match self.view() {
             View::Hosts => Pane::Hosts,
             View::New => {
-                if inside(self.inbox.root.upcast_ref()) {
-                    Pane::Inbox
-                } else if self.newv.picker.is_open() {
+                if self.newv.picker.is_open() {
                     Pane::Picker
                 } else if inside(self.newv.composer.view.upcast_ref()) {
                     Pane::NewComposer
@@ -2152,10 +2187,9 @@ impl App {
                     Pane::Composer
                 } else if self.chat.ask.text_widget().is_some_and(|t| inside(&t)) {
                     Pane::AskInput
-                } else if inside(self.chat.root.upcast_ref()) {
-                    Pane::Chat
                 } else {
-                    Pane::Inbox
+                    // The inbox is never focused: what it does, the chat side does.
+                    Pane::Chat
                 }
             }
         }
@@ -2166,7 +2200,6 @@ impl App {
         let p = if self.panel_covers_chat() { Pane::Panel } else { p };
         match p {
             Pane::Hosts => self.hosts_view.root.grab_focus(),
-            Pane::Inbox => self.inbox.focus.grab_focus(),
             Pane::Chat => self.chat.focus.grab_focus(),
             Pane::Composer => self.chat.composer.grab(),
             Pane::AskInput => match self.chat.ask.text_widget() {
@@ -2232,7 +2265,6 @@ impl App {
         match pane {
             Pane::Hosts => {}
             Pane::Chat | Pane::Composer | Pane::AskInput if !self.panel.is_open() => {}
-            Pane::Inbox => self.inbox_split.nudge(wider),
             Pane::New | Pane::NewComposer | Pane::Picker => self.inbox_split.nudge(!wider),
             Pane::Chat | Pane::Composer | Pane::AskInput => self.panel_split.nudge(!wider),
             Pane::Panel => self.panel_split.nudge(wider),
@@ -2244,8 +2276,7 @@ impl App {
         self.chat.composer.set_active(pane == Pane::Composer);
         self.newv.composer.show_setting_keys(pane == Pane::New);
         // One at a time: the pane, or within it the box being typed in.
-        let frames: [(&gtk::Widget, bool); 7] = [
-            (self.inbox.root.upcast_ref(), pane == Pane::Inbox),
+        let frames: [(&gtk::Widget, bool); 6] = [
             (self.chat_col.upcast_ref(), pane == Pane::Chat),
             (self.newv.root.upcast_ref(), matches!(pane, Pane::New | Pane::Picker)),
             (&panel, pane == Pane::Panel),
@@ -2282,7 +2313,7 @@ impl App {
         } else {
             vim.filter(|v| !v.is_empty() && !v.contains("INSERT"))
         };
-        let panel_mode = self.panel.mode();
+        let typing = crate::keys::focus_for(self, pane).mode == picode_core::keymap::Mode::Typing;
         let editor_mode = self.panel.editor_mode().filter(|_| pane == Pane::Panel);
         let mode = if pending {
             "SPACE"
@@ -2292,23 +2323,20 @@ impl App {
             "VI"
         } else if vim_normal {
             "NORMAL"
-        } else if matches!(pane, Pane::Composer | Pane::AskInput | Pane::NewComposer | Pane::Picker)
-            || (pane == Pane::Panel && panel_mode != picode_core::keymap::Mode::Normal)
-        {
+        } else if typing {
             "INSERT"
-        } else if self.ask_active() && matches!(pane, Pane::Inbox | Pane::Chat) {
+        } else if self.ask_active() && pane == Pane::Chat {
             "ASK"
         } else {
             "NORMAL"
         };
         let pane_label = match pane {
             Pane::Hosts => "hosts".to_string(),
-            Pane::Inbox => "inbox".into(),
             Pane::Chat => "chat".into(),
-            Pane::Composer => "composer".into(),
-            Pane::AskInput => "answer".into(),
+            Pane::Composer => "chat \u{b7} prompt".into(),
+            Pane::AskInput => "chat \u{b7} answer".into(),
             Pane::New => "new session".into(),
-            Pane::NewComposer => "new session \u{b7} composer".into(),
+            Pane::NewComposer => "new session \u{b7} prompt".into(),
             Pane::Picker => "new session \u{b7} picker".into(),
             Pane::Panel => match self.panel.active_label() {
                 Some(tab) => format!("panel \u{b7} {}", tab.to_lowercase()),
@@ -2322,8 +2350,8 @@ impl App {
         const SESSION: Hint = Bind(&["session.next", "session.prev"], "session");
         const KEYS: Hint = Bind(&["keys.cycle"], "all keys");
         const NEWLINE: Hint = Bind(&["composer.newline"], "newline");
-        const NORMAL: Hint = Bind(&["mode.normal"], "normal");
-        const CHAT: Hint = Bind(&["mode.normal"], "chat");
+        const NORMAL: Hint = Bind(&["keys.release"], "normal");
+        const LEAVE: Hint = Bind(&["keys.release"], "stop typing");
         const SEND: &[&str] = &["composer.send"];
         const SEND_OTHER: &[&str] = &["composer.send_other"];
         const PICKER: &[Hint] = &[Bind(&["picker.next", "picker.prev"], "move"), Bind(&["picker.pick"], "pick"), Bind(&["picker.close"], "close")];
@@ -2331,49 +2359,40 @@ impl App {
         let vim_on = self.config.borrow().vim_mode;
         let wanted: &[Hint] = match pane {
             _ if is_completing => PICKER,
-            Pane::Inbox | Pane::Chat if mode == "ASK" => {
-                &[Bind(PICKS, "pick"), Bind(&["ask.yes", "ask.no"], "confirm"), Bind(&["ask.type"], "type"), Bind(&["ask.later"], "later")]
+            Pane::Chat if mode == "ASK" => {
+                &[Bind(PICKS, "pick"), Bind(&["ask.yes", "ask.no"], "confirm"), Bind(&["type"], "type"), Bind(&["ask.later"], "later")]
             }
             Pane::Hosts => &[MOVE, Bind(&["hosts.open"], "open"), Bind(HOSTS, "pick")],
-            Pane::Inbox => &[
-                MOVE,
-                Bind(&["inbox.open"], "open"),
-                Bind(&["inbox.next_needs_you", "inbox.prev_needs_you"], "needs you"),
-                SESSION,
-                Bind(&["session.resolve"], "resolve"),
-                Bind(&["session.archive"], "archive"),
-                Bind(&["session.mark_unread"], "unread"),
-                Bind(&["inbox.toggle_group"], "fold"),
-                KEYS,
-            ],
             Pane::Chat => &[
+                Bind(&["type"], "write"),
+                SESSION,
+                Bind(&["session.pick_1"], "and 2-9: session"),
                 Bind(&["list.down", "list.up"], "scroll"),
                 Bind(&["chat.expand"], "expand"),
-                Bind(&["composer.focus"], "write"),
+                Bind(&["side.toggle"], "panel"),
+                Bind(&["inbox.next_needs_you", "inbox.prev_needs_you"], "needs you"),
+                Bind(&["session.resolve"], "resolve"),
                 Bind(&["chat.abort"], "abort run"),
-                Bind(&["list.half_down", "list.half_up"], "half page"),
-                Bind(&["tab.prev", "tab.next"], "tab"),
-                Bind(&["focus.left", "focus.right"], "focus"),
                 KEYS,
             ],
-            Pane::Composer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["mode.normal"], "chat")],
-            Pane::NewComposer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "start"), Bind(&["mode.normal"], "settings")],
-            Pane::NewComposer if !vim_on => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["mode.normal"], "settings")],
-            Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["keys.release"], "settings"), NORMAL],
+            Pane::Composer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "send"), Bind(&["keys.release"], "chat")],
+            Pane::NewComposer if vim_normal => &[Vim("i", "insert"), Bind(SEND, "start"), Bind(&["keys.release"], "settings")],
+            Pane::NewComposer if !vim_on => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), Bind(&["keys.release"], "settings")],
+            Pane::NewComposer => &[Bind(SEND, "start"), NEWLINE, Bind(&["new.folder"], "folder"), NORMAL],
             Pane::Composer => match (self.session_running(), self.config.borrow().enter_while_running) {
-                (false, _) if !vim_on => &[Bind(SEND, "send"), NEWLINE, CHAT],
+                (false, _) if !vim_on => &[Bind(SEND, "send"), NEWLINE, LEAVE],
                 (false, _) => &[Bind(SEND, "send"), NEWLINE, NORMAL],
-                (true, MidRun::Steer) if !vim_on => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, CHAT],
-                (true, MidRun::FollowUp) if !vim_on => &[Bind(SEND, "follow-up"), Bind(SEND_OTHER, "steer"), NEWLINE, CHAT],
+                (true, MidRun::Steer) if !vim_on => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, LEAVE],
+                (true, MidRun::FollowUp) if !vim_on => &[Bind(SEND, "follow-up"), Bind(SEND_OTHER, "steer"), NEWLINE, LEAVE],
                 (true, MidRun::Steer) => &[Bind(SEND, "steer"), Bind(SEND_OTHER, "follow-up"), NEWLINE, NORMAL],
                 (true, MidRun::FollowUp) => &[Bind(SEND, "follow-up"), Bind(SEND_OTHER, "steer"), NEWLINE, NORMAL],
             },
-            Pane::AskInput => &[Bind(&["ask.send_line"], "send"), Bind(&["mode.normal"], "back")],
+            Pane::AskInput => &[Bind(SEND, "send"), NEWLINE, Bind(&["keys.release"], "back")],
             Pane::New => &[
                 Bind(&["new.folder"], "folder"),
                 Bind(&["new.branch"], "branch"),
                 Bind(&["new.mode"], "mode"),
-                Bind(&["composer.focus"], "write"),
+                Bind(&["type"], "write"),
                 Bind(&["view.back"], "leave"),
             ],
             Pane::Picker => PICKER,

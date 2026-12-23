@@ -9,7 +9,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use picode_core::client::{blocks, Block, Client};
-use picode_core::keymap::{Context, Key, Mode};
+use picode_core::keymap::Key;
 use picode_core::theme::Theme;
 use serde::Deserialize;
 
@@ -399,16 +399,16 @@ impl Viewer {
         self.inner.released.set(true);
     }
 
-    pub fn context(&self) -> Context {
-        if self.is_editor() { Context::PanelEditor } else { Context::PanelView }
+    /// The editor has the keyboard.
+    pub fn is_typing(&self) -> bool {
+        self.typing_editor().is_some()
     }
 
-    pub fn mode(&self) -> Mode {
-        match self.typing_editor() {
-            Some(editor) if editor.is_mid_command() => Mode::Passthrough,
-            Some(_) => Mode::Modal,
-            None => Mode::Normal,
-        }
+    /// Escape leaves the editor once its vim rests in Normal, or at once without vim.
+    pub fn escape_leaves(&self) -> Option<bool> {
+        let editor = self.typing_editor()?;
+        let resting = editor.mode() == picode_core::editor::Mode::Normal && !editor.is_mid_command();
+        Some(!editor.has_vim() || resting)
     }
 
     pub fn mode_label(&self) -> Option<&'static str> {
@@ -482,8 +482,6 @@ impl Viewer {
         let i = &self.inner;
         let scroll = self.scroll();
         match action {
-            "editor.line_down" => return self.key(&alt("j")),
-            "editor.line_up" => return self.key(&alt("k")),
             "view.edit" => self.open_file(&i.path.text()),
             "list.half_down" => scroll.half_page(true),
             "list.half_up" => scroll.half_page(false),

@@ -38,12 +38,10 @@ impl Help {
         while let Some(c) = self.body.first_child() {
             self.body.remove(&c);
         }
-        let mut cols: Vec<gtk::Box> = (0..3).map(|_| vbox(14)).collect();
+        let cols: Vec<gtk::Box> = (0..3).map(|_| vbox(14)).collect();
         for (i, ctx) in Context::ALL.iter().enumerate() {
             let binds = keymap.binds_for(*ctx);
-            // Git here is lazygit, with keys of its own.
-            let is_elsewhere = matches!(ctx, Context::PanelGit | Context::PanelGitDiff | Context::PanelGitCommit);
-            if binds.is_empty() || is_elsewhere {
+            if binds.is_empty() {
                 continue;
             }
             let sec = vbox(3);

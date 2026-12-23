@@ -87,6 +87,7 @@ paned > separator:hover { background-color: @accent; }
 .inbox-row.open { background-color: @sel; }
 .inbox-row.cursor { background-color: @raised; }
 .row-title { font-size: 13px; }
+.row-number { font-size: 11px; opacity: 0.7; min-width: 1em; }
 .row-age { color: @muted; font-size: 11px; }
 .row-sub { color: @muted; font-size: 12px; }
 .badge { color: @text2; font-size: 10px; border: 1px solid @line2; border-radius: 3px; padding: 0 4px; }

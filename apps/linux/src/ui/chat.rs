@@ -695,7 +695,7 @@ impl ChatView {
         let t = label("Pick a session", &["page-title", "center"]);
         t.set_halign(gtk::Align::Center);
         empty.append(&t);
-        let l = label(&format!("{} opens it. {} starts a new one.", hint(Context::Inbox, &["inbox.open"]), hint(Context::Inbox, &["session.new"])), &["muted", "center"]);
+        let l = label(&format!("{} opens it. {} starts a new one.", hint(Context::Chat, &["session.next"]), hint(Context::Chat, &["session.new"])), &["muted", "center"]);
         l.set_halign(gtk::Align::Center);
         empty.append(&l);
         root.add_named(&empty, Some("empty"));

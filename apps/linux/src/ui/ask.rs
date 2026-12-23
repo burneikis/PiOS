@@ -90,7 +90,7 @@ impl AskCard {
         }
 
         let later = (Context::Ask, vec!["ask.later".to_string()], "answer later");
-        let type_it = |text| (Context::Ask, vec!["ask.type".to_string()], text);
+        let type_it = |text| (Context::Ask, vec!["type".to_string()], text);
         let hints;
         match req.method.as_str() {
             "confirm" => {
@@ -110,8 +110,7 @@ impl AskCard {
             }
             "input" | "editor" => {
                 self.root.append(&self.text_field(&req, req.method == "editor"));
-                let send = if req.method == "editor" { "ask.send" } else { "ask.send_line" };
-                hints = vec![type_it("type"), (Context::AskInput, vec![send.into()], "send"), later];
+                hints = vec![type_it("type"), (Context::Text, vec!["composer.send".into()], "send"), later];
             }
             _ => {
                 for (i, o) in req.options.iter().enumerate() {
@@ -123,7 +122,7 @@ impl AskCard {
                 }
                 let picks = (1..=req.options.len().min(9)).map(|i| format!("ask.pick_{i}")).collect();
                 hints = if req.multi {
-                    vec![(Context::Ask, picks, "toggle"), (Context::AskMulti, vec!["ask.submit".into()], "send"), type_it("type an answer"), later]
+                    vec![(Context::Ask, picks, "toggle"), (Context::Ask, vec!["ask.submit".into()], "send"), type_it("type an answer"), later]
                 } else {
                     vec![(Context::Ask, picks, "pick"), type_it("type an answer"), later]
                 };

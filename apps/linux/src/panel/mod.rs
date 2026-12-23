@@ -615,31 +615,44 @@ impl Panel {
 
     pub fn contexts(&self) -> Vec<Context> {
         match self.active_kind().as_deref() {
-            Some("git") => vec![Context::PanelLazygit, Context::Panel],
-            Some("terminal") if self.inner.terminal.shell_is_idle() => vec![Context::PanelTerminalIdle, Context::PanelTerminal, Context::Panel],
-            Some("terminal") => vec![Context::PanelTerminal, Context::Panel],
+            Some("git" | "terminal") => vec![Context::PanelTerminal, Context::Panel],
+            // The address bar is a text box like any other.
+            Some("browser") if self.inner.browser.address_focused() => vec![Context::Text, Context::PanelBrowser, Context::Panel],
             Some("browser") => vec![Context::PanelBrowser, Context::Panel],
-            Some(_) => vec![self.active_viewer().map_or(Context::PanelView, |v| v.context()), Context::Panel],
+            Some(_) => vec![Context::PanelView, Context::Panel],
             None => vec![Context::Panel],
         }
     }
 
+    /// Typing while the terminal, lazygit, the page or the file editor has the keyboard.
     pub fn mode(&self) -> Mode {
         let i = &self.inner;
+        let typing = match self.active_kind().as_deref() {
+            Some("terminal") => !i.terminal.released(),
+            Some("git") => !i.git.released(),
+            Some("browser") => i.browser.address_focused() || (!i.browser.released() && i.browser.page_focused()),
+            _ => self.active_viewer().is_some_and(|v| v.is_typing()),
+        };
+        if typing { Mode::Typing } else { Mode::Normal }
+    }
+
+    /// `i` on the panel side: the keyboard to the tab.
+    pub fn start_typing(&self) {
+        let i = &self.inner;
         match self.active_kind().as_deref() {
-            Some("terminal") if !i.terminal.released() => Mode::Passthrough,
-            Some("git") if !i.git.released() => Mode::Passthrough,
+            Some("terminal") => i.terminal.start_typing(),
+            Some("git") => i.git.start_typing(),
             Some("browser") => {
-                if i.browser.address_focused() {
-                    Mode::Insert
-                } else if !i.browser.released() && i.browser.page_focused() {
-                    Mode::Passthrough
-                } else {
-                    Mode::Normal
-                }
+                i.browser.handle_action("browser.focus");
             }
-            _ => self.active_viewer().map_or(Mode::Normal, |v| v.mode()),
+            _ => self.grab_focus(),
         }
+    }
+
+    /// Escape in the file editor: whether it leaves (vim resting in Normal, or no
+    /// vim) rather than going to the editor. None when no editor is typing.
+    pub fn editor_escape_leaves(&self) -> Option<bool> {
+        self.active_viewer().and_then(|v| v.escape_leaves())
     }
 
     /// What the line keys scroll in the active tab, if they scroll there.
@@ -672,7 +685,6 @@ impl Panel {
                     self.ask_to_close(&tab);
                 }
             }
-            "editor.focus" => self.grab_focus(),
             "keys.release" => self.rest_focus(),
             "terminal.vi_toggle" => {
                 let terminal = self.active_terminal().unwrap_or_else(|| {
@@ -682,9 +694,6 @@ impl Panel {
                 terminal.set_released(false);
                 terminal.toggle_vi();
                 terminal.grab_focus();
-            }
-            "terminal.focus" => {
-                self.active_terminal().unwrap_or_else(|| i.terminal.clone()).start_typing();
             }
             a if a.starts_with("list.") && self.active_terminal().is_some() => {
                 let Some(scroll) = self.line_scroll() else { return false };
@@ -699,9 +708,6 @@ impl Panel {
             a if a.starts_with("browser.") => {
                 if !i.browser.handle_action(a) {
                     return false;
-                }
-                if a == "browser.focus" {
-                    self.show_tab("browser");
                 }
             }
             _ => return false,
@@ -746,32 +752,28 @@ impl Panel {
 
     pub fn hints(&self) -> &'static [Hint] {
         use Hint::{Bind, Vim};
-        const CHAT: Hint = Bind(&["focus.left"], "chat");
+        const SIDE: Hint = Bind(&["side.toggle"], "chat");
+        const TYPE: Hint = Bind(&["type"], "type here");
         const TAB: Hint = Bind(&["tab.prev", "tab.next"], "tab");
         const SESSION: Hint = Bind(&["session.next", "session.prev"], "session");
-        const RELEASE: Hint = Bind(&["keys.release"], "stop typing");
+        const LEAVE: Hint = Vim("Esc Esc", "stop typing");
         const SCROLL: Hint = Bind(&["list.down", "list.up"], "scroll");
         const COPY: Hint = Bind(&["view.copy"], "copy");
         const CLOSE: Hint = Bind(&["panel.close_tab"], "close");
         const KEYS: Hint = Bind(&["keys.cycle"], "all keys");
-        match (self.active_kind().as_deref(), self.mode()) {
-            (Some("terminal"), Mode::Passthrough) => &[RELEASE, TAB, SESSION, Bind(&["terminal.vi_toggle"], "vi mode")],
-            (Some("browser"), Mode::Passthrough | Mode::Insert) => &[CHAT, TAB, SESSION, RELEASE],
+        let typing = self.mode() == Mode::Typing;
+        match (self.active_kind().as_deref(), typing) {
+            (Some("browser"), true) if self.inner.browser.address_focused() => &[Bind(&["keys.release"], "stop typing"), TAB, SESSION],
+            (Some("terminal" | "browser"), true) => &[LEAVE, TAB, SESSION, Bind(&["terminal.vi_toggle"], "vi mode")],
             // lazygit shows its own.
-            (Some("git"), Mode::Passthrough) => &[CHAT, TAB, SESSION, RELEASE],
-            (Some("git"), _) => &[Bind(&["terminal.focus"], "type here"), CHAT, CLOSE, TAB, SESSION, KEYS],
-            (Some("terminal"), _) => {
-                &[Bind(&["terminal.focus"], "type here"), SCROLL, Bind(&["terminal.vi_toggle"], "select"), CHAT, CLOSE, TAB, SESSION, KEYS]
-            }
-            (Some("browser"), _) => &[CHAT, Bind(&["browser.focus"], "type here"), CLOSE, TAB, SESSION, KEYS],
-            (_, Mode::Passthrough) if !self.inner.has_vim.get() => {
-                &[CHAT, Vim("Ctrl-s", "save"), Vim("Ctrl-f", "find"), TAB, Vim("Esc", "stop typing")]
-            }
-            (_, Mode::Modal | Mode::Passthrough) => {
-                &[CHAT, Vim("i", "insert"), Vim(":w", "save"), Vim(":q", "close"), Bind(&["panel.files"], "file"), TAB, RELEASE]
-            }
-            (Some("diff"), _) => &[CHAT, SCROLL, Bind(&["view.next_hunk", "view.prev_hunk"], "changes"), COPY, CLOSE, TAB],
-            _ => &[CHAT, SCROLL, COPY, CLOSE, TAB, SESSION],
+            (Some("git"), true) => &[LEAVE, TAB, SESSION],
+            (Some("git"), false) => &[TYPE, SIDE, CLOSE, TAB, SESSION, KEYS],
+            (Some("terminal"), false) => &[TYPE, SCROLL, Bind(&["terminal.vi_toggle"], "select"), SIDE, CLOSE, TAB, KEYS],
+            (Some("browser"), false) => &[TYPE, SIDE, Bind(&["browser.address"], "address"), CLOSE, TAB, KEYS],
+            (_, true) if !self.inner.has_vim.get() => &[Vim("Ctrl-s", "save"), Vim("Ctrl-f", "find"), Vim("Esc", "stop typing"), TAB],
+            (_, true) => &[Vim("i", "insert"), Vim(":w", "save"), Vim(":q", "close"), Vim("Esc", "stop typing"), TAB],
+            (Some("diff"), _) => &[SIDE, SCROLL, Bind(&["view.next_hunk", "view.prev_hunk"], "changes"), COPY, CLOSE, TAB],
+            _ => &[TYPE, SIDE, SCROLL, COPY, CLOSE, TAB, SESSION],
         }
     }
 

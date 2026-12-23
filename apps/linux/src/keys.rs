@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk4 as gtk;
 use gtk::gdk;
@@ -13,7 +13,6 @@ use gtk::glib;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use picode_core::keymap::{seq_label, Context, Focus, Key, Keymap, Mode, Outcome, WHICH_KEY_DELAY_MS};
-use picode_protocol::SessionMode;
 
 use crate::app::{App, Pane, View};
 use crate::ui::composer::{Composer, Escape, PillKind, SendKey};
@@ -128,8 +127,7 @@ pub fn use_keymap(keymap: Arc<Keymap>) {
 
 /// The keys that run `actions` in one context (and globally), or nothing.
 pub fn hint(context: Context, actions: &[&str]) -> String {
-    let mode = if context == Context::PanelTerminal { Mode::Passthrough } else { Mode::Normal };
-    let focus = Focus { contexts: vec![context, Context::Global], mode };
+    let focus = Focus { contexts: vec![context, Context::Global], mode: Mode::Normal };
     KEYMAP.with(|k| k.borrow().hint(&focus, actions)).unwrap_or_default()
 }
 
@@ -137,7 +135,7 @@ pub fn hint(context: Context, actions: &[&str]) -> String {
 pub enum Hint {
     /// What these actions do, with whatever keys they have.
     Bind(&'static [&'static str], &'static str),
-    /// A key that is vim's, so not in the keymap.
+    /// A key that is vim's or a program's, so not in the keymap.
     Vim(&'static str, &'static str),
 }
 
@@ -151,37 +149,55 @@ pub fn hints(focus: &Focus, wanted: &[Hint]) -> Vec<(String, &'static str)> {
     wanted.iter().filter_map(one).collect()
 }
 
+/// Two sides (chat, panel), two states (moving, typing).
 pub fn focus_for(app: &App, pane: Pane) -> Focus {
     let mut contexts = vec![];
-    let mut mode = Mode::Normal;
-    if app.ask_active() && matches!(pane, Pane::Inbox | Pane::Chat) {
-        if pane == Pane::Chat && app.chat.ask.is_multi() {
-            contexts.push(Context::AskMulti);
-        }
-        contexts.push(Context::Ask);
-    }
+    let mut mode = Mode::Typing;
     if app.composer_in(pane).is_some_and(|c| c.completions.is_open()) {
         contexts.push(Context::Picker);
     }
     match pane {
-        Pane::Hosts => contexts.push(Context::Hosts),
-        Pane::Inbox => contexts.push(Context::Inbox),
-        Pane::Chat => contexts.push(Context::Chat),
-        Pane::New => contexts.push(Context::New),
-        Pane::Composer => contexts.push(Context::Composer),
-        Pane::NewComposer => contexts.extend([Context::NewComposer, Context::Composer]),
-        Pane::AskInput => contexts.push(Context::AskInput),
-        Pane::Picker => contexts.push(Context::Picker),
+        Pane::Hosts => {
+            contexts.push(Context::Hosts);
+            mode = Mode::Normal;
+        }
+        Pane::Chat => {
+            if app.ask_active() {
+                contexts.push(Context::Ask);
+            }
+            contexts.push(Context::Chat);
+            mode = Mode::Normal;
+        }
+        Pane::New => {
+            contexts.push(Context::New);
+            mode = Mode::Normal;
+        }
+        Pane::Composer | Pane::AskInput => contexts.push(Context::Text),
+        Pane::NewComposer => contexts.extend([Context::NewText, Context::Text]),
+        Pane::Picker => contexts.extend([Context::Picker, Context::Text]),
         Pane::Panel => {
             contexts.extend(app.panel.contexts());
             mode = app.panel.mode();
         }
     }
-    if matches!(pane, Pane::Composer | Pane::NewComposer | Pane::AskInput | Pane::Picker) {
-        mode = Mode::Insert;
-    }
     contexts.push(Context::Global);
     Focus { contexts, mode }
+}
+
+/// How soon a second Escape leaves a terminal program or a page.
+const DOUBLE_ESCAPE: Duration = Duration::from_millis(300);
+
+/// Escape in the panel while typing: true when it should leave rather than go in.
+/// picode's own editor knows its vim is resting; a shell, lazygit or a page
+/// doesn't say, so there it takes a second Escape soon after the first.
+fn escape_leaves_panel(app: &App) -> bool {
+    if let Some(leaves) = app.panel.editor_escape_leaves() {
+        return leaves;
+    }
+    let now = Instant::now();
+    let second = app.last_escape.get().is_some_and(|t| now.duration_since(t) < DOUBLE_ESCAPE);
+    app.last_escape.set(if second { None } else { Some(now) });
+    second
 }
 
 fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagation {
@@ -189,9 +205,10 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
         return if app.confirm.is_open() || app.help.is_open() || app.settings.is_open() { Propagation::Stop } else { Propagation::Proceed };
     };
     let feed = |focus: &Focus| app.keystate.borrow_mut().feed(key.clone(), focus);
+    let normal = |ctx: Context| Focus { contexts: vec![ctx], mode: Mode::Normal };
     // These own the keyboard while they show.
     if app.confirm.is_open() {
-        match feed(&Focus { contexts: vec![Context::Confirm], mode: Mode::Normal }) {
+        match feed(&normal(Context::Confirm)) {
             Outcome::Action(a) if a == "confirm.yes" => app.confirm.answer(true),
             Outcome::Action(a) if a == "confirm.no" => app.confirm.answer(false),
             _ => {}
@@ -199,7 +216,7 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
         return Propagation::Stop;
     }
     if app.help.is_open() {
-        match feed(&Focus { contexts: vec![Context::Help], mode: Mode::Normal }) {
+        match feed(&normal(Context::Help)) {
             Outcome::Action(a) if a == "help.close" => app.help.hide(),
             Outcome::Action(a) if a == "keys.cycle" => {
                 app.help.hide();
@@ -211,7 +228,7 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
         return Propagation::Stop;
     }
     if app.settings.is_open() {
-        match feed(&Focus { contexts: vec![Context::Settings], mode: Mode::Normal }) {
+        match feed(&normal(Context::Settings)) {
             Outcome::Action(a) if a == "settings.close" => app.settings.hide(),
             Outcome::Action(a) if a == "list.down" => app.settings.move_by(1),
             Outcome::Action(a) if a == "list.up" => app.settings.move_by(-1),
@@ -223,17 +240,29 @@ fn on_key(app: &Rc<App>, keyval: gdk::Key, state: gdk::ModifierType) -> Propagat
     }
     if app.files.is_open() {
         // What isn't for the list is for its own entry.
-        return match feed(&Focus { contexts: vec![Context::Picker, Context::Global], mode: Mode::Insert }) {
+        return match feed(&Focus { contexts: vec![Context::Picker, Context::Text, Context::Global], mode: Mode::Typing }) {
             Outcome::Action(a) if a == "picker.close" || a == "keys.release" => {
                 app.close_file_finder();
                 Propagation::Stop
             }
             Outcome::Action(a) if app.files.handle_action(&a) => Propagation::Stop,
+            Outcome::Action(a) if app.run_action(&a, app.pane()) => Propagation::Stop,
             _ => Propagation::Proceed,
         };
     }
     let pane = app.pane();
-    let outcome = feed(&focus_for(app, pane));
+    let focus = focus_for(app, pane);
+    let is_escape = key == Key::plain("Escape") && app.keystate.borrow().pending().is_empty();
+    if is_escape && pane == Pane::Panel && focus.mode == Mode::Typing && !focus.contexts.contains(&Context::Text) {
+        if escape_leaves_panel(app) {
+            cancel_which_key(app);
+            app.panel.rest_focus();
+            app.update_status();
+            return Propagation::Stop;
+        }
+        return if app.panel.editor_key(&key) { Propagation::Stop } else { Propagation::Proceed };
+    }
+    let outcome = feed(&focus);
     let result = match outcome {
         Outcome::Action(a) => {
             cancel_which_key(app);
@@ -300,12 +329,13 @@ impl App {
         }
     }
 
-    /// Out of a text field, to the pane it belongs to.
+    /// Out of a text field, to the side it belongs to.
     fn stop_typing(&self, pane: Pane) -> bool {
         match pane {
             Pane::Picker => self.close_picker(),
             Pane::NewComposer => self.focus_pane(Pane::New),
             Pane::AskInput | Pane::Composer => self.focus_pane(Pane::Chat),
+            Pane::Panel => self.panel.rest_focus(),
             _ => return false,
         }
         true
@@ -341,6 +371,67 @@ impl App {
         field.is_some()
     }
 
+    /// `i`: typing on the side one is on.
+    fn start_typing(&self, pane: Pane) {
+        match pane {
+            Pane::Chat if self.ask_active() && self.chat.ask.type_answer().is_some() => self.focus_pane(Pane::AskInput),
+            Pane::Chat if self.cur_session().is_some() => self.focus_pane(Pane::Composer),
+            Pane::New => self.focus_pane(Pane::NewComposer),
+            Pane::Panel => self.panel.start_typing(),
+            _ => {}
+        }
+    }
+
+    /// Tab: chat side to panel side and back. The panel side starts out moving.
+    fn toggle_side(&self, pane: Pane) {
+        if pane == Pane::Panel {
+            if self.panel.is_maximized() {
+                self.panel.toggle_maximized();
+                self.apply_maximized();
+            }
+            self.focus_pane(if self.view() == View::New { Pane::New } else { Pane::Chat });
+        } else if self.view() == View::Session && self.cur_session().is_some() && self.panel.is_open() {
+            self.panel.rest_focus();
+            self.update_status();
+        }
+    }
+
+    /// A panel tab asked for by key, from anywhere: the open session's, or the
+    /// most recent one's when none is open.
+    fn show_panel_tab(self: &Rc<Self>, tab: &str) {
+        if !self.ensure_session() {
+            return;
+        }
+        self.panel.show_tab(tab);
+        self.focus_pane(Pane::Panel);
+        self.apply_maximized();
+    }
+
+    /// An open session for a key that needs one; says so when there is none.
+    fn ensure_session(self: &Rc<Self>) -> bool {
+        if self.view() == View::Session && self.cur_session().is_some() {
+            return true;
+        }
+        if self.view() == View::Hosts {
+            let Some(h) = self.hosts_view.cursor_host() else { return false };
+            self.open_host(h);
+        }
+        if self.view() == View::New {
+            self.leave_new();
+        }
+        if self.cur_session().is_none() {
+            let first = self.model.borrow().rows().first().map(|r| r.id.clone());
+            match first {
+                Some(id) => self.open_session(&id),
+                None => {
+                    self.flash("No session yet: Space n starts one");
+                    return false;
+                }
+            }
+        }
+        self.cur_session().is_some()
+    }
+
     pub fn run_action(self: &Rc<Self>, action: &str, pane: Pane) -> bool {
         if action == "text.delete_word" {
             return self.delete_word();
@@ -356,32 +447,30 @@ impl App {
         }
         let view = self.view();
         match action {
-            "focus.left" | "focus.right" | "focus.up" | "focus.down" => {
-                self.move_focus(&action["focus.".len()..], pane);
+            "side.toggle" => {
+                self.toggle_side(pane);
                 true
             }
-            "session.next" => {
+            "type" => {
+                self.start_typing(pane);
+                true
+            }
+            "session.next" | "session.prev" => {
                 if view != View::Hosts {
-                    self.step_session(true, pane);
+                    self.step_session(action == "session.next", pane);
                 }
                 true
             }
-            "session.prev" => {
-                if view != View::Hosts {
-                    self.step_session(false, pane);
+            a if a.starts_with("session.pick_") => {
+                if let Ok(n) = a["session.pick_".len()..].parse::<u8>() {
+                    if view != View::Hosts {
+                        self.pick_session(n, pane);
+                    }
                 }
                 true
             }
             "session.new" => {
-                self.open_new(pane == Pane::Inbox);
-                true
-            }
-            "session.mode" => {
-                if view == View::New {
-                    self.new_cycle_mode();
-                } else {
-                    self.flash("Mode is fixed once the session has started");
-                }
+                self.open_new();
                 true
             }
             "hosts.show" => {
@@ -389,26 +478,26 @@ impl App {
                 true
             }
             "panel.git" | "panel.terminal" | "panel.browser" => {
-                if view == View::Session && self.cur_session().is_some() {
-                    self.panel.show_tab(&action["panel.".len()..]);
-                    self.focus_pane(Pane::Panel);
-                    self.apply_maximized();
-                }
+                self.show_panel_tab(&action["panel.".len()..]);
                 true
             }
             "panel.files" => {
-                if view == View::Session {
+                if self.ensure_session() {
                     self.open_file_finder();
                 }
                 true
             }
             "panel.maximize" => {
-                if view == View::Session && self.cur_session().is_some() {
+                if self.ensure_session() && self.panel.is_open() {
                     self.panel.toggle_maximized();
                     self.apply_maximized();
                     // The focused pane may just have been hidden.
                     let max = self.panel.is_maximized();
-                    self.focus_pane(if max { Pane::Panel } else { Pane::Chat });
+                    if max {
+                        self.panel.rest_focus();
+                    } else {
+                        self.focus_pane(Pane::Chat);
+                    }
                 }
                 true
             }
@@ -420,18 +509,14 @@ impl App {
                 self.reset_widths();
                 true
             }
-            "tab.next" | "tab.prev" | "panel.close_tab" => self.panel.handle_action(action),
-            "view.close" => {
-                self.close_view();
-                true
+            "tab.next" | "tab.prev" | "panel.close_tab" | "terminal.vi_toggle" => {
+                if action == "terminal.vi_toggle" && !self.ensure_session() {
+                    return true;
+                }
+                self.panel.handle_action(action)
             }
             "view.back" => {
                 self.close_view();
-                true
-            }
-            "hints.toggle" => {
-                set_hints(!hints_shown());
-                self.update_status();
                 true
             }
             "keys.cycle" => {
@@ -445,10 +530,6 @@ impl App {
             }
             "settings.show" => {
                 self.show_settings();
-                true
-            }
-            "keys.show" => {
-                self.help.toggle();
                 true
             }
             "list.down" | "list.up" | "list.top" | "list.bottom" | "list.half_down" | "list.half_up" => {
@@ -469,66 +550,40 @@ impl App {
                 }
                 true
             }
-            "inbox.open" => {
-                if self.inbox.is_on_heading() {
-                    self.toggle_cursor_group();
-                } else if let Some(id) = self.inbox.cursor_draft() {
-                    self.open_draft(&id);
-                } else if let Some(id) = self.inbox.cursor_id() {
-                    self.open_session(&id);
-                    self.focus_pane(Pane::Chat);
-                }
-                true
-            }
-            "inbox.next_needs_you" => {
-                self.needs_you_jump(true);
-                true
-            }
-            "inbox.prev_needs_you" => {
-                self.needs_you_jump(false);
+            "inbox.next_needs_you" | "inbox.prev_needs_you" => {
+                self.needs_you_jump(action == "inbox.next_needs_you", pane);
                 true
             }
             "inbox.toggle_group" => {
-                self.toggle_cursor_group();
+                let group = self.cur_session().and_then(|id| self.model.borrow().group_of(&id));
+                if let Some(group) = group {
+                    self.toggle_group(group);
+                }
                 true
             }
             "inbox.toggle_agents" => {
-                if let (Some(c), Some(id)) = (self.cur_client(), self.inbox.cursor_id()) {
+                if let (Some(c), Some(id)) = (self.cur_client(), self.cur_session()) {
                     if c.toggle_agents(&id) {
                         self.refresh_inbox();
                     }
                 }
                 true
             }
-            "session.archive" if pane == Pane::Inbox && self.inbox.cursor_draft().is_some() => {
-                if let Some(id) = self.inbox.cursor_draft() {
-                    self.ask_to_discard_draft(&id);
-                }
+            "session.archive" if view == View::New => {
+                let id = self.newv.st.borrow().id.clone();
+                self.ask_to_discard_draft(&id);
                 true
             }
             "session.resolve" | "session.archive" | "session.mark_unread" => {
-                if let (Some(c), Some(id)) = (self.cur_client(), self.resolve_target(pane == Pane::Inbox)) {
-                    if action != "session.mark_unread" && pane == Pane::Inbox {
-                        self.inbox.leave(&id);
-                    }
+                if let (Some(c), Some(id)) = (self.cur_client(), self.resolve_target()) {
                     match action {
                         "session.resolve" => c.resolve(&id),
                         "session.archive" => {
                             c.archive(&id);
-                            if self.cur_session().as_deref() == Some(&id) {
-                                self.close_session();
-                            }
+                            self.close_session();
                         }
                         _ => c.mark_unread(&id),
                     }
-                }
-                true
-            }
-            "composer.focus" => {
-                if view == View::New {
-                    self.focus_pane(Pane::NewComposer);
-                } else if self.cur_session().is_some() {
-                    self.focus_pane(Pane::Composer);
                 }
                 true
             }
@@ -556,30 +611,19 @@ impl App {
                 self.abort_run();
                 true
             }
-            "mode.normal" => {
-                // Escape is the composer's own until its vim mode is Normal.
+            "keys.release" => {
+                // Escape is the prompt's own until its vim mode is Normal.
                 match self.composer_in(pane).map_or(Escape::Leave, |c| c.escape()) {
                     Escape::Done => true,
                     Escape::ForVim => false,
                     Escape::Leave => self.stop_typing(pane),
                 }
             }
-            "keys.release" => self.stop_typing(pane),
+            "composer.send" if pane == Pane::AskInput => self.chat.ask.send_text(true),
             "composer.send" => self.composer_in(pane).is_some_and(|c| c.send(SendKey::Enter)),
             "composer.send_other" => self.composer_in(pane).is_some_and(|c| c.send(SendKey::AltEnter)),
             "composer.newline" => self.composer_in(pane).is_some_and(|c| c.new_line()),
             a if a.starts_with("picker.") => self.picker_action(a, pane),
-            "mode.full" | "mode.plain" | "mode.bare" => {
-                if view == View::New {
-                    self.new_set_mode(match action {
-                        "mode.full" => SessionMode::Full,
-                        "mode.plain" => SessionMode::Plain,
-                        _ => SessionMode::Bare,
-                    });
-                    self.focus_pane(Pane::NewComposer);
-                }
-                true
-            }
             "new.folder" | "new.branch" | "new.mode" => {
                 if view == View::New {
                     self.open_new_picker(match action {
@@ -590,20 +634,13 @@ impl App {
                 }
                 true
             }
-            "ask.submit" => {
+            "ask.submit" if self.chat.ask.is_multi() => {
                 self.chat.ask.submit();
                 true
             }
-            "ask.send" => self.chat.ask.send_text(true),
-            "ask.send_line" => self.chat.ask.send_text(false),
+            "ask.submit" => self.chat.transcript.toggle_visible(),
             "ask.yes" => self.chat.ask.yes(),
             "ask.no" => self.chat.ask.no(),
-            "ask.type" => {
-                if self.chat.ask.type_answer().is_some() {
-                    self.focus_pane(Pane::AskInput);
-                }
-                true
-            }
             "ask.later" => {
                 self.ask_later();
                 true
@@ -650,13 +687,6 @@ impl App {
                 "list.bottom" => self.hosts_view.jump(true),
                 _ => self.hosts_view.move_cursor(if step != 0 { step } else if action == "list.half_down" { 5 } else { -5 }),
             },
-            Pane::Inbox => match action {
-                "list.top" => self.inbox.jump(false),
-                "list.bottom" => self.inbox.jump(true),
-                "list.half_down" => self.inbox.half_page(true),
-                "list.half_up" => self.inbox.half_page(false),
-                _ => self.inbox.move_by(step),
-            },
             Pane::Chat => {
                 let t = &self.chat.transcript.scroll;
                 match action {
@@ -669,41 +699,6 @@ impl App {
                 }
             }
             _ => {}
-        }
-    }
-
-    fn toggle_cursor_group(&self) {
-        let group = self.inbox.cursor_group(&self.model.borrow());
-        if let Some(group) = group {
-            self.toggle_group(group);
-        }
-    }
-
-    /// Ctrl-h/j/k/l or Ctrl-arrows: inbox | (chat over composer) | panel.
-    fn move_focus(self: &Rc<Self>, dir: &str, pane: Pane) {
-        if dir == "left" && pane == Pane::Panel && self.panel.is_maximized() {
-            self.panel.toggle_maximized();
-            self.apply_maximized();
-        }
-        let view = self.view();
-        let has_session = view == View::Session && self.cur_session().is_some();
-        let target = match (dir, pane) {
-            ("left", Pane::Panel) => Some(Pane::Chat),
-            ("left", Pane::Chat | Pane::Composer | Pane::AskInput | Pane::New | Pane::NewComposer | Pane::Picker) => Some(Pane::Inbox),
-            ("right", Pane::Inbox) => Some(match view {
-                View::New => Pane::NewComposer,
-                _ if has_session => Pane::Chat,
-                _ => Pane::Inbox,
-            }),
-            ("right", Pane::Chat | Pane::Composer | Pane::AskInput) if has_session && self.panel.is_open() => Some(Pane::Panel),
-            ("down", Pane::Chat) => Some(Pane::Composer),
-            ("down", Pane::New) => Some(Pane::NewComposer),
-            ("up", Pane::Composer | Pane::AskInput) => Some(Pane::Chat),
-            ("up", Pane::NewComposer) => Some(Pane::New),
-            _ => None,
-        };
-        if let Some(p) = target {
-            self.focus_pane(p);
         }
     }
 }
