@@ -113,7 +113,7 @@ final class TourTests: XCTestCase {
     }
 
     func testQuestions() throws {
-        try launch("CHAT")
+        try launch("QUESTIONS")
         open("api")
         app.typeText("ASK_QUESTIONS 1")
         app.typeKey(.return, modifierFlags: [])
