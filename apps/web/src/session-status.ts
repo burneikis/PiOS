@@ -35,3 +35,13 @@ export function sessionState(
   if (status === "idle" && live?.unseen) return { tone: "complete", label: "complete" };
   return { tone: status, label: status };
 }
+
+/**
+ * Stopped on a question only someone at a client can answer. These lead the
+ * list, so a phone opened for anything else still shows what is waiting.
+ * A cold session holds no open question: its process, and the dialog with
+ * it, are gone.
+ */
+export function needsYou(session: SessionSummary): boolean {
+  return session.awaitingInput && session.status !== "cold";
+}

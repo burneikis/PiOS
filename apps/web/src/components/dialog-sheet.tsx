@@ -36,7 +36,7 @@ export function DialogSheet({ request, onAnswer }: {
 
   const body = (
     <>
-      <PickerHeader title={title} onCancel={cancel} />
+      <PickerHeader title={title} onCancel={cancel} wrap />
 
       {answerable ? null : (
         <>

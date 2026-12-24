@@ -73,6 +73,11 @@ public struct SessionSummary: Hashable, Sendable, Codable, Identifiable {
 
     public var id: String { sessionId }
 
+    /// Stopped on a question only someone at a client can answer, so it leads
+    /// the list. A cold session holds no open question: its process, and the
+    /// dialog with it, are gone.
+    public var needsYou: Bool { awaitingInput && status != .cold }
+
     public init?(json: JSON) {
         guard let sessionId = json["sessionId"]?.string, let cwd = json["cwd"]?.string else { return nil }
         self.sessionId = sessionId

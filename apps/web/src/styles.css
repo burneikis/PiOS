@@ -398,6 +398,11 @@ button.link {
   font-size: 17px;
 }
 
+.picker-head h2.wrap {
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
 /* The glyph sits inside the control, so it must not be tappable itself. */
 .field {
   position: relative;
@@ -813,6 +818,20 @@ button.link {
 
 .sessions li {
   position: relative;
+}
+
+/* Quiet on purpose: the rows under it carry the state, this only groups them. */
+.sessions li.group-label {
+  padding: 8px 12px 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sessions li.group-label:first-child {
+  padding-top: 2px;
 }
 
 /* State rides in the corner of the row, so it never adds a third line to

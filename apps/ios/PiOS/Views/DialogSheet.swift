@@ -15,8 +15,20 @@ struct DialogSheet: View {
     @State private var text = ""
 
     var body: some View {
+        let title = request.title.map(stripAnsi) ?? "Extension"
+        // A short title fits the bar; a question is the point of its sheet,
+        // so a long one wraps in the sheet instead of being cut off there.
+        let long = title.count > 28
         NavigationStack {
             Form {
+                if long {
+                    Section {
+                        Text(title)
+                            .font(.headline)
+                            .foregroundStyle(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if let message = request.message, !message.isEmpty {
                     Section { Text(stripAnsi(message)).textSelection(.enabled) }
                 }
@@ -50,7 +62,7 @@ struct DialogSheet: View {
                 }
             }
             .themedList()
-            .navigationTitle(request.title.map(stripAnsi) ?? "Extension")
+            .navigationTitle(long ? "" : title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

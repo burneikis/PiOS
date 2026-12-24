@@ -51,21 +51,16 @@ struct Sidebar: View {
                     }
                 }
 
-                ForEach(model.sessionList) { session in
-                    row(id: session.sessionId) {
-                        SessionRow(
-                            title: session.name ?? session.preview.map(previewText) ?? shortPath(session.cwd),
-                            subtitle: "\(shortPath(session.cwd)) · \(listTime(session.sortKey))",
-                            state: .of(session, unseen: model.isUnseen(session)),
-                            shell: model.liveTerminals.contains(session.sessionId)
-                        )
-                    }
-                    .contextMenu {
-                        Button { newName = session.name ?? ""; renaming = session } label: { Label("Rename", systemImage: "pencil") }
-                        Button { model.pickerStart = session.cwd } label: { Label("New session here", systemImage: "plus") }
-                        Button { UIPasteboard.general.string = session.cwd } label: { Label("Copy path", systemImage: "doc.on.doc") }
-                    }
-                    .onAppear { loadMoreIfLast(session) }
+                // Only when something waits: otherwise the list looks as it
+                // always has.
+                let waiting = model.sessionList.filter(\.needsYou)
+                if !waiting.isEmpty {
+                    groupLabel("Needs you")
+                    ForEach(waiting) { session in sessionRow(session) }
+                    if waiting.count < model.sessionList.count { groupLabel("Recent") }
+                }
+                ForEach(waiting.isEmpty ? model.sessionList : model.sessionList.filter { !$0.needsYou }) { session in
+                    sessionRow(session)
                 }
 
                 if model.connection.hasMoreSessions {
@@ -137,6 +132,36 @@ struct Sidebar: View {
     /// second agent on the same project is the common case.
     private func newSession() {
         model.pickerStart = model.selection.flatMap { model.cwd($0) } ?? ""
+    }
+
+    /// One stored session: the same row in the Needs you group and below it.
+    private func sessionRow(_ session: SessionSummary) -> some View {
+        row(id: session.sessionId) {
+            SessionRow(
+                title: session.name ?? session.preview.map(previewText) ?? shortPath(session.cwd),
+                subtitle: "\(shortPath(session.cwd)) · \(listTime(session.sortKey))",
+                state: .of(session, unseen: model.isUnseen(session)),
+                shell: model.liveTerminals.contains(session.sessionId)
+            )
+        }
+        .contextMenu {
+            Button { newName = session.name ?? ""; renaming = session } label: { Label("Rename", systemImage: "pencil") }
+            Button { model.pickerStart = session.cwd } label: { Label("New session here", systemImage: "plus") }
+            Button { UIPasteboard.general.string = session.cwd } label: { Label("Copy path", systemImage: "doc.on.doc") }
+        }
+        .onAppear { loadMoreIfLast(session) }
+    }
+
+    /// Quiet on purpose: the rows under it carry the state, this only groups them.
+    private func groupLabel(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.6)
+            .foregroundStyle(Theme.muted)
+            .padding(.top, 6)
+            .listRowInsets(EdgeInsets(top: 2, leading: 18, bottom: 0, trailing: 12))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
     }
 
     private func row<Content: View>(id: String, @ViewBuilder content: () -> Content) -> some View {

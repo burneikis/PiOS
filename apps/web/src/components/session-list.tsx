@@ -2,7 +2,7 @@ import type { SessionSummary } from "@pios/protocol";
 import { useEffect, useRef } from "react";
 import { relativeTime, shortenPath } from "../format.ts";
 import { isUnseen } from "../seen.ts";
-import { sessionState } from "../session-status.ts";
+import { needsYou, sessionState } from "../session-status.ts";
 import type { Draft } from "../drafts.ts";
 import { PlusIcon, TerminalIcon } from "./icons.tsx";
 import { ListRowButton, SearchField } from "./ui.tsx";
@@ -47,6 +47,28 @@ export function SessionList({
   // The daemon's order: by the last thing the user did, so an agent left
   // running does not bury the conversation that was just open.
   const ordered = [...sessions].sort((a, b) => activeAt(b) - activeAt(a));
+  const waiting = ordered.filter(needsYou);
+  const rest = waiting.length ? ordered.filter((s) => !needsYou(s)) : ordered;
+
+  const row = (session: SessionSummary) => (
+    <li key={session.sessionId} className={session.sessionId === activeId ? "active" : ""}>
+      <ListRowButton className="session" onClick={() => onSelect(session.sessionId)}>
+        {/* The opening message identifies a session far better than its
+            directory, which every session in a project shares. */}
+        <span className="name line">
+          {session.name ?? session.preview ?? shortenPath(session.cwd)}
+        </span>
+        <span className="muted line">
+          {shortenPath(session.cwd)} · {relativeTime(activeAt(session))}
+        </span>
+        <SessionBadge
+          session={session}
+          unseen={isUnseen(seen, session.sessionId, session.updatedAt)}
+        />
+        {shells.has(session.sessionId) ? <ShellMark /> : null}
+      </ListRowButton>
+    </li>
+  );
 
   return (
     <nav className="sessions">
@@ -65,6 +87,12 @@ export function SessionList({
         <p className="muted">{loading ? "Loading sessions…" : "No sessions yet."}</p>
       ) : (
         <ul className="scroll-y">
+          {/* Only when something waits: otherwise the list looks as it always has. */}
+          {waiting.length ? <li className="group-label">Needs you</li> : null}
+          {waiting.map(row)}
+          {waiting.length && (drafts.length || rest.length) ? (
+            <li className="group-label">Recent</li>
+          ) : null}
           {drafts.map((draft) => (
             <li key={draft.id} className={draft.id === activeId ? "active" : ""}>
               <ListRowButton className="session" onClick={() => onSelect(draft.id)}>
@@ -75,25 +103,7 @@ export function SessionList({
               </ListRowButton>
             </li>
           ))}
-          {ordered.map((session) => (
-            <li key={session.sessionId} className={session.sessionId === activeId ? "active" : ""}>
-              <ListRowButton className="session" onClick={() => onSelect(session.sessionId)}>
-                {/* The opening message identifies a session far better than its
-                    directory, which every session in a project shares. */}
-                <span className="name line">
-                  {session.name ?? session.preview ?? shortenPath(session.cwd)}
-                </span>
-                <span className="muted line">
-                  {shortenPath(session.cwd)} · {relativeTime(activeAt(session))}
-                </span>
-                <SessionBadge
-                  session={session}
-                  unseen={isUnseen(seen, session.sessionId, session.updatedAt)}
-                />
-                {shells.has(session.sessionId) ? <ShellMark /> : null}
-              </ListRowButton>
-            </li>
-          ))}
+          {rest.map(row)}
           {hasMore ? <MoreRow onVisible={onLoadMore} /> : null}
         </ul>
       )}

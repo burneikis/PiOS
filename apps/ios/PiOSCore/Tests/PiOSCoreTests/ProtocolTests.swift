@@ -124,3 +124,20 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(shortenPreview("/home/u/other", cwd: "/home/u/p"), "~/other")
     }
 }
+
+final class NeedsYouTests: XCTestCase {
+    private func session(_ status: String, awaiting: Bool) throws -> SessionSummary {
+        let json = try JSON.parse(#"{"sessionId":"s","cwd":"/x","status":"\#(status)","awaitingInput":\#(awaiting)}"#)
+        return try XCTUnwrap(SessionSummary(json: json))
+    }
+
+    func testASessionStoppedOnAQuestionNeedsYou() throws {
+        XCTAssertTrue(try session("running", awaiting: true).needsYou)
+        XCTAssertTrue(try session("idle", awaiting: true).needsYou)
+    }
+
+    func testASessionWaitingOnNobodyDoesNot() throws {
+        XCTAssertFalse(try session("running", awaiting: false).needsYou)
+        XCTAssertFalse(try session("cold", awaiting: true).needsYou)
+    }
+}
