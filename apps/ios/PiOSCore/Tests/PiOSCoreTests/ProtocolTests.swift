@@ -142,6 +142,19 @@ final class NeedsYouTests: XCTestCase {
     }
 }
 
+final class SessionModeTests: XCTestCase {
+    func testAModeRidesOnTheCreateAndIsLeftOutWhenNone() {
+        XCTAssertEqual(SessionCreate(cwd: "/x", mode: .fresh).json["mode"], "fresh")
+        XCTAssertNil(SessionCreate(cwd: "/x").json["mode"])
+    }
+
+    func testADraftSavedBeforeModesStillDecodes() throws {
+        let old = #"{"cwd":"/x","trustProject":true}"#.data(using: .utf8)!
+        let create = try JSONDecoder().decode(SessionCreate.self, from: old)
+        XCTAssertNil(create.mode)
+    }
+}
+
 final class DialogChoiceTests: XCTestCase {
     private func select(_ options: String) throws -> ExtensionUiRequest {
         try XCTUnwrap(ExtensionUiRequest(json: JSON.parse(#"{"id":"q","method":"select","options":\#(options)}"#)))

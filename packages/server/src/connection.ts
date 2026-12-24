@@ -13,6 +13,7 @@ import {
   WIRE_VERSION,
   type ClientFrame,
   type ServerFrame,
+  type SessionMode,
 } from "@pios/protocol";
 import type { AuthStore, DeviceRecord } from "./auth.ts";
 import type { CommandLedger } from "./dedupe.ts";
@@ -21,6 +22,7 @@ import { SERVER_VERSION } from "./config.ts";
 import { listSessions, liveSummary, summaryFor } from "./sessions.ts";
 import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
+import { modeArgs, type SessionModes } from "./session-modes.ts";
 
 type FrameOf<T extends ClientFrame["type"]> = Extract<ClientFrame, { type: T }>;
 
@@ -41,6 +43,10 @@ export interface ConnectionDeps {
   index: SessionIndex;
   /** Project trust, applied whenever a session's process is (re)started. */
   trust: TrustStore;
+  /** How each session was started, applied whenever its process is (re)started. */
+  modes: SessionModes;
+  /** pios's agent tools, loaded into `full` sessions. Null when switched off. */
+  harnessPath: string | null;
   /** Tells every authenticated socket the session list changed. */
   announceSessions?: () => void;
   /** Swaps inline images for names the client fetches when it needs them. */
@@ -510,12 +516,16 @@ export class Connection {
     }
     // The branch is a session of its own: the conversation it was cut from
     // stays live and untouched, and both show up in the picker.
+    // A branch carries on the conversation it was cut from, mode and all.
+    const mode = this.deps.modes.get(frame.sessionId);
     const branched = await this.deps.registry.create({
       cwd: session.info.cwd,
       name: session.info.name,
       trustProject: session.info.trusted,
       resumeFrom: branch.sessionFile,
+      extraArgs: modeArgs(mode, this.deps.harnessPath),
     });
+    this.deps.modes.remember(branched.id, mode);
     this.deps.announceSessions?.();
     this.send({
       v: WIRE_VERSION,
@@ -663,7 +673,7 @@ export class Connection {
   private async requireLive(
     sessionId: string,
     commandId: string,
-    create?: { cwd: string; name?: string; trustProject?: boolean; model?: string },
+    create?: { cwd: string; name?: string; trustProject?: boolean; model?: string; mode?: SessionMode },
   ): Promise<PiSession | undefined> {
     const live = this.deps.registry.get(sessionId);
     if (live) return live;
@@ -675,6 +685,9 @@ export class Connection {
       return undefined;
     }
 
+    // Only a session that doesn't exist yet takes the client's mode: one on
+    // disk keeps the mode it was started in, whatever a draft says.
+    if (!record && create?.mode) this.deps.modes.remember(sessionId, create.mode);
     try {
       const session = await this.deps.registry.create({
         id: sessionId,
@@ -685,6 +698,7 @@ export class Connection {
         trustProject: this.deps.trust.isTrusted(cwd) || (create?.trustProject ?? false),
         model: create?.model,
         resumeFrom: record?.path,
+        extraArgs: modeArgs(this.deps.modes.get(sessionId), this.deps.harnessPath),
       });
       if (create?.trustProject) this.deps.trust.set(cwd, true);
       this.deps.announceSessions?.();

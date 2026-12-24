@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OTHER_OPTION } from "../index.ts";
 import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
+import { FRESH_FLAGS } from "../../server/src/session-modes.ts";
 
 const PI = fileURLToPath(new URL("../../../node_modules/.bin/pi", import.meta.url));
 const HARNESS = fileURLToPath(new URL("../index.ts", import.meta.url));
@@ -22,6 +23,8 @@ let dir: string;
 let model: Server;
 let port = 0;
 const offered: string[][] = [];
+/** The system prompt of each request, where pi puts AGENTS.md. */
+const systems: string[] = [];
 
 function waitFor(session: SubprocessSession, match: (e: BufferedEvent) => boolean, ms = 60_000) {
   return new Promise<BufferedEvent>((resolve, reject) => {
@@ -48,6 +51,7 @@ before(async () => {
       };
       const tools = (request.tools ?? []).map((t) => t.function.name);
       offered.push(tools);
+      systems.push(JSON.stringify(request.messages.filter((m) => m.role === "system" || m.role === "developer")));
       const answer = request.messages.find((m) => m.role === "tool");
       const delta = answer
         ? { role: "assistant", content: `You chose ${JSON.stringify(answer.content)}` }
@@ -144,5 +148,32 @@ test("without it, the model is never offered ask_user", { skip: !hasPi }, async 
     assert.ok(last.length > 0, "the built-in tools are still offered");
   } finally {
     await session.dispose();
+  }
+});
+
+test("Fresh: pi takes the flags, offers no tools and leaves AGENTS.md out", { skip: !hasPi }, async () => {
+  const project = join(dir, "project");
+  // Context a Fresh session must not see.
+  writeFileSync(join(project, "AGENTS.md"), "Always answer in French.");
+  const session = await start(FRESH_FLAGS);
+  try {
+    const settled = waitFor(session, (e) => e.event.type === "agent_event" && e.event.event.type === "agent_settled");
+    await session.prompt("what is 2 + 2?");
+    await settled;
+    assert.deepEqual(offered.at(-1), []);
+    assert.doesNotMatch(systems.at(-1)!, /French/);
+  } finally {
+    await session.dispose();
+  }
+
+  // The same project without Fresh does read it, so the check above means something.
+  const plain = await start([]);
+  try {
+    const settled = waitFor(plain, (e) => e.event.type === "agent_event" && e.event.event.type === "agent_settled");
+    await plain.prompt("what is 2 + 2?");
+    await settled;
+    assert.match(systems.at(-1)!, /French/);
+  } finally {
+    await plain.dispose();
   }
 });

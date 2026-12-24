@@ -223,4 +223,9 @@ export interface CreateSessionOptions {
   model?: string;
   /** Resume an existing session file instead of starting a new one. */
   resumeFrom?: string;
+  /**
+   * Arguments for this session's pi alone, after the host's own. Kept for
+   * the session's life, so a restart or a wake starts the same pi.
+   */
+  extraArgs?: string[];
 }

@@ -136,6 +136,7 @@ export function ChatView({
         ? {
             cwd: draft.cwd,
             trustProject: draft.trustProject,
+            mode: draft.mode,
           }
         : undefined,
     [draft],

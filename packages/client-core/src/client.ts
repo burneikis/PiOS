@@ -7,6 +7,7 @@ import {
   type ModelOption,
   type SessionStats,
   type ServerFrame,
+  type SessionMode,
   type SessionSummary,
   type StreamingBehavior,
 } from "@pios/protocol";
@@ -66,6 +67,8 @@ export interface SessionCreate {
   name?: string;
   trustProject?: boolean;
   model?: string;
+  /** Fixed once the session starts; absent means `full`. */
+  mode?: SessionMode;
 }
 
 /** Entries fetched at a time. A chat is read from the bottom, not the top. */

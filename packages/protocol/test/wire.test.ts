@@ -251,3 +251,24 @@ test("the live shell list carries where each one runs", () => {
   });
   assert.deepEqual(frame.type === "terminals" && frame.terminals.map((t) => t.terminalId), ["s1"]);
 });
+
+test("a new session's mode rides on its first prompt, and only the known ones", () => {
+  const prompt = (mode?: string) =>
+    ClientFrameSchema.safeParse({
+      v: WIRE_VERSION,
+      type: "prompt",
+      commandId: "c1",
+      sessionId: "s1",
+      messageId: "m1",
+      text: "hi",
+      create: { cwd: "/tmp/x", trustProject: false, ...(mode ? { mode } : {}) },
+    });
+  const fresh = prompt("fresh");
+  assert.ok(fresh.success);
+  assert.equal(fresh.success && fresh.data.type === "prompt" && fresh.data.create?.mode, "fresh");
+  // An older client sends none, which the daemon reads as full.
+  const older = prompt();
+  assert.ok(older.success);
+  assert.equal(older.success && older.data.type === "prompt" && older.data.create?.mode, undefined);
+  assert.equal(prompt("turbo").success, false);
+});

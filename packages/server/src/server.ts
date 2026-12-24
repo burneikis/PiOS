@@ -18,6 +18,7 @@ import { PushStore } from "./push.ts";
 import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
+import { SessionModes } from "./session-modes.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
   authStorePath,
@@ -53,6 +54,7 @@ export class PiosServer {
   private readonly connections = new Set<Connection>();
   private readonly index: SessionIndex;
   private readonly trust: TrustStore;
+  private readonly modes: SessionModes;
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
   private readonly externalTurns: ExternalTurnNotifier;
@@ -71,6 +73,7 @@ export class PiosServer {
         cacheFile: join(this.config.dataDir, "session-index.json"),
       });
     this.trust = new TrustStore(this.config.agentDir);
+    this.modes = new SessionModes(join(this.config.dataDir, "session-modes.json"));
     // A change on disk invalidates what was skimmed for it and nudges every
     // client; the TUI writes to the same store this daemon reads.
     // Records are checked against mtime and size on every read, so a change
@@ -144,6 +147,8 @@ export class PiosServer {
         helloTimeoutMs: this.config.helloTimeoutMs,
         index: this.index,
         trust: this.trust,
+        modes: this.modes,
+        harnessPath: this.config.harnessPath,
         announceSessions: () => this.announceSessions(),
         images: this.images,
         terminals: this.terminals,

@@ -180,6 +180,13 @@ public struct BashResult: Hashable, Sendable {
     }
 }
 
+/// What a session starts with, fixed for its life. `full` is pi as set up
+/// plus pios's agent tools, `plain` leaves those tools out, `fresh` is the
+/// bare model: no extensions, context files, skills or tools.
+public enum SessionMode: String, Hashable, Codable, Sendable {
+    case full, plain, fresh
+}
+
 /// Brings a session into being under an id the client already composed against.
 public struct SessionCreate: Hashable, Codable, Sendable {
     public var cwd: String
@@ -187,16 +194,22 @@ public struct SessionCreate: Hashable, Codable, Sendable {
     /// Explicit: pi's headless trust default is not something to inherit.
     public var trustProject: Bool
     public var model: String?
+    /// Nil means `full`, as from a client that predates modes.
+    public var mode: SessionMode?
 
-    public init(cwd: String, name: String? = nil, trustProject: Bool = false, model: String? = nil) {
+    public init(cwd: String, name: String? = nil, trustProject: Bool = false, model: String? = nil, mode: SessionMode? = nil) {
         self.cwd = cwd
         self.name = name
         self.trustProject = trustProject
         self.model = model
+        self.mode = mode
     }
 
     var json: JSON {
-        .compact(["cwd": .string(cwd), "name": name.json, "trustProject": .bool(trustProject), "model": model.json])
+        .compact([
+            "cwd": .string(cwd), "name": name.json, "trustProject": .bool(trustProject), "model": model.json,
+            "mode": (mode?.rawValue).json,
+        ])
     }
 }
 

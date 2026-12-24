@@ -10,6 +10,8 @@ struct Draft: Codable, Hashable {
     var sessionId: String
     var cwd: String
     var trustProject: Bool
+    /// Nil on drafts saved before modes, which start `full`.
+    var mode: SessionMode?
 }
 
 /// The one object views observe.
@@ -181,9 +183,9 @@ final class AppModel {
         return client.view(sessionId)
     }
 
-    func newDraft(cwd: String, trustProject: Bool) {
+    func newDraft(cwd: String, trustProject: Bool, mode: SessionMode = .full) {
         let id = client.newSessionId()
-        drafts[id] = Draft(sessionId: id, cwd: cwd, trustProject: trustProject)
+        drafts[id] = Draft(sessionId: id, cwd: cwd, trustProject: trustProject, mode: mode)
         saveDrafts()
         open(id)
     }
@@ -242,7 +244,7 @@ final class AppModel {
     /// The draft's first prompt carries `create`; after that it is a session.
     func create(for sessionId: String) -> SessionCreate? {
         guard let draft = drafts[sessionId], summary(sessionId) == nil else { return nil }
-        return SessionCreate(cwd: draft.cwd, trustProject: draft.trustProject)
+        return SessionCreate(cwd: draft.cwd, trustProject: draft.trustProject, mode: draft.mode)
     }
 
     private func leaveSelection() {

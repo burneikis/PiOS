@@ -2,6 +2,7 @@ import {
   WIRE_VERSION,
   type ClientFrame,
   type ImageContent,
+  type SessionMode,
   type StreamingBehavior,
 } from "@pios/protocol";
 import { Backoff, type BackoffOptions } from "./backoff.ts";
@@ -31,7 +32,7 @@ export interface OutboxEntry {
    * first prompt is an empty composer, so composing offline and sending later
    * must create the session at delivery, not at composition.
    */
-  create?: { cwd: string; name?: string; trustProject?: boolean; model?: string };
+  create?: { cwd: string; name?: string; trustProject?: boolean; model?: string; mode?: SessionMode };
   createdAt: number;
   attempts: number;
   status: OutboxEntryStatus;

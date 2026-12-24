@@ -158,7 +158,12 @@ export class SubprocessSession extends BaseSession implements PiSession {
       if (this.createOptions.model) args.push("--model", this.createOptions.model);
       if (this.createOptions.name) args.push("--name", this.createOptions.name);
     }
-    return [...(this.options.argsPrefix ?? []), ...args, ...(this.options.extraArgs ?? [])];
+    return [
+      ...(this.options.argsPrefix ?? []),
+      ...args,
+      ...(this.options.extraArgs ?? []),
+      ...(this.createOptions.extraArgs ?? []),
+    ];
   }
 
   private async spawnChild(): Promise<void> {

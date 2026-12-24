@@ -36,8 +36,9 @@ catches up when it comes back.
   own too, or a text box. A session waiting on you
   moves to a Needs you group at the top of the list, and the push says the
   question. Later (or a swipe down on iOS) puts a question off: the agent
-  keeps waiting, and a banner in the chat brings it back. `PIOS_HARNESS=off`
-  turns it off.
+  keeps waiting, and a banner in the chat brings it back. Untick Agent tools when starting a session to leave it out.
+- **Fresh sessions:** just the model, with no AGENTS.md, extensions, skills
+  or tools, for a quick question. Chosen on the new session screen.
 - **Extension UI:** pi extension dialogs (`select`, `confirm`, `input`,
   `editor`) show up as native sheets.
 - **Git:** changes, staging, commit and amend, history, branches, stashes,

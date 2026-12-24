@@ -269,7 +269,11 @@ async function runTurn(text: string) {
     : text.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
-  const reply = answer ? `dialog: ${JSON.stringify(answer)}` : `echo: ${text}`;
+  const reply = answer
+    ? `dialog: ${JSON.stringify(answer)}`
+    : text.includes("SHOW_ARGS")
+      ? `argv: ${argv.join(" ")}`
+      : `echo: ${text}`;
   // Stamped once at the start and kept to the end, as pi does: clients tell
   // two identical answers apart by it.
   const stamp = Date.now();

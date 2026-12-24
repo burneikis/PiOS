@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { SessionMode } from "@pios/protocol";
 import { useSettings } from "../settings.ts";
 import { messageOf } from "../format.ts";
 import { ChevronRightIcon, FolderIcon, FolderUpIcon } from "./icons.tsx";
@@ -19,7 +20,7 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
   token: string;
   /** Where to open the browser; the current session's cwd when there is one. */
   startPath?: string | null;
-  onPick: (path: string, trustProject: boolean) => void;
+  onPick: (path: string, trustProject: boolean, mode: SessionMode) => void;
   onCancel: () => void;
 }) {
   const [listing, setListing] = useState<Listing | null>(null);
@@ -27,6 +28,11 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
   // Checked by default: a session without project extensions and settings is
   // not what someone picking their own project directory expects.
   const [trust, setTrust] = useState(true);
+  // pios's own tools (ask_user) are on unless asked otherwise; Fresh is the
+  // bare model, so it has none of them either.
+  const [tools, setTools] = useState(true);
+  const [fresh, setFresh] = useState(false);
+  const mode: SessionMode = fresh ? "fresh" : tools ? "full" : "plain";
   const [path, setPath] = useState<string | null>(null);
   const sort = useSettings().directorySort;
   // The server orders by recency; alphabetical is a re-sort here, so switching
@@ -68,7 +74,7 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
         title="New session"
         onCancel={onCancel}
         action={
-          <button type="button" disabled={!path} onClick={() => path && onPick(path, trust)}>
+          <button type="button" disabled={!path} onClick={() => path && onPick(path, trust, mode)}>
             Start here
           </button>
         }
@@ -81,6 +87,21 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
         {/* Trust loads project-local extensions and settings, which is code
             execution the user has to be able to decline. */}
         <span>Trust this directory (loads project extensions and settings)</span>
+      </label>
+
+      <label className="row inline">
+        <input
+          type="checkbox"
+          checked={tools && !fresh}
+          disabled={fresh}
+          onChange={(e) => setTools(e.target.checked)}
+        />
+        <span>Agent tools (lets the agent ask you questions)</span>
+      </label>
+
+      <label className="row inline">
+        <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
+        <span>Fresh (just the model: no AGENTS.md, extensions, skills or tools)</span>
       </label>
 
       <ul className="dirlist scroll-y">

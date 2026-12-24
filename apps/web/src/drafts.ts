@@ -1,3 +1,4 @@
+import type { SessionMode } from "@pios/protocol";
 import { browserStorage } from "./storage.ts";
 
 /**
@@ -11,6 +12,8 @@ export interface Draft {
   id: string;
   cwd: string;
   trustProject: boolean;
+  /** How the session will start; absent on drafts from before modes, which means `full`. */
+  mode?: SessionMode;
   createdAt: number;
 }
 

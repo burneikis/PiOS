@@ -42,12 +42,22 @@ const Envelope = <T extends z.ZodRawShape>(shape: T) => ClientBase.extend(shape)
  * draft holds a client-generated id and whichever frame first needs an agent
  * carries this to create it under that exact id.
  */
+/**
+ * What a session starts with, fixed for its life. `full` is pi as the user
+ * set it up plus pios's agent tools; `plain` leaves those tools out; `fresh`
+ * is the bare model: no extensions, context files, skills or tools.
+ */
+export const SessionModeSchema = z.enum(["full", "plain", "fresh"]);
+export type SessionMode = z.infer<typeof SessionModeSchema>;
+
 const SessionCreateSchema = z.object({
   cwd: z.string(),
   name: z.string().optional(),
   /** Explicit: pi's headless trust default is not something to inherit. */
   trustProject: z.boolean().default(false),
   model: z.string().optional(),
+  /** Absent from an older client, which means `full`. */
+  mode: SessionModeSchema.optional(),
 });
 
 /** Client-chosen, so a reconnecting device can find its shell again. */

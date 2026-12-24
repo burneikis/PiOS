@@ -13,6 +13,10 @@ struct DirectoryPicker: View {
     @State private var path: String? = nil
     @State private var error: String? = nil
     @State private var trust = false
+    /// pios's own tools (ask_user), on unless asked otherwise.
+    @State private var tools = true
+    /// The bare model, which has none of those tools either.
+    @State private var fresh = false
     @AppStorage("pios.directorySort") private var directorySort = "recent"
 
     var body: some View {
@@ -27,6 +31,18 @@ struct DirectoryPicker: View {
                         .listRowBackground(Theme.panel)
                 } footer: {
                     Text("Trusted projects load their own extensions, settings and packages.")
+                        .foregroundStyle(Theme.muted)
+                }
+                Section {
+                    Toggle("Agent tools", isOn: Binding(get: { tools && !fresh }, set: { tools = $0 }))
+                        .disabled(fresh)
+                        .listRowBackground(Theme.panel)
+                    Toggle("Fresh", isOn: $fresh)
+                        .listRowBackground(Theme.panel)
+                } footer: {
+                    Text(fresh
+                        ? "Just the model: no AGENTS.md, extensions, skills or tools."
+                        : "Agent tools let the agent ask you questions.")
                         .foregroundStyle(Theme.muted)
                 }
                 Section {
@@ -62,7 +78,7 @@ struct DirectoryPicker: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Start here") {
                     guard let listing else { return }
-                    model.newDraft(cwd: listing.path, trustProject: trust)
+                    model.newDraft(cwd: listing.path, trustProject: trust, mode: fresh ? .fresh : tools ? .full : .plain)
                     dismiss()
                 }
                 .disabled(listing == nil)

@@ -235,13 +235,14 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         token={machine.deviceToken}
         startPath={pickerStart || null}
         onCancel={() => setPickerStart(null)}
-        onPick={(cwd, trustProject) => {
+        onPick={(cwd, trustProject, mode) => {
           // No daemon round trip: the session begins when the first prompt is
           // sent, under the id composed against here.
           const draft: Draft = {
             id: client.newSessionId(),
             cwd,
             trustProject,
+            mode,
             createdAt: Date.now(),
           };
           updateDrafts([draft, ...drafts]);
