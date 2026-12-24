@@ -36,9 +36,14 @@ catches up when it comes back.
   own too, or a text box. A session waiting on you
   moves to a Needs you group at the top of the list, and the push says the
   question. Later (or a swipe down on iOS) puts a question off: the agent
-  keeps waiting, and a banner in the chat brings it back. Untick Agent tools when starting a session to leave it out.
-- **Bare sessions:** just the model, with no AGENTS.md, extensions, skills
-  or tools, for a quick question. Chosen on the new session screen.
+  keeps waiting, and a banner in the chat brings it back. Only Full sessions
+  have it.
+- **Session modes:** Bare, Normal or Full, picked in one row on the new
+  session screen. Bare is just the model, with no AGENTS.md, extensions,
+  skills or tools, for a quick question; Normal is your pi setup as usual;
+  Full adds pios's own tools such as `ask_user`. New sessions start in
+  Normal, or in the mode set under Settings > New sessions, which the
+  machine keeps for every paired device.
 - **Extension UI:** pi extension dialogs (`select`, `confirm`, `input`,
   `editor`) show up as native sheets.
 - **Git:** changes, staging, commit and amend, history, branches, stashes,

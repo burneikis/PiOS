@@ -3,6 +3,8 @@ import type { SessionMode } from "@pios/protocol";
 import { useSettings } from "../settings.ts";
 import { messageOf } from "../format.ts";
 import { ChevronRightIcon, FolderIcon, FolderUpIcon } from "./icons.tsx";
+import { ModeRow } from "./mode-row.tsx";
+import { FALLBACK_MODE, fetchDaemonSettings, modeBlurb } from "../session-modes.ts";
 import { ListRowButton, ModalCard, PickerHeader } from "./ui.tsx";
 
 interface Listing {
@@ -28,11 +30,10 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
   // Checked by default: a session without project extensions and settings is
   // not what someone picking their own project directory expects.
   const [trust, setTrust] = useState(true);
-  // pios's own tools (ask_user) are on unless asked otherwise; Bare is the
-  // model alone, so it has none of them either.
-  const [tools, setTools] = useState(true);
-  const [bare, setBare] = useState(false);
-  const mode: SessionMode = bare ? "bare" : tools ? "full" : "plain";
+  // Starts on the machine's default, set in Settings and shared by every
+  // device; a pick here is for this session alone.
+  const [mode, setMode] = useState<SessionMode>(FALLBACK_MODE);
+  const [picked, setPicked] = useState(false);
   const [path, setPath] = useState<string | null>(null);
   const sort = useSettings().directorySort;
   // The server orders by recency; alphabetical is a re-sort here, so switching
@@ -68,6 +69,17 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
     void load(startPath ?? null, startPath != null);
   }, [load, startPath]);
 
+  useEffect(() => {
+    let live = true;
+    fetchDaemonSettings(baseUrl, token)
+      // A pick made before the answer came is the one that counts.
+      .then((settings) => live && !picked && setMode(settings.defaultMode))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [baseUrl, token]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <ModalCard className="picker">
       <PickerHeader
@@ -89,20 +101,15 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
         <span>Trust this directory (loads project extensions and settings)</span>
       </label>
 
-      <label className="row inline">
-        <input
-          type="checkbox"
-          checked={tools && !bare}
-          disabled={bare}
-          onChange={(e) => setTools(e.target.checked)}
-        />
-        <span>Agent tools (lets the agent ask you questions)</span>
-      </label>
-
-      <label className="row inline">
-        <input type="checkbox" checked={bare} onChange={(e) => setBare(e.target.checked)} />
-        <span>Bare (just the model: no AGENTS.md, extensions, skills or tools)</span>
-      </label>
+      <ModeRow
+        label="Session mode"
+        value={mode}
+        onChange={(next) => {
+          setPicked(true);
+          setMode(next);
+        }}
+      />
+      <p className="muted mode-blurb">{modeBlurb(mode)}</p>
 
       <ul className="dirlist scroll-y">
         {listing?.parent ? (

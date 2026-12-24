@@ -16,6 +16,7 @@ import { IMAGE_CONTENT_TYPES, type ImageStore } from "./image-store.ts";
 import type { PushStore } from "./push.ts";
 import { SERVER_VERSION, type ServerConfig } from "./config.ts";
 import type { ClaudeUsage } from "./usage.ts";
+import type { DaemonSettingsStore } from "./daemon-settings.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -58,6 +59,7 @@ const API_PATHS = new Set([
   "/push/subscribe",
   "/push/unsubscribe",
   "/usage",
+  "/settings",
   "/git/status",
   "/git/diff",
   "/git/log",
@@ -75,6 +77,7 @@ export interface RouteContext {
   push: PushStore;
   images: ImageStore;
   usage: ClaudeUsage;
+  settings: DaemonSettingsStore;
 }
 
 /**
@@ -154,6 +157,14 @@ export async function handleRequest(
     if (req.method === "GET" && url.pathname === "/usage") {
       const usage = await ctx.usage.get();
       return json(res, 200, { usage });
+    }
+    if (req.method === "GET" && url.pathname === "/settings") {
+      return json(res, 200, { settings: ctx.settings.get() });
+    }
+    if (req.method === "PUT" && url.pathname === "/settings") {
+      const settings = ctx.settings.update(await readJson(req, SMALL_BODY_BYTES));
+      if (!settings) return json(res, 400, { error: "bad_request" });
+      return json(res, 200, { settings });
     }
     if (req.method === "GET" && url.pathname === "/dirs") return await listDirs(ctx, url, res);
     if (req.method === "GET" && url.pathname === "/file") {

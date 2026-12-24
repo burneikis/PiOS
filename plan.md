@@ -505,9 +505,11 @@ and the chat.
 2. `ask_user` and a Needs you group - DONE. `packages/harness` loaded into
    every session pios starts, questions wait a day, a Needs you group on web
    and iOS, the question in the push, an Other answer beside the options.
-   Then per session, on the new session screen: Agent tools (on by default)
-   and Bare (just the model), kept by the daemon in `session-modes.json` so a
-   woken session starts the same.
+   Then per session, on the new session screen, one row: Bare (just the
+   model), Normal (pi as set up) and Full (plus pios tools), kept by the
+   daemon in `session-modes.json` so a woken session starts the same. New
+   sessions start in Normal, or the default in Settings, which the daemon
+   keeps in `settings.json` for every device.
 3. Batched `ask_user`: one card, one question at a time, back, review.
 4. Subagents: the `agent` tool, children folded under their parent.
 5. Artifacts: the panel tool as a chat card that opens a viewer.

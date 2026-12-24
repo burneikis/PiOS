@@ -148,6 +148,17 @@ final class SessionModeTests: XCTestCase {
         XCTAssertNil(SessionCreate(cwd: "/x").json["mode"])
     }
 
+    func testTheRowReadsBareNormalFullAndStartsOnNormal() {
+        XCTAssertEqual(SessionMode.row.map(\.label), ["Bare", "Normal", "Full"])
+        XCTAssertEqual(SessionMode.fallback, .plain)
+    }
+
+    func testTheMachinesSettingsDecodeAndRefuseAnUnknownMode() throws {
+        let settings = try JSONDecoder().decode(DaemonSettings.self, from: Data(#"{"defaultMode":"bare"}"#.utf8))
+        XCTAssertEqual(settings.defaultMode, .bare)
+        XCTAssertThrowsError(try JSONDecoder().decode(DaemonSettings.self, from: Data(#"{"defaultMode":"sideways"}"#.utf8)))
+    }
+
     func testADraftSavedBeforeModesStillDecodes() throws {
         let old = #"{"cwd":"/x","trustProject":true}"#.data(using: .utf8)!
         let create = try JSONDecoder().decode(SessionCreate.self, from: old)

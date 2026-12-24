@@ -13,6 +13,17 @@ public struct GitFile: Decodable, Hashable, Sendable {
     public var unmerged: Bool?
 }
 
+/// The machine's own preferences, at `/settings`, shared by every device
+/// paired with it.
+public struct DaemonSettings: Codable, Hashable, Sendable {
+    /// The mode a new session starts in unless it picks another.
+    public var defaultMode: SessionMode
+
+    public init(defaultMode: SessionMode) {
+        self.defaultMode = defaultMode
+    }
+}
+
 public struct GitUpstream: Decodable, Hashable, Sendable {
     public var name: String
     public var ahead: Int

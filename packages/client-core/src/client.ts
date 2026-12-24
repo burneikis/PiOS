@@ -67,7 +67,7 @@ export interface SessionCreate {
   name?: string;
   trustProject?: boolean;
   model?: string;
-  /** Fixed once the session starts; absent means `full`. */
+  /** Fixed once the session starts; absent means the machine's default. */
   mode?: SessionMode;
 }
 
