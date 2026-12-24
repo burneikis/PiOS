@@ -32,6 +32,7 @@ import { useAttentionReport } from "./attention.ts";
 import { useLaunchSession } from "./launch-session.ts";
 import { useDrawer } from "./drawer.ts";
 import { useKeepPushRegistered } from "./push.ts";
+import { useDesktopNotifications } from "./desktop.ts";
 
 export function App() {
   const [store, setStore] = useState<MachineStore>(() => adoptSandboxMachine() ?? loadMachines());
@@ -202,6 +203,10 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   useAttentionReport(client, activeId, state.transport);
   useKeepPushRegistered(base, machine.deviceToken);
+  useDesktopNotifications(state.sessions, activeId, (id) => {
+    setActiveId(id);
+    setDrawerOpen(false);
+  });
 
   // A rejected session command has no other place to appear: it is not queued
   // and it does not make the transcript stale.

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { pairWithMachine, probeEndpoint, type Machine } from "../machine.ts";
 import { messageOf } from "../format.ts";
 import { ModalCard } from "./ui.tsx";
+import { desktopBridge } from "../desktop.ts";
 
 const DEFAULT_PORT = 4111;
 
@@ -12,6 +13,11 @@ function takePairingTokenFromHash(): string | null {
   if (!token) return null;
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
   return token;
+}
+
+/** What `pios-server devices` lists this device as, until renamed here. */
+function defaultLabel(): string {
+  return desktopBridge() ? "desktop" : "phone";
 }
 
 /** Splits a pasted `pios-server pair` link into its origin and token. */
@@ -50,7 +56,7 @@ export function PairingScreen({ notice, onPaired }: {
   // A guess that was typed over is the user's, and must not be overwritten by
   // a probe that finishes later.
   const [edited, setEdited] = useState(false);
-  const [label, setLabel] = useState("phone");
+  const [label, setLabel] = useState(defaultLabel);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -88,7 +94,7 @@ export function PairingScreen({ notice, onPaired }: {
       } catch {
         throw new Error("machine URL is not valid, e.g. https://pios-relay.you.workers.dev");
       }
-      const result = await pairWithMachine(parsed.origin, token.trim(), label.trim() || "phone");
+      const result = await pairWithMachine(parsed.origin, token.trim(), label.trim() || defaultLabel());
       onPaired({
         id: result.deviceId,
         label: parsed.hostname,

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { httpBase, type Machine } from "../machine.ts";
 import { disablePush, enablePush, pushState, type PushState } from "../push.ts";
+import { desktopBridge } from "../desktop.ts";
 import { FONT_SIZES, type Settings } from "../settings.ts";
 import type { UsageReport } from "@pios/protocol";
 import { fetchUsage, formatSpend, resetsIn } from "../usage.ts";
@@ -158,6 +159,14 @@ function Notifications({ machine }: { machine: Machine }) {
     };
   }, []);
 
+  // Web Push has no push service inside the desktop app; it notifies itself.
+  if (desktopBridge()) {
+    return (
+      <p className="muted">
+        The desktop app notifies you when a session finishes or asks, while it is open.
+      </p>
+    );
+  }
   if (state === null) return <p className="muted">Checking...</p>;
   if (state === "needs-install") {
     return <p className="muted">Add PiOS to the home screen to enable notifications.</p>;
