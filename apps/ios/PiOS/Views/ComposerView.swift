@@ -1,7 +1,6 @@
 import PhotosUI
 import PiOSCore
 import SwiftUI
-import UIKit
 
 /// Commands handled on the phone. Typed or picked, they never reach the model.
 private struct NativeCommand {
@@ -48,6 +47,9 @@ struct ComposerView: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var showLibrary = false
     @State private var showCamera = false
+    @State private var showFiles = false
+    /// The suggestion the arrow keys are on. Mac only: a phone taps one.
+    @State private var highlighted = 0
     @State private var fileMatches: [String] = []
     /// Length the text had when it first wrapped beside the buttons. The full
     /// width layout holds until the text is shorter again: measured there, the
@@ -69,6 +71,16 @@ struct ComposerView: View {
                 layout {
                     // Attaching is part of writing, so it stays while typing.
                     if typing { attachMenu }
+                    #if os(macOS)
+                    ComposerField(
+                        placeholder: "Message pi", text: $text, monospaced: isShell,
+                        onSubmit: { submitFromKeyboard() },
+                        onKey: { handleKey($0) },
+                        onImages: { data in images += data.compactMap { encodeForPrompt($0) } }
+                    )
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    #else
                     TextField("Message pi", text: $text, axis: .vertical)
                         .lineLimit(1 ... 10)
                         .font(isShell ? Theme.mono(14) : Theme.body)
@@ -81,6 +93,7 @@ struct ComposerView: View {
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                             if wrapAt == nil, wraps(size.height) { wrapAt = text.count }
                         }
+                    #endif
                     actions(typing: typing)
                 }
             }
@@ -105,12 +118,21 @@ struct ComposerView: View {
             if open, !isDraft { model.client.listCommands(sessionId) }
         }
         .photosPicker(isPresented: $showLibrary, selection: $picked, maxSelectionCount: 6, matching: .images)
+        #if os(macOS)
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            for url in (try? result.get()) ?? [] {
+                if let data = readImportedFile(url), let image = encodeForPrompt(data) { images.append(image) }
+            }
+        }
+        .onChange(of: slashQuery ?? mentionQuery) { highlighted = 0 }
+        #else
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { data in
                 if let image = encodeForPrompt(data) { images.append(image) }
             }
             .ignoresSafeArea()
         }
+        #endif
         .task(id: mentionQuery) { await searchFiles() }
     }
 
@@ -120,12 +142,14 @@ struct ComposerView: View {
 
     private var isShell: Bool { text.hasPrefix("!") }
 
+    #if os(iOS)
     /// More than one line at the field's own font, less its vertical padding.
     /// The fonts are fixed size, so this holds at any Dynamic Type setting.
     private func wraps(_ height: CGFloat) -> Bool {
-        let font = isShell ? UIFont.monospacedSystemFont(ofSize: 14, weight: .regular) : UIFont.systemFont(ofSize: 15)
+        let font = isShell ? PlatformFont.monospacedSystemFont(ofSize: 14, weight: .regular) : PlatformFont.systemFont(ofSize: 15)
         return height - 16 > font.lineHeight * 1.5
     }
+    #endif
 
     private var behavior: StreamingBehavior { StreamingBehavior(rawValue: steeringMode) ?? .steer }
 
@@ -146,6 +170,7 @@ struct ComposerView: View {
                 Button { model.client.interrupt(sessionId) } label: {
                     Image(systemName: "stop.fill").font(.system(size: 13)).frame(width: 36, height: 36)
                 }
+                .iconButton()
                 .foregroundStyle(Theme.muted)
                 .disabled(view.interrupting)
             }
@@ -156,14 +181,19 @@ struct ComposerView: View {
     private var attachMenu: some View {
         Menu {
             Button { showLibrary = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            #if os(macOS)
+            Button { showFiles = true } label: { Label("Choose Image...", systemImage: "folder") }
+            #else
+            if CameraPicker.isAvailable {
                 Button { showCamera = true } label: { Label("Take Photo", systemImage: "camera") }
             }
+            #endif
             Button { pasteImage() } label: { Label("Paste Image", systemImage: "doc.on.clipboard") }
-                .disabled(!UIPasteboard.general.hasImages)
+                .disabled(!Clipboard.hasImages)
         } label: {
-            Image(systemName: "plus").font(.system(size: 17)).frame(width: 36, height: 36)
+            Image(systemName: "plus").font(.system(size: 17)).frame(width: 36, height: 36).contentShape(Rectangle())
         }
+        .plainMenu()
         .foregroundStyle(Theme.muted)
     }
 
@@ -183,6 +213,7 @@ struct ComposerView: View {
             } primaryAction: {
                 send(behavior: behavior)
             }
+            .plainMenu()
             .disabled(isEmpty)
         } else {
             Button { send(behavior: nil) } label: { sendGlyph }
@@ -223,6 +254,7 @@ struct ComposerView: View {
         } label: {
             pickerLabel(current?.name ?? (isDraft ? "Model" : "Default model"))
         }
+        .plainMenu()
     }
 
     /// Scoped models, or everything when pi has no scope. The running model
@@ -249,6 +281,7 @@ struct ComposerView: View {
             } label: {
                 pickerLabel((summary?.thinkingLevel ?? "default").capitalized)
             }
+            .plainMenu()
         }
     }
 
@@ -268,8 +301,8 @@ struct ComposerView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(Array(images.enumerated()), id: \.offset) { index, image in
-                    if let data = Data(base64Encoded: image.data), let ui = UIImage(data: data) {
-                        Image(uiImage: ui)
+                    if let data = Data(base64Encoded: image.data), let ui = PlatformImage(data: data) {
+                        Image(platformImage: ui)
                             .resizable()
                             .scaledToFill()
                             .frame(width: 56, height: 56)
@@ -278,6 +311,7 @@ struct ComposerView: View {
                                 Button { images.remove(at: index) } label: {
                                     Image(systemName: "xmark.circle.fill").foregroundStyle(.white, .black.opacity(0.6))
                                 }
+                                .iconButton()
                                 .offset(x: 4, y: -4)
                             }
                     }
@@ -308,22 +342,70 @@ struct ComposerView: View {
         if let query = slashQuery {
             let entries = commandEntries(query)
             if !entries.isEmpty {
-                SuggestionList {
+                SuggestionList(follow: entries.first { isHighlighted($0, in: entries) }.map { "/\($0.name)" }) {
                     ForEach(entries, id: \.self) { entry in
-                        SuggestionRow(title: "/\(entry.name)", detail: entry.detail, badge: entry.badge) {
+                        SuggestionRow(
+                            title: "/\(entry.name)", detail: entry.detail, badge: entry.badge, highlighted: isHighlighted(entry, in: entries)
+                        ) {
                             text = "/\(entry.name) "
                         }
                     }
                 }
             }
         } else if mentionQuery != nil, !fileMatches.isEmpty {
-            SuggestionList {
+            SuggestionList(follow: fileMatches.first { isHighlighted($0, in: fileMatches) }) {
                 ForEach(fileMatches, id: \.self) { path in
-                    SuggestionRow(title: path, detail: nil) { completeMention(path) }
+                    SuggestionRow(title: path, detail: nil, highlighted: isHighlighted(path, in: fileMatches)) { completeMention(path) }
                 }
             }
         }
     }
+
+    private func isHighlighted<Item: Equatable>(_ item: Item, in items: [Item]) -> Bool {
+        #if os(macOS)
+        return items.indices.contains(highlighted) && items[highlighted] == item
+        #else
+        return false
+        #endif
+    }
+
+    #if os(macOS)
+    private var suggestionCount: Int {
+        if let query = slashQuery { return commandEntries(query).count }
+        return mentionQuery != nil ? fileMatches.count : 0
+    }
+
+    private func acceptSuggestion() -> Bool {
+        if let query = slashQuery {
+            let entries = commandEntries(query)
+            guard entries.indices.contains(highlighted) else { return false }
+            text = "/\(entries[highlighted].name) "
+            return true
+        }
+        guard mentionQuery != nil, fileMatches.indices.contains(highlighted) else { return false }
+        completeMention(fileMatches[highlighted])
+        return true
+    }
+
+    /// Return picks the suggestion it is on, unless the command is already
+    /// typed out in full, when it runs.
+    private func submitFromKeyboard() {
+        let complete = slashQuery.map { query in commandEntries(query).contains { $0.name.lowercased() == query } } ?? false
+        if !complete, acceptSuggestion() { return }
+        send(behavior: nil)
+    }
+
+    private func handleKey(_ key: ComposerKey) -> Bool {
+        let count = suggestionCount
+        guard count > 0 else { return false }
+        switch key {
+        case .up: highlighted = (highlighted + count - 1) % count
+        case .down: highlighted = (highlighted + 1) % count
+        case .tab: return acceptSuggestion()
+        }
+        return true
+    }
+    #endif
 
     private struct CommandEntry: Hashable {
         var name: String
@@ -370,9 +452,7 @@ struct ComposerView: View {
     /// A screenshot is the fastest way to show the agent something, and on a
     /// phone the clipboard is often the only path to one.
     private func pasteImage() {
-        for image in UIPasteboard.general.images ?? [] {
-            if let data = image.pngData(), let encoded = encodeForPrompt(data) { images.append(encoded) }
-        }
+        images += Clipboard.images.compactMap { encodeForPrompt($0) }
     }
 
     private func attach(_ items: [PhotosPickerItem]) async {
@@ -449,7 +529,7 @@ struct ComposerView: View {
             client.setSessionName(sessionId, args)
         case "copy":
             if let reply = view.lastAssistantText {
-                UIPasteboard.general.string = reply
+                Clipboard.copy(reply)
                 model.toast = "Copied last reply"
             } else {
                 model.toast = "Nothing to copy"
@@ -476,12 +556,19 @@ struct ComposerView: View {
 }
 
 struct SuggestionList<Content: View>: View {
+    /// The row to keep in view, by its title.
+    var follow: String?
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) { content }
-                .padding(4)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(4)
+            }
+            .onChange(of: follow) { _, row in
+                if let row { proxy.scrollTo(row) }
+            }
         }
         .frame(maxHeight: 260)
         .fixedSize(horizontal: false, vertical: true)
@@ -493,6 +580,7 @@ struct SuggestionRow: View {
     let title: String
     let detail: String?
     var badge: String?
+    var highlighted = false
     let action: () -> Void
 
     var body: some View {
@@ -511,37 +599,10 @@ struct SuggestionRow: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(highlighted ? Theme.hover : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// The system camera, returning the photo's bytes.
-struct CameraPicker: UIViewControllerRepresentable {
-    let onPick: (Data) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: CameraPicker
-        init(parent: CameraPicker) { self.parent = parent }
-
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) { parent.onPick(data) }
-            parent.dismiss()
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
+        .id(title)
     }
 }

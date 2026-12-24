@@ -1,6 +1,5 @@
 import PiOSCore
 import SwiftUI
-import UIKit
 
 /// Every session in pi's store, the TUI's included, newest user activity
 /// first. Paged and searched on the daemon: past the first page the rows are
@@ -14,117 +13,141 @@ struct Sidebar: View {
     private static let page = 50
 
     var body: some View {
-        NavigationStack {
-            List {
-                let drafts = model.drafts.values.sorted { $0.sessionId > $1.sessionId }
-                if query.isEmpty {
-                    // In the list itself, not only in the bar: a crowded or
-                    // collapsed toolbar must not hide the way to start.
-                    Button(action: newSession) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.accent)
-                                .frame(width: 18)
-                            Text("New session")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(Theme.text)
-                            Spacer()
-                        }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 6)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-
-                    ForEach(drafts, id: \.sessionId) { draft in
-                        row(id: draft.sessionId) {
-                            SessionRow(
-                                title: "New session", subtitle: shortPath(draft.cwd), state: SessionState(tone: .cold, label: "draft"),
-                                shell: model.liveTerminals.contains(draft.sessionId)
-                            )
-                        }
-                        .swipeActions { Button("Discard", role: .destructive) { model.discardDraft(draft.sessionId) } }
-                    }
-                }
-
-                // Only when something waits: otherwise the list looks as it
-                // always has.
-                let waiting = model.sessionList.filter(\.needsYou)
-                if !waiting.isEmpty {
-                    groupLabel("Needs you")
-                    ForEach(waiting) { session in sessionRow(session) }
-                    if waiting.count < model.sessionList.count { groupLabel("Recent") }
-                }
-                ForEach(waiting.isEmpty ? model.sessionList : model.sessionList.filter { !$0.needsYou }) { session in
-                    sessionRow(session)
-                }
-
-                if model.connection.hasMoreSessions {
-                    Text("Loading more...")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.muted)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .onAppear { loadMore() }
-                } else if model.sessionList.isEmpty, model.drafts.isEmpty {
-                    Text(model.connection.transport == .connected ? "No sessions yet." : "Loading sessions...")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.muted)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-            }
-            .listStyle(.plain)
-            .themedList()
-            .navigationTitle("Sessions")
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search sessions")
-            .refreshable { model.client.refreshSessions() }
-            .task(id: query) {
-                // Debounced: a keystroke per round trip over a relay is wasteful.
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                guard !Task.isCancelled else { return }
-                model.client.listSessions(ListQuery(query: query.isEmpty ? nil : query, limit: Self.page))
-            }
+        #if os(macOS)
+        list
+            .listStyle(.sidebar)
+            .safeAreaInset(edge: .bottom, spacing: 0) { MachineFooter() }
             .toolbar {
-                // Machine and link state are one subject, so one control.
-                // The title slot, not a leading item: the bar shrinks its
-                // title to fit, but moves an item that does not fit into an
-                // overflow menu.
-                ToolbarItem(placement: .principal) {
-                    Button { model.showSettings = true } label: {
-                        HStack(spacing: 8) {
-                            Circle().fill(dotColor).frame(width: 9, height: 9)
-                            Text(model.activeMachine?.label ?? "PiOS")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(Theme.text)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .padding(.vertical, 5)
+                ToolbarItem {
+                    Button(action: newSession) { Label("New session", systemImage: "square.and.pencil") }
+                        .help("New session")
+                }
+            }
+        #else
+        NavigationStack {
+            list
+                .listStyle(.plain)
+                .themedList()
+                .navigationTitle("Sessions")
+                .toolbar { toolbar }
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        // Machine and link state are one subject, so one control.
+        // The title slot, not a leading item: the bar shrinks its
+        // title to fit, but moves an item that does not fit into an
+        // overflow menu.
+        ToolbarItem(placement: .principal) {
+            Button { model.showSettings = true } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(dotColor).frame(width: 9, height: 9)
+                    Text(model.activeMachine?.label ?? "PiOS")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.vertical, 5)
+            }
+            .glassButton()
+            // Asks for more than any bar has, so the bar gives it all
+            // the room it has and the button sits at the leading edge.
+            .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
+        }
+        ToolbarItem(placement: .barTrailing) {
+            Button(action: newSession) { Image(systemName: "square.and.pencil") }
+                .accessibilityLabel("New session")
+        }
+    }
+    #endif
+
+    private var list: some View {
+        List {
+            let drafts = model.drafts.values.sorted { $0.sessionId > $1.sessionId }
+            if query.isEmpty {
+                #if os(iOS)
+                // In the list itself, not only in the bar: a crowded or
+                // collapsed toolbar must not hide the way to start.
+                Button(action: newSession) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 18)
+                        Text("New session")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Theme.text)
+                        Spacer()
                     }
-                    .glassButton()
-                    // Asks for more than any bar has, so the bar gives it all
-                    // the room it has and the button sits at the leading edge.
-                    .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 6)
+                    .contentShape(Rectangle())
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: newSession) { Image(systemName: "square.and.pencil") }
-                        .accessibilityLabel("New session")
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                #endif
+
+                ForEach(drafts, id: \.sessionId) { draft in
+                    row(id: draft.sessionId) {
+                        SessionRow(
+                            title: "New session", subtitle: shortPath(draft.cwd), state: SessionState(tone: .cold, label: "draft"),
+                            shell: model.liveTerminals.contains(draft.sessionId)
+                        )
+                    }
+                    .swipeActions { Button("Discard", role: .destructive) { model.discardDraft(draft.sessionId) } }
+                    .pointerMenu { Button("Discard", role: .destructive) { model.discardDraft(draft.sessionId) } }
                 }
             }
-            .alert("Rename session", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Name", text: $newName)
-                Button("Rename") {
-                    let name = newName.trimmingCharacters(in: .whitespaces)
-                    if let session = renaming, !name.isEmpty { model.client.setSessionName(session.sessionId, name) }
-                    renaming = nil
-                }
-                Button("Cancel", role: .cancel) { renaming = nil }
+
+            // Only when something waits: otherwise the list looks as it
+            // always has.
+            let waiting = model.sessionList.filter(\.needsYou)
+            if !waiting.isEmpty {
+                groupLabel("Needs you")
+                ForEach(waiting) { session in sessionRow(session) }
+                if waiting.count < model.sessionList.count { groupLabel("Recent") }
             }
+            ForEach(waiting.isEmpty ? model.sessionList : model.sessionList.filter { !$0.needsYou }) { session in
+                sessionRow(session)
+            }
+
+            if model.connection.hasMoreSessions {
+                Text("Loading more...")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.muted)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .onAppear { loadMore() }
+            } else if model.sessionList.isEmpty, model.drafts.isEmpty {
+                Text(model.connection.transport == .connected ? "No sessions yet." : "Loading sessions...")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .searchable(text: $query, placement: .sessionList, prompt: "Search sessions")
+        .refreshable { model.client.refreshSessions() }
+        .task(id: query) {
+            // Debounced: a keystroke per round trip over a relay is wasteful.
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            model.client.listSessions(ListQuery(query: query.isEmpty ? nil : query, limit: Self.page))
+        }
+        .alert("Rename session", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Rename") {
+                let name = newName.trimmingCharacters(in: .whitespaces)
+                if let session = renaming, !name.isEmpty { model.client.setSessionName(session.sessionId, name) }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
         }
     }
 
@@ -147,7 +170,7 @@ struct Sidebar: View {
         .contextMenu {
             Button { newName = session.name ?? ""; renaming = session } label: { Label("Rename", systemImage: "pencil") }
             Button { model.pickerStart = session.cwd } label: { Label("New session here", systemImage: "plus") }
-            Button { UIPasteboard.general.string = session.cwd } label: { Label("Copy path", systemImage: "doc.on.doc") }
+            Button { Clipboard.copy(session.cwd) } label: { Label("Copy path", systemImage: "doc.on.doc") }
         }
         .onAppear { loadMoreIfLast(session) }
     }
@@ -166,6 +189,14 @@ struct Sidebar: View {
 
     private func row<Content: View>(id: String, @ViewBuilder content: () -> Content) -> some View {
         let active = model.selection == id
+        #if os(macOS)
+        // The sidebar draws no row backgrounds of ours, so the row does.
+        return Button { model.open(id) } label: {
+            content().background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(active ? Theme.hover : .clear))
+        }
+        .buttonStyle(.plain)
+        .listRowSeparator(.hidden)
+        #else
         return Button { model.open(id) } label: { content() }
             .buttonStyle(.plain)
             .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
@@ -175,16 +206,10 @@ struct Sidebar: View {
                     .fill(active ? Theme.raised : .clear)
                     .padding(.horizontal, 6)
             )
+        #endif
     }
 
-    private var dotColor: Color {
-        switch model.connection.transport {
-        case .connected: return Theme.ok
-        case .connecting, .waiting: return Theme.warn
-        case .blocked, .offline: return Theme.error
-        case .idle: return Theme.muted
-        }
-    }
+    private var dotColor: Color { model.connection.transport.color }
 
     private func loadMoreIfLast(_ session: SessionSummary) {
         if session.sessionId == model.sessionList.last?.sessionId { loadMore() }
@@ -306,5 +331,17 @@ struct StatusLine<Actions: View>: View {
 extension StatusLine where Actions == EmptyView {
     init(text: String, tone: StatusTone = .muted) {
         self.init(text: text, tone: tone) { EmptyView() }
+    }
+}
+
+extension TransportHealth {
+    /// The link to the machine as the one dot beside its name.
+    var color: Color {
+        switch self {
+        case .connected: return Theme.ok
+        case .connecting, .waiting: return Theme.warn
+        case .blocked, .offline: return Theme.error
+        case .idle: return Theme.muted
+        }
     }
 }

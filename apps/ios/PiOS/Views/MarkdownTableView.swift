@@ -20,7 +20,7 @@ struct MarkdownTableView: View {
 
     private func cell(_ content: String, header: Bool, alignment: MarkdownTable.Alignment) -> some View {
         Text(styled(content))
-            .font(.system(size: 14, weight: header ? .semibold : .regular))
+            .font(.system(size: Theme.bodySize - 1, weight: header ? .semibold : .regular))
             .lineSpacing(3)
             .foregroundStyle(Theme.text)
             .tint(Theme.text)

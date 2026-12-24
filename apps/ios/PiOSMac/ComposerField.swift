@@ -1,0 +1,178 @@
+import AppKit
+import SwiftUI
+
+/// Keys the suggestion list takes while it is up.
+enum ComposerKey { case up, down, tab }
+
+/// The message field. A text view rather than `TextField`, for the keys and
+/// the clipboard: Return sends while Shift or Option Return breaks the line,
+/// and an image pasted or dropped becomes an attachment.
+struct ComposerField: NSViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+    let monospaced: Bool
+    let onSubmit: () -> Void
+    /// True when the key was used.
+    let onKey: (ComposerKey) -> Bool
+    let onImages: ([Data]) -> Void
+
+    private static let maxLines: CGFloat = 12
+
+    private var font: NSFont {
+        monospaced ? .monospacedSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: Theme.bodySize)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = ComposerTextView(frame: .zero)
+        view.delegate = context.coordinator
+        view.isRichText = false
+        view.importsGraphics = false
+        view.allowsUndo = true
+        view.drawsBackground = false
+        view.textColor = NSColor(Theme.text)
+        view.insertionPointColor = NSColor(Theme.accent)
+        view.textContainerInset = NSSize(width: 0, height: 4)
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = .width
+        // Prompts carry code and paths, which these would rewrite.
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.setAccessibilityIdentifier("composer")
+        view.setAccessibilityPlaceholderValue(placeholder)
+        view.placeholder = placeholder
+
+        let scroll = NSScrollView()
+        scroll.documentView = view
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let view = scroll.documentView as? ComposerTextView else { return }
+        view.onImages = onImages
+        if view.font != font { view.font = font }
+        // Not while an input method is composing: its text is not in the
+        // binding yet, and replacing the string would end it.
+        if view.string != text, !view.hasMarkedText() {
+            view.string = text
+            view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            view.scrollRangeToVisible(view.selectedRange())
+            view.needsDisplay = true
+        }
+    }
+
+    /// As tall as the text, up to a limit past which it scrolls.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        let line = NSLayoutManager().defaultLineHeight(for: font)
+        // A trailing line break has no glyphs of its own to measure.
+        let content = text.isEmpty ? " " : text.hasSuffix("\n") ? text + " " : text
+        let fitted = context.coordinator.measure.size(of: NSAttributedString(string: content, attributes: [.font: font]), width: width)
+        return CGSize(width: width, height: ceil(min(max(fitted.height, line), line * Self.maxLines)) + 8)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: ComposerField
+        let measure = TextMeasure()
+
+        init(parent: ComposerField) { self.parent = parent }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            parent.text = view.string
+            // The placeholder comes and goes with the text.
+            view.needsDisplay = true
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                    textView.insertNewlineIgnoringFieldEditor(nil)
+                } else {
+                    parent.onSubmit()
+                }
+                return true
+            case #selector(NSResponder.moveUp(_:)): return parent.onKey(.up)
+            case #selector(NSResponder.moveDown(_:)): return parent.onKey(.down)
+            case #selector(NSResponder.insertTab(_:)):
+                // Never a tab in a prompt; without a suggestion it moves on.
+                if !parent.onKey(.tab) { textView.window?.selectNextKeyView(nil) }
+                return true
+            default: return false
+            }
+        }
+    }
+}
+
+final class ComposerTextView: NSTextView {
+    var placeholder = ""
+    var onImages: ([Data]) -> Void = { _ in }
+
+    /// An opened session is there to be written to.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            window.makeFirstResponder(self)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, !hasMarkedText(), let font else { return }
+        (placeholder as NSString).draw(
+            at: NSPoint(x: textContainerInset.width, y: textContainerInset.height),
+            withAttributes: [.font: font, .foregroundColor: NSColor(Theme.muted)]
+        )
+    }
+
+    override func paste(_ sender: Any?) {
+        let pasteboard = NSPasteboard.general
+        // A copied selection may carry a picture of itself: the text wins,
+        // except over an image file, whose text is only its name.
+        if Clipboard.imageFiles(on: pasteboard).isEmpty, pasteboard.string(forType: .string) != nil {
+            pasteAsPlainText(sender)
+            return
+        }
+        let images = Clipboard.images(on: pasteboard)
+        if images.isEmpty { pasteAsPlainText(sender) } else { onImages(images) }
+    }
+
+    /// Paste is off in a plain text view when only an image is there.
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)), Clipboard.hasImages { return true }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        super.acceptableDragTypes + [.fileURL, .png, .tiff]
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        Clipboard.images(on: sender.draggingPasteboard).isEmpty ? super.draggingEntered(sender) : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        Clipboard.imageFiles(on: sender.draggingPasteboard).isEmpty ? super.draggingUpdated(sender) : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let images = Clipboard.images(on: sender.draggingPasteboard)
+        guard !images.isEmpty else { return super.performDragOperation(sender) }
+        onImages(images)
+        return true
+    }
+}
