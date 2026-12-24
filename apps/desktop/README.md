@@ -28,9 +28,11 @@ pnpm build:web                     # the daemon serves apps/web/dist
 pnpm -F @pios/desktop start        # build main + preload, open the window
 ```
 
-It loads `http://127.0.0.1:$PIOS_PORT/` (default 4111). On first run the
-web app's pairing screen appears: run `pios-server pair` and open the link,
-or paste it there. To try it against the sandbox, start a sandbox daemon
+It loads `http://127.0.0.1:$PIOS_PORT/` (default 4111). On the daemon's own
+machine the web app's pairing screen appears: run `pios-server pair --local`
+and paste the link there. When nothing answers on this computer on first
+run, the app asks for a link instead: run `pios-server pair` on the machine
+with the daemon and paste the relay or `*.ts.net` link it prints. To try it against the sandbox, start a sandbox daemon
 that serves the built app and point the window at it with
 `PIOS_PORT=4311`.
 

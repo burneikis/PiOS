@@ -11,8 +11,19 @@ test("a missing or broken file gives the defaults", () => {
 });
 
 test("saved settings read back", () => {
-  const saved = { v: 1, machineUrl: "https://relay.example.dev/", bounds: { x: 10, y: 20, width: 900, height: 700 }, maximized: true };
+  const saved = {
+    v: 1,
+    machineUrl: "https://relay.example.dev/",
+    bounds: { x: 10, y: 20, width: 900, height: 700 },
+    maximized: true,
+    connected: true,
+  };
   assert.deepEqual(parseSettings(JSON.stringify(saved), fallback), saved);
+});
+
+test("a file from before the connected flag reads as never connected", () => {
+  const saved = { v: 1, machineUrl: "https://relay.example.dev/", bounds: null, maximized: false };
+  assert.equal(parseSettings(JSON.stringify(saved), fallback).connected, false);
 });
 
 test("a machine address that no longer reads falls back to this machine", () => {

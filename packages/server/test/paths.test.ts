@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { containedPath } from "../src/paths.ts";
 import { CommandLedger } from "../src/dedupe.ts";
-import { advertisedEndpoint } from "../src/endpoints.ts";
+import { advertisedEndpoint, localEndpoint } from "../src/endpoints.ts";
 
 test("paths inside the root are allowed, outside are refused", () => {
   const dir = mkdtempSync(join(tmpdir(), "pios-path-"));
@@ -81,4 +81,10 @@ test("a public url is advertised when there is no relay", () => {
   assert.equal(endpoint.kind, "public");
   assert.equal(endpoint.key, "public:box.tail1234.ts.net");
   assert.equal(endpoint.url, "https://box.tail1234.ts.net");
+});
+
+test("the local endpoint is this machine's loopback, whatever routes exist", () => {
+  const endpoint = localEndpoint(4111);
+  assert.equal(endpoint.kind, "local");
+  assert.equal(endpoint.url, "http://127.0.0.1:4111");
 });

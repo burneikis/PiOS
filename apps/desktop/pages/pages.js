@@ -8,6 +8,8 @@ if (error && query.get("error")) {
   error.textContent = query.get("error");
   error.hidden = false;
 }
+const first = document.getElementById("first");
+if (first && query.get("first")) first.hidden = false;
 const form = document.getElementById("connect");
 if (form) {
   form.addEventListener("submit", (event) => {

@@ -92,6 +92,11 @@ the phone:
    work from the installed app.
 3. In the installed app, turn on notifications in Settings.
 
+For the desktop app on the machine that runs the daemon, `pios-server pair
+--local` prints a `http://127.0.0.1:4111/#pt=...` link instead, so the app
+talks to the daemon directly rather than through the relay or the tailnet.
+Paste it into the app's pairing screen or File > Connect to a Machine.
+
 Device management:
 
 ```

@@ -25,7 +25,12 @@ test("a local pairing link loads as printed", () => {
 test("a pios:// link is HTTPS, as on the phone, but HTTP on loopback", () => {
   assert.equal(readDestination("pios://relay.example.dev/#pt=abc")?.load, "https://relay.example.dev/#pt=abc");
   assert.equal(readDestination("pios://127.0.0.1:4111/#pt=abc")?.load, "http://127.0.0.1:4111/#pt=abc");
-  assert.equal(readDestination("pios://localhost:4111/")?.machineUrl, "http://localhost:4111/");
+  assert.equal(readDestination("pios://localhost:4111/")?.machineUrl, "http://127.0.0.1:4111/");
+});
+
+test("this machine has one name, so its pairing is kept in one place", () => {
+  assert.equal(readDestination("http://localhost:4111/#pt=abc")?.load, "http://127.0.0.1:4111/#pt=abc");
+  assert.equal(readDestination("http://[::1]:4111/")?.machineUrl, "http://127.0.0.1:4111/");
 });
 
 test("a bare address is read as a machine, without pairing", () => {

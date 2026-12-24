@@ -55,6 +55,9 @@ export function readDestination(text: string): Destination | null {
   if (!url.hostname || url.username || url.password) return null;
   // Plain HTTP would carry the device token in the clear off this machine.
   if (url.protocol === "http:" && !isLoopback(url.hostname)) return null;
+  // One name for this machine: the app's storage, pairing included, is per
+  // origin, so localhost and 127.0.0.1 would otherwise be two machines.
+  if (isLoopback(url.hostname)) url.hostname = "127.0.0.1";
   const pairing = new URLSearchParams(url.hash.slice(1)).has("pt");
   const machineUrl = `${url.origin}/`;
   return { machineUrl, load: pairing ? `${machineUrl}${url.hash}` : machineUrl, pairing };

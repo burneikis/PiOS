@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { AuthStore } from "./auth.ts";
 import { authStorePath, defaultConfig, pushStorePath, relayKeyPath } from "./config.ts";
 import { PushStore } from "./push.ts";
-import { advertisedEndpoint } from "./endpoints.ts";
+import { advertisedEndpoint, localEndpoint } from "./endpoints.ts";
 import { enrollAtRelay, RelayRejectedError } from "./relay-connector.ts";
 import { RelayKey } from "./relay-key.ts";
 import { PiosServer } from "./server.ts";
@@ -17,7 +17,7 @@ switch (command) {
     await serve();
     break;
   case "pair":
-    pair();
+    pair(rest.includes("--local"));
     break;
   case "devices":
     devices();
@@ -30,7 +30,7 @@ switch (command) {
     break;
   default:
     console.error(
-      `usage: pios-server [serve|pair|devices|revoke <deviceId>|--all|relay enroll|relay key]`,
+      `usage: pios-server [serve|pair [--local]|devices|revoke <deviceId>|--all|relay enroll|relay key]`,
     );
     process.exit(2);
 }
@@ -53,12 +53,15 @@ async function serve(): Promise<void> {
   process.on("SIGTERM", () => void shutdown());
 }
 
-function pair(): void {
+/** `--local` prints this machine's own address, for the desktop app here. */
+function pair(local: boolean): void {
   const config = defaultConfig({ port });
   const auth = new AuthStore(authStorePath(config));
   const { token, code, expiresAt } = auth.createPairing();
 
-  const endpoint = advertisedEndpoint(port, config.relayUrl, config.publicUrl);
+  const endpoint = local
+    ? localEndpoint(port)
+    : advertisedEndpoint(port, config.relayUrl, config.publicUrl);
 
   // The token goes in the fragment: a fragment is never sent to a server and
   // never lands in an access log or a Referer header. The client strips it
@@ -68,7 +71,7 @@ function pair(): void {
   console.log(`\n  confirmation code: ${code}`);
   console.log(`  expires: ${new Date(expiresAt).toLocaleTimeString()}\n`);
   console.log(`  endpoint key: ${endpoint.key}\n`);
-  if (endpoint.kind === "local") {
+  if (endpoint.kind === "local" && !local) {
     console.log("  Neither PIOS_RELAY_URL nor PIOS_PUBLIC_URL is set, so this link only works on this machine.\n");
   }
 }

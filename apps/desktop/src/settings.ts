@@ -20,10 +20,12 @@ export interface DesktopSettings {
   machineUrl: string;
   bounds: Bounds | null;
   maximized: boolean;
+  /** A machine's app has loaded in the window at least once. */
+  connected: boolean;
 }
 
 export function defaultSettings(machineUrl: string): DesktopSettings {
-  return { v: SETTINGS_VERSION, machineUrl, bounds: null, maximized: false };
+  return { v: SETTINGS_VERSION, machineUrl, bounds: null, maximized: false, connected: false };
 }
 
 export function parseSettings(raw: string | null, fallbackUrl: string): DesktopSettings {
@@ -44,6 +46,7 @@ export function parseSettings(raw: string | null, fallbackUrl: string): DesktopS
     machineUrl: destination?.machineUrl ?? fallbackUrl,
     bounds: isBounds(value.bounds) ? value.bounds : null,
     maximized: value.maximized === true,
+    connected: value.connected === true,
   };
 }
 

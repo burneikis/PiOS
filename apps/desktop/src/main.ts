@@ -71,7 +71,11 @@ function showPage(name: "connect" | "unreachable", query: Record<string, string>
 
 /** Loads the machine, or says why it can't, without ever leaving a blank window. */
 async function openMachine(target = settings.machineUrl): Promise<void> {
-  if (!(await reachable(settings.machineUrl))) return showPage("unreachable");
+  if (!(await reachable(settings.machineUrl))) {
+    // Before any machine has loaded, nothing answering here most likely means
+    // the daemon runs elsewhere: ask for its link rather than report a fault.
+    return settings.connected ? showPage("unreachable") : showPage("connect", { first: "1" });
+  }
   if (!win) return;
   // A link that differs from the open page only by its fragment would be a
   // same-document jump, and the app reads a pairing token only on load.
@@ -140,6 +144,12 @@ function createWindow(): void {
   if (settings.maximized) win.maximize();
 
   const contents = win.webContents;
+
+  contents.on("did-finish-load", () => {
+    if (settings.connected || !sameOrigin(contents.getURL(), settings.machineUrl)) return;
+    settings.connected = true;
+    saveSettings();
+  });
 
   contents.on("will-navigate", (event, target) => {
     const current = contents.getURL();

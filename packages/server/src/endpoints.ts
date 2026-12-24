@@ -26,3 +26,13 @@ export function advertisedEndpoint(
   const url = `http://localhost:${port}`;
   return { key: "local:", url, kind: "local" };
 }
+
+/**
+ * The daemon on this machine, for a client here that should not go round
+ * through the relay or the tailnet: `pios-server pair --local`, for the
+ * desktop app. 127.0.0.1 rather than localhost, which can resolve to ::1
+ * while the daemon listens on IPv4.
+ */
+export function localEndpoint(port: number): Endpoint {
+  return { key: "local:", url: `http://127.0.0.1:${port}`, kind: "local" };
+}
