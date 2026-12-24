@@ -164,9 +164,12 @@ test("an untracked directory shows the files inside it, not nothing", async () =
   writeFileSync(join(dir, "out", "one.txt"), "first\n");
   writeFileSync(join(dir, "out", "two.txt"), "second\n");
 
-  // Status collapses the directory to one entry, so that is what gets tapped.
+  // Status lists each file, so a new folder's files can be opened one by one.
   const status = (await gitStatus(dir, { fresh: true }))!;
-  assert.deepEqual(status.files.map((f) => f.path), ["out/"]);
+  assert.deepEqual(status.files.map((f) => f.path), ["out/one.txt", "out/two.txt"]);
+  assert.equal(status.untracked, 2);
+
+  // A whole folder still diffs as one, for a client that groups by folder.
 
   const result = (await gitDiff(dir, { path: "out/" }))!;
   assert.equal(result.untracked, true);

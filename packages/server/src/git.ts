@@ -171,7 +171,9 @@ async function readStatus(cwd: string): Promise<GitStatus | null> {
   if (!root) return null;
 
   const [out, operation, stashes, remotes, here] = await Promise.all([
-    git(cwd, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z"]),
+    // `all`, not `normal`: with `normal` a new folder is one `dir/` entry, so
+    // its files can be neither seen nor opened nor staged one at a time.
+    git(cwd, ["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"]),
     readOperation(root),
     countStashes(root),
     listRemotes(root),

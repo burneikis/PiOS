@@ -1,3 +1,4 @@
+import PhotosUI
 import PiOSCore
 import SwiftUI
 
@@ -14,8 +15,27 @@ struct FilesView: View {
     @State private var query = ""
     @State private var matches: [String] = []
     @State private var error: String? = nil
+    @AppStorage("pios.files.showHidden") private var showHidden = true
+    @State private var choosingFiles = false
+    @State private var choosingPhotos = false
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var uploading: String? = nil
+    @State private var uploaded: String? = nil
+    @State private var uploadError: String? = nil
+    @State private var saving: Task<Void, Never>? = nil
+    @State private var large: LargeFile? = nil
+
+    /// A file big enough to ask before fetching it.
+    private struct LargeFile {
+        var path: String
+        var size: Int64
+    }
+
+    private func shown(_ path: String) -> Bool { showHidden || !isHiddenPath(path) }
 
     var body: some View {
+        let matches = matches.filter(shown)
+        let entries = listing?.entries.filter { shown($0.name) } ?? []
         List {
             if let error { empty(error, color: Theme.error) }
             if !query.isEmpty {
@@ -23,15 +43,17 @@ struct FilesView: View {
                     NavigationLink(value: ChatRoute.file(absolute(match))) {
                         fileRow(name: (match as NSString).lastPathComponent, detail: (match as NSString).deletingLastPathComponent, dir: false)
                     }
+                    .contextMenu { saveButton(absolute(match)) }
                 }
                 if matches.isEmpty { empty("No matching files.") }
-            } else if let listing {
-                ForEach(listing.entries) { entry in
+            } else if listing != nil {
+                ForEach(entries) { entry in
                     NavigationLink(value: entry.dir == true ? ChatRoute.files(entry.path) : ChatRoute.file(entry.path)) {
                         fileRow(name: entry.name, detail: nil, dir: entry.dir == true)
                     }
+                    .contextMenu { if entry.dir != true { saveButton(entry.path) } }
                 }
-                if listing.entries.isEmpty { empty("Empty directory.") }
+                if entries.isEmpty { empty(listing?.entries.isEmpty == true ? "Empty directory." : "Only hidden files here.") }
             } else if error == nil {
                 HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
             }
@@ -41,6 +63,41 @@ struct FilesView: View {
         .navigationTitle(path.map { ($0 as NSString).lastPathComponent } ?? "Files")
         .inlineTitle()
         .searchable(text: $query, prompt: "Search files")
+        .safeAreaInset(edge: .top, spacing: 0) { transfers }
+        .toolbar {
+            ToolbarItem(placement: .barTrailing) {
+                Menu {
+                    Section("Upload to this folder") {
+                        Button { choosingFiles = true } label: { Label("Choose Files", systemImage: "folder") }
+                        Button { choosingPhotos = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
+                    }
+                    .disabled(listing == nil || uploading != nil)
+                    Toggle(isOn: $showHidden) { Label("Show Hidden", systemImage: "eye") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Folder actions")
+            }
+        }
+        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            switch result {
+            case let .success(files): Task { await upload(files) }
+            case let .failure(failure): uploadError = failure.localizedDescription
+            }
+        }
+        .photosPicker(isPresented: $choosingPhotos, selection: $photos)
+        .onChange(of: photos) { _, items in
+            guard !items.isEmpty else { return }
+            photos = []
+            Task { await upload(items) }
+        }
+        .confirmationDialog(
+            large.map { "Fetch \(($0.path as NSString).lastPathComponent)?" } ?? "",
+            isPresented: Binding(get: { large != nil }, set: { if !$0 { large = nil } }),
+            titleVisibility: .visible, presenting: large
+        ) { file in
+            Button("Fetch \(file.size.formatted(.byteCount(style: .file)))") { save(file.path, anySize: true) }
+        }
         .task(id: path) { await load() }
         .task(id: query) { await search() }
         .refreshable { await load() }
@@ -59,6 +116,84 @@ struct FilesView: View {
                 }
             }
         }
+    }
+
+    // MARK: To and from this device
+
+    @ViewBuilder
+    private var transfers: some View {
+        VStack(spacing: 6) {
+            if let uploading { StatusLine(text: uploading) { ProgressView().controlSize(.small) } }
+            if let uploadError { StatusLine(text: uploadError, tone: .error) { Button("Dismiss") { self.uploadError = nil } } }
+            if let uploaded { StatusLine(text: uploaded) { Button("Dismiss") { self.uploaded = nil } } }
+            if let saving { StatusLine(text: "Fetching the file...") {
+                Button("Cancel") {
+                    saving.cancel()
+                    self.saving = nil
+                }
+            } }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func saveButton(_ path: String) -> some View {
+        Button { save(path) } label: { Label(saveFileLabel, systemImage: "square.and.arrow.down") }
+    }
+
+    /// Fetches the file, then hands it to the share sheet, where Save to Files is.
+    private func save(_ path: String, anySize: Bool = false) {
+        guard let api = model.api else { return }
+        saving?.cancel()
+        saving = Task {
+            do {
+                if !anySize, let size = try await api.fileSize(project, path: path), size > largeFileBytes {
+                    guard !Task.isCancelled else { return }
+                    large = LargeFile(path: path, size: size)
+                } else {
+                    let file = try await api.download(project, path: path)
+                    guard !Task.isCancelled else { return }
+                    model.share(file: file)
+                }
+            } catch {
+                // Cancelled by the reader, who already knows; a newer save owns the line.
+                guard !Task.isCancelled else { return }
+                model.toast = "Could not fetch it: \(error.localizedDescription)"
+            }
+            saving = nil
+        }
+    }
+
+    private func upload(_ items: [PhotosPickerItem]) async {
+        uploading = "Preparing..."
+        var files: [URL] = []
+        var unread = 0
+        for item in items {
+            if let file = try? await item.loadTransferable(type: PickedFile.self) { files.append(file.url) } else { unread += 1 }
+        }
+        await upload(files)
+        for file in files { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        if unread > 0 { uploadError = "\(unread) of \(items.count) could not be read from the photo library." }
+    }
+
+    private func upload(_ files: [URL]) async {
+        defer { uploading = nil }
+        guard let api = model.api, let dir = listing?.path, !files.isEmpty else { return }
+        uploaded = nil
+        uploadError = nil
+        var landed: [String] = []
+        var failed: [String] = []
+        for (index, file) in files.enumerated() {
+            uploading = files.count == 1 ? "Uploading \(file.lastPathComponent)..." : "Uploading \(index + 1) of \(files.count)..."
+            do {
+                landed.append((try await api.upload(project, file: file, dir: dir).path as NSString).lastPathComponent)
+            } catch {
+                failed.append("\(file.lastPathComponent) was not uploaded: \(error.localizedDescription)")
+            }
+        }
+        // A renamed file is only noticed if it is named.
+        if !landed.isEmpty { uploaded = "Uploaded \(landed.joined(separator: ", "))" }
+        if !failed.isEmpty { uploadError = failed.joined(separator: "\n") }
+        await load()
     }
 
     /// Search results are relative to the project root.

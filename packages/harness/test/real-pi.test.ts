@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { OTHER_OPTION } from "../index.ts";
+import { encodeAnswers, questionsOf } from "@pios/protocol";
 import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
 import { BARE_FLAGS } from "../../server/src/session-modes.ts";
 
@@ -63,7 +63,7 @@ before(async () => {
                   index: 0,
                   id: "call_1",
                   type: "function",
-                  function: { name: "ask_user", arguments: JSON.stringify({ question: "Which colour?", options: ["red", "blue"] }) },
+                  function: { name: "ask_user", arguments: JSON.stringify({ questions: [{ question: "Which colour?", options: ["red", "blue"] }, { question: "Which size?" }] }) },
                 },
               ],
             }
@@ -113,16 +113,16 @@ function start(extraArgs: string[]) {
   );
 }
 
-test("with the harness, ask_user waits a day for an answer and hands it to the model", { skip: !hasPi }, async () => {
+test("with the harness, ask_user asks several questions at once and hands the answers to the model", { skip: !hasPi }, async () => {
   const session = await start(["-e", HARNESS]);
   try {
-    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request" && e.event.request.method === "select");
+    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request" && e.event.request.method === "input");
     await session.prompt("ask me something");
     const event = await asked;
     assert.ok(event.event.type === "extension_ui_request");
     const request = event.event.request;
-    assert.equal(request.title, "Which colour?");
-    assert.deepEqual(request.options, ["red", "blue", OTHER_OPTION]);
+    assert.equal(request.title, "1. Which colour? (red / blue)\n2. Which size?");
+    assert.deepEqual(questionsOf(request), [{ question: "Which colour?", options: ["red", "blue"] }, { question: "Which size?" }]);
     assert.equal(request.timeout, 24 * 3_600_000);
     assert.equal(session.info.awaitingInput, true);
 
@@ -130,8 +130,9 @@ test("with the harness, ask_user waits a day for an answer and hands it to the m
       session,
       (e) => e.event.type === "agent_event" && e.event.event.type === "message_end" && JSON.stringify(e.event.event).includes("You chose"),
     );
-    session.answerDialog({ type: "extension_ui_response", id: request.id, value: "teal, not on the list" });
-    assert.match(JSON.stringify((await reply).event), /teal, not on the list/);
+    session.answerDialog({ type: "extension_ui_response", id: request.id, value: encodeAnswers([{ picks: [], text: "teal" }, { picks: [], text: "large" }]) });
+    const said = JSON.stringify((await reply).event);
+    for (const part of ["Which colour? -> ", "teal", "Which size? -> ", "large"]) assert.ok(said.includes(part), `missing ${part}`);
   } finally {
     await session.dispose();
   }

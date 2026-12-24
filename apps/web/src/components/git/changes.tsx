@@ -1,7 +1,15 @@
+import { useState } from "react";
 import { summarise, type Git } from "../../git.ts";
+import { fileTree, toggleFolder } from "../../git-tree.ts";
 import type { GitRun } from "../git-view.tsx";
 import { MinusIcon, PlusIcon, TrashIcon } from "../icons.tsx";
-import { Empty, FileRow, GitSection, IconButton } from "./parts.tsx";
+import { Empty, FileRow, FolderRow, GitSection, IconButton } from "./parts.tsx";
+
+/**
+ * Folders folded in each list, kept outside the tab so opening a diff and
+ * coming back does not unfold them all again.
+ */
+const folded = { staged: new Set<string>(), changed: new Set<string>() };
 
 /** A commit being written, held by the view so a diff or a tab switch keeps it. */
 export interface CommitDraft {
@@ -24,8 +32,16 @@ export function ChangesTab({ git, run, draft, onDraft, onOpenDiff }: {
 }) {
   const status = git.status;
   const { message, amend } = draft;
+  const [closed, setClosed] = useState(folded);
 
   if (!status) return null;
+
+  const fold = (list: "staged" | "changed", path: string) => {
+    const next = { ...closed, [list]: toggleFolder(closed[list], path) };
+    folded.staged = next.staged;
+    folded.changed = next.changed;
+    setClosed(next);
+  };
 
   const staged = status.files.filter((f) => f.index !== "." && !f.unmerged);
   const changed = status.files.filter((f) => f.index === "." || f.unmerged);
@@ -90,16 +106,20 @@ export function ChangesTab({ git, run, draft, onDraft, onOpenDiff }: {
           }
         >
           {staged.length === 0 ? <Empty>Nothing staged.</Empty> : null}
-          {staged.map((file) => (
+          {fileTree(staged, closed.staged).map((row) => row.kind === "folder" ? (
+            <FolderRow key={`staged:${row.key}`} label={row.label} depth={row.depth} count={row.count} open={row.open} onToggle={() => fold("staged", row.path)} />
+          ) : (
             <FileRow
-              key={`staged:${file.path}`}
-              file={file}
-              onSelect={() => onOpenDiff(file.path, true)}
+              key={`staged:${row.key}`}
+              file={row.file}
+              label={row.label}
+              depth={row.depth}
+              onSelect={() => onOpenDiff(row.file.path, true)}
               controls={
                 <IconButton
-                  label={`unstage ${file.path}`}
+                  label={`unstage ${row.file.path}`}
                   disabled={git.busy}
-                  onClick={() => void run({ type: "unstage", paths: [file.path] })}
+                  onClick={() => void run({ type: "unstage", paths: [row.file.path] })}
                 >
                   <MinusIcon />
                 </IconButton>
@@ -121,27 +141,31 @@ export function ChangesTab({ git, run, draft, onDraft, onOpenDiff }: {
           }
         >
           {changed.length === 0 ? <Empty>Working tree clean.</Empty> : null}
-          {changed.map((file) => (
+          {fileTree(changed, closed.changed).map((row) => row.kind === "folder" ? (
+            <FolderRow key={`changed:${row.key}`} label={row.label} depth={row.depth} count={row.count} open={row.open} onToggle={() => fold("changed", row.path)} />
+          ) : (
             <FileRow
-              key={`changed:${file.path}`}
-              file={file}
-              onSelect={() => onOpenDiff(file.path, false)}
+              key={`changed:${row.key}`}
+              file={row.file}
+              label={row.label}
+              depth={row.depth}
+              onSelect={() => onOpenDiff(row.file.path, false)}
               controls={
                 <>
-                  {file.unmerged ? null : (
+                  {row.file.unmerged ? null : (
                     <IconButton
-                      label={`discard ${file.path}`}
+                      label={`discard ${row.file.path}`}
                       danger
                       disabled={git.busy}
-                      onClick={() => void run({ type: "discard", paths: [file.path] })}
+                      onClick={() => void run({ type: "discard", paths: [row.file.path] })}
                     >
                       <TrashIcon />
                     </IconButton>
                   )}
                   <IconButton
-                    label={`stage ${file.path}`}
+                    label={`stage ${row.file.path}`}
                     disabled={git.busy}
-                    onClick={() => void run({ type: "stage", paths: [file.path] })}
+                    onClick={() => void run({ type: "stage", paths: [row.file.path] })}
                   >
                     <PlusIcon />
                   </IconButton>

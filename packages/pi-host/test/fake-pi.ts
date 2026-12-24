@@ -123,6 +123,26 @@ function askQuestion(id: string): Promise<Record<string, unknown>> {
   });
 }
 
+/** Several questions at once, as pios's ask_user sends them, or the first `count`. */
+function askQuestions(id: string, count = 3): Promise<Record<string, unknown>> {
+  const questions = [
+    { question: "Which store should the cache use?", options: ["Redis", "SQLite", "Postgres"] },
+    { question: "Which platforms should the build cover?", options: ["macOS", "Linux", "Windows", "iOS", "Android"], multi: true },
+    { question: "Anything I should know about the API keys?" },
+  ].slice(0, count);
+  write({
+    type: "extension_ui_request",
+    id,
+    method: "input",
+    title: questions.map((q, i) => `${i + 1}. ${q.question}`).join("\n"),
+    placeholder: `pios-questions:${JSON.stringify({ questions })}`,
+    timeout: 24 * 3_600_000,
+  });
+  return new Promise((resolve) => {
+    answerDialog = resolve;
+  });
+}
+
 /** Pinned to a recorded trace of pi against an endpoint that only answers 429. */
 const RATE_LIMIT_ERROR = '429: {"message":"Rate limit reached for requests","type":"rate_limit"}';
 const RETRY_MAX = 2;
@@ -267,7 +287,9 @@ async function runTurn(text: string) {
 
   const answer = text.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
-    : text.includes("ASK_QUESTION")
+    : text.includes("ASK_QUESTIONS")
+      ? await askQuestions(`${sessionId}-questions`, Number(/ASK_QUESTIONS (\d)/.exec(text)?.[1] ?? 3))
+      : text.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
   const reply = answer

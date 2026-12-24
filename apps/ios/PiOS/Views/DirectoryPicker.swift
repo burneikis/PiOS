@@ -13,10 +13,11 @@ struct DirectoryPicker: View {
     @State private var path: String? = nil
     @State private var error: String? = nil
     @State private var trust = false
-    /// pios's own tools (ask_user), on unless asked otherwise.
-    @State private var tools = true
-    /// The model alone, which has none of those tools either.
-    @State private var bare = false
+    /// Starts on the machine's default, set in Settings and shared by every
+    /// device; a pick here is for this session alone.
+    @State private var mode: SessionMode = .fallback
+    /// A pick made before the machine answered is the one that counts.
+    @State private var picked = false
     @AppStorage("pios.directorySort") private var directorySort = "recent"
 
     var body: some View {
@@ -34,16 +35,10 @@ struct DirectoryPicker: View {
                         .foregroundStyle(Theme.muted)
                 }
                 Section {
-                    Toggle("Agent tools", isOn: Binding(get: { tools && !bare }, set: { tools = $0 }))
-                        .disabled(bare)
-                        .listRowBackground(Theme.panel)
-                    Toggle("Bare", isOn: $bare)
+                    ModeRow(selection: Binding(get: { mode }, set: { mode = $0; picked = true }))
                         .listRowBackground(Theme.panel)
                 } footer: {
-                    Text(bare
-                        ? "Just the model: no AGENTS.md, extensions, skills or tools."
-                        : "Agent tools let the agent ask you questions.")
-                        .foregroundStyle(Theme.muted)
+                    Text(mode.blurb).foregroundStyle(Theme.muted)
                 }
                 Section {
                     if let parent = listing.parent {
@@ -80,13 +75,17 @@ struct DirectoryPicker: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Start here") {
                     guard let listing else { return }
-                    model.newDraft(cwd: listing.path, trustProject: trust, mode: bare ? .bare : tools ? .full : .plain)
+                    model.newDraft(cwd: listing.path, trustProject: trust, mode: mode)
                     dismiss()
                 }
                 .disabled(listing == nil)
             }
         }
         .task(id: path) { await load() }
+        .task {
+            guard let api = model.api, let settings = try? await api.daemonSettings(), !picked else { return }
+            mode = settings.defaultMode
+        }
     }
 
     /// The daemon orders by recent pi work; alphabetical is a setting.
@@ -103,5 +102,18 @@ struct DirectoryPicker: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// Bare, Normal and Full as one segmented control: three steps of the same
+/// question, how much of the setup a session starts with.
+struct ModeRow: View {
+    @Binding var selection: SessionMode
+
+    var body: some View {
+        Picker("Session mode", selection: $selection) {
+            ForEach(SessionMode.row) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.segmented)
     }
 }

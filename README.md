@@ -31,27 +31,33 @@ catches up when it comes back.
 - **Composer:** slash commands (`/model`, `/thinking`, `/compact`, `/name`,
   `/export`, `/reload`, ...), `@path` file mentions with fuzzy search, and
   images from the camera, the photo library or the clipboard.
-- **Questions:** sessions started from the app can call `ask_user`, which
-  stops and asks you with a choice, which always takes an answer of your
-  own too, or a text box. A session waiting on you
-  moves to a Needs you group at the top of the list, and the push says the
-  question. Later (or a swipe down on iOS) puts a question off: the agent
-  keeps waiting, and a banner in the chat brings it back. Untick Agent tools when starting a session to leave it out.
-- **Background jobs:** sessions started from the app can also call
-  `bash_background`, which runs a long command (tests, a build, a deploy)
-  on the machine while the agent carries on. When it ends, its exit code
-  and last lines come back to the session: mid-turn as a steer, otherwise
-  as a new turn, waking the session if it had gone idle. The chat shows the
-  running command with its latest output and a Stop button, and the session
-  list marks a session with a job still going. Jobs stop if pios restarts,
-  and the agent is told.
-- **Bare sessions:** just the model, with no AGENTS.md, extensions, skills
-  or tools, for a quick question. Chosen on the new session screen.
+- **Questions:** sessions started from the app can call `ask_user` with up
+  to five questions at once. They show as a card in the chat: swipe through
+  them one at a time, pick one or several options, type an answer of your
+  own in the card, and check them all before sending. The composer stays
+  free for steering. A session waiting on you moves to a Needs you group at
+  the top of the list, and the push names the first question. When the card
+  has scrolled away, a chip above the composer brings it back. Only Full
+  sessions have it.
+- **Background jobs:** Full sessions can also call `bash_background`, which
+  runs a long command (tests, a build, a deploy) on the machine while the
+  agent carries on. When it ends, its exit code and last lines come back to
+  the session: mid-turn as a steer, otherwise as a new turn, waking the
+  session if it had gone idle. The chat shows the running command with its
+  latest output and a Stop button, and the session list marks a session with
+  a job still going. Jobs stop if pios restarts, and the agent is told.
+- **Session modes:** Bare, Normal or Full, picked in one row on the new
+  session screen. Bare is just the model, with no AGENTS.md, extensions,
+  skills or tools, for a quick question; Normal is your pi setup as usual;
+  Full adds pios's own tools such as `ask_user`. New sessions start in
+  Normal, or in the mode set under Settings > New sessions, which the
+  machine keeps for every paired device.
 - **Extension UI:** pi extension dialogs (`select`, `confirm`, `input`,
   `editor`) show up as native sheets.
-- **Git:** changes, staging, commit and amend, history, branches, stashes,
-  fetch, pull and push, and full-width diffs.
-- **Files:** browse and search the project, and view or edit files.
+- **Git:** changes grouped by folder, staging, commit and amend, history,
+  branches, stashes, fetch, pull and push, and full-width diffs.
+- **Files:** browse and search the project, view or edit files, upload into a
+  folder, and save a file to the device. Any file can be attached in the chat.
 - **One-shot shell:** run a single command in the session directory and see
   the output stream in.
 - **Terminal:** an interactive shell on a PTY in the session directory, with

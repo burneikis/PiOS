@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { WIRE_VERSION, type ServerFrame } from "@pios/protocol";
@@ -394,6 +394,70 @@ test("uploads land inside the session cwd", async () => {
   assert.equal(res.status, 200);
   const { path } = (await res.json()) as { path: string };
   assert.ok(path.startsWith(join(cwd, ".pios-uploads")), `escaped to ${path}`);
+  client.close();
+});
+
+test("uploads into a folder keep their name and never overwrite", async () => {
+  const client = await hello(harness);
+  const cwd = join(harness.dir, "upload-dir");
+  mkdirSync(join(cwd, "docs"), { recursive: true });
+  writeFileSync(join(cwd, "docs", "my notes.txt"), "original");
+  const sessionId = await createSession(client, cwd);
+
+  const post = (query: string) =>
+    fetch(`${harness.baseUrl}/upload?session=${sessionId}&${query}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${harness.deviceToken}` },
+      body: Buffer.from("new"),
+    });
+
+  const res = await post(`dir=docs&name=${encodeURIComponent("my notes.txt")}`);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { path: string; relativePath: string };
+  assert.equal(body.relativePath, join("docs", "my notes (2).txt"));
+  assert.equal(readFileSync(join(cwd, "docs", "my notes.txt"), "utf8"), "original");
+  assert.equal(readFileSync(body.path, "utf8"), "new");
+
+  assert.equal((await post("dir=../..&name=x.txt")).status, 404);
+  assert.equal((await post("dir=missing&name=x.txt")).status, 404);
+  client.close();
+});
+
+test("an upload into a project reached through a symlink is named relative to it", async () => {
+  const client = await hello(harness);
+  mkdirSync(join(harness.dir, "real-project"), { recursive: true });
+  const cwd = join(harness.dir, "linked-project");
+  symlinkSync(join(harness.dir, "real-project"), cwd);
+  const sessionId = await createSession(client, cwd);
+
+  const res = await fetch(`${harness.baseUrl}/upload?session=${sessionId}&name=a.txt`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${harness.deviceToken}` },
+    body: "x",
+  });
+  const body = (await res.json()) as { relativePath: string };
+  assert.equal(body.relativePath, join(".pios-uploads", "a.txt"));
+  client.close();
+});
+
+test("an attachment folder that links out of the project is refused and left alone", async () => {
+  const client = await hello(harness);
+  const cwd = join(harness.dir, "link-out");
+  const outside = join(harness.dir, "outside");
+  mkdirSync(cwd, { recursive: true });
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(join(outside, "old.txt"), "keep");
+  utimesSync(join(outside, "old.txt"), new Date(0), new Date(0));
+  symlinkSync(outside, join(cwd, ".pios-uploads"));
+  const sessionId = await createSession(client, cwd);
+
+  const res = await fetch(`${harness.baseUrl}/upload?session=${sessionId}&name=a.txt`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${harness.deviceToken}` },
+    body: "x",
+  });
+  assert.equal(res.status, 404);
+  assert.deepEqual(readdirSync(outside), ["old.txt"]);
   client.close();
 });
 

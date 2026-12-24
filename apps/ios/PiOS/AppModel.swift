@@ -10,7 +10,7 @@ struct Draft: Codable, Hashable {
     var sessionId: String
     var cwd: String
     var trustProject: Bool
-    /// Nil on drafts saved before modes, which start `full`.
+    /// Nil on drafts saved before modes, which start in the machine's default.
     var mode: SessionMode?
 }
 
@@ -56,6 +56,9 @@ final class AppModel {
     /// It only keeps the sheet closed here until the reader brings it back.
     /// In memory, so a relaunch shows it again.
     private(set) var laterDialogs: Set<String> = []
+    /// Answers being written on question cards, by request id. In memory, so
+    /// leaving the chat keeps them until Send; a relaunch starts over.
+    private(set) var questionDrafts: [String: QuestionDraft] = [:]
     /// Last `updatedAt` seen per session, for the unread mark.
     private(set) var seen: [String: Double] = [:]
     var toast: String?
@@ -199,7 +202,7 @@ final class AppModel {
         return client.view(sessionId)
     }
 
-    func newDraft(cwd: String, trustProject: Bool, mode: SessionMode = .full) {
+    func newDraft(cwd: String, trustProject: Bool, mode: SessionMode? = nil) {
         let id = client.newSessionId()
         drafts[id] = Draft(sessionId: id, cwd: cwd, trustProject: trustProject, mode: mode)
         saveDrafts()
@@ -238,6 +241,18 @@ final class AppModel {
     func putOff(dialog id: String) { laterDialogs.insert(id) }
 
     func bringBack(dialog id: String) { laterDialogs.remove(id) }
+
+    func questionDraft(_ id: String, count: Int) -> QuestionDraft {
+        questionDrafts[id] ?? QuestionDraft(count: count)
+    }
+
+    func updateQuestionDraft(_ id: String, count: Int, _ change: (inout QuestionDraft) -> Void) {
+        var draft = questionDraft(id, count: count)
+        change(&draft)
+        questionDrafts[id] = draft
+    }
+
+    func forgetQuestionDraft(_ id: String) { questionDrafts[id] = nil }
 
     // MARK: Unread
 
@@ -342,6 +357,8 @@ final class AppModel {
             toast = "Could not save \(name): \(error.localizedDescription)"
         }
     }
+
+    func share(file url: URL) { sharedFile = SharedFile(url: url) }
 
     /// pi wrote an export on the machine; one inside the project is fetched
     /// to this device, since this device asked for it.

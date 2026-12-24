@@ -1,5 +1,5 @@
 import type { BufferedEvent, PiSession } from "@pios/pi-host";
-import { isDialogRequest, messageText, turnFailure, type ExtensionUiRequest } from "@pios/protocol";
+import { isDialogRequest, messageText, questionsOf, turnFailure, type ExtensionUiRequest } from "@pios/protocol";
 import type { PushMessage } from "./push.ts";
 
 /** Kept short: a lock screen shows two lines and iOS truncates the rest. */
@@ -132,6 +132,11 @@ export class SettleNotifier {
 
 /** The question itself, which is what decides whether to pick the phone up. */
 function askedText(request: ExtensionUiRequest): string {
+  const card = questionsOf(request);
+  if (card) {
+    const more = card.length - 1;
+    return `Asks: ${card[0]!.question}${more ? ` (and ${more} more)` : ""}`;
+  }
   const question = request.title?.trim() || request.message?.trim() || "";
   return question ? `Asks: ${question}` : "Needs input";
 }

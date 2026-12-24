@@ -21,6 +21,7 @@ import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
 import { modeArgs, SessionModes } from "./session-modes.ts";
 import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
+import { DaemonSettingsStore } from "./daemon-settings.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
   authStorePath,
@@ -58,6 +59,7 @@ export class PiosServer {
   private readonly trust: TrustStore;
   private readonly modes: SessionModes;
   readonly jobs: JobHost;
+  private readonly settings: DaemonSettingsStore;
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
   private readonly externalTurns: ExternalTurnNotifier;
@@ -84,6 +86,7 @@ export class PiosServer {
       },
       onFinish: (job) => void this.deliverJob(job),
     });
+    this.settings = new DaemonSettingsStore(join(this.config.dataDir, "settings.json"));
     // A change on disk invalidates what was skimmed for it and nudges every
     // client; the TUI writes to the same store this daemon reads.
     // Records are checked against mtime and size on every read, so a change
@@ -140,6 +143,7 @@ export class PiosServer {
           images: this.images,
           usage: this.usage,
           jobs: this.jobs,
+          settings: this.settings,
         },
         req,
         res,
@@ -161,6 +165,7 @@ export class PiosServer {
         modes: this.modes,
         jobs: this.jobs,
         sessionEnv: (mode) => this.sessionEnv(mode),
+        settings: this.settings,
         harnessPath: this.config.harnessPath,
         announceSessions: () => this.announceSessions(),
         images: this.images,

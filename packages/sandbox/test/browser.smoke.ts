@@ -85,6 +85,44 @@ describe("the web app against the sandbox", () => {
     await until(shows("echo: hello from the smoke test"), "the echo");
   });
 
+  /** Hands files to a file input the way a picker would. */
+  async function pick(selector: string, name: string, body: string): Promise<void> {
+    const picked = await browser.eval<boolean>(`(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      if (!input) return false;
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([${JSON.stringify(body)}], ${JSON.stringify(name)}, { type: "text/plain" }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`);
+    assert.ok(picked, `no ${selector}`);
+  }
+
+  it("attaches a file to a prompt as a path in the project", async () => {
+    await pick('.composer .attach input', "brief.txt", "from the phone");
+    await until(
+      async () => (await browser.text(".composer .file-chip")).includes("brief.txt") &&
+        !(await browser.text(".composer .file-chip")).includes("uploading"),
+      "the upload to finish",
+    );
+    await send("read this");
+    await until(shows(".pios-uploads/brief.txt"), "the path in the prompt");
+    assert.equal(readFileSync(projectFile(".pios-uploads/brief.txt"), "utf8"), "from the phone");
+  });
+
+  it("uploads into the folder the file tree is showing", async () => {
+    await openFiles();
+    await pick('.file-view .attach input', "README.md", "uploaded");
+    await until(
+      async () => (await browser.text(".file-list")).includes("README (2).md"),
+      "the renamed upload to be listed",
+    );
+    assert.equal(readFileSync(projectFile("README (2).md"), "utf8"), "uploaded");
+    assert.notEqual(readFileSync(projectFile("README.md"), "utf8"), "uploaded");
+    await leaveFiles();
+  });
+
   it("names the session with /name", async () => {
     await send("/name smoke session");
     await until(
@@ -116,6 +154,21 @@ describe("the web app against the sandbox", () => {
     await send("/reload");
     await browser.sleep(500);
     assert.ok(!(await browser.text("body")).includes("Rejected"), "the reload was accepted");
+  });
+
+  it("lets a single question go unanswered", async () => {
+    await send("ASK_QUESTIONS 1");
+    await browser.waitFor(".question-card");
+    assert.ok(
+      await browser.eval<boolean>(`(() => {
+        const header = document.querySelector(".question-card > header");
+        return header.scrollWidth <= header.clientWidth;
+      })()`),
+      "the header fits",
+    );
+    assert.ok(await browser.tap(".question-card > header .decline"));
+    await browser.waitGone(".question-card");
+    await until(shows('"cancelled":true'), "the agent to hear there is no answer");
   });
 
   it("opens git full screen and keeps a commit message across leaving it", async () => {
@@ -236,6 +289,44 @@ describe("the web app against the sandbox", () => {
     } finally {
       rmSync(large);
     }
+  });
+
+  it("keeps a session mode picked before the machine's default arrives", async () => {
+    const settings = (init: RequestInit = {}) =>
+      fetch(`${sandbox.baseUrl}/settings`, { ...init, headers: { authorization: `Bearer ${sandbox.deviceToken}` } });
+    assert.equal((await settings({ method: "PUT", body: JSON.stringify({ defaultMode: "full" }) })).status, 200);
+    // Holds the answer back until it is released, as a slow link would.
+    await browser.eval(`(() => {
+      const real = window.fetch;
+      const gate = new Promise((resolve) => { window.releaseSettings = resolve; });
+      window.fetch = async (url, init) => {
+        if (String(url).endsWith("/settings")) await gate;
+        return real(url, init);
+      };
+      window.restoreFetch = () => { window.fetch = real; };
+      return true;
+    })()`);
+    const picked = () => browser.text('.mode-row [aria-checked="true"]');
+    const openPicker = async () => {
+      assert.ok(await browser.tap('button[aria-label="session menu"]'));
+      assert.ok(await browser.tapText("New session"));
+      await browser.waitFor(".mode-row");
+    };
+
+    await openPicker();
+    assert.ok(await browser.tapText("Bare"));
+    await browser.eval("(window.releaseSettings(), true)");
+    await browser.sleep(500);
+    assert.equal(await picked(), "Bare");
+    assert.ok(await browser.tap('.picker button[aria-label="cancel"]'));
+    await browser.waitGone(".mode-row");
+
+    // Without a pick the default does arrive, so the check above means something.
+    await openPicker();
+    await until(async () => (await picked()) === "Full", "the machine's default");
+    assert.ok(await browser.tap('.picker button[aria-label="cancel"]'));
+    await browser.waitGone(".mode-row");
+    await browser.eval("(window.restoreFetch(), true)");
   });
 
   it("keeps an open editor through a streaming turn", async () => {

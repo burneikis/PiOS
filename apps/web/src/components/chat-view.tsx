@@ -4,7 +4,7 @@ import type {
   SessionSummary,
   StreamingBehavior,
 } from "@pios/protocol";
-import { stripAnsi } from "@pios/protocol";
+import { questionsOf, stripAnsi } from "@pios/protocol";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient, useSessionView } from "../client-provider.tsx";
 import { useEdgeSwipe } from "../edge-swipe.ts";
@@ -19,6 +19,8 @@ import type { NativeCommand } from "./native-commands.ts";
 import { sessionState } from "../session-status.ts";
 import { splitDialogs, useLaterDialogs } from "../later-dialogs.ts";
 import { DialogSheet, type DialogAnswer } from "./dialog-sheet.tsx";
+import { QuestionCard, questionsLeft } from "./question-card.tsx";
+import { useQuestionDrafts } from "../question-drafts.ts";
 import { Divider, Menu, type MenuItem } from "./ui.tsx";
 import { GitChip, GitView } from "./git-view.tsx";
 import { JobsChip } from "./job-cards.tsx";
@@ -181,7 +183,13 @@ export function ChatView({
   // put off on this device waits behind a banner instead, with the composer
   // and the whole transcript back in view.
   const later = useLaterDialogs();
-  const { open: dialog, waiting } = splitDialogs(view?.dialogs ?? [], later);
+  // ask_user's questions are a card in the chat, not a sheet over the composer.
+  const ask = view?.dialogs.find((d) => questionsOf(d));
+  const askQuestions = ask ? questionsOf(ask) : null;
+  const { open: dialog, waiting } = splitDialogs((view?.dialogs ?? []).filter((d) => !questionsOf(d)), later);
+  const drafts = useQuestionDrafts();
+  const card = useRef<HTMLElement | null>(null);
+  const cardOff = useOffscreen(card, ask?.id);
   // A question one of this client's own commands asks, in the same sheet an
   // extension's question uses. The agent is not waiting on it.
   const [question, setQuestion] = useState<LocalQuestion | null>(null);
@@ -496,6 +504,16 @@ export function ChatView({
             onAbort={() => client.abortBash(sessionId)}
           />
         ) : null}
+        {ask && askQuestions ? (
+          <QuestionCard
+            key={ask.id}
+            ref={card}
+            request={ask}
+            questions={askQuestions}
+            onAnswer={(value) => client.answerDialog(sessionId, ask.id, { value })}
+            onDecline={() => client.answerDialog(sessionId, ask.id, { cancelled: true })}
+          />
+        ) : null}
         {/* Not for a draft: there is nothing accounted for yet, and asking
             would be a question about a session that does not exist. */}
         {settings.showSessionStats && !draft ? (
@@ -511,7 +529,7 @@ export function ChatView({
       <div className="dock" ref={dock}>
       {/* Only while the reader is away from the tail: at the bottom it would
           be a button that does nothing. */}
-      {transcript.atBottom ? null : (
+      {transcript.atBottom || (ask && cardOff) ? null : (
         <button
           type="button"
           className="scroll-bottom icon"
@@ -522,6 +540,18 @@ export function ChatView({
           <ChevronDownIcon />
         </button>
       )}
+      {ask && askQuestions && cardOff ? (
+        // The card scrolled away while reading back: one tap brings it back.
+        <button
+          type="button"
+          className="questions-chip"
+          onMouseDown={(event) => event.preventDefault()}
+          // The card is the last thing in the chat, so the end of the chat shows it whole above the composer.
+          onClick={transcript.scrollToBottom}
+        >
+          {chipText(questionsLeft(ask.id, askQuestions.length, drafts), askQuestions.length)}
+        </button>
+      ) : null}
       {view && view.presentation.status.length > 0 ? (
         <div className="ext-status row">
           {view.presentation.status.map((item) => (
@@ -623,6 +653,29 @@ function keepComposerFocus(event: React.MouseEvent) {
   if (event.target instanceof Element && event.target.closest("button, a, summary, [role=button]")) {
     event.preventDefault();
   }
+}
+
+function chipText(left: number, count: number): string {
+  if (count === 1) return "A question is waiting ↓";
+  return left === 0 ? "Answers ready to send ↓" : `${left} of ${count} questions left ↓`;
+}
+
+/** Whether the element has scrolled out of the transcript, all but a sliver of it. */
+function useOffscreen(target: React.RefObject<HTMLElement | null>, key: string | undefined): boolean {
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    setOff(false);
+    const el = target.current;
+    const scroller = el?.closest(".transcript");
+    if (!el || !scroller || typeof IntersectionObserver !== "function") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setOff(Boolean(entry) && entry!.intersectionRect.height < 72),
+      { root: scroller, threshold: [0, 0.05, 0.1, 0.25, 0.5, 1] },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [target, key]);
+  return off;
 }
 
 interface LocalQuestion {

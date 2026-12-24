@@ -24,6 +24,7 @@ import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
 import { modeArgs, type SessionModes } from "./session-modes.ts";
 import type { JobHost } from "./jobs.ts";
+import type { DaemonSettingsStore } from "./daemon-settings.ts";
 
 type FrameOf<T extends ClientFrame["type"]> = Extract<ClientFrame, { type: T }>;
 
@@ -50,6 +51,8 @@ export interface ConnectionDeps {
   jobs?: JobHost;
   /** What a session's pi gets in its environment for its mode. */
   sessionEnv?: (mode: SessionMode) => Record<string, string>;
+  /** The machine's default mode, for a new session that names none. */
+  settings?: DaemonSettingsStore;
   /** pios's agent tools, loaded into `full` sessions. Null when switched off. */
   harnessPath: string | null;
   /** Tells every authenticated socket the session list changed. */
@@ -698,8 +701,12 @@ export class Connection {
     }
 
     // Only a session that doesn't exist yet takes the client's mode: one on
-    // disk keeps the mode it was started in, whatever a draft says.
-    if (!record && create?.mode) this.deps.modes.remember(sessionId, create.mode);
+    // disk keeps the mode it was started in, whatever a draft says. A new one
+    // that names none starts in the machine's default.
+    if (!record && create) {
+      const mode = create.mode ?? this.deps.settings?.get().defaultMode;
+      if (mode) this.deps.modes.remember(sessionId, mode);
+    }
     try {
       const session = await this.deps.registry.create({
         id: sessionId,
