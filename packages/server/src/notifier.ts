@@ -1,12 +1,13 @@
 import type { BufferedEvent, PiSession } from "@pios/pi-host";
-import { messageText, turnFailure } from "@pios/protocol";
+import { isDialogRequest, messageText, turnFailure, type ExtensionUiRequest } from "@pios/protocol";
 import type { PushMessage } from "./push.ts";
 
 /** Kept short: a lock screen shows two lines and iOS truncates the rest. */
 const BODY_LIMIT = 180;
 
 /**
- * Turns `agent_settled` into one push per session.
+ * Turns `agent_settled` into one push per session, and a question the agent
+ * stops on into one more.
  *
  * `agent_settled`, not `agent_end`: a turn can be followed by a retry, a
  * compaction, or a queued continuation, and a phone that buzzed three times
@@ -72,6 +73,18 @@ export class SettleNotifier {
   }
 
   private onEvent(session: PiSession, buffered: BufferedEvent): void {
+    // The agent stopped on a question: it won't settle until someone
+    // answers, so waiting for the settle would say nothing for hours.
+    if (buffered.event.type === "extension_ui_request") {
+      const request = buffered.event.request;
+      if (!isDialogRequest(request)) return;
+      void this.deps.send({
+        sessionId: session.id,
+        message: pushFor(session.info, { text: askedText(request), fallback: "Needs input" }),
+        skipDeviceIds: this.deps.watchers(session.id),
+      });
+      return;
+    }
     if (buffered.event.type !== "agent_event") return;
     const event = buffered.event.event;
     const turn = this.turns.get(session.id) ?? {
@@ -115,6 +128,12 @@ export class SettleNotifier {
         return;
     }
   }
+}
+
+/** The question itself, which is what decides whether to pick the phone up. */
+function askedText(request: ExtensionUiRequest): string {
+  const question = request.title?.trim() || request.message?.trim() || "";
+  return question ? `Asks: ${question}` : "Needs input";
 }
 
 function compose(session: PiSession, turn: TurnState, now: number): PushMessage {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { existsSync } from "node:fs";
 import { defaultConfig } from "../src/config.ts";
 
 test("sessions run as child processes unless in-process is asked for by name", () => {
@@ -69,4 +70,14 @@ test("relay and public url together are refused", () => {
     () => defaultConfig({ relayUrl: "https://r.example", publicUrl: "https://box.tail1.ts.net" }),
     /not both/,
   );
+});
+
+test("the harness is loaded into the sessions the daemon starts unless switched off", () => {
+  const on = defaultConfig();
+  assert.ok(on.harnessPath?.endsWith("/packages/harness/index.ts"), String(on.harnessPath));
+  assert.ok(existsSync(on.harnessPath!), "the path names the repo's own harness");
+  for (const value of ["off", "0", "false", "No"]) {
+    assert.equal(withEnv("PIOS_HARNESS", value).harnessPath, null, value);
+  }
+  assert.equal(withEnv("PIOS_HARNESS", "on").harnessPath, on.harnessPath);
 });

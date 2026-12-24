@@ -17,7 +17,14 @@ import type { ServerConfig } from "./config.ts";
 export function createSessionHost(config: ServerConfig): SessionHost {
   const sessionDir = config.sessionDir;
   const branchSessionFile = branchWithPi(sessionDir);
+  // In-process sessions have no dialogs to ask through, so only pi as a
+  // child gets the harness, added to the user's own setup and never in
+  // place of it.
   return config.sessionHostMode === "in-process"
     ? inProcessHost(createDefaultAgentSessionFactory({ sessionDir }), branchSessionFile)
-    : subprocessHost({ sessionDir, branchSessionFile });
+    : subprocessHost({
+        sessionDir,
+        branchSessionFile,
+        extraArgs: config.harnessPath ? ["-e", config.harnessPath] : [],
+      });
 }

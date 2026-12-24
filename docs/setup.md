@@ -118,6 +118,8 @@ as `~/.config/systemd/user/pios-server.service.d/override.conf`:
 | `PIOS_PUBLIC_URL` | unset | An https reverse proxy to the daemon, such as `tailscale serve`. Without this or the relay the app only works on this machine. |
 | `PIOS_BIND` | `127.0.0.1` | Listen address. The relay connector and `tailscale serve` both use loopback, so leave it. |
 | `PIOS_PORT` | `4111` | Listen port. |
+| `PIOS_HARNESS` | on | `off` stops the daemon loading `packages/harness` into the sessions it starts, which takes `ask_user` away from the agent. Sessions started in the TUI never have it. |
+| `PIOS_ASK_TIMEOUT_HOURS` | `24` | How long a question from `ask_user` waits for an answer before the agent is told there was none. |
 | `PIOS_DATA_DIR` | `~/.pios` | Device tokens (hashed), push keys, relay key, session index cache. |
 | `PIOS_SESSION_DIR` | `~/.pi/agent/sessions` | pi's session store. This is the session list. |
 | `PI_AGENT_DIR` | `~/.pi/agent` | pi's config: model scope and project trust. |

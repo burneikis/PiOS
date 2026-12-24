@@ -1,0 +1,147 @@
+/**
+ * The harness in a real `pi --mode rpc`. Only the model is fake: an
+ * OpenAI-compatible server on the loopback that calls `ask_user` and then
+ * repeats what it got back. pi runs with a throwaway agent dir, so nothing of
+ * the developer's own pi setup is read or written. Skipped without `pi`.
+ */
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
+
+const PI = fileURLToPath(new URL("../../../node_modules/.bin/pi", import.meta.url));
+const HARNESS = fileURLToPath(new URL("../index.ts", import.meta.url));
+const hasPi = existsSync(PI);
+
+let dir: string;
+let model: Server;
+let port = 0;
+const offered: string[][] = [];
+
+function waitFor(session: SubprocessSession, match: (e: BufferedEvent) => boolean, ms = 60_000) {
+  return new Promise<BufferedEvent>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timed out")), ms);
+    const off = session.subscribe((event) => {
+      if (!match(event)) return;
+      clearTimeout(timer);
+      off();
+      resolve(event);
+    });
+  });
+}
+
+before(async () => {
+  if (!hasPi) return;
+  dir = mkdtempSync(join(tmpdir(), "pios-harness-"));
+  model = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const request = JSON.parse(body) as {
+        tools?: { function: { name: string } }[];
+        messages: { role: string; content?: unknown }[];
+      };
+      const tools = (request.tools ?? []).map((t) => t.function.name);
+      offered.push(tools);
+      const answer = request.messages.find((m) => m.role === "tool");
+      const delta = answer
+        ? { role: "assistant", content: `You chose ${JSON.stringify(answer.content)}` }
+        : tools.includes("ask_user")
+          ? {
+              role: "assistant",
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "call_1",
+                  type: "function",
+                  function: { name: "ask_user", arguments: JSON.stringify({ question: "Which colour?", options: ["red", "blue"] }) },
+                },
+              ],
+            }
+          : { role: "assistant", content: "I have no way to ask you." };
+      const chunk = (choice: unknown) =>
+        res.write(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "fake", choices: [choice] })}\n\n`);
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      chunk({ index: 0, delta, finish_reason: null });
+      chunk({ index: 0, delta: {}, finish_reason: "tool_calls" in delta ? "tool_calls" : "stop" });
+      res.end("data: [DONE]\n\n");
+    });
+  });
+  await new Promise<void>((resolve) => model.listen(0, "127.0.0.1", resolve));
+  port = (model.address() as { port: number }).port;
+});
+
+after(() => {
+  if (!hasPi) return;
+  model.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function start(extraArgs: string[]) {
+  const agentDir = join(dir, "agent");
+  mkdirSync(agentDir, { recursive: true });
+  mkdirSync(join(dir, "project"), { recursive: true });
+  const provider = join(dir, "fake-provider.ts");
+  writeFileSync(
+    provider,
+    `export default function (pi) {
+  pi.registerProvider("fakeprov", {
+    name: "Fake", baseUrl: "http://127.0.0.1:${port}/v1", apiKey: "test", api: "openai-completions",
+    models: [{ id: "fake", name: "Fake", reasoning: false, input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }],
+  });
+}\n`,
+  );
+  return SubprocessSession.start(
+    { cwd: join(dir, "project"), trustProject: true },
+    {
+      command: PI,
+      sessionDir: join(dir, "sessions"),
+      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
+      extraArgs: ["-e", provider, "--model", "fakeprov/fake", ...extraArgs],
+      requestTimeoutMs: 60_000,
+    },
+  );
+}
+
+test("with the harness, ask_user waits a day for an answer and hands it to the model", { skip: !hasPi }, async () => {
+  const session = await start(["-e", HARNESS]);
+  try {
+    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request" && e.event.request.method === "select");
+    await session.prompt("ask me something");
+    const event = await asked;
+    assert.ok(event.event.type === "extension_ui_request");
+    const request = event.event.request;
+    assert.equal(request.title, "Which colour?");
+    assert.deepEqual(request.options, ["red", "blue"]);
+    assert.equal(request.timeout, 24 * 3_600_000);
+    assert.equal(session.info.awaitingInput, true);
+
+    const reply = waitFor(
+      session,
+      (e) => e.event.type === "agent_event" && e.event.event.type === "message_end" && JSON.stringify(e.event.event).includes("You chose"),
+    );
+    session.answerDialog({ type: "extension_ui_response", id: request.id, value: "blue" });
+    assert.match(JSON.stringify((await reply).event), /blue/);
+  } finally {
+    await session.dispose();
+  }
+});
+
+test("without it, the model is never offered ask_user", { skip: !hasPi }, async () => {
+  const session = await start([]);
+  try {
+    const settled = waitFor(session, (e) => e.event.type === "agent_event" && e.event.event.type === "agent_settled");
+    await session.prompt("ask me something");
+    await settled;
+    const last = offered.at(-1)!;
+    assert.ok(!last.includes("ask_user"), `tools: ${last.join(", ")}`);
+    assert.ok(last.length > 0, "the built-in tools are still offered");
+  } finally {
+    await session.dispose();
+  }
+});

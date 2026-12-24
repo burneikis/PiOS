@@ -68,6 +68,12 @@ export interface ServerConfig {
    * whatever origin it was opened from.
    */
   publicUrl: string | null;
+  /**
+   * The pi extension loaded into every session the daemon starts as a
+   * child process, which gives the agent `ask_user`. Null with
+   * `PIOS_HARNESS=off`. Sessions the TUI starts are pi's own and never get it.
+   */
+  harnessPath: string | null;
 }
 
 export type SessionHostMode = "subprocess" | "in-process";
@@ -120,6 +126,7 @@ export function defaultConfig(overrides: Partial<ServerConfig> = {}): ServerConf
     webDir: overrides.webDir !== undefined ? overrides.webDir : defaultWebDir(),
     relayUrl,
     publicUrl,
+    harnessPath: overrides.harnessPath !== undefined ? overrides.harnessPath : harnessPath(process.env.PIOS_HARNESS),
     // The relay's https origin identifies this daemon better than a generic
     // URL, and is the one address the operator already knows is real.
     pushSubject:
@@ -135,6 +142,12 @@ export function defaultConfig(overrides: Partial<ServerConfig> = {}): ServerConf
  */
 function sessionHostMode(requested: string | undefined): SessionHostMode {
   return requested === "in-process" ? "in-process" : "subprocess";
+}
+
+/** The repo's own harness, unless switched off. */
+function harnessPath(setting: string | undefined): string | null {
+  if (setting && ["off", "0", "false", "no"].includes(setting.trim().toLowerCase())) return null;
+  return fileURLToPath(new URL("../../harness/index.ts", import.meta.url));
 }
 
 /** Twelve hours unless set: long enough for a build left running overnight. */

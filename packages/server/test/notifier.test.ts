@@ -220,3 +220,56 @@ test("a retry that recovers reads as the answer, not the error", () => {
 
   assert.equal(sent[0]!.message.body, "Done.");
 });
+
+test("a question the agent stops on is pushed at once, with the question", () => {
+  const { session, info } = fakeSession();
+  const listeners: ((event: BufferedEvent) => void)[] = [];
+  (session as unknown as { subscribe: (fn: (e: BufferedEvent) => void) => () => void }).subscribe = (fn) => {
+    listeners.push(fn);
+    return () => {};
+  };
+  const { sent, deps } = collector();
+  const notifier = new SettleNotifier(deps);
+  notifier.attach(session);
+  const send = (event: HostEvent) => listeners.forEach((fn) => fn({ seq: 1, at: 1000, event }));
+
+  send({
+    type: "extension_ui_request",
+    request: {
+      type: "extension_ui_request",
+      id: "q1",
+      method: "select",
+      title: "Which database should the cache use?",
+      options: ["Redis", "SQLite"],
+    },
+  });
+  // A status line or a notification from an extension is not a question.
+  send({ type: "extension_ui_request", request: { type: "extension_ui_request", id: "n1", method: "notify", message: "Saved" } });
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.sessionId, info.id);
+  assert.equal(sent[0]!.message.title, "demo");
+  assert.equal(sent[0]!.message.body, "Asks: Which database should the cache use?");
+  assert.equal(sent[0]!.message.tag, `session:${info.id}`);
+});
+
+test("a question is not pushed to the device already watching the session", () => {
+  const { session } = fakeSession();
+  let listener: ((event: BufferedEvent) => void) | null = null;
+  (session as unknown as { subscribe: (fn: (e: BufferedEvent) => void) => () => void }).subscribe = (fn) => {
+    listener = fn;
+    return () => {};
+  };
+  const sent: Notification[] = [];
+  const notifier = new SettleNotifier({
+    send: (n) => void sent.push(n),
+    watchers: () => new Set(["phone-1"]),
+  });
+  notifier.attach(session);
+  listener!({
+    seq: 1,
+    at: 1000,
+    event: { type: "extension_ui_request", request: { type: "extension_ui_request", id: "q1", method: "confirm", title: "Apply edit?" } },
+  });
+  assert.deepEqual([...sent[0]!.skipDeviceIds], ["phone-1"]);
+});
