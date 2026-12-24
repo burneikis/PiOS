@@ -85,6 +85,44 @@ describe("the web app against the sandbox", () => {
     await until(shows("echo: hello from the smoke test"), "the echo");
   });
 
+  /** Hands files to a file input the way a picker would. */
+  async function pick(selector: string, name: string, body: string): Promise<void> {
+    const picked = await browser.eval<boolean>(`(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      if (!input) return false;
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([${JSON.stringify(body)}], ${JSON.stringify(name)}, { type: "text/plain" }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`);
+    assert.ok(picked, `no ${selector}`);
+  }
+
+  it("attaches a file to a prompt as a path in the project", async () => {
+    await pick('.composer .attach input', "brief.txt", "from the phone");
+    await until(
+      async () => (await browser.text(".composer .file-chip")).includes("brief.txt") &&
+        !(await browser.text(".composer .file-chip")).includes("uploading"),
+      "the upload to finish",
+    );
+    await send("read this");
+    await until(shows(".pios-uploads/brief.txt"), "the path in the prompt");
+    assert.equal(readFileSync(projectFile(".pios-uploads/brief.txt"), "utf8"), "from the phone");
+  });
+
+  it("uploads into the folder the file tree is showing", async () => {
+    await openFiles();
+    await pick('.file-view .attach input', "README.md", "uploaded");
+    await until(
+      async () => (await browser.text(".file-list")).includes("README (2).md"),
+      "the renamed upload to be listed",
+    );
+    assert.equal(readFileSync(projectFile("README (2).md"), "utf8"), "uploaded");
+    assert.notEqual(readFileSync(projectFile("README.md"), "utf8"), "uploaded");
+    await leaveFiles();
+  });
+
   it("names the session with /name", async () => {
     await send("/name smoke session");
     await until(

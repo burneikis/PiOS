@@ -6,7 +6,7 @@ enum ComposerKey { case up, down, tab }
 
 /// The message field. A text view rather than `TextField`, for the keys and
 /// the clipboard: Return sends while Shift or Option Return breaks the line,
-/// and an image pasted or dropped becomes an attachment.
+/// and a file or image pasted or dropped becomes an attachment.
 struct ComposerField: NSViewRepresentable {
     let placeholder: String
     @Binding var text: String
@@ -15,6 +15,7 @@ struct ComposerField: NSViewRepresentable {
     /// True when the key was used.
     let onKey: (ComposerKey) -> Bool
     let onImages: ([Data]) -> Void
+    let onFiles: ([URL]) -> Void
 
     private static let maxLines: CGFloat = 12
 
@@ -59,6 +60,7 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? ComposerTextView else { return }
         view.onImages = onImages
+        view.onFiles = onFiles
         if view.font != font { view.font = font }
         // Not while an input method is composing: its text is not in the
         // binding yet, and replacing the string would end it.
@@ -120,6 +122,7 @@ struct ComposerField: NSViewRepresentable {
 final class ComposerTextView: NSTextView {
     var placeholder = ""
     var onImages: ([Data]) -> Void = { _ in }
+    var onFiles: ([URL]) -> Void = { _ in }
 
     /// An opened session is there to be written to.
     override func viewDidMoveToWindow() {
@@ -141,9 +144,11 @@ final class ComposerTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         let pasteboard = NSPasteboard.general
-        // A copied selection may carry a picture of itself: the text wins,
-        // except over an image file, whose text is only its name.
-        if Clipboard.imageFiles(on: pasteboard).isEmpty, pasteboard.string(forType: .string) != nil {
+        // Files first: the text beside them is only their names.
+        let files = Clipboard.files(on: pasteboard)
+        guard files.isEmpty else { return onFiles(files) }
+        // A copied selection may carry a picture of itself: the text wins.
+        if pasteboard.string(forType: .string) != nil {
             pasteAsPlainText(sender)
             return
         }
@@ -153,7 +158,7 @@ final class ComposerTextView: NSTextView {
 
     /// Paste is off in a plain text view when only an image is there.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
-        if item.action == #selector(paste(_:)), Clipboard.hasImages { return true }
+        if item.action == #selector(paste(_:)), Clipboard.hasImages || !Clipboard.files(on: .general).isEmpty { return true }
         return super.validateUserInterfaceItem(item)
     }
 
@@ -162,14 +167,25 @@ final class ComposerTextView: NSTextView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        Clipboard.images(on: sender.draggingPasteboard).isEmpty ? super.draggingEntered(sender) : .copy
+        takes(sender) ? .copy : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        Clipboard.imageFiles(on: sender.draggingPasteboard).isEmpty ? super.draggingUpdated(sender) : .copy
+        takes(sender) ? .copy : super.draggingUpdated(sender)
+    }
+
+    /// Asked on every move, so it looks at types and never reads an image.
+    private func takes(_ sender: NSDraggingInfo) -> Bool {
+        let pasteboard = sender.draggingPasteboard
+        return !Clipboard.files(on: pasteboard).isEmpty || pasteboard.availableType(from: [.png, .tiff]) != nil
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let files = Clipboard.files(on: sender.draggingPasteboard)
+        if !files.isEmpty {
+            onFiles(files)
+            return true
+        }
         let images = Clipboard.images(on: sender.draggingPasteboard)
         guard !images.isEmpty else { return super.performDragOperation(sender) }
         onImages(images)

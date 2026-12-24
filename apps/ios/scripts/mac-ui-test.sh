@@ -30,6 +30,7 @@ start() {
   # xcodebuild passes TEST_RUNNER_X to the tests as X.
   export "TEST_RUNNER_PIOS_LINK_$1=$link"
 }
+start FILES files 4326
 start CHAT chat 4321
 start GIT git-dirty 4322
 start MARKDOWN markdown 4323

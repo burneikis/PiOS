@@ -87,6 +87,7 @@ extension View {
 
 let saveImageLabel = "Save to Photos"
 let shareFileLabel = "Share file"
+let saveFileLabel = "Save to Device"
 
 /// Adds to the library only, so the prompt asks for the narrowest access.
 func saveImage(_ image: UIImage) async -> String {

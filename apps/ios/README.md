@@ -75,8 +75,8 @@ scripts/mac-ui-test.sh                   # UI tests; screenshots in build/shots
 | Command period | stop the agent |
 
 It notifies from its open socket when a session finishes, fails or asks
-something, and keeps running for that with its window closed. Images are
-attached by paste, by drop on the message field, or from the + menu. The build
+something, and keeps running for that with its window closed. Files and
+images are attached by paste, by drop on the message field, or from the + menu. The build
 is ad hoc signed, so a downloaded copy needs Open Anyway in System Settings,
 Privacy & Security, the first time.
 
@@ -158,12 +158,14 @@ At parity with the PWA: pairing (paste, QR, `pios://`), multiple machines,
 the session list (search, paging, unread marks, docked sidebar or drawer),
 drafts, streaming chat with markdown, thinking, tool rows, diffs and images,
 the outbox, steer and follow-up, `!`/`!!`, `/` and `@` completion, photos
-from the library, camera or clipboard, extension dialogs and presentation,
-banners, model and thinking pickers, session commands, rewind, stats, the
+from the library, camera or clipboard, files attached from the Files app,
+extension dialogs and presentation, banners, model and
+thinking pickers, session commands, rewind, stats, the
 git view (changes, commit and amend, history, branches, stashes, fetch, pull,
 push), the file browser and editor (etag saves, conflicts, drafts kept on
-the device), the terminal (SwiftTerm on the daemon's PTY), plan usage, and
-export to the share sheet.
+the device, uploads into a folder, saving a file to the device), the
+terminal (SwiftTerm on the daemon's PTY), plan usage, and export
+to the share sheet.
 
 Different by necessity:
 

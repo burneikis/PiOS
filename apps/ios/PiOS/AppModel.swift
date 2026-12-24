@@ -340,6 +340,8 @@ final class AppModel {
         }
     }
 
+    func share(file url: URL) { sharedFile = SharedFile(url: url) }
+
     /// pi wrote an export on the machine; one inside the project is fetched
     /// to this device, since this device asked for it.
     private func fetchExport(sessionId: String, path: String) {

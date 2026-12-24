@@ -130,6 +130,43 @@ struct MachineAPI {
         return data
     }
 
+    /// How big a file is, from its headers alone. Nil when not declared.
+    func fileSize(_ project: Project, path: String) async throws -> Int64? {
+        let request = try authorized("file", project.query + [.init(name: "path", value: path)])
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        bytes.task.cancel()
+        try check(response, Data())
+        return (response as? HTTPURLResponse)?.value(forHTTPHeaderField: fileSizeHeader).flatMap(Int64.init)
+    }
+
+    /// Copies a project file to a temporary one here, never holding it in memory.
+    func download(_ project: Project, path: String) async throws -> URL {
+        let request = try authorized("file", project.query + [.init(name: "path", value: path)])
+        let (file, response) = try await URLSession.shared.download(for: request)
+        try check(response, Data())
+        return try temporaryPlace(for: (path as NSString).lastPathComponent) { try FileManager.default.moveItem(at: file, to: $0) }
+    }
+
+    /// Copies a file from this device into the project, streamed from disk.
+    /// Without `dir` it lands in the project's attachment folder.
+    func upload(_ project: Project, file: URL, dir: String? = nil) async throws -> UploadedFile {
+        // A file from the Files app is readable only while access is held.
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        var query = project.query + [.init(name: "name", value: file.lastPathComponent)]
+        if let dir { query.append(.init(name: "dir", value: dir)) }
+        var request = try authorized("upload", query)
+        request.httpMethod = "POST"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
+        let (data, response) = try await URLSession.shared.upload(for: request, fromFile: file)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 413: throw MachineAPIError.status(413, "It is too large.")
+        case 404: throw MachineAPIError.status(404, "The folder was not found.")
+        default: try check(response, data)
+        }
+        return try JSONDecoder().decode(UploadedFile.self, from: data)
+    }
+
     /// Bytes of an image the transcript refers to by name. Content-addressed,
     /// so a cache may keep them for good.
     func image(ref: String) async throws -> Data {
@@ -219,7 +256,7 @@ struct MachineAPI {
         guard var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             throw MachineAPIError.badURL
         }
-        if !query.isEmpty { components.queryItems = query }
+        if !query.isEmpty { components.percentEncodedQuery = percentEncodedQuery(query) }
         guard let url = components.url else { throw MachineAPIError.badURL }
         var request = URLRequest(url: url)
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
