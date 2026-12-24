@@ -105,3 +105,28 @@ test("a pending dialog is reported in the session summary and announced", async 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a dialog that names its own deadline outlives the default one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pios-dialog-"));
+  // The default would cancel within 50 ms; the question asks for a day.
+  const session = await start(dir, 50);
+  try {
+    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request");
+    const done = waitFor(session, settled);
+    await session.prompt("ASK_QUESTION");
+    const request = await asked;
+    const id = request.event.type === "extension_ui_request" ? request.event.request.id : "";
+    assert.equal(request.event.type === "extension_ui_request" && request.event.request.timeout, 24 * 3_600_000);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(session.pendingDialogs.length, 1, "still waiting for an answer");
+    session.answerDialog({ type: "extension_ui_response", id, value: "SQLite" });
+    await done;
+
+    const last = JSON.stringify((await session.getEntries()).entries.at(-1));
+    assert.match(last, /SQLite/);
+    assert.doesNotMatch(last, /cancelled/);
+  } finally {
+    await session.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

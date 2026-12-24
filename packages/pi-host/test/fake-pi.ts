@@ -108,6 +108,21 @@ function askDialog(id: string): Promise<Record<string, unknown>> {
   });
 }
 
+/** What `ask_user` sends: a choice that names its own, long deadline. */
+function askQuestion(id: string): Promise<Record<string, unknown>> {
+  write({
+    type: "extension_ui_request",
+    id,
+    method: "select",
+    title: "Which database should the cache use?",
+    options: ["Redis", "SQLite"],
+    timeout: 24 * 3_600_000,
+  });
+  return new Promise((resolve) => {
+    answerDialog = resolve;
+  });
+}
+
 /** Pinned to a recorded trace of pi against an endpoint that only answers 429. */
 const RATE_LIMIT_ERROR = '429: {"message":"Rate limit reached for requests","type":"rate_limit"}';
 const RETRY_MAX = 2;
@@ -249,7 +264,11 @@ async function runTurn(text: string) {
     }
   }
 
-  const answer = text.includes("ASK_DIALOG") ? await askDialog(`${sessionId}-dialog`) : null;
+  const answer = text.includes("ASK_DIALOG")
+    ? await askDialog(`${sessionId}-dialog`)
+    : text.includes("ASK_QUESTION")
+      ? await askQuestion(`${sessionId}-question`)
+      : null;
   const reply = answer ? `dialog: ${JSON.stringify(answer)}` : `echo: ${text}`;
   // Stamped once at the start and kept to the end, as pi does: clients tell
   // two identical answers apart by it.
