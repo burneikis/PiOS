@@ -35,8 +35,16 @@ describe("sandbox", () => {
     const { status } = (await response.json()) as { status: { branch: string; files: { path: string }[] } };
     assert.equal(status.branch, "feature/git-view");
     const paths = status.files.map((f) => f.path).sort();
-    // git reports an entirely untracked directory as the directory.
-    assert.deepEqual(paths, ["docs/guide.md", "legacy.txt", "notes.md", "src/index.ts", "tmp/"]);
+    // Every file of an untracked folder is listed, so the client can group them.
+    assert.deepEqual(paths, [
+      "docs/guide.md",
+      "legacy.txt",
+      "notes.md",
+      "src/index.ts",
+      "src/parser/lexer.ts",
+      "src/parser/tokens.ts",
+      "tmp/out.log",
+    ]);
   });
 
   it("keeps every byte it writes inside its own temp directory", async () => {

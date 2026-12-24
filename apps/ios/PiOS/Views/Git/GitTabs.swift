@@ -39,11 +39,16 @@ struct ChangesTab: View {
 
             Section {
                 if staged.isEmpty { empty("Nothing staged.") }
-                ForEach(staged, id: \.path) { file in
-                    NavigationLink(value: ChatRoute.gitDetail(.file(path: file.path, staged: true))) { FileRowView(file: file) }
-                        .swipeActions {
-                            Button("Unstage") { run(.unstage([file.path])) }.tint(Theme.muted)
-                        }
+                ForEach(GitTree.rows(staged, closed: git.foldedStaged)) { row in
+                    switch row {
+                    case let .folder(path, label, depth, count, open):
+                        FolderRowView(label: label, depth: depth, count: count, open: open) { git.foldedStaged.formSymmetricDifference([path]) }
+                    case let .file(file, label, depth):
+                        NavigationLink(value: ChatRoute.gitDetail(.file(path: file.path, staged: true))) { FileRowView(file: file, label: label, depth: depth) }
+                            .swipeActions {
+                                Button("Unstage") { run(.unstage([file.path])) }.tint(Theme.muted)
+                            }
+                    }
                 }
             } header: {
                 sectionHeader("Staged (\(staged.count))", action: staged.isEmpty ? nil : ("Unstage all", { run(.unstageAll) }))
@@ -52,20 +57,25 @@ struct ChangesTab: View {
 
             Section {
                 if changed.isEmpty { empty("Working tree clean.") }
-                ForEach(changed, id: \.path) { file in
-                    NavigationLink(value: ChatRoute.gitDetail(.file(path: file.path, staged: false))) { FileRowView(file: file) }
-                        .swipeActions {
-                            Button("Stage") { run(.stage([file.path])) }.tint(Theme.ok)
-                            if file.unmerged != true {
-                                Button("Discard", role: .destructive) { run(.discard([file.path])) }
+                ForEach(GitTree.rows(changed, closed: git.foldedChanged)) { row in
+                    switch row {
+                    case let .folder(path, label, depth, count, open):
+                        FolderRowView(label: label, depth: depth, count: count, open: open) { git.foldedChanged.formSymmetricDifference([path]) }
+                    case let .file(file, label, depth):
+                        NavigationLink(value: ChatRoute.gitDetail(.file(path: file.path, staged: false))) { FileRowView(file: file, label: label, depth: depth) }
+                            .swipeActions {
+                                Button("Stage") { run(.stage([file.path])) }.tint(Theme.ok)
+                                if file.unmerged != true {
+                                    Button("Discard", role: .destructive) { run(.discard([file.path])) }
+                                }
                             }
-                        }
-                        .contextMenu {
-                            Button { run(.stage([file.path])) } label: { Label("Stage", systemImage: "plus") }
-                            if file.unmerged != true {
-                                Button(role: .destructive) { run(.discard([file.path])) } label: { Label("Discard", systemImage: "trash") }
+                            .contextMenu {
+                                Button { run(.stage([file.path])) } label: { Label("Stage", systemImage: "plus") }
+                                if file.unmerged != true {
+                                    Button(role: .destructive) { run(.discard([file.path])) } label: { Label("Discard", systemImage: "trash") }
+                                }
                             }
-                        }
+                    }
                 }
                 if status.truncated { empty("Too many changes to list; the counts are exact.") }
             } header: {
@@ -82,8 +92,13 @@ struct ChangesTab: View {
 }
 
 /// A file in the working tree: the one-letter mark, then the path.
+///
+/// Given a `label`, it sits in a folder tree: it reads the label alone,
+/// indented by `depth`, since its folder is the row above.
 struct FileRowView: View {
     let file: GitFile
+    var label: String? = nil
+    var depth = 0
 
     var body: some View {
         let mark = file.mark
@@ -92,15 +107,20 @@ struct FileRowView: View {
                 .font(Theme.mono(13).weight(.semibold))
                 .foregroundStyle(color(mark.tone))
                 .frame(width: 14)
-            VStack(alignment: .leading, spacing: 1) {
-                Text((file.path as NSString).lastPathComponent).font(.system(size: 14)).foregroundStyle(Theme.text).lineLimit(1)
-                let dir = (file.path as NSString).deletingLastPathComponent
-                if !dir.isEmpty || file.from != nil {
-                    Text(file.from.map { "from \($0)" } ?? dir)
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.head)
+            if let label {
+                Text(label).font(.system(size: 14)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text((file.path as NSString).lastPathComponent).font(.system(size: 14)).foregroundStyle(Theme.text).lineLimit(1)
+                    let dir = (file.path as NSString).deletingLastPathComponent
+                    if !dir.isEmpty || file.from != nil {
+                        Text(file.from.map { "from \($0)" } ?? dir)
+                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.head)
+                    }
                 }
             }
         }
+        .padding(.leading, treeIndent(depth))
     }
 
     private func color(_ tone: GitFile.Tone) -> Color {
@@ -109,6 +129,42 @@ struct FileRowView: View {
         case .remove, .warn: return Theme.error
         case .muted: return Theme.muted
         }
+    }
+}
+
+/// How far a row `depth` folders deep sits in from the list's edge.
+private func treeIndent(_ depth: Int) -> CGFloat { CGFloat(depth) * 16 }
+
+/// A folder in the changes list. Tapping it folds what is inside; it has no
+/// swipe actions, so staging stays a file at a time as before.
+struct FolderRowView: View {
+    let label: String
+    let depth: Int
+    let count: Int
+    let open: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .frame(width: 14)
+                Image(systemName: "folder")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.link)
+                Text(label).font(.system(size: 14)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                Text("\(count)").font(.system(size: 12)).foregroundStyle(Theme.muted)
+            }
+            .padding(.leading, treeIndent(depth))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(open ? "Open" : "Folded")
+        .accessibilityHint("\(count) changed files")
     }
 }
 

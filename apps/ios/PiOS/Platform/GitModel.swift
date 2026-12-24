@@ -26,6 +26,9 @@ final class GitModel {
     /// The commit being written, kept across tabs, diffs and leaving the view.
     var commitMessage = ""
     var amend = false
+    /// Folders folded in each changes list, kept across diffs and tabs.
+    var foldedStaged: Set<String> = []
+    var foldedChanged: Set<String> = []
 
     @ObservationIgnored private let api: () -> MachineAPI?
     @ObservationIgnored let project: Project
