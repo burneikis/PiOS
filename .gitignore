@@ -12,6 +12,7 @@ spikes/.trust-sandbox/
 spikes/.retry-agent/
 apps/ios/*.xcodeproj/
 apps/ios/PiOS/Info.plist
+apps/ios/PiOSMac/Info.plist
 apps/ios/PiOSCore/.build/
 apps/ios/PiOSCore/.swiftpm/
 apps/ios/build/

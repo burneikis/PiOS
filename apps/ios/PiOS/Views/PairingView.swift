@@ -1,7 +1,5 @@
 import PiOSCore
 import SwiftUI
-import UIKit
-import VisionKit
 
 /// Pairs this phone with a machine running `pios-server`.
 ///
@@ -18,12 +16,18 @@ struct PairingView: View {
     @State private var busy = false
     @State private var scanning = false
 
+    #if os(macOS)
+    private let pairingHint: LocalizedStringKey = "Run `pios-server pair` on the machine, then paste its link, or type the address and token."
+    #else
+    private let pairingHint: LocalizedStringKey = "Run `pios-server pair` on the machine, then scan its link as a QR code, paste it, or type the address and token."
+    #endif
+
     var body: some View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Pair with a machine").font(.title2.bold())
-                    Text("Run `pios-server pair` on the machine, then scan its link as a QR code, paste it, or type the address and token.")
+                    Text(pairingHint)
                         .font(.callout)
                         .foregroundStyle(Theme.muted)
                 }
@@ -36,23 +40,23 @@ struct PairingView: View {
 
             Section {
                 Button {
-                    if let text = UIPasteboard.general.string { apply(link: text) }
+                    if let text = Clipboard.string { apply(link: text) }
                 } label: {
                     Label("Paste pairing link", systemImage: "doc.on.clipboard")
                 }
-                if DataScannerViewController.isSupported {
+                #if os(iOS)
+                if QRScanner.isSupported {
                     Button { scanning = true } label: { Label("Scan QR code", systemImage: "qrcode.viewfinder") }
                 }
+                #endif
             }
 
             Section("Machine") {
-                TextField("https://pios-relay.you.workers.dev", text: $url)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                TextField("Address", text: $url, prompt: Text(verbatim: "https://pios-relay.you.workers.dev"))
+                    .urlKeyboard()
+                    .verbatimInput()
                 TextField("Pairing link or token", text: $token)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    .verbatimInput()
                     .onChange(of: token) { _, value in apply(link: value) }
                 TextField("Device label", text: $label)
             }
@@ -80,6 +84,7 @@ struct PairingView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }
+        #if os(iOS)
         .sheet(isPresented: $scanning) {
             QRScanner { payload in
                 scanning = false
@@ -87,8 +92,9 @@ struct PairingView: View {
             }
             .ignoresSafeArea()
         }
+        #endif
         .onAppear {
-            if label.isEmpty { label = UIDevice.current.name }
+            if label.isEmpty { label = deviceName }
             if let link = model.pendingPairingLink {
                 model.pendingPairingLink = nil
                 apply(link: link)
@@ -115,42 +121,6 @@ struct PairingView: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-}
-
-/// VisionKit's live scanner, reporting the first QR payload it reads.
-struct QRScanner: UIViewControllerRepresentable {
-    var onScan: (String) -> Void
-
-    func makeUIViewController(context: Context) -> DataScannerViewController {
-        let scanner = DataScannerViewController(
-            recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced,
-            isHighlightingEnabled: true
-        )
-        scanner.delegate = context.coordinator
-        try? scanner.startScanning()
-        return scanner
-    }
-
-    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onScan: onScan) }
-
-    @MainActor
-    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        let onScan: (String) -> Void
-        private var done = false
-
-        init(onScan: @escaping (String) -> Void) { self.onScan = onScan }
-
-        func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
-            for case let .barcode(code) in items {
-                guard !done, let payload = code.payloadStringValue else { continue }
-                done = true
-                scanner.stopScanning()
-                onScan(payload)
-            }
         }
     }
 }

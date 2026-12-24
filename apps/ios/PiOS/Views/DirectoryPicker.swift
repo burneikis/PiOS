@@ -48,6 +48,7 @@ struct DirectoryPicker: View {
                 Section {
                     if let parent = listing.parent {
                         Button { path = parent } label: { Label("..", systemImage: "arrow.up") }
+                            .rowButton()
                             .listRowBackground(Theme.panel)
                     }
                     ForEach(sorted(listing.entries)) { entry in
@@ -60,6 +61,7 @@ struct DirectoryPicker: View {
                                 }
                             }
                         }
+                        .rowButton()
                         .listRowBackground(Theme.panel)
                     }
                 }
@@ -72,7 +74,7 @@ struct DirectoryPicker: View {
         .themedList()
         .foregroundStyle(Theme.text)
         .navigationTitle(listing?.name ?? "New session")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {

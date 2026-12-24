@@ -28,7 +28,12 @@ enum Theme {
     static let radius: CGFloat = 12
 
     /// 15px/1.6 in the PWA; SF's own leading is ~1.2, the rest is spacing.
-    static let body = Font.system(size: 15)
+    #if os(macOS)
+    static let bodySize: CGFloat = 14
+    #else
+    static let bodySize: CGFloat = 15
+    #endif
+    static let body = Font.system(size: bodySize)
     static let bodySpacing: CGFloat = 5
     static func mono(_ size: CGFloat) -> Font { .system(size: size, design: .monospaced) }
 }
@@ -52,7 +57,7 @@ extension View {
     @ViewBuilder
     func glassSurface(cornerRadius: CGFloat, interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, macOS 26.0, *) {
             glassEffect(
                 interactive ? .regular.interactive() : .regular,
                 in: .rect(cornerRadius: cornerRadius)
@@ -77,8 +82,11 @@ extension View {
     /// The primary action: glass, prominent and tinted with the accent.
     @ViewBuilder
     func primaryButton() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
+        #if os(macOS)
+        // Prominent glass blacks out a dark label once it is disabled.
+        buttonStyle(FilledButtonStyle())
+        #elseif compiler(>=6.2)
+        if #available(iOS 26.0, macOS 26.0, *) {
             buttonStyle(.glassProminent).tint(Theme.accent).foregroundStyle(Theme.onAccent)
         } else {
             buttonStyle(FilledButtonStyle())
@@ -91,8 +99,12 @@ extension View {
     /// A secondary icon control: glass where available, ghost otherwise.
     @ViewBuilder
     func glassButton() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
+        #if os(macOS)
+        // Tinted glass fills with the tint, which would make every button
+        // look like the primary one.
+        buttonStyle(.bordered)
+        #elseif compiler(>=6.2)
+        if #available(iOS 26.0, macOS 26.0, *) {
             buttonStyle(.glass).tint(Theme.text)
         } else {
             buttonStyle(GhostButtonStyle())
@@ -104,19 +116,28 @@ extension View {
 
     /// Rows and forms on the PWA's background instead of grouped grey.
     func themedList() -> some View {
+        #if os(macOS)
+        formStyle(.grouped).scrollContentBackground(.hidden).background(Theme.bg)
+        #else
         scrollContentBackground(.hidden).background(Theme.bg)
+        #endif
     }
 }
 
 /// The PWA's `.send`: filled accent, dark glyph.
 struct FilledButtonStyle: ButtonStyle {
+    #if os(macOS)
+    private static let size: CGFloat = 30
+    #else
+    private static let size: CGFloat = 36
+    #endif
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 12)
-            .frame(minWidth: 36, minHeight: 36)
+            .frame(minWidth: Self.size, minHeight: Self.size)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.accent))
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
     }

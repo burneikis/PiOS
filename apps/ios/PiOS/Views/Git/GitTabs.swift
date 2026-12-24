@@ -44,6 +44,7 @@ struct ChangesTab: View {
                         .swipeActions {
                             Button("Unstage") { run(.unstage([file.path])) }.tint(Theme.muted)
                         }
+                        .pointerMenu { Button("Unstage") { run(.unstage([file.path])) } }
                 }
             } header: {
                 sectionHeader("Staged (\(staged.count))", action: staged.isEmpty ? nil : ("Unstage all", { run(.unstageAll) }))
@@ -196,8 +197,7 @@ struct BranchesTab: View {
             Section {
                 HStack {
                     TextField("New branch from HEAD", text: $creating)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                        .verbatimInput()
                         .onSubmit(create)
                     Button(action: create) { Image(systemName: "plus") }
                         .disabled(git.busy || creating.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -224,7 +224,7 @@ struct BranchesTab: View {
             }
         }
         .themedList()
-        .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Filter branches")
+        .searchable(text: $filter, placement: .listDrawer, prompt: "Filter branches")
         .task(id: "\(git.status?.branch ?? ""):\(git.status?.head ?? "")") { await load() }
         .refreshable { await load() }
     }
@@ -269,6 +269,7 @@ struct BranchesTab: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
+        .plainMenu()
         .disabled(git.busy)
     }
 
@@ -320,6 +321,11 @@ struct StashesTab: View {
                         Button("Drop", role: .destructive) { run(.stashDrop(ref: stash.ref)) }
                         Button("Pop") { run(.stashPop(ref: stash.ref)) }.tint(Theme.ok)
                     }
+                    .pointerMenu {
+                        Button("Pop") { run(.stashPop(ref: stash.ref)) }
+                        Button("Apply") { run(.stashApply(ref: stash.ref)) }
+                        Button("Drop", role: .destructive) { run(.stashDrop(ref: stash.ref)) }
+                    }
                 }
             } else if error == nil {
                 HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
@@ -356,6 +362,7 @@ func sectionHeader(_ title: String, action: (String, () -> Void)?) -> some View 
         Spacer()
         if let action {
             Button(action.0, action: action.1)
+                .sectionButton()
                 .font(.system(size: 12))
                 .textCase(nil)
                 .foregroundStyle(Theme.text)

@@ -1,6 +1,5 @@
 import PiOSCore
 import SwiftUI
-import UIKit
 
 /// Assistant markdown as one selectable text, so a selection can run from
 /// a paragraph through a heading into a code block. Only tables stand apart:
@@ -19,14 +18,8 @@ struct MarkdownText: View {
                 switch segment {
                 case let .prose(blocks):
                     SelectableText(text: renderMarkdown(blocks))
-                case let .table(content):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(content)
-                            .font(Theme.mono(12.5))
-                            .lineSpacing(3)
-                            .foregroundStyle(Theme.text)
-                            .textSelection(.enabled)
-                    }
+                case let .table(table):
+                    MarkdownTableView(table: table)
                 }
             }
         }
@@ -36,17 +29,17 @@ struct MarkdownText: View {
 
 enum MarkdownSegment {
     case prose([MarkdownBlock])
-    case table(String)
+    case table(MarkdownTable)
 }
 
 func markdownSegments(_ blocks: [MarkdownBlock]) -> [MarkdownSegment] {
     var segments: [MarkdownSegment] = []
     var prose: [MarkdownBlock] = []
     for block in blocks {
-        if case let .table(content) = block {
+        if case let .table(table) = block {
             if !prose.isEmpty { segments.append(.prose(prose)) }
             prose = []
-            segments.append(.table(content))
+            segments.append(.table(table))
         } else {
             prose.append(block)
         }
@@ -55,7 +48,7 @@ func markdownSegments(_ blocks: [MarkdownBlock]) -> [MarkdownSegment] {
     return segments
 }
 
-/// Blocks in UIKit attributes. Gaps between blocks are paragraph spacing,
+/// Blocks in text view attributes. Gaps between blocks are paragraph spacing,
 /// and wells, bars and rules are drawn by `DecorationLayoutManager` from
 /// the `.piosBlock` ranges.
 func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
@@ -72,8 +65,8 @@ func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
         switch block {
         case let .code(code, _):
             part = NSMutableAttributedString(string: code.isEmpty ? " " : code, attributes: [
-                .font: UIFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
-                .foregroundColor: UIColor(Theme.text),
+                .font: PlatformFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
+                .foregroundColor: PlatformColor(Theme.text),
                 .piosBlock: MarkdownDecoration.code.rawValue,
                 .piosCode: code,
             ])
@@ -88,10 +81,10 @@ func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
             first.tailIndent = -36
             final.paragraphSpacing = pad + (last ? 0 : gap)
         case let .heading(_, content):
-            part = inlineMarkdown(content, font: .systemFont(ofSize: 15, weight: .semibold))
+            part = inlineMarkdown(content, font: .systemFont(ofSize: Theme.bodySize, weight: .semibold))
             first.paragraphSpacingBefore = 4
         case let .quote(content):
-            part = inlineMarkdown(content, color: UIColor(Theme.muted))
+            part = inlineMarkdown(content, color: PlatformColor(Theme.muted))
             part.addAttribute(.piosBlock, value: MarkdownDecoration.quote.rawValue, range: NSRange(location: 0, length: part.length))
             style.firstLineHeadIndent = 12
             style.headIndent = 12
@@ -99,17 +92,15 @@ func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
             final = style.mutableCopy() as! NSMutableParagraphStyle
         case .rule:
             part = NSMutableAttributedString(string: " ", attributes: [
-                .font: UIFont.systemFont(ofSize: 9),
+                .font: PlatformFont.systemFont(ofSize: 9),
                 .piosBlock: MarkdownDecoration.rule.rawValue,
             ])
             first.paragraphSpacingBefore = 4
         case let .paragraph(content):
             part = inlineMarkdown(content)
-        case let .table(content):
-            part = NSMutableAttributedString(string: content, attributes: [
-                .font: UIFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
-                .foregroundColor: UIColor(Theme.text),
-            ])
+        case .table:
+            // A segment of its own, never part of the prose.
+            continue
         }
         if case .code = block {} else if !last {
             final.paragraphSpacing = gap
@@ -155,33 +146,33 @@ private func applyParagraphStyles(
     }
 }
 
-/// Inline markdown in UIKit attributes, with code spans drawn as in the
+func parseInlineMarkdown(_ content: String) -> AttributedString {
+    let options = AttributedString.MarkdownParsingOptions(
+        interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible
+    )
+    return (try? AttributedString(markdown: content, options: options)) ?? AttributedString(content)
+}
+
+/// Inline markdown in text view attributes, with code spans drawn as in the
 /// PWA: monospaced on a dark well. Links take the text colour and an
 /// underline from `SelectableText`.
 private func inlineMarkdown(
     _ content: String,
-    font: UIFont = .systemFont(ofSize: 15),
-    color: UIColor = UIColor(Theme.text)
+    font: PlatformFont = .systemFont(ofSize: Theme.bodySize),
+    color: PlatformColor = PlatformColor(Theme.text)
 ) -> NSMutableAttributedString {
-    let options = AttributedString.MarkdownParsingOptions(
-        interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible
-    )
-    let parsed = (try? AttributedString(markdown: content, options: options)) ?? AttributedString(content)
+    let parsed = parseInlineMarkdown(content)
     let result = NSMutableAttributedString()
     for run in parsed.runs {
         let intent = run.inlinePresentationIntent ?? []
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if intent.contains(.code) {
-            attributes[.font] = UIFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
-            attributes[.backgroundColor] = UIColor(Theme.well)
+            attributes[.font] = PlatformFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
+            attributes[.backgroundColor] = PlatformColor(Theme.well)
         } else {
-            var traits: UIFontDescriptor.SymbolicTraits = []
-            if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
-            if intent.contains(.emphasized) { traits.insert(.traitItalic) }
-            if !traits.isEmpty,
-               let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(traits)) {
-                attributes[.font] = UIFont(descriptor: descriptor, size: font.pointSize)
-            }
+            let bold = intent.contains(.stronglyEmphasized)
+            let italic = intent.contains(.emphasized)
+            if bold || italic { attributes[.font] = font.adding(bold: bold, italic: italic) }
         }
         if intent.contains(.strikethrough) {
             attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
@@ -201,7 +192,7 @@ enum MarkdownBlock: Hashable {
     case code(String, String?)
     case heading(Int, String)
     case quote(String)
-    case table(String)
+    case table(MarkdownTable)
     case rule
     case paragraph(String)
 }
@@ -212,7 +203,6 @@ func markdownBlocks(_ text: String) -> [MarkdownBlock] {
     var blocks: [MarkdownBlock] = []
     var paragraph: [String] = []
     var quote: [String] = []
-    var table: [String] = []
     var code: [String]?
     var language: String?
 
@@ -225,13 +215,13 @@ func markdownBlocks(_ text: String) -> [MarkdownBlock] {
             blocks.append(.quote(quote.joined(separator: "\n")))
             quote = []
         }
-        if !table.isEmpty {
-            blocks.append(.table(table.joined(separator: "\n")))
-            table = []
-        }
     }
 
-    for line in text.components(separatedBy: "\n") {
+    let lines = text.components(separatedBy: "\n")
+    var next = 0
+    while next < lines.count {
+        let line = lines[next]
+        next += 1
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if code != nil {
             if trimmed.hasPrefix("```") {
@@ -264,18 +254,17 @@ func markdownBlocks(_ text: String) -> [MarkdownBlock] {
             continue
         }
         if trimmed.hasPrefix(">") {
-            if !paragraph.isEmpty || !table.isEmpty { flush() }
+            if !paragraph.isEmpty { flush() }
             quote.append(String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces))
             continue
         }
-        if trimmed.hasPrefix("|") {
-            if !paragraph.isEmpty || !quote.isEmpty { flush() }
-            // The separator row is layout, not content.
-            if trimmed.allSatisfy({ "|-: ".contains($0) }) { continue }
-            table.append(trimmed)
+        if let (table, end) = MarkdownTable.parse(lines, at: next - 1) {
+            flush()
+            blocks.append(.table(table))
+            next = end
             continue
         }
-        if !quote.isEmpty || !table.isEmpty { flush() }
+        if !quote.isEmpty { flush() }
         paragraph.append(listMarker(line))
     }
     if let code { blocks.append(.code(code.joined(separator: "\n"), language)) }

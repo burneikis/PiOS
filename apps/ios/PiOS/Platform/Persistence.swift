@@ -7,7 +7,7 @@ import Security
 final class FileStorage: StorageAdapter {
     private let directory: URL
 
-    init(name: String = "pios") {
+    init(name: String = storageName) {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         directory = base.appendingPathComponent(name, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

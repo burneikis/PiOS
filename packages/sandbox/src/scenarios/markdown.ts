@@ -23,6 +23,15 @@ server.listen(port, () => console.log(\`listening on \${port}\`));
 | src/server.ts | 1 |
 | deploy/k8s.yaml | 42 |
 
+**What I tested**
+
+| | Result | Time |
+|---|:---:|---:|
+| Mac app | Debug and universal release builds compile; **never run** on real hardware | 41s |
+| Tests | 49 Swift core tests and \`pnpm test\` pass | 8s |
+| Pipes | \`a | b\` | 1s |
+- **Screenshots:** a list right after the table
+
 To try it locally:
 
 \`\`\`sh
