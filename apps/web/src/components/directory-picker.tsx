@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMode } from "@pios/protocol";
 import { useSettings } from "../settings.ts";
 import { messageOf } from "../format.ts";
@@ -33,7 +33,8 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
   // Starts on the machine's default, set in Settings and shared by every
   // device; a pick here is for this session alone.
   const [mode, setMode] = useState<SessionMode>(FALLBACK_MODE);
-  const [picked, setPicked] = useState(false);
+  // A ref: the answer is awaited by an effect that never sees a later render.
+  const picked = useRef(false);
   const [path, setPath] = useState<string | null>(null);
   const sort = useSettings().directorySort;
   // The server orders by recency; alphabetical is a re-sort here, so switching
@@ -73,12 +74,12 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
     let live = true;
     fetchDaemonSettings(baseUrl, token)
       // A pick made before the answer came is the one that counts.
-      .then((settings) => live && !picked && setMode(settings.defaultMode))
+      .then((settings) => live && !picked.current && setMode(settings.defaultMode))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [baseUrl, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [baseUrl, token]);
 
   return (
     <ModalCard className="picker">
@@ -105,7 +106,7 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
         label="Session mode"
         value={mode}
         onChange={(next) => {
-          setPicked(true);
+          picked.current = true;
           setMode(next);
         }}
       />
