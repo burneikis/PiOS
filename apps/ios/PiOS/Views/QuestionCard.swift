@@ -3,7 +3,8 @@ import SwiftUI
 
 /// `ask_user`'s questions, as a card in the chat.
 ///
-/// One question at a time in a paged `TabView` at one height, so the
+/// One question at a time in a paged `TabView` (on a Mac, which has none,
+/// the page alone) at one height, so the
 /// transcript doesn't move while you swipe through them; a long list scrolls
 /// inside its page. Every question with options also takes an answer of your
 /// own, typed in the card. The composer stays for steering.
@@ -26,6 +27,11 @@ struct QuestionCardView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            #if os(macOS)
+            Group { if !single, step == last { review } else { page(step) } }
+                .id(step)
+                .frame(height: Self.bodyHeight)
+            #else
             TabView(selection: Binding(get: { step }, set: { value in update { $0.step = value } })) {
                 ForEach(questions.indices, id: \.self) { index in
                     page(index).tag(index)
@@ -36,6 +42,7 @@ struct QuestionCardView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: Self.bodyHeight)
+            #endif
         }
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line))
@@ -76,13 +83,16 @@ struct QuestionCardView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                     .fixedSize()
+                    .iconButton()
                 Button("Send") { finish() }
+                    .iconButton()
                     .font(.system(size: 15, weight: .semibold))
                     .disabled(draft.answeredCount == 0)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
             } else if step < last {
                 Button(step == last - 1 ? "Review" : "Next") { go(step + 1) }
+                    .iconButton()
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)
@@ -115,6 +125,7 @@ struct QuestionCardView: View {
                     .padding(.bottom, 10)
                 if question.options.isEmpty {
                     TextField("Type your answer", text: typed(index, multi: false), axis: .vertical)
+                        .textFieldStyle(.plain)
                         .lineLimit(3...6)
                         .padding(10)
                         .background(Theme.bg, in: RoundedRectangle(cornerRadius: 10))
@@ -151,6 +162,7 @@ struct QuestionCardView: View {
                     HStack {
                         Image(systemName: "pencil").foregroundStyle(Theme.muted)
                         TextField("Other answer", text: typed(index, multi: question.multi))
+                            .textFieldStyle(.plain)
                             .submitLabel(.next)
                             .onSubmit { go(index + 1) }
                         if !answer.text.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -187,6 +199,7 @@ struct QuestionCardView: View {
                             .foregroundStyle(Theme.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Edit") { go(index) }
+                            .iconButton()
                             .font(.system(size: 14))
                             .foregroundStyle(Theme.link)
                     }
@@ -202,6 +215,7 @@ struct QuestionCardView: View {
                 .disabled(draft.answeredCount == 0)
                 .padding(.top, 6)
                 Button("Don't answer", role: .destructive) { decline() }
+                    .iconButton()
                     .font(.system(size: 13))
                     .frame(minHeight: 36)
             }

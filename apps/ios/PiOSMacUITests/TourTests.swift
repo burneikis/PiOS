@@ -112,6 +112,36 @@ final class TourTests: XCTestCase {
         shot("07-question-put-off")
     }
 
+    func testQuestions() throws {
+        try launch("CHAT")
+        open("api")
+        app.typeText("ASK_QUESTIONS 1")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("Don't answer").waitForExistence(timeout: 15))
+        sleep(1)
+        shot("40-question")
+        button("Don't answer").click()
+        waitForText("cancelled", timeout: 10)
+
+        composer.click()
+        app.typeText("ASK_QUESTIONS")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("SQLite").waitForExistence(timeout: 15))
+        // A single choice moves on to the next question by itself.
+        button("SQLite").click()
+        XCTAssertTrue(button("macOS").waitForExistence(timeout: 5))
+        button("macOS").click()
+        button("Linux").click()
+        shot("41-question-several")
+        button("Next").click()
+        button("Review").click()
+        sleep(1)
+        shot("42-question-check")
+        button("Send 2 of 3 answers").click()
+        waitForText("SQLite", timeout: 10)
+        XCTAssertFalse(button("Send 2 of 3 answers").exists)
+    }
+
     func testScreens() throws {
         try launch("GIT")
         open("feature/git-view")
