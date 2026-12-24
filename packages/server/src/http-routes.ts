@@ -3,7 +3,7 @@ import { mkdir, open, readdir, stat, writeFile, type FileHandle } from "node:fs/
 import { pipeline } from "node:stream/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, sep } from "node:path";
+import { basename, dirname, extname, join, resolve as resolvePath, sep } from "node:path";
 import { sessionDirName, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
 import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
 import { AuthStore, bearerToken } from "./auth.ts";
@@ -16,6 +16,7 @@ import { IMAGE_CONTENT_TYPES, type ImageStore } from "./image-store.ts";
 import type { PushStore } from "./push.ts";
 import { SERVER_VERSION, type ServerConfig } from "./config.ts";
 import type { ClaudeUsage } from "./usage.ts";
+import { JobLimitError, type JobHost } from "./jobs.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -64,6 +65,9 @@ const API_PATHS = new Set([
   "/git/branches",
   "/git/stashes",
   "/git/action",
+  "/jobs/start",
+  "/jobs/status",
+  "/jobs/stop",
 ]);
 
 export interface RouteContext {
@@ -75,6 +79,7 @@ export interface RouteContext {
   push: PushStore;
   images: ImageStore;
   usage: ClaudeUsage;
+  jobs?: JobHost;
 }
 
 /**
@@ -130,6 +135,10 @@ export async function handleRequest(
     if (req.method === "GET" && !API_PATHS.has(url.pathname) && ctx.config.webDir) {
       return await serveApp(ctx.config.webDir, url, res);
     }
+
+    // Asked by the harness inside a session's pi, which holds the daemon's
+    // job token rather than a device's.
+    if (url.pathname.startsWith("/jobs/")) return await jobRoute(ctx, url, req, res);
 
     const device = ctx.auth.verify(bearerToken(req.headers.authorization));
     if (!device) return json(res, 401, { error: "unauthorized" });
@@ -638,3 +647,59 @@ async function readJson(
     return null;
   }
 }
+
+/**
+ * Background jobs, for the harness in a session pios started. A job belongs
+ * to the session that started it, and only that session can see or stop it.
+ */
+async function jobRoute(ctx: RouteContext, url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const jobs = ctx.jobs;
+  if (!jobs) return json(res, 404, { error: "not_found" });
+  if (!jobs.checkToken(bearerToken(req.headers.authorization))) return json(res, 401, { error: "unauthorized" });
+  if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
+  const body = await readJson(req, GIT_ACTION_BYTES);
+  const sessionId = typeof body?.sessionId === "string" ? body.sessionId : "";
+  if (!sessionId) return json(res, 400, { error: "bad_request", message: "sessionId is required" });
+
+  if (url.pathname === "/jobs/start") {
+    const command = typeof body?.command === "string" ? body.command.trim() : "";
+    if (!command) return json(res, 400, { error: "bad_request", message: "command is required" });
+    const home = ctx.registry.get(sessionId)?.info.cwd || (await ctx.index.find(sessionId))?.cwd;
+    if (!home) return json(res, 404, { error: "unknown_session" });
+    const cwd = typeof body?.cwd === "string" && body.cwd.trim() ? resolvePath(home, body.cwd.trim()) : home;
+    const timeoutMinutes = typeof body?.timeoutMinutes === "number" ? body.timeoutMinutes : undefined;
+    try {
+      const job = jobs.start({ sessionId, command, cwd, timeoutMinutes });
+      return json(res, 200, { job: jobView(jobs, job.id) });
+    } catch (error) {
+      if (error instanceof JobLimitError) return json(res, 429, { error: "too_many_jobs", message: error.message });
+      throw error;
+    }
+  }
+
+  const id = typeof body?.jobId === "string" ? body.jobId : "";
+  const job = jobs.get(id);
+  if (!job || job.sessionId !== sessionId) return json(res, 404, { error: "unknown_job", message: `no job ${id} in this session` });
+  if (url.pathname === "/jobs/status") return json(res, 200, { job: jobView(jobs, id) });
+  if (url.pathname === "/jobs/stop") {
+    jobs.stop(id, "agent");
+    return json(res, 200, { job: jobView(jobs, id) });
+  }
+  return json(res, 404, { error: "not_found" });
+}
+
+function jobView(jobs: JobHost, id: string) {
+  const job = jobs.get(id)!;
+  return {
+    id: job.id,
+    command: job.command,
+    cwd: job.cwd,
+    status: job.status,
+    startedAt: job.startedAt,
+    endedAt: job.endedAt,
+    exitCode: job.exitCode,
+    logPath: job.logPath,
+    tail: jobs.tail(id, 30),
+  };
+}
+

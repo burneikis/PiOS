@@ -17,6 +17,7 @@ import { Listeners } from "./listeners.ts";
 import { ThreadOutbox, outboxFrame, type OutboxEntry } from "./outbox.ts";
 import { SessionStore } from "./session-store.ts";
 import { TerminalChannel } from "./terminal.ts";
+import { JobStore } from "./jobs.ts";
 import { systemScheduler, type Scheduler } from "./scheduler.ts";
 import {
   MemoryStorage,
@@ -102,6 +103,7 @@ export class PiosClient {
   readonly appState: AppStatePolicy;
   /** Interactive shells on the machine, over the same socket. */
   readonly terminals: TerminalChannel;
+  readonly jobs: JobStore;
 
   private readonly scheduler: Scheduler;
   private readonly storage: StorageAdapter;
@@ -169,6 +171,7 @@ export class PiosClient {
       (command, commandId) => this.send(command, commandId),
       this.generateId,
     );
+    this.jobs = new JobStore((jobId) => this.send({ type: "job_stop", jobId }));
 
     this.supervisor.subscribe((state) => this.onSupervisorState(state));
     this.supervisor.onFrame((frame) => this.onFrame(frame));
@@ -611,6 +614,7 @@ export class PiosClient {
 
   private onFrame(frame: ServerFrame): void {
     if (this.terminals.onFrame(frame)) return;
+    if (this.jobs.onFrame(frame)) return;
     switch (frame.type) {
       case "ack":
         this.outbox.acknowledge(frame.commandId);

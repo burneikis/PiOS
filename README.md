@@ -37,6 +37,14 @@ catches up when it comes back.
   moves to a Needs you group at the top of the list, and the push says the
   question. Later (or a swipe down on iOS) puts a question off: the agent
   keeps waiting, and a banner in the chat brings it back. Untick Agent tools when starting a session to leave it out.
+- **Background jobs:** sessions started from the app can also call
+  `bash_background`, which runs a long command (tests, a build, a deploy)
+  on the machine while the agent carries on. When it ends, its exit code
+  and last lines come back to the session: mid-turn as a steer, otherwise
+  as a new turn, waking the session if it had gone idle. The chat shows the
+  running command with its latest output and a Stop button, and the session
+  list marks a session with a job still going. Jobs stop if pios restarts,
+  and the agent is told.
 - **Bare sessions:** just the model, with no AGENTS.md, extensions, skills
   or tools, for a quick question. Chosen on the new session screen.
 - **Extension UI:** pi extension dialogs (`select`, `confirm`, `input`,

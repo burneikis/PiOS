@@ -251,6 +251,7 @@ async function runTurn(text: string) {
   }
 
   if (text.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(text)?.[1] ?? 6));
+  if (text.startsWith("BACKGROUND ")) await backgroundJob(text.slice("BACKGROUND ".length));
 
   // pi closes a successful retry only once the next answer has landed.
   let retriedAttempts = 0;
@@ -374,6 +375,46 @@ async function toolStorm(steps: number) {
     write({ type: "turn_end", message: assistant, toolResults: [result] });
     write({ type: "turn_start" });
   }
+}
+
+/**
+ * Starts a daemon job as pios's harness would, and records the
+ * `bash_background` call: how the sandbox shows a job without a model.
+ */
+async function backgroundJob(command: string) {
+  const toolCallId = `${sessionId}-bg-${Date.now()}`;
+  const args = { command };
+  const call = { type: "toolCall", id: toolCallId, name: "bash_background", arguments: args };
+  const stamp = Date.now();
+  const assistant = { role: "assistant", content: [{ type: "text", text: "Starting it in the background." }, call], stopReason: "toolUse", timestamp: stamp };
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
+  write({ type: "message_end", message: assistant });
+  addEntry(assistant);
+  write({ type: "tool_execution_start", toolCallId, toolName: "bash_background", args, startedAt: Date.now() });
+  let content = [{ type: "text", text: "no daemon to run it" }];
+  let details: Record<string, unknown> = {};
+  let isError = true;
+  if (process.env.PIOS_JOBS_URL && process.env.PIOS_JOBS_TOKEN) {
+    const response = await fetch(new URL("/jobs/start", process.env.PIOS_JOBS_URL), {
+      method: "POST",
+      headers: { authorization: `Bearer ${process.env.PIOS_JOBS_TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, command }),
+    });
+    const body = (await response.json()) as { job?: { id: string } };
+    if (body.job) {
+      content = [{ type: "text", text: `Started background job ${body.job.id}.` }];
+      details = { jobId: body.job.id, command };
+      isError = false;
+    }
+  }
+  const result = { content, details };
+  write({ type: "tool_execution_end", toolCallId, toolName: "bash_background", result, isError });
+  const message = { role: "toolResult", toolCallId, toolName: "bash_background", content, details, isError, timestamp: Date.now() };
+  write({ type: "message_start", message });
+  write({ type: "message_end", message });
+  addEntry(message);
+  write({ type: "turn_end", message: assistant, toolResults: [message] });
+  write({ type: "turn_start" });
 }
 
 const catalogue = [

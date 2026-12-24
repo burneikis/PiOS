@@ -104,6 +104,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
       cwd: session.cwd,
       name: session.name,
       trustProject: session.trusted,
+      ...server.launchExtras(session.id),
     });
   }
   // A scenario that asks for reaping gets it now, rather than after a wait

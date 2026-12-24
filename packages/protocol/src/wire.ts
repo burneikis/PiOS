@@ -280,6 +280,8 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   Envelope({ type: z.literal("terminal_detach"), terminalId: TerminalIdSchema }),
   /** Hangs up the shell, for every device attached to it. */
   Envelope({ type: z.literal("terminal_close"), terminalId: TerminalIdSchema }),
+  /** Stops a background job; the agent is told it was stopped by the user. */
+  Envelope({ type: z.literal("job_stop"), jobId: z.string() }),
   /** Activity lease: what the client wants kept warm, not a liveness ping. */
   Envelope({
     type: z.literal("activity"),
@@ -564,6 +566,29 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
         cwd: z.string(),
         /** Daemon epoch ms. */
         startedAt: z.number(),
+      }),
+    ),
+  }),
+  /**
+   * Background jobs on the machine, running and recently ended, sent after
+   * `welcome` and again on every start, end, and about once a second while
+   * one is writing output.
+   */
+  ServerEnvelope({
+    type: z.literal("jobs"),
+    /** The daemon's clock when sent, so a client can put the times on its own. */
+    now: z.number().optional(),
+    jobs: z.array(
+      z.object({
+        jobId: z.string(),
+        sessionId: z.string(),
+        command: z.string(),
+        status: z.enum(["running", "done", "failed", "stopped", "timed_out", "interrupted"]),
+        startedAt: z.number(),
+        endedAt: z.number().optional(),
+        exitCode: z.number().optional(),
+        stoppedBy: z.enum(["user", "agent"]).optional(),
+        tail: z.array(z.string()).default([]),
       }),
     ),
   }),

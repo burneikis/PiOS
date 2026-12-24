@@ -228,4 +228,6 @@ export interface CreateSessionOptions {
    * the session's life, so a restart or a wake starts the same pi.
    */
   extraArgs?: string[];
+  /** Laid over the host's environment for this session's pi, also kept for its life. */
+  extraEnv?: Record<string, string>;
 }
