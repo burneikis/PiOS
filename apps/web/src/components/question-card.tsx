@@ -97,9 +97,15 @@ export const QuestionCard = forwardRef<HTMLElement, {
           </span>
         )}
         {single ? (
-          <button type="button" className="ghost next" disabled={answered === 0} onClick={send}>
-            Send
-          </button>
+          // There is no check before sending to hold it, so it sits up here.
+          <>
+            <button type="button" className="ghost decline" onClick={onDecline}>
+              Don't answer
+            </button>
+            <button type="button" className="ghost next" disabled={answered === 0} onClick={send}>
+              Send
+            </button>
+          </>
         ) : step < last ? (
           <button type="button" className="ghost next" onClick={() => go(step + 1)}>
             {step === last - 1 ? "Review" : "Next"}

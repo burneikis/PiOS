@@ -68,6 +68,14 @@ struct QuestionCardView: View {
                 }
             }
             if single {
+                // There is no check before sending to hold it, so it sits up here.
+                Button("Don't answer") { decline() }
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .fixedSize()
                 Button("Send") { finish() }
                     .font(.system(size: 15, weight: .semibold))
                     .disabled(draft.answeredCount == 0)

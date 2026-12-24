@@ -118,6 +118,21 @@ describe("the web app against the sandbox", () => {
     assert.ok(!(await browser.text("body")).includes("Rejected"), "the reload was accepted");
   });
 
+  it("lets a single question go unanswered", async () => {
+    await send("ASK_QUESTIONS 1");
+    await browser.waitFor(".question-card");
+    assert.ok(
+      await browser.eval<boolean>(`(() => {
+        const header = document.querySelector(".question-card > header");
+        return header.scrollWidth <= header.clientWidth;
+      })()`),
+      "the header fits",
+    );
+    assert.ok(await browser.tap(".question-card > header .decline"));
+    await browser.waitGone(".question-card");
+    await until(shows('"cancelled":true'), "the agent to hear there is no answer");
+  });
+
   it("opens git full screen and keeps a commit message across leaving it", async () => {
     const openGit = () => browser.tap('.chat-header button[aria-label^="git"]');
     const message = () => browser.eval<string | null>(`document.querySelector(".git-message")?.value ?? null`);

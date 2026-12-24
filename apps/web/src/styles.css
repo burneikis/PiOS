@@ -2495,6 +2495,12 @@ button.scroll-bottom {
   color: var(--muted);
 }
 
+.question-card > header > .decline {
+  margin-top: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
 /* Brings the card back after scrolling up to read. */
 button.questions-chip {
   align-self: center;

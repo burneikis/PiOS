@@ -123,13 +123,13 @@ function askQuestion(id: string): Promise<Record<string, unknown>> {
   });
 }
 
-/** Several questions at once, as pios's ask_user sends them. */
-function askQuestions(id: string): Promise<Record<string, unknown>> {
+/** Several questions at once, as pios's ask_user sends them, or the first `count`. */
+function askQuestions(id: string, count = 3): Promise<Record<string, unknown>> {
   const questions = [
     { question: "Which store should the cache use?", options: ["Redis", "SQLite", "Postgres"] },
     { question: "Which platforms should the build cover?", options: ["macOS", "Linux", "Windows", "iOS", "Android"], multi: true },
     { question: "Anything I should know about the API keys?" },
-  ];
+  ].slice(0, count);
   write({
     type: "extension_ui_request",
     id,
@@ -287,7 +287,7 @@ async function runTurn(text: string) {
   const answer = text.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
     : text.includes("ASK_QUESTIONS")
-      ? await askQuestions(`${sessionId}-questions`)
+      ? await askQuestions(`${sessionId}-questions`, Number(/ASK_QUESTIONS (\d)/.exec(text)?.[1] ?? 3))
       : text.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
