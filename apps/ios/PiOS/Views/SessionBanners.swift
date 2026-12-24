@@ -14,6 +14,12 @@ struct SessionBanners: View {
     var body: some View {
         VStack(spacing: 6) {
             ConnectionBanner()
+            // A question put off here: the agent is still stopped on it.
+            if let waiting = view.dialogs.first, model.laterDialogs.contains(waiting.id) {
+                StatusLine(text: "Question waiting: \(waiting.title.map(stripAnsi) ?? "Extension")", tone: .warn) {
+                    Button("Answer") { model.bringBack(dialog: waiting.id) }
+                }
+            }
             if let summary, !summary.trusted {
                 StatusLine(text: "Untrusted directory: project extensions and settings are not loaded.", tone: .warn) {
                     Button("Trust") { model.client.setSessionTrust(sessionId, true) }

@@ -9,9 +9,14 @@ struct DialogAnswer {
 
 /// An extension dialog rendered natively. The agent is blocked until it is
 /// answered here, on another device, or by the daemon's deadline.
+///
+/// Later, or a swipe down, closes it without answering, so the reader can
+/// go back to the transcript or another session and answer from the banner
+/// it leaves behind. Don't answer declines it, and the agent carries on.
 struct DialogSheet: View {
     let request: ExtensionUiRequest
     let answer: (DialogAnswer) -> Void
+    let later: () -> Void
     @State private var text = ""
 
     var body: some View {
@@ -60,17 +65,19 @@ struct DialogSheet: View {
                 default:
                     EmptyView()
                 }
+                Section {
+                    Button("Don't answer", role: .destructive) { answer(DialogAnswer(cancelled: true)) }
+                }
             }
             .themedList()
             .navigationTitle(long ? "" : title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { answer(DialogAnswer(cancelled: true)) }
+                    Button("Later") { later() }
                 }
             }
         }
-        .interactiveDismissDisabled()
         .presentationDetents(request.method == .editor ? [.large] : [.medium, .large])
         .onAppear { text = request.prefill ?? "" }
     }

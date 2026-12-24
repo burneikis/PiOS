@@ -176,6 +176,8 @@ struct ChatView: View {
                     sessionId, requestId: request.id, value: answer.value, confirmed: answer.confirmed,
                     cancelled: answer.cancelled
                 )
+            } later: {
+                model.putOff(dialog: request.id)
             }
         }
         .sheet(isPresented: $allModels) {
@@ -261,14 +263,20 @@ struct ChatView: View {
         return true
     }
 
+    /// The question to open over the chat: the oldest, unless it was put off
+    /// here, when it waits behind a banner and the ones after it wait too.
     private func dialogBinding(_ view: SessionView) -> Binding<ExtensionUiRequest?> {
-        Binding(
-            get: { view.dialogs.first },
-            // Read live, not from the snapshot: an answered dialog is already
-            // closed and must not be cancelled on the way out.
+        let first = view.dialogs.first
+        let shown = first.flatMap { model.laterDialogs.contains($0.id) ? nil : $0 }
+        return Binding(
+            get: { shown },
+            // Swiping the sheet down puts the question off rather than
+            // declining it. Read live, not from the snapshot: an answered
+            // question is already closed and needs nothing on the way out.
             set: { value in
-                if value == nil, let open = model.client.sessions.openDialogs(sessionId).first {
-                    model.client.answerDialog(sessionId, requestId: open.id, cancelled: true)
+                if value == nil, let shown,
+                   model.client.sessions.openDialogs(sessionId).contains(where: { $0.id == shown.id }) {
+                    model.putOff(dialog: shown.id)
                 }
             }
         )

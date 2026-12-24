@@ -8,10 +8,12 @@ import type { SessionView, SupervisorState } from "@pios/client-core";
  * a compaction that is rewriting history all change what the agent will do
  * next, so they are surfaced even when they are noisy.
  */
-export function Banners({ state, view, session, onTrust, onStop, onDismissNotice }: {
+export function Banners({ state, view, session, waiting, onTrust, onStop, onDismissNotice }: {
   state: SupervisorState;
   view: SessionView | null;
   session: SessionSummary | null;
+  /** A question put off on this device, still waiting for an answer. */
+  waiting?: { title: string; onAnswer: () => void };
   onTrust: () => void;
   /**
    * Gives up on whatever is in progress: a provider that keeps failing, or a
@@ -33,6 +35,17 @@ export function Banners({ state, view, session, onTrust, onStop, onDismissNotice
     // A healthy socket with stale data. Saying "disconnected" here would be a
     // lie and would send the user looking at their wifi.
     banners.push({ key: "sync", tone: "warn", text: "Connected, but out of sync." });
+  }
+
+  if (waiting) {
+    // First: the agent is stopped on it, so it is the next thing to do here.
+    banners.push({
+      key: "waiting",
+      tone: "warn",
+      text: `Question waiting: ${waiting.title}`,
+      actionLabel: "Answer",
+      action: waiting.onAnswer,
+    });
   }
 
   if (session && !session.trusted) {

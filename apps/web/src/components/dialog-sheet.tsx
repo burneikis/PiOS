@@ -17,9 +17,14 @@ export interface DialogAnswer {
  * the answer verbatim. It decides nothing and remembers nothing, so this is a
  * transport surface, not a permission policy.
  */
-export function DialogSheet({ request, onAnswer }: {
+export function DialogSheet({ request, onAnswer, onLater }: {
   request: ExtensionUiRequest;
   onAnswer: (answer: DialogAnswer) => void;
+  /**
+   * Closes the question without answering it, so the transcript and the
+   * composer come back. Without it, closing declines the question.
+   */
+  onLater?: () => void;
 }) {
   const [text, setText] = useState(request.prefill ?? "");
   const cancel = () => onAnswer({ cancelled: true });
@@ -36,7 +41,12 @@ export function DialogSheet({ request, onAnswer }: {
 
   const body = (
     <>
-      <PickerHeader title={title} onCancel={cancel} wrap />
+      <PickerHeader
+        title={title}
+        onCancel={onLater ?? cancel}
+        cancelLabel={onLater ? "answer later" : "cancel"}
+        wrap
+      />
 
       {answerable ? null : (
         <>
@@ -92,11 +102,20 @@ export function DialogSheet({ request, onAnswer }: {
         </div>
       ) : null}
 
-      {request.method === "input" || request.method === "editor" ? (
+      {answerable && (typed || onLater) ? (
         <div className="row">
-          <button type="submit" className="primary">
-            Send
-          </button>
+          {/* With Later in the header, declining needs its own button: the
+              agent gets "no answer" and carries on. */}
+          {onLater ? (
+            <button type="button" className="ghost" onClick={cancel}>
+              Don't answer
+            </button>
+          ) : null}
+          {typed ? (
+            <button type="submit" className="primary">
+              Send
+            </button>
+          ) : null}
         </div>
       ) : null}
     </>

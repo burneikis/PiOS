@@ -47,6 +47,11 @@ final class AppModel {
     var showSettings = false
     /// Where the directory picker starts; non-nil shows it.
     var pickerStart: String?
+    /// Questions put off on this device. Putting one off answers nothing:
+    /// the agent stays stopped on it and the session stays under Needs you.
+    /// It only keeps the sheet closed here until the reader brings it back.
+    /// In memory, so a relaunch shows it again.
+    private(set) var laterDialogs: Set<String> = []
     /// Last `updatedAt` seen per session, for the unread mark.
     private(set) var seen: [String: Double] = [:]
     var toast: String?
@@ -199,6 +204,12 @@ final class AppModel {
         if let sessionId, let summary = summary(sessionId) { markSeen(summary) }
         reportActivity()
     }
+
+    // MARK: Questions
+
+    func putOff(dialog id: String) { laterDialogs.insert(id) }
+
+    func bringBack(dialog id: String) { laterDialogs.remove(id) }
 
     // MARK: Unread
 

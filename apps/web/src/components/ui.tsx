@@ -73,16 +73,17 @@ export function ListRowButton({ className, onClick, onLongPress, onMouseDown, ic
  * confirm on the right. Identical geometry across pickers so the dismiss
  * control never moves between steps.
  */
-export function PickerHeader({ title, onCancel, action, wrap = false }: {
+export function PickerHeader({ title, onCancel, cancelLabel = "cancel", action, wrap = false }: {
   title: string;
   onCancel: () => void;
+  cancelLabel?: string;
   action?: ReactNode;
   /** A question is the whole point of its sheet, so it wraps instead of truncating. */
   wrap?: boolean;
 }) {
   return (
     <header className="picker-head">
-      <button type="button" className="ghost icon" aria-label="cancel" onClick={onCancel}>
+      <button type="button" className="ghost icon" aria-label={cancelLabel} title={cancelLabel === "cancel" ? undefined : cancelLabel} onClick={onCancel}>
         <CloseIcon />
       </button>
       <h2 className={wrap ? "wrap" : "line"}>{title}</h2>
