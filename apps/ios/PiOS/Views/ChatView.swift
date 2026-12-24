@@ -312,6 +312,9 @@ struct ChatView: View {
         }
         #endif
         ToolbarItem(placement: .barTrailing) {
+            JobsChip(sessionId: sessionId)
+        }
+        ToolbarItem(placement: .barTrailing) {
             GitChip(git: model.git(sessionId)) { model.path.append(.git) }
         }
         ToolbarItem(placement: .barTrailing) {

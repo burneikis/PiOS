@@ -96,7 +96,12 @@ struct MessageView: View {
     var body: some View {
         switch message.role {
         case .user:
-            UserBubble(text: message.text, images: message.images)
+            // The daemon's word that a background job ended, not something typed.
+            if let job = JobResult(text: message.text) {
+                JobResultCard(result: job)
+            } else {
+                UserBubble(text: message.text, images: message.images)
+            }
         case .assistant:
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(Array(message.content.enumerated()), id: \.offset) { _, part in
@@ -141,10 +146,12 @@ struct AssistantPart: View {
         case let .image(image):
             ImageContentView(image: image)
         case let .toolCall(call):
-            ToolCardView(
-                tool: tools[call.id] ?? ToolExecution(toolCallId: call.id, toolName: call.name, args: call.arguments),
-                cwd: cwd, blocked: blocked
-            )
+            let tool = tools[call.id] ?? ToolExecution(toolCallId: call.id, toolName: call.name, args: call.arguments)
+            if tool.toolName == "bash_background" {
+                BackgroundToolCard(tool: tool, cwd: cwd)
+            } else {
+                ToolCardView(tool: tool, cwd: cwd, blocked: blocked)
+            }
         }
     }
 }
