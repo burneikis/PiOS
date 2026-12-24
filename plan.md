@@ -491,6 +491,27 @@ notification model.
   Only worth it if third-party extensions want UI we refuse to ship ourselves.
   Phase 6 item 3 already covers the half that pi emits natively.
 
+## Phase 12 onward - Growing pios
+
+The picode branch, frozen at tag `picode-reference`, tried a native desktop
+stack with a keymap and a docked panel. It is reference only: port pieces
+from it per milestone, never merge it. Each milestone ships on its own, the
+phone gains no chrome unless it earns it, and the desktop starts as the list
+and the chat.
+
+0. Freeze picode - DONE. Tag `picode-reference`, this section, `todo.md`.
+1. Desktop app: Electron window on the daemon's own origin, list and chat
+   only, native notifications (`apps/desktop`).
+2. `ask_user` and a Needs you group: the harness in every session pios
+   starts, a mark on the row, the question in the push.
+3. Batched `ask_user`: one card, one question at a time, Other, back, review.
+4. Subagents: the `agent` tool, children folded under their parent.
+5. Artifacts: the panel tool as a chat card that opens a viewer.
+6. Desktop shortcuts and polish: about ten accelerators, no modes.
+7. Side panel: artifacts, on wide desktop windows only.
+8. Side panel: files, git, terminal, one kind per release.
+9. Later, by use: see `todo.md`.
+
 ## Unplanned
 - macOS / Windows daemon (path-handling pass + launchd unit).
 
