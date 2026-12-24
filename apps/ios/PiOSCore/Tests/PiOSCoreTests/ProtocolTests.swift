@@ -144,7 +144,7 @@ final class NeedsYouTests: XCTestCase {
 
 final class SessionModeTests: XCTestCase {
     func testAModeRidesOnTheCreateAndIsLeftOutWhenNone() {
-        XCTAssertEqual(SessionCreate(cwd: "/x", mode: .fresh).json["mode"], "fresh")
+        XCTAssertEqual(SessionCreate(cwd: "/x", mode: .bare).json["mode"], "bare")
         XCTAssertNil(SessionCreate(cwd: "/x").json["mode"])
     }
 

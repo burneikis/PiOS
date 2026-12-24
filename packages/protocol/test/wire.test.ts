@@ -263,9 +263,9 @@ test("a new session's mode rides on its first prompt, and only the known ones", 
       text: "hi",
       create: { cwd: "/tmp/x", trustProject: false, ...(mode ? { mode } : {}) },
     });
-  const fresh = prompt("fresh");
-  assert.ok(fresh.success);
-  assert.equal(fresh.success && fresh.data.type === "prompt" && fresh.data.create?.mode, "fresh");
+  const bare = prompt("bare");
+  assert.ok(bare.success);
+  assert.equal(bare.success && bare.data.type === "prompt" && bare.data.create?.mode, "bare");
   // An older client sends none, which the daemon reads as full.
   const older = prompt();
   assert.ok(older.success);

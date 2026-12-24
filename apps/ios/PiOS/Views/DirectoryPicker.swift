@@ -15,8 +15,8 @@ struct DirectoryPicker: View {
     @State private var trust = false
     /// pios's own tools (ask_user), on unless asked otherwise.
     @State private var tools = true
-    /// The bare model, which has none of those tools either.
-    @State private var fresh = false
+    /// The model alone, which has none of those tools either.
+    @State private var bare = false
     @AppStorage("pios.directorySort") private var directorySort = "recent"
 
     var body: some View {
@@ -34,13 +34,13 @@ struct DirectoryPicker: View {
                         .foregroundStyle(Theme.muted)
                 }
                 Section {
-                    Toggle("Agent tools", isOn: Binding(get: { tools && !fresh }, set: { tools = $0 }))
-                        .disabled(fresh)
+                    Toggle("Agent tools", isOn: Binding(get: { tools && !bare }, set: { tools = $0 }))
+                        .disabled(bare)
                         .listRowBackground(Theme.panel)
-                    Toggle("Fresh", isOn: $fresh)
+                    Toggle("Bare", isOn: $bare)
                         .listRowBackground(Theme.panel)
                 } footer: {
-                    Text(fresh
+                    Text(bare
                         ? "Just the model: no AGENTS.md, extensions, skills or tools."
                         : "Agent tools let the agent ask you questions.")
                         .foregroundStyle(Theme.muted)
@@ -78,7 +78,7 @@ struct DirectoryPicker: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Start here") {
                     guard let listing else { return }
-                    model.newDraft(cwd: listing.path, trustProject: trust, mode: fresh ? .fresh : tools ? .full : .plain)
+                    model.newDraft(cwd: listing.path, trustProject: trust, mode: bare ? .bare : tools ? .full : .plain)
                     dismiss()
                 }
                 .disabled(listing == nil)

@@ -506,7 +506,7 @@ and the chat.
    every session pios starts, questions wait a day, a Needs you group on web
    and iOS, the question in the push, an Other answer beside the options.
    Then per session, on the new session screen: Agent tools (on by default)
-   and Fresh (just the model), kept by the daemon in `session-modes.json` so a
+   and Bare (just the model), kept by the daemon in `session-modes.json` so a
    woken session starts the same.
 3. Batched `ask_user`: one card, one question at a time, back, review.
 4. Subagents: the `agent` tool, children folded under their parent.

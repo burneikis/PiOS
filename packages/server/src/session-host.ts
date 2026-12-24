@@ -17,7 +17,7 @@ import type { ServerConfig } from "./config.ts";
 export function createSessionHost(config: ServerConfig): SessionHost {
   const sessionDir = config.sessionDir;
   const branchSessionFile = branchWithPi(sessionDir);
-  // The harness and the Fresh flags are per session, from its mode. Only pi
+  // The harness and the Bare flags are per session, from its mode. Only pi
   // as a child takes them: in-process sessions have no dialogs to ask through.
   return config.sessionHostMode === "in-process"
     ? inProcessHost(createDefaultAgentSessionFactory({ sessionDir }), branchSessionFile)

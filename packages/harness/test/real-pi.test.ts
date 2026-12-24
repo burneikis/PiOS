@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OTHER_OPTION } from "../index.ts";
 import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
-import { FRESH_FLAGS } from "../../server/src/session-modes.ts";
+import { BARE_FLAGS } from "../../server/src/session-modes.ts";
 
 const PI = fileURLToPath(new URL("../../../node_modules/.bin/pi", import.meta.url));
 const HARNESS = fileURLToPath(new URL("../index.ts", import.meta.url));
@@ -151,11 +151,11 @@ test("without it, the model is never offered ask_user", { skip: !hasPi }, async 
   }
 });
 
-test("Fresh: pi takes the flags, offers no tools and leaves AGENTS.md out", { skip: !hasPi }, async () => {
+test("Bare: pi takes the flags, offers no tools and leaves AGENTS.md out", { skip: !hasPi }, async () => {
   const project = join(dir, "project");
-  // Context a Fresh session must not see.
+  // Context a Bare session must not see.
   writeFileSync(join(project, "AGENTS.md"), "Always answer in French.");
-  const session = await start(FRESH_FLAGS);
+  const session = await start(BARE_FLAGS);
   try {
     const settled = waitFor(session, (e) => e.event.type === "agent_event" && e.event.event.type === "agent_settled");
     await session.prompt("what is 2 + 2?");
@@ -166,7 +166,7 @@ test("Fresh: pi takes the flags, offers no tools and leaves AGENTS.md out", { sk
     await session.dispose();
   }
 
-  // The same project without Fresh does read it, so the check above means something.
+  // The same project without Bare does read it, so the check above means something.
   const plain = await start([]);
   try {
     const settled = waitFor(plain, (e) => e.event.type === "agent_event" && e.event.event.type === "agent_settled");

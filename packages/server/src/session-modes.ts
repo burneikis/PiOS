@@ -8,7 +8,7 @@ import { writePrivateJson } from "./private-file.ts";
  * templates, MCP servers or tools. For asking a plain question. The session
  * is still saved, so it shows in the list and can be read and continued.
  */
-export const FRESH_FLAGS = [
+export const BARE_FLAGS = [
   "--no-extensions",
   "--no-context-files",
   "--no-skills",
@@ -19,7 +19,7 @@ export const FRESH_FLAGS = [
 
 /** What a session's pi is started with, on top of the user's own setup. */
 export function modeArgs(mode: SessionMode, harnessPath: string | null): string[] {
-  if (mode === "fresh") return [...FRESH_FLAGS];
+  if (mode === "bare") return [...BARE_FLAGS];
   if (mode === "plain" || !harnessPath) return [];
   return ["-e", harnessPath];
 }
@@ -30,7 +30,7 @@ const VERSION = 1;
  * The mode each session was started in, by id.
  *
  * pi does not record how it was launched, and a session is restarted every
- * time it is woken, so the daemon has to remember: a Fresh session that came
+ * time it is woken, so the daemon has to remember: a Bare session that came
  * back with AGENTS.md and its tools would no longer be what was asked for.
  * Only the exceptions are stored; a session the TUI started, or one from
  * before modes existed, is `full`.
@@ -62,7 +62,7 @@ function read(path: string): Record<string, SessionMode> {
     if (data.v !== VERSION || !data.modes || typeof data.modes !== "object") return {};
     const out: Record<string, SessionMode> = {};
     for (const [id, mode] of Object.entries(data.modes as Record<string, unknown>)) {
-      if (mode === "plain" || mode === "fresh") out[id] = mode;
+      if (mode === "plain" || mode === "bare") out[id] = mode;
     }
     return out;
   } catch {

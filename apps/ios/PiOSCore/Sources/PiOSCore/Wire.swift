@@ -181,10 +181,10 @@ public struct BashResult: Hashable, Sendable {
 }
 
 /// What a session starts with, fixed for its life. `full` is pi as set up
-/// plus pios's agent tools, `plain` leaves those tools out, `fresh` is the
-/// bare model: no extensions, context files, skills or tools.
+/// plus pios's agent tools, `plain` leaves those tools out, `bare` is the
+/// model alone: no extensions, context files, skills or tools.
 public enum SessionMode: String, Hashable, Codable, Sendable {
-    case full, plain, fresh
+    case full, plain, bare
 }
 
 /// Brings a session into being under an id the client already composed against.

@@ -44,10 +44,10 @@ const Envelope = <T extends z.ZodRawShape>(shape: T) => ClientBase.extend(shape)
  */
 /**
  * What a session starts with, fixed for its life. `full` is pi as the user
- * set it up plus pios's agent tools; `plain` leaves those tools out; `fresh`
- * is the bare model: no extensions, context files, skills or tools.
+ * set it up plus pios's agent tools; `plain` leaves those tools out; `bare`
+ * is the model alone: no extensions, context files, skills or tools.
  */
-export const SessionModeSchema = z.enum(["full", "plain", "fresh"]);
+export const SessionModeSchema = z.enum(["full", "plain", "bare"]);
 export type SessionMode = z.infer<typeof SessionModeSchema>;
 
 const SessionCreateSchema = z.object({
