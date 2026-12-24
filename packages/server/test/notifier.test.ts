@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BufferedEvent, HostEvent, PiSession, SessionInfo } from "@pios/pi-host";
 import type { AgentEvent } from "@pios/protocol";
+import { encodeQuestions } from "@pios/protocol";
 import { SettleNotifier, type Notification } from "../src/notifier.ts";
 
 /** Just enough session for the notifier: an id, an info block, and events. */
@@ -251,6 +252,19 @@ test("a question the agent stops on is pushed at once, with the question", () =>
   assert.equal(sent[0]!.message.title, "demo");
   assert.equal(sent[0]!.message.body, "Asks: Which database should the cache use?");
   assert.equal(sent[0]!.message.tag, `session:${info.id}`);
+
+  // Several questions at once name the first and count the rest.
+  send({
+    type: "extension_ui_request",
+    request: {
+      type: "extension_ui_request",
+      id: "q2",
+      method: "input",
+      title: "1. Which store?\n2. Which platforms?\n3. Anything else?",
+      placeholder: encodeQuestions([{ question: "Which store?" }, { question: "Which platforms?" }, { question: "Anything else?" }]),
+    },
+  });
+  assert.equal(sent[1]!.message.body, "Asks: Which store? (and 2 more)");
 });
 
 test("a question is not pushed to the device already watching the session", () => {

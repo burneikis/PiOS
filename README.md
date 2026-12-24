@@ -31,12 +31,14 @@ catches up when it comes back.
 - **Composer:** slash commands (`/model`, `/thinking`, `/compact`, `/name`,
   `/export`, `/reload`, ...), `@path` file mentions with fuzzy search, and
   images from the camera, the photo library or the clipboard.
-- **Questions:** sessions started from the app can call `ask_user`, which
-  stops and asks you with a choice, which always takes an answer of your
-  own too, or a text box. A session waiting on you
-  moves to a Needs you group at the top of the list, and the push says the
-  question. Later (or a swipe down on iOS) puts a question off: the agent
-  keeps waiting, and a banner in the chat brings it back. Untick Agent tools when starting a session to leave it out.
+- **Questions:** sessions started from the app can call `ask_user` with up
+  to five questions at once. They show as a card in the chat: swipe through
+  them one at a time, pick one or several options, type an answer of your
+  own in the card, and check them all before sending. The composer stays
+  free for steering. A session waiting on you moves to a Needs you group at
+  the top of the list, and the push names the first question. When the card
+  has scrolled away, a chip above the composer brings it back. Untick Agent
+  tools when starting a session to leave it out.
 - **Bare sessions:** just the model, with no AGENTS.md, extensions, skills
   or tools, for a quick question. Chosen on the new session screen.
 - **Extension UI:** pi extension dialogs (`select`, `confirm`, `input`,

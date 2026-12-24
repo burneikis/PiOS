@@ -508,7 +508,14 @@ and the chat.
    Then per session, on the new session screen: Agent tools (on by default)
    and Bare (just the model), kept by the daemon in `session-modes.json` so a
    woken session starts the same.
-3. Batched `ask_user`: one card, one question at a time, back, review.
+3. Batched `ask_user` - DONE. Up to five questions in one call, sent as one
+   `input` dialog with the questions in its placeholder after a marker
+   (`pios-questions:`) and the answers back after another (`pios-answers:`),
+   so any other client still gets a text box titled with the questions. Web,
+   desktop and iOS show a card in the chat at one height: one question at a
+   time, swipe or dots or Next, list rows with a check, an Other field in the
+   card, a check before sending, and a chip to come back to it. iOS uses a
+   paged `TabView` with a scroll view per question.
 4. Subagents: the `agent` tool, children folded under their parent.
 5. Artifacts: the panel tool as a chat card that opens a viewer.
 6. Desktop shortcuts and polish: about ten accelerators, no modes.
