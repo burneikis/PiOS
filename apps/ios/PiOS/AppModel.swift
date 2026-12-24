@@ -10,7 +10,7 @@ struct Draft: Codable, Hashable {
     var sessionId: String
     var cwd: String
     var trustProject: Bool
-    /// Nil on drafts saved before modes, which start `full`.
+    /// Nil on drafts saved before modes, which start in the machine's default.
     var mode: SessionMode?
 }
 
@@ -199,7 +199,7 @@ final class AppModel {
         return client.view(sessionId)
     }
 
-    func newDraft(cwd: String, trustProject: Bool, mode: SessionMode = .full) {
+    func newDraft(cwd: String, trustProject: Bool, mode: SessionMode? = nil) {
         let id = client.newSessionId()
         drafts[id] = Draft(sessionId: id, cwd: cwd, trustProject: trustProject, mode: mode)
         saveDrafts()
@@ -354,6 +354,8 @@ final class AppModel {
             toast = "Could not save \(name): \(error.localizedDescription)"
         }
     }
+
+    func share(file url: URL) { sharedFile = SharedFile(url: url) }
 
     /// pi wrote an export on the machine; one inside the project is fetched
     /// to this device, since this device asked for it.

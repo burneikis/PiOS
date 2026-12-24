@@ -21,6 +21,7 @@ let clientPlatform = "macos"
 let storageName = "dev.pios.mac"
 let saveImageLabel = "Save Image..."
 let shareFileLabel = "Save a Copy..."
+let saveFileLabel = "Save a Copy..."
 
 @MainActor
 var deviceName: String { Host.current().localizedName ?? "Mac" }
@@ -54,6 +55,13 @@ enum Clipboard {
         pasteboard.readObjects(forClasses: [NSURL.self], options: [
             .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
         ]) as? [URL] ?? []
+    }
+
+    /// Everything copied, when all of it is files. A folder is not one, and
+    /// falls back to its path as text.
+    static func files(on pasteboard: NSPasteboard) -> [URL] {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.allSatisfy { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true } ? urls : []
     }
 
     private static func hasFiles(on pasteboard: NSPasteboard) -> Bool {

@@ -115,6 +115,15 @@ export interface UsageWindow {
   resetsAt: string | null;
 }
 
+/**
+ * The machine's own preferences, read and written at `/settings`, shared by
+ * every device paired with it.
+ */
+export interface DaemonSettings {
+  /** The mode a new session starts in unless the device picks another. */
+  defaultMode: "full" | "plain" | "bare";
+}
+
 export interface UsageReport {
   windows: UsageWindow[];
   /** Extra-usage credits, in minor units of `currency`, when enabled. */

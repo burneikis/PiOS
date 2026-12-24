@@ -183,8 +183,32 @@ public struct BashResult: Hashable, Sendable {
 /// What a session starts with, fixed for its life. `full` is pi as set up
 /// plus pios's agent tools, `plain` leaves those tools out, `bare` is the
 /// model alone: no extensions, context files, skills or tools.
-public enum SessionMode: String, Hashable, Codable, Sendable {
+public enum SessionMode: String, Hashable, Codable, Sendable, CaseIterable, Identifiable {
     case full, plain, bare
+
+    /// Lightest first, the order the mode row shows them in.
+    public static let row: [SessionMode] = [.bare, .plain, .full]
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .bare: return "Bare"
+        case .plain: return "Normal"
+        case .full: return "Full"
+        }
+    }
+
+    public var blurb: String {
+        switch self {
+        case .bare: return "Just the model. No AGENTS.md, extensions, skills or tools."
+        case .plain: return "Your pi setup as usual: AGENTS.md, extensions, skills and tools."
+        case .full: return "Your pi setup plus pios tools, so the agent can ask you questions."
+        }
+    }
+
+    /// What a machine that never answered starts in, as the daemon does.
+    public static let fallback: SessionMode = .plain
 }
 
 /// Brings a session into being under an id the client already composed against.
@@ -194,7 +218,7 @@ public struct SessionCreate: Hashable, Codable, Sendable {
     /// Explicit: pi's headless trust default is not something to inherit.
     public var trustProject: Bool
     public var model: String?
-    /// Nil means `full`, as from a client that predates modes.
+    /// Nil means the machine's default mode, set in Settings.
     public var mode: SessionMode?
 
     public init(cwd: String, name: String? = nil, trustProject: Bool = false, model: String? = nil, mode: SessionMode? = nil) {

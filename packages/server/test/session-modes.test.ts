@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionMode } from "@pios/protocol";
 import { BARE_FLAGS, modeArgs, SessionModes } from "../src/session-modes.ts";
+import { DaemonSettingsStore } from "../src/daemon-settings.ts";
 import { startHarness, hello, nextSessionId, type Harness } from "./helpers.ts";
 
 const HARNESS = "/opt/pios/packages/harness/index.ts";
@@ -88,7 +89,7 @@ function project(name: string): string {
 }
 
 test("a new session takes the mode its first prompt asks for", async () => {
-  const full = await argvOf(nextSessionId(), undefined, project("mode-full"));
+  const full = await argvOf(nextSessionId(), "full", project("mode-full"));
   assert.match(full, new RegExp(`-e ${HARNESS}`));
 
   const plain = await argvOf(nextSessionId(), "plain", project("mode-plain"));
@@ -99,6 +100,60 @@ test("a new session takes the mode its first prompt asks for", async () => {
   assert.match(bare, /--no-extensions/);
   assert.match(bare, /--no-context-files/);
   assert.doesNotMatch(bare, /-e \//);
+});
+
+async function settings(method = "GET", body?: unknown): Promise<Response> {
+  return await fetch(`${harness.baseUrl}/settings`, {
+    method,
+    headers: { authorization: `Bearer ${harness.deviceToken}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+test("the machine's default mode is Normal, and every device reads the same one", async () => {
+  const first = await settings();
+  assert.deepEqual(await first.json(), { settings: { defaultMode: "plain" } });
+
+  const set = await settings("PUT", { defaultMode: "bare" });
+  assert.deepEqual(await set.json(), { settings: { defaultMode: "bare" } });
+  assert.deepEqual(await (await settings()).json(), { settings: { defaultMode: "bare" } });
+
+  assert.equal((await settings("PUT", { defaultMode: "sideways" })).status, 400);
+  assert.equal((await settings("PUT", "bare")).status, 400);
+  assert.equal(
+    (await fetch(`${harness.baseUrl}/settings`)).status,
+    401,
+    "settings need a paired device",
+  );
+  await settings("PUT", { defaultMode: "plain" });
+});
+
+test("a new session that names no mode starts in the machine's default", async () => {
+  const normal = await argvOf(nextSessionId(), undefined, project("mode-default-plain"));
+  assert.doesNotMatch(normal, /-e \//);
+  assert.doesNotMatch(normal, /--no-context-files/);
+
+  await settings("PUT", { defaultMode: "full" });
+  try {
+    const full = await argvOf(nextSessionId(), undefined, project("mode-default-full"));
+    assert.match(full, new RegExp(`-e ${HARNESS}`));
+  } finally {
+    await settings("PUT", { defaultMode: "plain" });
+  }
+});
+
+test("the default survives a restart of the daemon", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pios-settings-"));
+  try {
+    const path = join(dir, "settings.json");
+    assert.equal(new DaemonSettingsStore(path).get().defaultMode, "plain");
+    new DaemonSettingsStore(path).update({ defaultMode: "full" });
+    assert.equal(new DaemonSettingsStore(path).get().defaultMode, "full");
+    writeFileSync(path, "{not json");
+    assert.equal(new DaemonSettingsStore(path).get().defaultMode, "plain");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a session woken later starts in the mode it was created in", async () => {

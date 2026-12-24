@@ -37,15 +37,20 @@ catches up when it comes back.
   own in the card, and check them all before sending. The composer stays
   free for steering. A session waiting on you moves to a Needs you group at
   the top of the list, and the push names the first question. When the card
-  has scrolled away, a chip above the composer brings it back. Untick Agent
-  tools when starting a session to leave it out.
-- **Bare sessions:** just the model, with no AGENTS.md, extensions, skills
-  or tools, for a quick question. Chosen on the new session screen.
+  has scrolled away, a chip above the composer brings it back. Only Full
+  sessions have it.
+- **Session modes:** Bare, Normal or Full, picked in one row on the new
+  session screen. Bare is just the model, with no AGENTS.md, extensions,
+  skills or tools, for a quick question; Normal is your pi setup as usual;
+  Full adds pios's own tools such as `ask_user`. New sessions start in
+  Normal, or in the mode set under Settings > New sessions, which the
+  machine keeps for every paired device.
 - **Extension UI:** pi extension dialogs (`select`, `confirm`, `input`,
   `editor`) show up as native sheets.
-- **Git:** changes, staging, commit and amend, history, branches, stashes,
-  fetch, pull and push, and full-width diffs.
-- **Files:** browse and search the project, and view or edit files.
+- **Git:** changes grouped by folder, staging, commit and amend, history,
+  branches, stashes, fetch, pull and push, and full-width diffs.
+- **Files:** browse and search the project, view or edit files, upload into a
+  folder, and save a file to the device. Any file can be attached in the chat.
 - **One-shot shell:** run a single command in the session directory and see
   the output stream in.
 - **Terminal:** an interactive shell on a PTY in the session directory, with

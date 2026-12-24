@@ -46,6 +46,8 @@ struct SettingsView: View {
             }
             .listRowBackground(Theme.panel)
 
+            StartInSection()
+
             Section("Transcript") {
                 Toggle("Show thinking", isOn: $showThinking)
                 Toggle("Expand finished tool calls", isOn: $expandTools)
@@ -130,6 +132,57 @@ struct SettingsView: View {
             }
         } message: {
             Text("The token is removed from this \(deviceNoun). Run `pios-server revoke` on the machine to cut it off there too.")
+        }
+    }
+}
+
+/// The mode new sessions start in, kept on the machine so every device paired
+/// with it starts the same way. Saved as soon as it is picked.
+struct StartInSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var mode: SessionMode? = nil
+    @State private var error: String? = nil
+
+    var body: some View {
+        Section {
+            if let mode {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Start in")
+                    ModeRow(selection: Binding(get: { mode }, set: { save($0) }))
+                }
+                .padding(.vertical, 4)
+            } else {
+                Text(error ?? "Loading...").foregroundStyle(Theme.muted)
+            }
+        } header: {
+            Text("New sessions")
+        } footer: {
+            if let mode {
+                Text("\(mode.blurb) Each new session can still pick another mode before it starts.\(error.map { " \($0)" } ?? "")")
+            }
+        }
+        .listRowBackground(Theme.panel)
+        .task {
+            guard let api = model.api else { return }
+            do {
+                mode = try await api.daemonSettings().defaultMode
+            } catch {
+                self.error = "Could not reach the machine."
+            }
+        }
+    }
+
+    private func save(_ next: SessionMode) {
+        guard let api = model.api, let before = mode else { return }
+        mode = next
+        error = nil
+        Task {
+            do {
+                mode = try await api.saveDaemonSettings(defaultMode: next).defaultMode
+            } catch {
+                mode = before
+                self.error = "Could not save. The machine kept the old mode."
+            }
         }
     }
 }
