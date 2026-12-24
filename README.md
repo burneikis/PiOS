@@ -41,8 +41,8 @@ catches up when it comes back.
   or tools, for a quick question. Chosen on the new session screen.
 - **Extension UI:** pi extension dialogs (`select`, `confirm`, `input`,
   `editor`) show up as native sheets.
-- **Git:** changes, staging, commit and amend, history, branches, stashes,
-  fetch, pull and push, and full-width diffs.
+- **Git:** changes grouped by folder, staging, commit and amend, history,
+  branches, stashes, fetch, pull and push, and full-width diffs.
 - **Files:** browse and search the project, and view or edit files.
 - **One-shot shell:** run a single command in the session directory and see
   the output stream in.

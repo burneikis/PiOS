@@ -25,7 +25,12 @@ export default scenario("git-dirty", {
         stashes: ["spike: alternate parser"],
         staged: { "src/index.ts": "export function main(): number {\n  return 2;\n}\n" },
         modified: { "docs/guide.md": "# guide\n\nnew line\nanother new line\n" },
-        untracked: { "notes.md": "scratch\n", "tmp/out.log": "noise\n" },
+        untracked: {
+          "notes.md": "scratch\n",
+          "tmp/out.log": "noise\n",
+          "src/parser/lexer.ts": "export const lex = () => [];\n",
+          "src/parser/tokens.ts": "export type Token = string;\n",
+        },
         deleted: ["legacy.txt"],
       },
       entries: [

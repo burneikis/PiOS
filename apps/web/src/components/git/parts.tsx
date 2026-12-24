@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { GitFile } from "@pios/protocol";
 import { fileMark, patchLines } from "../../git.ts";
+import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 
 /** Pieces shared by the git view's tabs. Nothing here fetches on its own. */
 
@@ -48,21 +49,69 @@ export function Empty({ children }: { children: ReactNode }) {
  * The controls are siblings of the row, not children: a button inside a
  * button is not a thing the DOM has.
  */
-export function FileRow({ file, onSelect, controls }: {
+export function FileRow({ file, label, depth = 0, onSelect, controls }: {
   file: GitFile;
+  /** What the row reads; the whole path when left out. */
+  label?: string;
+  /** How many folders deep it sits in a tree, for the indent. */
+  depth?: number;
   onSelect: () => void;
   controls: ReactNode;
 }) {
   const { mark, tone } = fileMark(file);
   return (
     <div className="git-row">
-      <button type="button" className="list-row iconic" onClick={onSelect}>
+      <button
+        type="button"
+        className="list-row iconic"
+        style={depth ? { paddingLeft: indent(depth) } : undefined}
+        title={file.path}
+        onClick={onSelect}
+      >
         <span className={`row-icon git-mark ${tone}`}>{mark}</span>
         <span className="row-main line">
-          {file.from ? `${file.from} → ${file.path}` : file.path}
+          {label ?? (file.from ? `${file.from} → ${file.path}` : file.path)}
         </span>
       </button>
       {controls}
+    </div>
+  );
+}
+
+/** Left padding for a row `depth` folders deep: the row's own 12px plus a step. */
+function indent(depth: number): number {
+  return 12 + depth * 16;
+}
+
+/**
+ * A folder in the changes list: folds what is inside it.
+ *
+ * It has no controls of its own, so its files keep their stage and discard
+ * buttons in the same column as before.
+ */
+export function FolderRow({ label, depth, count, open, onToggle }: {
+  label: string;
+  depth: number;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="git-row">
+      <button
+        type="button"
+        className="list-row iconic git-folder"
+        style={depth ? { paddingLeft: indent(depth) } : undefined}
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span className="row-icon git-fold">
+          <ChevronRightIcon className={open ? "open" : undefined} />
+          <FolderIcon />
+        </span>
+        <span className="row-main line">{label}</span>
+        <span className="row-trail git-count-muted">{count}</span>
+      </button>
     </div>
   );
 }
