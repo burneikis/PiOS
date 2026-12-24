@@ -183,7 +183,7 @@ struct QuestionCardView: View {
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TapButtonStyle())
                         .accessibilityAddTraits(answer.picks.contains(option) ? .isSelected : [])
                     }
                     Divider().overlay(Theme.line)
@@ -230,22 +230,30 @@ struct QuestionCardView: View {
                             .iconButton()
                             .font(.system(size: 14))
                             .foregroundStyle(Theme.link)
+                            .buttonStyle(TapButtonStyle())
                     }
                     .padding(.vertical, 12)
                 }
                 Button { finish() } label: {
-                    Text(sendLabel).font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                    Text(sendLabel)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Theme.accent, in: Capsule())
+                        .opacity(draft.answeredCount == 0 ? 0.4 : 1)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .tint(Theme.accent)
-                .foregroundStyle(Theme.onAccent)
+                .buttonStyle(TapButtonStyle())
                 .disabled(draft.answeredCount == 0)
                 .padding(.top, 6)
-                Button("Don't answer", role: .destructive) { decline() }
-                    .iconButton()
-                    .font(.system(size: 13))
-                    .frame(minHeight: 36)
+                Button(role: .destructive) { decline() } label: {
+                    Text("Don't answer")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.error)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                }
+                .iconButton()
+                .buttonStyle(TapButtonStyle())
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 12)
@@ -289,5 +297,16 @@ struct QuestionCardView: View {
     private func finish() {
         send(QuestionCard.encode(draft.answers))
         model.forgetQuestionDraft(request.id)
+    }
+}
+
+/// For buttons in the card's own scroll view. Nested in the transcript's, a
+/// slow drag scrolls the list and still presses a standard button under the
+/// finger; a tap fails as soon as the finger moves.
+private struct TapButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .onTapGesture { configuration.trigger() }
     }
 }
