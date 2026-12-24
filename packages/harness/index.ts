@@ -13,6 +13,12 @@ import { Type } from "typebox";
 
 /** Appended to a multi-answer question; a client that knows it allows several picks. */
 export const MULTI_MARKER = " (pick any)";
+/**
+ * Last option of every choice: an answer of your own. A client that knows it
+ * shows a text box there and answers with what was typed; any other client
+ * answers with the option itself, and is asked again for the text.
+ */
+export const OTHER_OPTION = "Other (type an answer)";
 const DEFAULT_TIMEOUT_HOURS = 24;
 
 export const askUserParameters = Type.Object({
@@ -32,13 +38,15 @@ export default function piosHarness(pi: ExtensionAPI): void {
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const timeout = askTimeoutMs(process.env);
       const options = params.options?.filter((o) => o.trim()) ?? [];
-      const answer =
-        options.length > 0
-          ? await ctx.ui.select(params.multi ? `${params.question}${MULTI_MARKER}` : params.question, options, {
-              timeout,
-              signal,
-            })
-          : await ctx.ui.input(params.question, undefined, { timeout, signal });
+      const type = () => ctx.ui.input(params.question, undefined, { timeout, signal });
+      let answer: string | undefined;
+      if (options.length > 0) {
+        const title = params.multi ? `${params.question}${MULTI_MARKER}` : params.question;
+        answer = await ctx.ui.select(title, [...options, OTHER_OPTION], { timeout, signal });
+        if (answer === OTHER_OPTION) answer = await type();
+      } else {
+        answer = await type();
+      }
       const text = answer?.trim() ? answer : "no answer";
       return { content: [{ type: "text", text }], details: { answer: answer ?? null } };
     },

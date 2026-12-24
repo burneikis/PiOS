@@ -141,3 +141,21 @@ final class NeedsYouTests: XCTestCase {
         XCTAssertFalse(try session("cold", awaiting: true).needsYou)
     }
 }
+
+final class DialogChoiceTests: XCTestCase {
+    private func select(_ options: String) throws -> ExtensionUiRequest {
+        try XCTUnwrap(ExtensionUiRequest(json: JSON.parse(#"{"id":"q","method":"select","options":\#(options)}"#)))
+    }
+
+    func testAnAskUserChoiceTakesTypedTextInsteadOfListingTheMarker() throws {
+        let request = try select(#"["Redis","Other (type an answer)"]"#)
+        XCTAssertEqual(request.choices, ["Redis"])
+        XCTAssertTrue(request.takesOther)
+    }
+
+    func testAnotherExtensionsChoiceTakesOnlyItsOptions() throws {
+        let request = try select(#"["Allow","Other"]"#)
+        XCTAssertEqual(request.choices, ["Allow", "Other"])
+        XCTAssertFalse(request.takesOther)
+    }
+}

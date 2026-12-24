@@ -210,6 +210,19 @@ export type ExtensionUiRequest = z.infer<typeof ExtensionUiRequestSchema>;
 /** Only these four block the agent and require a response. */
 const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
 
+/** The option pios's `ask_user` ends a choice with, asking for typed text. */
+export const OTHER_OPTION = "Other (type an answer)";
+
+/**
+ * A `select`'s options, and whether it also takes an answer of your own.
+ * Only a request that carries the marker does: another extension compares the
+ * answer against exactly what it sent.
+ */
+export function dialogChoices(request: ExtensionUiRequest): { options: string[]; other: boolean } {
+  const options = request.options ?? [];
+  return { options: options.filter((o) => o !== OTHER_OPTION), other: options.includes(OTHER_OPTION) };
+}
+
 export function isDialogRequest(request: ExtensionUiRequest): boolean {
   return DIALOG_METHODS.has(request.method);
 }

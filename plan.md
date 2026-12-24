@@ -504,8 +504,8 @@ and the chat.
    only, native notifications (`apps/desktop`).
 2. `ask_user` and a Needs you group - DONE. `packages/harness` loaded into
    every session pios starts, questions wait a day, a Needs you group on web
-   and iOS, the question in the push.
-3. Batched `ask_user`: one card, one question at a time, Other, back, review.
+   and iOS, the question in the push, an Other answer beside the options.
+3. Batched `ask_user`: one card, one question at a time, back, review.
 4. Subagents: the `agent` tool, children folded under their parent.
 5. Artifacts: the panel tool as a chat card that opens a viewer.
 6. Desktop shortcuts and polish: about ten accelerators, no modes.

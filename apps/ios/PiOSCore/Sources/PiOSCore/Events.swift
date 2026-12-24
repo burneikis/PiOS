@@ -151,6 +151,15 @@ public struct ExtensionUiRequest: Hashable, Sendable, Identifiable {
         case setEditorText = "set_editor_text"
     }
 
+    /// The option pios's `ask_user` ends a choice with, asking for typed text.
+    public static let otherOption = "Other (type an answer)"
+
+    /// What there is to pick, without the marker for an answer of your own.
+    public var choices: [String] { options.filter { $0 != Self.otherOption } }
+    /// Only a request that carries the marker takes typed text: another
+    /// extension compares the answer against exactly what it sent.
+    public var takesOther: Bool { options.contains(Self.otherOption) }
+
     public var id: String
     public var method: Method
     public var title: String?

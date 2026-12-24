@@ -115,7 +115,7 @@ function askQuestion(id: string): Promise<Record<string, unknown>> {
     id,
     method: "select",
     title: "Which database should the cache use?",
-    options: ["Redis", "SQLite"],
+    options: ["Redis", "SQLite", "Other (type an answer)"],
     timeout: 24 * 3_600_000,
   });
   return new Promise((resolve) => {

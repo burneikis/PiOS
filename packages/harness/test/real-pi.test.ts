@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { OTHER_OPTION } from "../index.ts";
 import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
 
 const PI = fileURLToPath(new URL("../../../node_modules/.bin/pi", import.meta.url));
@@ -117,7 +118,7 @@ test("with the harness, ask_user waits a day for an answer and hands it to the m
     assert.ok(event.event.type === "extension_ui_request");
     const request = event.event.request;
     assert.equal(request.title, "Which colour?");
-    assert.deepEqual(request.options, ["red", "blue"]);
+    assert.deepEqual(request.options, ["red", "blue", OTHER_OPTION]);
     assert.equal(request.timeout, 24 * 3_600_000);
     assert.equal(session.info.awaitingInput, true);
 
@@ -125,8 +126,8 @@ test("with the harness, ask_user waits a day for an answer and hands it to the m
       session,
       (e) => e.event.type === "agent_event" && e.event.event.type === "message_end" && JSON.stringify(e.event.event).includes("You chose"),
     );
-    session.answerDialog({ type: "extension_ui_response", id: request.id, value: "blue" });
-    assert.match(JSON.stringify((await reply).event), /blue/);
+    session.answerDialog({ type: "extension_ui_response", id: request.id, value: "teal, not on the list" });
+    assert.match(JSON.stringify((await reply).event), /teal, not on the list/);
   } finally {
     await session.dispose();
   }

@@ -40,8 +40,17 @@ struct DialogSheet: View {
                 switch request.method {
                 case .select:
                     Section {
-                        ForEach(request.options, id: \.self) { option in
+                        ForEach(request.choices, id: \.self) { option in
                             Button(stripAnsi(option)) { answer(DialogAnswer(value: option)) }
+                        }
+                    }
+                    if request.takesOther {
+                        let blank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        Section {
+                            TextField("Other", text: $text)
+                                .onSubmit { if !blank { answer(DialogAnswer(value: text)) } }
+                            Button("Submit") { answer(DialogAnswer(value: text)) }
+                                .disabled(blank)
                         }
                     }
                 case .confirm:

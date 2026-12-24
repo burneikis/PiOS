@@ -32,7 +32,8 @@ catches up when it comes back.
   `/export`, `/reload`, ...), `@path` file mentions with fuzzy search, and
   images from the camera, the photo library or the clipboard.
 - **Questions:** sessions started from the app can call `ask_user`, which
-  stops and asks you with a choice or a text box. A session waiting on you
+  stops and asks you with a choice, which always takes an answer of your
+  own too, or a text box. A session waiting on you
   moves to a Needs you group at the top of the list, and the push says the
   question. Later (or a swipe down on iOS) puts a question off: the agent
   keeps waiting, and a banner in the chat brings it back. `PIOS_HARNESS=off`

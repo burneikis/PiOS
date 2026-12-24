@@ -134,6 +134,9 @@ importers:
       '@pios/pi-host':
         specifier: workspace:*
         version: link:../pi-host
+      '@pios/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/pi-host:
     dependencies:

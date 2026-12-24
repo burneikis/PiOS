@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import piosHarness, { askTimeoutMs, MULTI_MARKER } from "../index.ts";
+import { OTHER_OPTION as CLIENT_OTHER_OPTION } from "@pios/protocol";
+import piosHarness, { askTimeoutMs, MULTI_MARKER, OTHER_OPTION } from "../index.ts";
 
 interface Tool {
   name: string;
@@ -8,7 +9,7 @@ interface Tool {
 }
 
 /** The harness as pi would load it, with dialogs that answer at once. */
-function load(answer: string | undefined) {
+function load(answer: string | undefined, typed = answer) {
   const tools: Tool[] = [];
   piosHarness({ registerTool: (tool: Tool) => tools.push(tool) } as never);
   const asked: { method: string; title: string; options?: string[]; timeout?: number }[] = [];
@@ -20,7 +21,7 @@ function load(answer: string | undefined) {
       },
       input: async (title: string, _placeholder: unknown, opts: { timeout?: number }) => {
         asked.push({ method: "input", title, timeout: opts.timeout });
-        return answer;
+        return typed;
       },
     },
   };
@@ -36,9 +37,27 @@ test("a question with options is a choice, and the answer goes back to the model
   const { asked, run } = load("SQLite");
   const result = await run({ question: "Which database?", options: ["Redis", "SQLite", " "] });
   assert.deepEqual(asked, [
-    { method: "select", title: "Which database?", options: ["Redis", "SQLite"], timeout: 24 * 3_600_000 },
+    { method: "select", title: "Which database?", options: ["Redis", "SQLite", OTHER_OPTION], timeout: 24 * 3_600_000 },
   ]);
   assert.equal(result.content[0]!.text, "SQLite");
+});
+
+test("an answer typed beside the options goes to the model as it is", async () => {
+  const { asked, run } = load("Postgres");
+  const result = await run({ question: "Which database?", options: ["Redis", "SQLite"] });
+  assert.equal(asked.length, 1);
+  assert.equal(result.content[0]!.text, "Postgres");
+});
+
+test("a client that only picks Other is asked for the text", async () => {
+  const { asked, run } = load(OTHER_OPTION, "Postgres");
+  const result = await run({ question: "Which database?", options: ["Redis", "SQLite"] });
+  assert.deepEqual(asked.map((a) => a.method), ["select", "input"]);
+  assert.equal(result.content[0]!.text, "Postgres");
+});
+
+test("clients look for the same marker the harness sends", () => {
+  assert.equal(CLIENT_OTHER_OPTION, OTHER_OPTION);
 });
 
 test("a question without options takes typed text", async () => {

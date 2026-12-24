@@ -1,4 +1,4 @@
-import { isDialogRequest, stripAnsi, type ExtensionUiRequest } from "@pios/protocol";
+import { dialogChoices, isDialogRequest, stripAnsi, type ExtensionUiRequest } from "@pios/protocol";
 import { useState, type FormEvent } from "react";
 import { ListRowButton, PickerHeader } from "./ui.tsx";
 
@@ -37,7 +37,9 @@ export function DialogSheet({ request, onAnswer, onLater }: {
     event.preventDefault();
     onAnswer({ value: text });
   };
-  const typed = request.method === "input" || request.method === "editor";
+  const choices = dialogChoices(request);
+  const other = request.method === "select" && choices.other;
+  const typed = other || request.method === "input" || request.method === "editor";
 
   const body = (
     <>
@@ -75,7 +77,7 @@ export function DialogSheet({ request, onAnswer, onLater }: {
 
       {request.method === "select" ? (
         <div className="scroll-y">
-          {(request.options ?? []).map((option, index) => (
+          {choices.options.map((option, index) => (
             // Displayed without styling, answered with the original string:
             // the extension compares against exactly what it sent.
             <ListRowButton key={`${index}:${option}`} onClick={() => onAnswer({ value: option })}>
@@ -85,12 +87,14 @@ export function DialogSheet({ request, onAnswer, onLater }: {
         </div>
       ) : null}
 
-      {request.method === "input" ? (
+      {request.method === "input" || other ? (
         <div className="field">
           <input
-            autoFocus
+            // Beside options the keyboard would cover what there is to pick.
+            autoFocus={!other}
+            aria-label={other ? "Other answer" : title}
             value={text}
-            placeholder={request.placeholder ?? ""}
+            placeholder={other ? "Other" : request.placeholder ?? ""}
             onChange={(event) => setText(event.target.value)}
           />
         </div>
@@ -112,7 +116,7 @@ export function DialogSheet({ request, onAnswer, onLater }: {
             </button>
           ) : null}
           {typed ? (
-            <button type="submit" className="primary">
+            <button type="submit" className="primary" disabled={other && !text.trim()}>
               Send
             </button>
           ) : null}
