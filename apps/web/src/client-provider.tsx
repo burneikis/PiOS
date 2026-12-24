@@ -8,6 +8,7 @@ import {
 } from "@pios/client-core";
 import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import type { ReactNode } from "react";
+import type { BackgroundJob } from "@pios/protocol";
 import { browserStorage } from "./storage.ts";
 
 const ClientContext = createContext<PiosClient | null>(null);
@@ -83,6 +84,17 @@ export function useLiveTerminals(): ReadonlySet<string> {
     return client.terminals.subscribeLive((running) => setIds(new Set(running.keys())));
   }, [client]);
   return ids;
+}
+
+/** Background jobs on the machine, running and recently ended. */
+export function useJobs(): readonly BackgroundJob[] {
+  const client = useClient();
+  const [jobs, setJobs] = useState<readonly BackgroundJob[]>(() => client.jobs.all());
+  useEffect(() => {
+    setJobs(client.jobs.all());
+    return client.jobs.subscribe(setJobs);
+  }, [client]);
+  return jobs;
 }
 
 function useOutbox(): OutboxEntry[] {

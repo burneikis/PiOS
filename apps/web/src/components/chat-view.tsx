@@ -21,6 +21,7 @@ import { splitDialogs, useLaterDialogs } from "../later-dialogs.ts";
 import { DialogSheet, type DialogAnswer } from "./dialog-sheet.tsx";
 import { Divider, Menu, type MenuItem } from "./ui.tsx";
 import { GitChip, GitView } from "./git-view.tsx";
+import { JobsChip } from "./job-cards.tsx";
 import { useGitStatus } from "../git.ts";
 import { FileView } from "./file-view.tsx";
 import { recallOpenFile, rememberOpenFile } from "../file-edit.ts";
@@ -402,6 +403,7 @@ export function ChatView({
           {title.path ? isolate(title.text) : title.text}
         </span>
         <StatusMark state={rowState} />
+        <JobsChip sessionId={sessionId} />
         <GitChip git={git} onOpen={() => setSubview("git")} />
         <Menu label="session menu" items={menuItems} disabled={composing} />
       </header>
