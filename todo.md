@@ -1,5 +1,13 @@
 # todo
 
+- edit steering/followups
+- macos native and/or desktop, expand the "..." menu rather than sub menu
+- rename sessions can be a click on the session name rather than a sub button
+
+- vim editing in desktop/browser desktop pios
+
+- context usage, statusbar, session cost metrics shown
+
 ## macOS app
 
 - improve scroll performance, as it's laggy
