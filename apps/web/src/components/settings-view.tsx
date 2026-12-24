@@ -6,6 +6,9 @@ import { FONT_SIZES, type Settings } from "../settings.ts";
 import type { UsageReport } from "@pios/protocol";
 import { fetchUsage, formatSpend, resetsIn } from "../usage.ts";
 import { ModalCard, PickerHeader } from "./ui.tsx";
+import { ModeRow } from "./mode-row.tsx";
+import { fetchDaemonSettings, modeBlurb, saveDaemonSettings } from "../session-modes.ts";
+import type { SessionMode } from "@pios/protocol";
 
 /**
  * Every preference in one place, plus the machine itself.
@@ -25,6 +28,11 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
   return (
     <ModalCard className="picker settings">
       <PickerHeader title="Settings" onCancel={onClose} />
+
+      <div className="settings-group">
+        <h3>New sessions</h3>
+        <StartIn machine={machine} />
+      </div>
 
       <div className="settings-group">
         <h3>Transcript</h3>
@@ -197,6 +205,55 @@ function Notifications({ machine }: { machine: Machine }) {
         checked={state === "on"}
         onChange={busy ? () => {} : toggle}
       />
+      {error ? <p className="muted">{error}</p> : null}
+    </>
+  );
+}
+
+/**
+ * The mode new sessions start in, kept on the machine so every device paired
+ * with it starts the same way. Saved as soon as it is picked.
+ */
+function StartIn({ machine }: { machine: Machine }) {
+  const [mode, setMode] = useState<SessionMode | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const base = httpBase(machine);
+
+  useEffect(() => {
+    if (!base) return;
+    let live = true;
+    fetchDaemonSettings(base, machine.deviceToken)
+      .then((settings) => live && setMode(settings.defaultMode))
+      .catch(() => live && setError("Could not reach the machine."));
+    return () => {
+      live = false;
+    };
+  }, [base, machine.deviceToken]);
+
+  if (error && !mode) return <p className="muted">{error}</p>;
+  if (!mode || !base) return <p className="muted">Checking...</p>;
+
+  const pick = (next: SessionMode) => {
+    const before = mode;
+    setMode(next);
+    setError(null);
+    saveDaemonSettings(base, machine.deviceToken, { defaultMode: next })
+      .then((settings) => setMode(settings.defaultMode))
+      .catch(() => {
+        setMode(before);
+        setError("Could not save. The machine kept the old mode.");
+      });
+  };
+
+  return (
+    <>
+      <div className="settings-row stacked">
+        <span className="settings-label">Start in</span>
+        <ModeRow label="Start new sessions in" value={mode} onChange={pick} />
+      </div>
+      <p className="muted mode-blurb">
+        {modeBlurb(mode)} Each new session can still pick another mode before it starts.
+      </p>
       {error ? <p className="muted">{error}</p> : null}
     </>
   );

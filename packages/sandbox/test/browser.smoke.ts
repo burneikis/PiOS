@@ -276,6 +276,44 @@ describe("the web app against the sandbox", () => {
     }
   });
 
+  it("keeps a session mode picked before the machine's default arrives", async () => {
+    const settings = (init: RequestInit = {}) =>
+      fetch(`${sandbox.baseUrl}/settings`, { ...init, headers: { authorization: `Bearer ${sandbox.deviceToken}` } });
+    assert.equal((await settings({ method: "PUT", body: JSON.stringify({ defaultMode: "full" }) })).status, 200);
+    // Holds the answer back until it is released, as a slow link would.
+    await browser.eval(`(() => {
+      const real = window.fetch;
+      const gate = new Promise((resolve) => { window.releaseSettings = resolve; });
+      window.fetch = async (url, init) => {
+        if (String(url).endsWith("/settings")) await gate;
+        return real(url, init);
+      };
+      window.restoreFetch = () => { window.fetch = real; };
+      return true;
+    })()`);
+    const picked = () => browser.text('.mode-row [aria-checked="true"]');
+    const openPicker = async () => {
+      assert.ok(await browser.tap('button[aria-label="session menu"]'));
+      assert.ok(await browser.tapText("New session"));
+      await browser.waitFor(".mode-row");
+    };
+
+    await openPicker();
+    assert.ok(await browser.tapText("Bare"));
+    await browser.eval("(window.releaseSettings(), true)");
+    await browser.sleep(500);
+    assert.equal(await picked(), "Bare");
+    assert.ok(await browser.tap('.picker button[aria-label="cancel"]'));
+    await browser.waitGone(".mode-row");
+
+    // Without a pick the default does arrive, so the check above means something.
+    await openPicker();
+    await until(async () => (await picked()) === "Full", "the machine's default");
+    assert.ok(await browser.tap('.picker button[aria-label="cancel"]'));
+    await browser.waitGone(".mode-row");
+    await browser.eval("(window.restoreFetch(), true)");
+  });
+
   it("keeps an open editor through a streaming turn", async () => {
     assert.ok(await browser.tap('button[aria-label="session menu"]'));
     assert.ok(await browser.tap(".menu-popover .list-row"));

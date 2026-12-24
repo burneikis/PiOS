@@ -12,6 +12,7 @@ const API_PATHS = [
   "/sessions",
   "/push",
   "/usage",
+  "/settings",
   "/dirs",
   "/file",
   "/files",

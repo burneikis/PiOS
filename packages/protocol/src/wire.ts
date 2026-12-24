@@ -56,7 +56,7 @@ const SessionCreateSchema = z.object({
   /** Explicit: pi's headless trust default is not something to inherit. */
   trustProject: z.boolean().default(false),
   model: z.string().optional(),
-  /** Absent from an older client, which means `full`. */
+  /** Absent: the machine's default mode, set in Settings (Normal unless changed). */
   mode: SessionModeSchema.optional(),
 });
 

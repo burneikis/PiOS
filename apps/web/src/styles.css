@@ -586,6 +586,40 @@ button.link {
   max-width: none;
 }
 
+/* Bare, Normal, Full: one control with a sliding pick, not three buttons. */
+.mode-row {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--raised);
+}
+
+.mode-row > button {
+  flex: 1;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mode-row > button.on {
+  background: #4a4a46;
+}
+
+.mode-row > button:not(.on):hover {
+  background: var(--hover);
+}
+
+.mode-blurb {
+  margin: 0;
+  font-size: 12.5px;
+}
+
 .settings-label {
   display: flex;
   flex-direction: column;
