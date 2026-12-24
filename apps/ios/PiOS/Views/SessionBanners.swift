@@ -15,7 +15,7 @@ struct SessionBanners: View {
         VStack(spacing: 6) {
             ConnectionBanner()
             // A question put off here: the agent is still stopped on it.
-            if let waiting = view.dialogs.first, model.laterDialogs.contains(waiting.id) {
+            if let waiting = view.dialogs.first(where: { $0.questions == nil }), model.laterDialogs.contains(waiting.id) {
                 StatusLine(text: "Question waiting: \(waiting.title.map(stripAnsi) ?? "Extension")", tone: .warn) {
                     Button("Answer") { model.bringBack(dialog: waiting.id) }
                 }

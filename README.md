@@ -31,13 +31,14 @@ catches up when it comes back.
 - **Composer:** slash commands (`/model`, `/thinking`, `/compact`, `/name`,
   `/export`, `/reload`, ...), `@path` file mentions with fuzzy search, and
   images from the camera, the photo library or the clipboard.
-- **Questions:** sessions started from the app can call `ask_user`, which
-  stops and asks you with a choice, which always takes an answer of your
-  own too, or a text box. A session waiting on you
-  moves to a Needs you group at the top of the list, and the push says the
-  question. Later (or a swipe down on iOS) puts a question off: the agent
-  keeps waiting, and a banner in the chat brings it back. Only Full sessions
-  have it.
+- **Questions:** sessions started from the app can call `ask_user` with up
+  to five questions at once. They show as a card in the chat: swipe through
+  them one at a time, pick one or several options, type an answer of your
+  own in the card, and check them all before sending. The composer stays
+  free for steering. A session waiting on you moves to a Needs you group at
+  the top of the list, and the push names the first question. When the card
+  has scrolled away, a chip above the composer brings it back. Only Full
+  sessions have it.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,
   skills or tools, for a quick question; Normal is your pi setup as usual;
@@ -48,7 +49,8 @@ catches up when it comes back.
   `editor`) show up as native sheets.
 - **Git:** changes grouped by folder, staging, commit and amend, history,
   branches, stashes, fetch, pull and push, and full-width diffs.
-- **Files:** browse and search the project, and view or edit files.
+- **Files:** browse and search the project, view or edit files, upload into a
+  folder, and save a file to the device. Any file can be attached in the chat.
 - **One-shot shell:** run a single command in the session directory and see
   the output stream in.
 - **Terminal:** an interactive shell on a PTY in the session directory, with

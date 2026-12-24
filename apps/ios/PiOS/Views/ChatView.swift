@@ -31,6 +31,11 @@ struct ChatView: View {
     /// The first row of the laid-out tail, held while the reader is away
     /// from it.
     @State private var tailHead: String?
+    /// The question card has scrolled out of sight. Written only on a change,
+    /// as the card reports every scroll frame.
+    @State private var cardHidden = false
+    /// The transcript's top edge on screen, to tell when the card has scrolled away.
+    @State private var transcriptTop: CGFloat = 0
     @FocusState private var composing: Bool
 
     var body: some View {
@@ -69,7 +74,20 @@ struct ChatView: View {
                     if let bash = view.bash {
                         BashRunView(run: bash) { model.client.abortBash(sessionId) }
                     }
-                    if view.running, view.items.last.map({ isIdleTail($0) }) ?? true {
+                    // ask_user's questions are a card in the chat, not a sheet over it.
+                    if let ask = view.dialogs.first(where: { $0.questions != nil }), let questions = ask.questions {
+                        QuestionCardView(request: ask, questions: questions) { value in
+                            model.client.answerDialog(sessionId, requestId: ask.id, value: value)
+                        } decline: {
+                            model.client.answerDialog(sessionId, requestId: ask.id, cancelled: true)
+                        }
+                        .id(ask.id)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            let hidden = frame.maxY < transcriptTop + 72 || frame.minY > composerTop - 72
+                            if hidden != cardHidden { cardHidden = hidden }
+                        }
+                        .onDisappear { cardHidden = false }
+                    } else if view.running, view.items.last.map({ isIdleTail($0) }) ?? true {
                         WorkingIndicator(interrupting: view.interrupting, blocked: !view.dialogs.isEmpty)
                     }
                     if showStats, !view.running, let stats = model.statsFor(sessionId) {
@@ -93,7 +111,7 @@ struct ChatView: View {
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tail.top = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tail.top = $0; transcriptTop = $0 }
             .onChange(of: atBottom) { _, atBottom in
                 let split = tailStart(view.items.count)
                 tailHead = atBottom || split >= view.items.count ? nil : view.items[split].id
@@ -123,7 +141,26 @@ struct ChatView: View {
             // resize the dock and so move the transcript.
             .overlay {
                 GeometryReader { geometry in
-                    if !atBottom, composerTop.isFinite {
+                    if let left = questionsLeft(view), composerTop.isFinite {
+                        // The card scrolled away while reading back: one tap brings it
+                        // back, at the end of the chat where it sits.
+                        Button {
+                            toBottom += 1
+                        } label: {
+                            Text(left)
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.warn)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .glassSurface(cornerRadius: 18, interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .position(
+                            x: geometry.size.width / 2,
+                            y: composerTop - geometry.frame(in: .global).minY - 10 - 18
+                        )
+                        .transition(.opacity)
+                    } else if !atBottom, composerTop.isFinite {
                         Button {
                             toBottom += 1
                         } label: {
@@ -144,6 +181,7 @@ struct ChatView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.15), value: atBottom)
+                .animation(.easeOut(duration: 0.15), value: questionsLeft(view))
             }
         }
         #if os(macOS)
@@ -269,10 +307,19 @@ struct ChatView: View {
         return true
     }
 
+    /// The chip's words while the question card is scrolled out of sight, else nil.
+    private func questionsLeft(_ view: SessionView) -> String? {
+        guard cardHidden, let ask = view.dialogs.first(where: { $0.questions != nil }), let count = ask.questions?.count
+        else { return nil }
+        if count == 1 { return "A question is waiting ↓" }
+        let left = count - model.questionDraft(ask.id, count: count).answeredCount
+        return left == 0 ? "Answers ready to send ↓" : "\(left) of \(count) questions left ↓"
+    }
+
     /// The question to open over the chat: the oldest, unless it was put off
     /// here, when it waits behind a banner and the ones after it wait too.
     private func dialogBinding(_ view: SessionView) -> Binding<ExtensionUiRequest?> {
-        let first = view.dialogs.first
+        let first = view.dialogs.first(where: { $0.questions == nil })
         let shown = first.flatMap { model.laterDialogs.contains($0.id) ? nil : $0 }
         return Binding(
             get: { shown },
