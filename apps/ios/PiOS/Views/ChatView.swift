@@ -1,6 +1,5 @@
 import PiOSCore
 import SwiftUI
-import UIKit
 
 /// One session's transcript, banners and composer.
 ///
@@ -88,7 +87,7 @@ struct ChatView: View {
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { tail.update(bottom: $0) }
                 }
                 .coordinateSpace(.named(transcriptSpace))
-                .background(ScrollViewFinder { tail.scrollView = $0 })
+                .background(ScrollViewFinder(onUserScroll: { tail.userScrolled() }) { tail.scrollView = $0 })
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .frame(maxWidth: 760)
@@ -147,7 +146,12 @@ struct ChatView: View {
                 .animation(.easeOut(duration: 0.15), value: atBottom)
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        #if os(macOS)
+        .navigationTitle(title.0)
+        .navigationSubtitle(state.tone == .idle || state.tone == .cold ? "" : state.label)
+        #else
+        .inlineTitle()
+        #endif
         .toolbar { toolbar(view: view, summary: summary, isDraft: isDraft, title: title, state: state) }
         // Every pushed screen is declared here, at the stack's root, so no
         // destination depends on a pushed view staying alive.
@@ -181,10 +185,12 @@ struct ChatView: View {
             }
         }
         .sheet(isPresented: $allModels) {
-            NavigationStack { ModelPicker(sessionId: sessionId) }.presentationDetents([.medium, .large])
+            NavigationStack { ModelPicker(sessionId: sessionId) }
+                .presentationDetents([.medium, .large]).sheetSize(width: 460, height: 520)
         }
         .sheet(isPresented: $showInfo) {
-            NavigationStack { SessionInfoView(sessionId: sessionId) }.presentationDetents([.medium, .large])
+            NavigationStack { SessionInfoView(sessionId: sessionId) }
+                .presentationDetents([.medium, .large]).sheetSize(width: 460, height: 560)
         }
         .alert("Rename session", isPresented: $renaming) {
             TextField("Name", text: $newName)
@@ -255,7 +261,7 @@ struct ChatView: View {
 
     private func dismissKeyboard() {
         composing = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        resignKeyboard()
     }
 
     private func isIdleTail(_ item: ViewItem) -> Bool {
@@ -284,7 +290,8 @@ struct ChatView: View {
 
     @ToolbarContentBuilder
     private func toolbar(view: SessionView, summary: SessionSummary?, isDraft: Bool, title: (String, Bool), state: SessionState) -> some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+        #if os(iOS)
+        ToolbarItem(placement: .barLeading) {
             if docked {
                 Button { model.sidebarVisible.toggle() } label: { Image(systemName: "sidebar.left") }
             } else {
@@ -303,10 +310,11 @@ struct ChatView: View {
                 StatusMark(state: state).font(.system(size: 13))
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        #endif
+        ToolbarItem(placement: .barTrailing) {
             GitChip(git: model.git(sessionId)) { model.path.append(.git) }
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: .barTrailing) {
             Menu {
                 Section {
                     Button { model.path.append(.files(nil)) } label: { Label("Files", systemImage: "doc") }
@@ -333,7 +341,7 @@ struct ChatView: View {
                     }
                     Section {
                         if let text = view.lastAssistantText {
-                            Button { UIPasteboard.general.string = text; model.toast = "Copied last reply" } label: {
+                            Button { Clipboard.copy(text); model.toast = "Copied last reply" } label: {
                                 Label("Copy last reply", systemImage: "doc.on.doc")
                             }
                         }
@@ -348,6 +356,7 @@ struct ChatView: View {
             } label: {
                 Image(systemName: "ellipsis")
             }
+            .menuIndicator(.hidden)
         }
     }
 }
@@ -358,7 +367,7 @@ extension View {
     /// id can stall in a lazy stack anchored at the bottom.
     @ViewBuilder
     func scrollsToBottom(on request: Int, proxy: ScrollViewProxy, id: String, tail: TailProbe) -> some View {
-        if #available(iOS 18.0, *) {
+        if #available(iOS 18.0, macOS 15.0, *) {
             modifier(EdgeScroll(request: request, tail: tail, target: id))
         } else {
             defaultScrollAnchor(.bottom)
@@ -414,9 +423,19 @@ final class TailProbe {
     /// The scroll view itself: a correction made on it lands in the same
     /// frame and leaves a fling running, where moving the scroll position
     /// shows the jump for a frame and stops the fling dead.
-    weak var scrollView: UIScrollView?
+    weak var scrollView: PlatformScrollView?
     /// A row is about to open or close at the reader's hand.
     var rowToggling: () -> Void = {}
+
+    private var userScrolledAt: TimeInterval = -.infinity
+    /// A mouse wheel or a dragged scroll bar, which go through no scroll
+    /// phase and would otherwise pass for a layout shift to be undone.
+    var userScrolling: Bool { ProcessInfo.processInfo.systemUptime - userScrolledAt < 0.3 }
+
+    func userScrolled() {
+        userScrolledAt = ProcessInfo.processInfo.systemUptime
+        changed()
+    }
 
     /// Content below the visible area; negative is blank space past the
     /// end. Nil before both have been laid out.
@@ -470,7 +489,7 @@ final class TailProbe {
         let missed = abs(scrolled - guess) < tolerance
         guard missed, !held, holdsAnchor(), let scrollView else { return }
         corrected = shift
-        scrollView.contentOffset.y += shift
+        scrollView.shiftContent(by: shift)
     }
 
     func update(edge: CGFloat) {
@@ -483,7 +502,7 @@ final class TailProbe {
 /// Also holds the tail in place: follows it while the reader is there, and
 /// takes back blank space left past the end when the last row is
 /// re-measured. Never moves a reader who scrolled away.
-@available(iOS 18.0, *)
+@available(iOS 18.0, macOS 15.0, *)
 private struct EdgeScroll: ViewModifier {
     let request: Int
     let tail: TailProbe
@@ -556,11 +575,13 @@ private struct EdgeScroll: ViewModifier {
 
     private func hold() {
         let below = tail.below
+        if tail.userScrolling {
+            follow(near: below)
+            return
+        }
         switch phase {
         case .tracking, .interacting, .decelerating:
-            let near = below.map { $0 <= bottomSlack } ?? false
-            if following != near { following = near }
-            burst = Burst()
+            follow(near: below)
             return
         case .animating:
             return
@@ -589,6 +610,13 @@ private struct EdgeScroll: ViewModifier {
             return
         }
         position.scrollTo(id: target, anchor: .bottom)
+    }
+
+    /// The reader's own scrolling decides whether the end is followed.
+    private func follow(near below: CGFloat?) {
+        let near = below.map { $0 <= bottomSlack } ?? false
+        if following != near { following = near }
+        burst = Burst()
     }
 
     /// The reader is reading a row, not the end any more. The position's
@@ -637,33 +665,6 @@ struct RowSpot: Equatable {
     func straddles(_ top: CGFloat) -> Bool { screen <= top + 1 && screen + height > top + 1 }
 }
 
-/// Hands over the UIKit scroll view a SwiftUI one is drawn with.
-private struct ScrollViewFinder: UIViewRepresentable {
-    let found: (UIScrollView) -> Void
-
-    func makeUIView(context: Context) -> Finder {
-        let view = Finder()
-        view.found = found
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: Finder, context: Context) {
-        view.found = found
-    }
-
-    final class Finder: UIView {
-        var found: (UIScrollView) -> Void = { _ in }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            var view = superview
-            while let current = view, !(current is UIScrollView) { view = current.superview }
-            if let scrollView = view as? UIScrollView { found(scrollView) }
-        }
-    }
-}
-
 /// Tells the transcript where a row is, so the row at the top of the
 /// screen can be held there.
 struct AnchorReport: ViewModifier {
@@ -687,7 +688,7 @@ private final class OffsetBox {
 
 /// What the hold is re-checked on: any scroll, resize, or change in content
 /// height.
-@available(iOS 18.0, *)
+@available(iOS 18.0, macOS 15.0, *)
 private struct Viewport: Equatable {
     var container: CGSize
     var insetTop: CGFloat
@@ -793,9 +794,14 @@ struct Dock: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.bottom, 4)
+        .padding(.bottom, dockBottomPadding)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
+        #if os(macOS)
+        // The transcript ends at the composer: a line showing in the gap
+        // under it reads as a stray one.
+        .background(alignment: .bottom) { Theme.bg.frame(height: dockBottomPadding + 24) }
+        #endif
         .animation(.snappy(duration: 0.18), value: composing.wrappedValue)
     }
 }

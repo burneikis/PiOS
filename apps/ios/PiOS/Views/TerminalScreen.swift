@@ -1,7 +1,6 @@
 import PiOSCore
 import SwiftTerm
 import SwiftUI
-import UIKit
 
 /// The interactive shell in the session directory, on a daemon-owned PTY.
 ///
@@ -32,14 +31,16 @@ struct TerminalScreen: View {
         }
         .background(Theme.bg)
         .navigationTitle(session.title ?? collapseHome(cwd))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .barTrailing) {
+                #if os(iOS)
                 Button {
-                    if let text = UIPasteboard.general.string { session.write(text) }
+                    if let text = Clipboard.string { session.write(text) }
                 } label: {
                     Image(systemName: "doc.on.clipboard")
                 }
+                #endif
                 Menu {
                     Button(role: .destructive) {
                         session.kill()
@@ -50,6 +51,7 @@ struct TerminalScreen: View {
                 } label: {
                     Image(systemName: "ellipsis")
                 }
+                .menuIndicator(.hidden)
             }
         }
         .onAppear {
@@ -142,62 +144,39 @@ final class TerminalSession: TerminalSink {
     }
 }
 
-struct TerminalHost: UIViewRepresentable {
-    let session: TerminalSession
-    let fontSize: Double
+@MainActor
+final class TerminalCoordinator: NSObject, TerminalViewDelegate {
+    var session: TerminalSession
 
-    func makeUIView(context: Context) -> TerminalView {
-        let view = TerminalView(frame: .zero, font: .monospacedSystemFont(ofSize: fontSize, weight: .regular))
-        view.terminalDelegate = context.coordinator
-        view.nativeBackgroundColor = UIColor(Theme.bg)
-        view.nativeForegroundColor = UIColor(Theme.text)
-        view.caretColor = UIColor(Theme.accent)
-        view.keyboardAppearance = .dark
-        view.optionAsMetaKey = true
-        session.viewReady(view)
-        // Focus once laid out: the keyboard is why someone opened a shell.
-        DispatchQueue.main.async { _ = view.becomeFirstResponder() }
-        return view
+    init(session: TerminalSession) { self.session = session }
+
+    func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+        guard newCols > 0, newRows > 0 else { return }
+        session.sized(TerminalSize(cols: min(newCols, 1000), rows: min(newRows, 1000)))
     }
 
-    func updateUIView(_ view: TerminalView, context: Context) {
-        context.coordinator.session = session
-        if view.font.pointSize != fontSize {
-            view.font = .monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        }
+    func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        session.write(String(decoding: data, as: UTF8.self))
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(session: session) }
-
-    @MainActor
-    final class Coordinator: NSObject, TerminalViewDelegate {
-        var session: TerminalSession
-
-        init(session: TerminalSession) { self.session = session }
-
-        func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
-            guard newCols > 0, newRows > 0 else { return }
-            session.sized(TerminalSize(cols: min(newCols, 1000), rows: min(newRows, 1000)))
-        }
-
-        func send(source: TerminalView, data: ArraySlice<UInt8>) {
-            session.write(String(decoding: data, as: UTF8.self))
-        }
-
-        func setTerminalTitle(source: TerminalView, title: String) {
-            session.title = title.isEmpty ? nil : title
-        }
-
-        func clipboardCopy(source: TerminalView, content: Data) {
-            if let text = String(data: content, encoding: .utf8) { UIPasteboard.general.string = text }
-        }
-
-        func clipboardRead(source: TerminalView) -> Data? { nil }
-        func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
-        func scrolled(source: TerminalView, position: Double) {}
-        func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {}
-        func bell(source: TerminalView) {}
-        func iTermContent(source: TerminalView, content: ArraySlice<UInt8>) {}
-        func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+    func setTerminalTitle(source: TerminalView, title: String) {
+        session.title = title.isEmpty ? nil : title
     }
+
+    func clipboardCopy(source: TerminalView, content: Data) {
+        if let text = String(data: content, encoding: .utf8) { Clipboard.copy(text) }
+    }
+
+    func clipboardRead(source: TerminalView) -> Data? { nil }
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    func scrolled(source: TerminalView, position: Double) {}
+    func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
+        #if os(macOS)
+        // Checks the untrusted link, and asks before an unusual scheme.
+        request.openDefault()
+        #endif
+    }
+    func bell(source: TerminalView) {}
+    func iTermContent(source: TerminalView, content: ArraySlice<UInt8>) {}
+    func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 }

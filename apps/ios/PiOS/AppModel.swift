@@ -77,11 +77,16 @@ final class AppModel {
 
     static let clientVersion: String = {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        return "ios-\(version)"
+        return "\(clientPlatform)-\(version)"
     }()
 
     init() {
+        #if DEBUG
+        // A test run keeps its machines and drafts apart from the user's.
+        let storage = FileStorage(name: ProcessInfo.processInfo.environment["PIOS_STORAGE"] ?? storageName)
+        #else
         let storage = FileStorage()
+        #endif
         self.storage = storage
         client = PiosClient(createTransport: WebSocketTransport.factory, storage: storage, clientVersion: Self.clientVersion)
         machines = readVersioned(storage, MachineStore.key, version: MachineStore.version, fallback: MachineStore())
@@ -131,6 +136,14 @@ final class AppModel {
         pairingNotice = nil
         showPairing = false
         connectActiveMachine()
+    }
+
+    /// `pios://host/#pt=...` is the printed link with its scheme swapped, so
+    /// a QR code or a tapped link lands straight in the pairing sheet.
+    func openPairingLink(_ url: URL) {
+        guard MachineAPI.parsePairingLink(url.absoluteString) != nil else { return }
+        pendingPairingLink = url.absoluteString
+        showPairing = true
     }
 
     func activate(_ machine: Machine) {
@@ -189,6 +202,16 @@ final class AppModel {
         saveDrafts()
         open(id)
     }
+
+    #if DEBUG
+    /// A sandbox link in the environment pairs the app with it at launch.
+    /// Its links are plain http and so cannot travel as a `pios://` URL.
+    func pairFromEnvironment(label: String) async {
+        guard !isPaired, let link = ProcessInfo.processInfo.environment["PIOS_PAIR_LINK"],
+              let parsed = MachineAPI.parsePairingLink(link) else { return }
+        try? await pair(url: parsed.origin, pairingToken: parsed.token, label: label)
+    }
+    #endif
 
     /// Pops the terminal, if it is the screen on top.
     func leaveTerminal() {

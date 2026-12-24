@@ -1,6 +1,5 @@
 import PiOSCore
 import SwiftUI
-import UIKit
 
 /// The session's model scope first; the whole catalogue only when asked for,
 /// because it is hundreds of rows on a phone.
@@ -18,6 +17,10 @@ struct ModelPicker: View {
             query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)
         }
         List {
+            #if os(macOS)
+            // A sheet has no toolbar to hold a search field.
+            TextField("Search models", text: $query).textFieldStyle(.roundedBorder)
+            #endif
             if listing.models.isEmpty {
                 HStack { Spacer(); ProgressView(); Spacer() }
             }
@@ -36,15 +39,18 @@ struct ModelPicker: View {
                     }
                 }
                 .foregroundStyle(.primary)
+                .rowButton()
             }
             if !listing.all {
                 Button("Show all models") { all = true }
             }
         }
+        #if os(iOS)
         .searchable(text: $query)
+        #endif
         .themedList()
         .navigationTitle("Model")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         .task(id: all) {
             model.client.listModels(sessionId, all: all, create: model.create(for: sessionId))
@@ -73,10 +79,11 @@ struct ThinkingPicker: View {
                 }
             }
             .foregroundStyle(.primary)
+            .rowButton()
         }
         .themedList()
         .navigationTitle("Thinking")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
 }
@@ -102,7 +109,7 @@ struct SessionInfoView: View {
                         get: { summary.autoCompaction ?? true },
                         set: { model.client.setAutoCompaction(sessionId, $0) }
                     ))
-                    Button("Copy session id") { UIPasteboard.general.string = sessionId }
+                    Button("Copy session id") { Clipboard.copy(sessionId) }
                 }
             }
             if let stats {
@@ -120,7 +127,7 @@ struct SessionInfoView: View {
         }
         .themedList()
         .navigationTitle("Session")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         .task { model.client.requestStats(sessionId) }
     }

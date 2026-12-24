@@ -61,7 +61,9 @@ jobs:
           path: apps/ios/PiOS.ipa
 
       # A fixed URL a phone can open: .../releases/download/ios-latest/PiOS.ipa
+      # Only from master: a branch under test must not replace it.
       - name: Publish ios-latest release
+        if: github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

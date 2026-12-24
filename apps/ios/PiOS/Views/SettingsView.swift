@@ -16,6 +16,12 @@ struct SettingsView: View {
     @State private var confirmForget: Machine? = nil
     @State private var pairing = false
 
+    #if os(macOS)
+    private let notificationNote = "This Mac notifies you when a session finishes, fails or asks you something, while PiOS runs. Closing the window keeps it running."
+    #else
+    private let notificationNote = "Notifications when a turn settles come from the PWA's web push. Keep the PWA installed on the home screen for them; the daemon skips them while this app shows the session."
+    #endif
+
     var body: some View {
         Form {
             Section("Machine") {
@@ -32,7 +38,9 @@ struct SettingsView: View {
                             if machine.id == model.activeMachine?.id { Image(systemName: "checkmark").foregroundStyle(Theme.ok) }
                         }
                     }
+                    .rowButton()
                     .swipeActions { Button("Forget", role: .destructive) { confirmForget = machine } }
+                    .pointerMenu { Button("Forget", role: .destructive) { confirmForget = machine } }
                 }
                 Button { pairing = true } label: { Label("Pair another machine", systemImage: "plus") }
             }
@@ -55,7 +63,7 @@ struct SettingsView: View {
             } header: {
                 Text("Delivery")
             } footer: {
-                Text("What Send does mid-turn. Long-press Send to pick the other for one message.")
+                Text("What Send does mid-turn. \(holdVerb) Send to pick the other for one message.")
             }
             .listRowBackground(Theme.panel)
 
@@ -80,7 +88,7 @@ struct SettingsView: View {
             UsageSection()
 
             Section {
-                Text("Notifications when a turn settles come from the PWA's web push. Keep the PWA installed on the home screen for them; the daemon skips them while this app shows the session.")
+                Text(notificationNote)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
             } header: {
@@ -107,11 +115,13 @@ struct SettingsView: View {
         }
         .themedList()
         .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
+        #if os(iOS)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        #endif
         // Presented from here: a second sheet from the root would be refused
         // while this one is up.
-        .sheet(isPresented: $pairing) { NavigationStack { PairingView() } }
+        .sheet(isPresented: $pairing) { NavigationStack { PairingView() }.sheetSize(width: 480, height: 520) }
         .confirmationDialog(
             "Forget \(confirmForget?.label ?? "")?",
             isPresented: Binding(get: { confirmForget != nil }, set: { if !$0 { confirmForget = nil } }),
@@ -121,7 +131,7 @@ struct SettingsView: View {
                 if let machine = confirmForget { model.forget(machine) }
             }
         } message: {
-            Text("The token is removed from this phone. Run `pios-server revoke` on the machine to cut it off there too.")
+            Text("The token is removed from this \(deviceNoun). Run `pios-server revoke` on the machine to cut it off there too.")
         }
     }
 }

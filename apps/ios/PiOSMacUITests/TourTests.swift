@@ -1,0 +1,197 @@
+import XCTest
+
+/// Drives the Mac app against sandbox daemons, one per scenario, and keeps a
+/// screenshot of each screen. The links come from `scripts/mac-ui-test.sh`.
+@MainActor
+final class TourTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+    }
+
+    override func tearDown() async throws {
+        guard let app else { return }
+        if app.state != .notRunning, let run = testRun, run.failureCount > 0 {
+            shot("failure-\(name.filter(\.isLetter))")
+            print(app.debugDescription)
+        }
+        app.terminate()
+    }
+
+    /// Pairs with the scenario's sandbox, in a storage folder of its own.
+    private func launch(_ scenario: String) throws {
+        let name = "PIOS_LINK_\(scenario)"
+        guard let link = ProcessInfo.processInfo.environment[name] else { throw XCTSkip("\(name) is not set") }
+        start(["PIOS_PAIR_LINK": link])
+    }
+
+    private func start(_ environment: [String: String]) {
+        app = XCUIApplication()
+        app.launchEnvironment = environment
+        app.launchEnvironment["PIOS_STORAGE"] = "pios-uitest-\(UUID().uuidString)"
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        app.activate()
+    }
+
+    /// The whole screen: a sheet or a second window is part of what to see.
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// A label on screen, or a reply, whose text view holds it as its value.
+    private func waitForText(_ containing: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", containing, containing)
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if app.windows.staticTexts.matching(match).firstMatch.exists || app.windows.textViews.matching(match).firstMatch.exists { return }
+            usleep(300_000)
+        } while Date() < deadline
+        XCTFail("no text \(containing)", file: file, line: line)
+    }
+
+    private func button(_ containing: String) -> XCUIElement {
+        app.windows.buttons.matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
+    }
+
+    /// A row's label is its title, then its directory.
+    private func open(_ title: String) {
+        let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "no session \(title)")
+        row.click()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        sleep(1)
+    }
+
+    private var composer: XCUIElement { app.textViews["composer"] }
+
+    func testPairingScreen() throws {
+        start([:])
+        waitForText("Pair with a machine", timeout: 15)
+        shot("00-pairing")
+    }
+
+    func testChat() throws {
+        try launch("CHAT")
+        open("api")
+        waitForText("Tests pass", timeout: 10)
+        shot("02-chat")
+
+        // The field has the focus already: Shift Return breaks the line and
+        // Return sends.
+        app.typeText("first line")
+        app.typeKey(.return, modifierFlags: .shift)
+        app.typeText("second line")
+        XCTAssertEqual(composer.value as? String, "first line\nsecond line")
+        shot("03-composer")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("echo: first line", timeout: 15)
+        XCTAssertEqual(composer.value as? String, "")
+        shot("04-reply")
+
+        // Tab completes the command the list is on.
+        app.typeText("/thinki")
+        sleep(1)
+        shot("05-commands")
+        app.typeKey(.tab, modifierFlags: [])
+        XCTAssertEqual(composer.value as? String, "/thinking ")
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+
+        app.typeText("ASK_DIALOG")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 15))
+        sleep(1)
+        shot("06-dialog")
+        app.typeKey(.escape, modifierFlags: [])
+        waitForText("Question waiting", timeout: 5)
+        shot("07-question-put-off")
+    }
+
+    func testScreens() throws {
+        try launch("GIT")
+        open("feature/git-view")
+
+        app.typeKey("2", modifierFlags: .command)
+        XCTAssertTrue(button("Stage all").waitForExistence(timeout: 10))
+        shot("10-git-changes")
+        for tab in ["History", "Branches", "Stashes"] {
+            let segment = app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", tab, tab)).firstMatch
+            segment.click()
+            sleep(1)
+            shot("11-git-\(tab.lowercased())")
+        }
+
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(button("CHANGELOG.md").waitForExistence(timeout: 10))
+        shot("12-files")
+        button("CHANGELOG.md").click()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 10))
+        app.buttons["Edit"].firstMatch.click()
+        app.textViews["editor"].click()
+        app.typeText("edited on the Mac ")
+        XCTAssertTrue(app.buttons["Save"].firstMatch.isEnabled)
+        app.typeKey("s", modifierFlags: .command)
+        sleep(2)
+        XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled, "still unsaved")
+        shot("13-editor")
+
+        app.typeKey("4", modifierFlags: .command)
+        sleep(3)
+        app.typeText("echo mac-$((40 + 2))\n")
+        sleep(2)
+        shot("14-terminal")
+
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Start here"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("15-new-session")
+        app.buttons["Start here"].click()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        sleep(1)
+        app.typeText("a session from the Mac")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("echo: a session from the Mac", timeout: 30)
+        shot("17-created-session")
+
+        app.typeKey(",", modifierFlags: .command)
+        sleep(2)
+        XCTAssertEqual(app.windows.count, 2, "settings is a window of its own")
+        shot("16-settings")
+    }
+
+    func testMarkdown() throws {
+        try launch("MARKDOWN")
+        open("markdown")
+        shot("20-markdown")
+    }
+
+    /// Scrolled up with a wheel, which has no gesture phases, the transcript
+    /// stays there instead of snapping back to its end.
+    func testWheelScrollHolds() throws {
+        try launch("LONG")
+        let row = app.outlines.buttons.firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.click()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        sleep(2)
+        shot("30-long")
+        XCTAssertFalse(button("Scroll to latest").exists, "did not open at the end")
+        // One event moves a few lines at most, however large its delta.
+        let transcript = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.4))
+        for _ in 0 ..< 40 { transcript.scroll(byDeltaX: 0, deltaY: 30) }
+        sleep(2)
+        shot("31-long-scrolled")
+        XCTAssertTrue(button("Scroll to latest").exists, "snapped back to the end")
+        button("Scroll to latest").click()
+        sleep(2)
+        XCTAssertFalse(button("Scroll to latest").exists)
+    }
+}

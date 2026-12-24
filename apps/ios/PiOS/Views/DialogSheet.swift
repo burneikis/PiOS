@@ -41,7 +41,7 @@ struct DialogSheet: View {
                 case .select:
                     Section {
                         ForEach(request.choices, id: \.self) { option in
-                            Button(stripAnsi(option)) { answer(DialogAnswer(value: option)) }
+                            Button(stripAnsi(option)) { answer(DialogAnswer(value: option)) }.rowButton()
                         }
                     }
                     if request.takesOther {
@@ -80,7 +80,7 @@ struct DialogSheet: View {
             }
             .themedList()
             .navigationTitle(long ? "" : title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Later") { later() }
@@ -88,6 +88,7 @@ struct DialogSheet: View {
             }
         }
         .presentationDetents(request.method == .editor ? [.large] : [.medium, .large])
+        .sheetSize(width: 480, height: request.method == .editor ? 520 : 420)
         .onAppear { text = request.prefill ?? "" }
     }
 }

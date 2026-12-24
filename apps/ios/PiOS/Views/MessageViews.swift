@@ -1,6 +1,5 @@
 import PiOSCore
 import SwiftUI
-import UIKit
 
 /// One row of the transcript.
 ///
@@ -58,7 +57,7 @@ struct TranscriptItem: View, Equatable {
     private func menu(message: AgentMessage, entryId: String?) -> some View {
         let text = message.role == .bashExecution ? (message.output ?? "") : message.text
         if !text.isEmpty {
-            Button { UIPasteboard.general.string = text } label: { Label("Copy", systemImage: "doc.on.doc") }
+            Button { Clipboard.copy(text) } label: { Label("Copy", systemImage: "doc.on.doc") }
         }
         if message.role == .user, let entryId {
             // Branches into a new session; this one is never rewritten.

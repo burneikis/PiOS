@@ -1,0 +1,56 @@
+# Tests the native Mac app against sandbox daemons, keeps the screenshots, and
+# builds an unsigned universal PiOS.app.
+name: macos
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "apps/ios/**"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: brew install xcodegen
+
+      - name: UI tests
+        run: apps/ios/scripts/mac-ui-test.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-screenshots
+          path: |
+            apps/ios/build/shots
+            apps/ios/build/*.log
+
+      - name: Build
+        working-directory: apps/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project PiOS.xcodeproj -scheme PiOSMac -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build \
+            -skipPackagePluginValidation -skipMacroValidation \
+            ONLY_ACTIVE_ARCH=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -50; exit 1; }
+          # ditto, not zip: it keeps the bundle's links and attributes.
+          ditto -c -k --keepParent build/Build/Products/Release/PiOS.app PiOS-mac.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PiOS-mac
+          path: apps/ios/PiOS-mac.zip

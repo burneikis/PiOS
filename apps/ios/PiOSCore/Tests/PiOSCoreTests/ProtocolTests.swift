@@ -126,6 +126,33 @@ final class WireTests: XCTestCase {
 }
 
 final class NeedsYouTests: XCTestCase {
+    func testAlertsAnnounceTransitionsOnly() throws {
+        var alerts = SessionAlerts()
+        // First sight is never news, whatever state it is in.
+        XCTAssertEqual(alerts.update([try session("running", awaiting: true)], watching: nil), [])
+        XCTAssertEqual(alerts.update([try session("running", awaiting: false)], watching: nil), [])
+        XCTAssertEqual(alerts.update([try session("running", awaiting: true)], watching: nil).map(\.body), ["is asking you"])
+        XCTAssertEqual(alerts.update([try session("running", awaiting: true)], watching: nil), [])
+        // Ended on the question already announced.
+        XCTAssertEqual(alerts.update([try session("idle", awaiting: true)], watching: nil), [])
+
+        _ = alerts.update([try session("running", awaiting: false)], watching: nil)
+        XCTAssertEqual(alerts.update([try session("idle", awaiting: false)], watching: nil).map(\.body), ["finished"])
+        _ = alerts.update([try session("running", awaiting: false)], watching: nil)
+        XCTAssertEqual(alerts.update([try session("crashed", awaiting: false)], watching: nil).map(\.body), ["stopped with an error"])
+    }
+
+    func testAlertsSkipTheWatchedSessionAndRememberAbsentOnes() throws {
+        var alerts = SessionAlerts()
+        let running = try session("running", awaiting: false)
+        _ = alerts.update([running], watching: nil)
+        XCTAssertEqual(alerts.update([try session("idle", awaiting: false)], watching: running.sessionId), [])
+        _ = alerts.update([running], watching: nil)
+        // Off the page, as a search leaves it, then back and finished.
+        XCTAssertEqual(alerts.update([], watching: nil), [])
+        XCTAssertEqual(alerts.update([try session("idle", awaiting: false)], watching: nil).count, 1)
+    }
+
     private func session(_ status: String, awaiting: Bool) throws -> SessionSummary {
         let json = try JSON.parse(#"{"sessionId":"s","cwd":"/x","status":"\#(status)","awaitingInput":\#(awaiting)}"#)
         return try XCTUnwrap(SessionSummary(json: json))

@@ -1,6 +1,5 @@
 import PiOSCore
 import SwiftUI
-import UIKit
 
 /// Assistant markdown as one selectable text, so a selection can run from
 /// a paragraph through a heading into a code block. Only tables stand apart:
@@ -49,7 +48,7 @@ func markdownSegments(_ blocks: [MarkdownBlock]) -> [MarkdownSegment] {
     return segments
 }
 
-/// Blocks in UIKit attributes. Gaps between blocks are paragraph spacing,
+/// Blocks in text view attributes. Gaps between blocks are paragraph spacing,
 /// and wells, bars and rules are drawn by `DecorationLayoutManager` from
 /// the `.piosBlock` ranges.
 func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
@@ -66,8 +65,8 @@ func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
         switch block {
         case let .code(code, _):
             part = NSMutableAttributedString(string: code.isEmpty ? " " : code, attributes: [
-                .font: UIFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
-                .foregroundColor: UIColor(Theme.text),
+                .font: PlatformFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
+                .foregroundColor: PlatformColor(Theme.text),
                 .piosBlock: MarkdownDecoration.code.rawValue,
                 .piosCode: code,
             ])
@@ -82,10 +81,10 @@ func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
             first.tailIndent = -36
             final.paragraphSpacing = pad + (last ? 0 : gap)
         case let .heading(_, content):
-            part = inlineMarkdown(content, font: .systemFont(ofSize: 15, weight: .semibold))
+            part = inlineMarkdown(content, font: .systemFont(ofSize: Theme.bodySize, weight: .semibold))
             first.paragraphSpacingBefore = 4
         case let .quote(content):
-            part = inlineMarkdown(content, color: UIColor(Theme.muted))
+            part = inlineMarkdown(content, color: PlatformColor(Theme.muted))
             part.addAttribute(.piosBlock, value: MarkdownDecoration.quote.rawValue, range: NSRange(location: 0, length: part.length))
             style.firstLineHeadIndent = 12
             style.headIndent = 12
@@ -93,7 +92,7 @@ func renderMarkdown(_ blocks: [MarkdownBlock]) -> NSAttributedString {
             final = style.mutableCopy() as! NSMutableParagraphStyle
         case .rule:
             part = NSMutableAttributedString(string: " ", attributes: [
-                .font: UIFont.systemFont(ofSize: 9),
+                .font: PlatformFont.systemFont(ofSize: 9),
                 .piosBlock: MarkdownDecoration.rule.rawValue,
             ])
             first.paragraphSpacingBefore = 4
@@ -154,13 +153,13 @@ func parseInlineMarkdown(_ content: String) -> AttributedString {
     return (try? AttributedString(markdown: content, options: options)) ?? AttributedString(content)
 }
 
-/// Inline markdown in UIKit attributes, with code spans drawn as in the
+/// Inline markdown in text view attributes, with code spans drawn as in the
 /// PWA: monospaced on a dark well. Links take the text colour and an
 /// underline from `SelectableText`.
 private func inlineMarkdown(
     _ content: String,
-    font: UIFont = .systemFont(ofSize: 15),
-    color: UIColor = UIColor(Theme.text)
+    font: PlatformFont = .systemFont(ofSize: Theme.bodySize),
+    color: PlatformColor = PlatformColor(Theme.text)
 ) -> NSMutableAttributedString {
     let parsed = parseInlineMarkdown(content)
     let result = NSMutableAttributedString()
@@ -168,16 +167,12 @@ private func inlineMarkdown(
         let intent = run.inlinePresentationIntent ?? []
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if intent.contains(.code) {
-            attributes[.font] = UIFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
-            attributes[.backgroundColor] = UIColor(Theme.well)
+            attributes[.font] = PlatformFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
+            attributes[.backgroundColor] = PlatformColor(Theme.well)
         } else {
-            var traits: UIFontDescriptor.SymbolicTraits = []
-            if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
-            if intent.contains(.emphasized) { traits.insert(.traitItalic) }
-            if !traits.isEmpty,
-               let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(traits)) {
-                attributes[.font] = UIFont(descriptor: descriptor, size: font.pointSize)
-            }
+            let bold = intent.contains(.stronglyEmphasized)
+            let italic = intent.contains(.emphasized)
+            if bold || italic { attributes[.font] = font.adding(bold: bold, italic: italic) }
         }
         if intent.contains(.strikethrough) {
             attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue

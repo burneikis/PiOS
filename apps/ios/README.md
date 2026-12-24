@@ -6,14 +6,19 @@ wire protocol (v2), same pairing, same relay; nothing on the server changes.
 ```
 apps/ios/
   project.yml        XcodeGen spec for the app target (the .xcodeproj is generated)
-  PiOS/              SwiftUI app: views, WebSocket transport, Keychain, file storage
+  PiOS/              SwiftUI app: views, WebSocket transport, Keychain, file storage;
+                     PiOS/iOS holds what is UIKit
+  PiOSMac/           The Mac target: the same views over AppKit
+  PiOSMacUITests/    Drives the Mac app against sandbox daemons and takes screenshots
   PiOSCore/          Swift package, platform-free: wire types, supervisor, outbox,
                      session store, transcript view. Port of protocol + client-core.
   e2e/               Harness that drives PiOSCore against a live daemon
 ```
 
 `PiOSCore` imports nothing but Foundation, so it builds and tests on Linux as
-well as macOS. Everything with UIKit or SwiftUI lives in `PiOS/`.
+well as macOS. Everything with UIKit or SwiftUI lives in `PiOS/` and
+`PiOSMac/`: a view both apps use asks the platform through `Platform.swift`,
+which each has its own copy of.
 
 ## Build and run (macOS)
 
@@ -48,6 +53,35 @@ x86sim aot --device pios sim stop
 
 The simulator reaches the host's `127.0.0.1`, so pair with
 `http://127.0.0.1:4311` and the token from the printed link.
+
+## The Mac app
+
+`PiOSMac` (macOS 14+) is a native target, not Catalyst: the shared views in a
+split view, with a menu bar, a settings window and an AppKit composer.
+
+```sh
+cd apps/ios && xcodegen generate
+xcodebuild -project PiOS.xcodeproj -scheme PiOSMac -derivedDataPath build build
+open build/Build/Products/Debug/PiOS.app
+scripts/mac-ui-test.sh                   # UI tests; screenshots in build/shots
+```
+
+| Keys | |
+|---|---|
+| Return, Shift Return | send, new line |
+| Command N, R, comma | new session, refresh the list, settings |
+| Command 1 to 4 | chat, git, files, terminal |
+| Option Command up, down | previous, next session |
+| Command period | stop the agent |
+
+It notifies from its open socket when a session finishes, fails or asks
+something, and keeps running for that with its window closed. Images are
+attached by paste, by drop on the message field, or from the + menu. The build
+is ad hoc signed, so a downloaded copy needs Open Anyway in System Settings,
+Privacy & Security, the first time.
+
+x86Sim builds it on Linux with its `xcodebuild` stand-in, which catches
+compile errors, but cannot run it: that takes a Mac or the `macos` workflow.
 
 ## Pair
 
