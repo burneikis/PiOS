@@ -1,0 +1,73 @@
+{
+  "name": "@pios/desktop",
+  "license": "MIT",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PiOS desktop app: the web app in a window, connected to the daemon on this machine",
+  "author": "PiOS",
+  "homepage": "https://github.com/burneikis/pios",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "start": "node scripts/build.ts && electron .",
+    "dist": "node scripts/build.ts && electron-builder --linux AppImage deb",
+    "dist:mac": "node scripts/build.ts && electron-builder --mac dmg --universal",
+    "test": "tsc -p tsconfig.json --noEmit && node --test --test-force-exit 'test/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "dev.pios.desktop",
+    "productName": "PiOS",
+    "files": [
+      "dist/**",
+      "pages/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "protocols": [
+      {
+        "name": "PiOS pairing link",
+        "schemes": [
+          "pios"
+        ]
+      }
+    ],
+    "linux": {
+      "category": "Development",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "executableName": "pios",
+      "syncDesktopName": true,
+      "maintainer": "PiOS",
+      "synopsis": "Desktop app for PiOS"
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg"
+      ],
+      "identity": null
+    },
+    "executableName": "pios",
+    "deb": {
+      "packageName": "pios-desktop",
+      "artifactName": "pios-desktop_${version}_${arch}.${ext}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/burneikis/pios.git"
+  },
+  "desktopName": "pios.desktop"
+}

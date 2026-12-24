@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+  <title>PiOS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>The daemon isn't reachable</h1>
+    <p>Nothing answered at <code id="url"></code>. Start <code>pios-server</code> on that machine, or connect to another one.</p>
+    <div class="row">
+      <a class="button primary" href="pios-desktop://retry">Retry</a>
+      <a class="button" href="pios-desktop://connect-page">Change address</a>
+    </div>
+  </main>
+  <script src="pages.js"></script>
+</body>
+</html>

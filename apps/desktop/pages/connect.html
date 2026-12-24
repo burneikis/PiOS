@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+  <title>PiOS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Connect to a machine</h1>
+    <p>Paste the link <code>pios-server pair</code> printed, or a machine's address. Now: <code id="url"></code></p>
+    <form id="connect">
+      <input id="value" name="value" autocomplete="off" spellcheck="false" autofocus
+        placeholder="http://127.0.0.1:4111/#pt=...">
+    </form>
+    <p id="error" class="error" hidden></p>
+    <div class="row">
+      <button class="primary" type="submit" form="connect">Connect</button>
+      <a class="button" href="pios-desktop://back">Cancel</a>
+    </div>
+  </main>
+  <script src="pages.js"></script>
+</body>
+</html>

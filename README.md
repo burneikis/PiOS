@@ -17,7 +17,8 @@ catches up when it comes back.
 </p>
 
 > **Status:** early. Built for Linux hosts and an iPhone; expect rough edges.
-> A native SwiftUI app lives in [apps/ios](apps/ios/README.md), on the same daemon.
+> A native SwiftUI app lives in [apps/ios](apps/ios/README.md), and a desktop
+> app in [apps/desktop](apps/desktop/README.md), on the same daemon.
 
 ## Features
 
@@ -111,6 +112,7 @@ repositories. See [packages/sandbox/README.md](packages/sandbox/README.md).
 |---|---|
 | `apps/web` | The PWA (React) |
 | `apps/ios` | Native SwiftUI app and `PiOSCore`, a Swift port of `client-core` |
+| `apps/desktop` | Electron window on the daemon's own web app, with native notifications |
 | `packages/server` | `pios-server`: daemon, HTTP/WS routes, auth, git, files, push |
 | `packages/pi-host` | Runs and supervises pi sessions over RPC |
 | `packages/protocol` | Wire types and JSONL framing shared by every part |
