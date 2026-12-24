@@ -130,3 +130,25 @@ test("a dialog that names its own deadline outlives the default one", async () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an interrupt closes the open dialog, which pi drops without a word", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pios-dialog-"));
+  const session = await start(dir, 60_000);
+  try {
+    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request");
+    await session.prompt("ASK_QUESTIONS");
+    await asked;
+    const closed: string[] = [];
+    session.subscribe((e) => {
+      if (e.event.type === "extension_ui_closed") closed.push(e.event.id);
+    });
+    const [open] = session.pendingDialogs;
+    await session.interrupt();
+
+    assert.deepEqual(closed, [open?.id]);
+    assert.deepEqual(session.pendingDialogs, []);
+  } finally {
+    await session.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
