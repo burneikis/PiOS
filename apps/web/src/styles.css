@@ -2308,3 +2308,207 @@ button.scroll-bottom {
   flex: 1;
   border-top: 1px solid var(--line);
 }
+
+/* ask_user's questions: a card in the chat, one question at a time and one
+   height throughout, so the transcript doesn't jump while moving through them.
+   A long list scrolls inside the card and stops at its edges. */
+.question-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  overflow: hidden;
+  touch-action: pan-y;
+  flex-shrink: 0;
+}
+
+.question-card > header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 4px 0 14px;
+  font-size: 13px;
+}
+
+.question-card > header > .muted {
+  flex: 1;
+  min-width: 0;
+}
+
+.question-card .dots {
+  display: flex;
+  align-items: center;
+}
+
+.question-card .dot {
+  width: 22px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.question-card .dot::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  transition: width 0.15s ease;
+}
+
+.question-card .dot.on::after {
+  width: 16px;
+  background: var(--text);
+}
+
+.question-card .next {
+  font-weight: 600;
+  padding: 0 10px;
+}
+
+.question-body {
+  height: 228px;
+  overscroll-behavior: contain;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+}
+
+.question-body h3 {
+  margin: 0;
+  padding: 2px 14px 10px;
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.question-body h3 .muted {
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.question-card .choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
+
+.question-card .choice > .line {
+  flex: 1;
+}
+
+.question-card .choice .tick {
+  color: var(--link);
+  flex-shrink: 0;
+}
+
+.question-card .choice.other input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 10px 0;
+  font-size: 15px;
+  outline: none;
+}
+
+.question-card .open {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 14px 14px;
+  font-size: 13px;
+}
+
+.question-card .open textarea {
+  width: 100%;
+  resize: none;
+  font-size: 15px;
+}
+
+.question-card .review {
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 14px;
+}
+
+.question-card .review-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+
+.question-card .review-row:first-child {
+  border-top: 0;
+}
+
+.question-card .review-row .q {
+  width: 34%;
+  flex-shrink: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.question-card .review-row .a {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.question-card .link {
+  color: var(--link);
+}
+
+.question-card .send {
+  margin-top: 8px;
+  min-height: 44px;
+  border-radius: 22px;
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.question-card .decline {
+  align-self: center;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Brings the card back after scrolling up to read. */
+button.questions-chip {
+  align-self: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--warn);
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .question-card .dot::after {
+    transition: none;
+  }
+}
