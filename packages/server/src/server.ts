@@ -174,6 +174,10 @@ export class PiosServer {
         modes: this.modes,
         jobs: this.jobs,
         sessionEnv: (mode) => this.sessionEnv(mode),
+        releaseJobs: (sessionId) => {
+          // Mid-turn now, so each goes in as a steer, after the user's words.
+          for (const job of this.jobs.release(sessionId)) void this.deliverJob(job);
+        },
         settings: this.settings,
         harnessPath: this.config.harnessPath,
         announceSessions: () => this.announceSessions(),

@@ -51,6 +51,8 @@ export interface ConnectionDeps {
   jobs?: JobHost;
   /** What a session's pi gets in its environment for its mode. */
   sessionEnv?: (mode: SessionMode) => Record<string, string>;
+  /** A session has a new turn: send it the job results held since its last stop. */
+  releaseJobs?: (sessionId: string) => void;
   /** The machine's default mode, for a new session that names none. */
   settings?: DaemonSettingsStore;
   /** pios's agent tools, loaded into `full` sessions. Null when switched off. */
@@ -493,12 +495,15 @@ export class Connection {
       return this.fail(frame.commandId, "agent_busy", result.error ?? "prompt rejected");
     }
     this.ack(frame.commandId);
+    this.deps.releaseJobs?.(frame.sessionId);
   }
 
   private async interrupt(frame: FrameOf<"interrupt">): Promise<void> {
     const session = await this.requireLive(frame.sessionId, frame.commandId);
     if (!session) return;
     await session.interrupt();
+    // Stop means stop: the session's background jobs end with its turn.
+    this.deps.jobs?.stopSession(frame.sessionId);
     this.ack(frame.commandId);
   }
 

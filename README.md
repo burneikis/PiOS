@@ -45,7 +45,9 @@ catches up when it comes back.
   the session: mid-turn as a steer, otherwise as a new turn, waking the
   session if it had gone idle. The chat shows the running command with its
   latest output and a Stop button, and the session list marks a session with
-  a job still going. Jobs stop if pios restarts, and the agent is told.
+  a job still going. Stopping the session's turn stops its jobs too, and
+  the agent hears why when its next turn starts. Jobs also stop if pios
+  restarts, and the agent is told.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,
   skills or tools, for a quick question; Normal is your pi setup as usual;

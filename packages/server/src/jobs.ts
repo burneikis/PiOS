@@ -41,6 +41,14 @@ export interface JobRecord {
   logPath: string;
   /** The result has reached the session, or nobody needs it to. */
   delivered: boolean;
+  /**
+   * Stopped along with the turn the user stopped. The session hears about it
+   * when its next turn starts, not at once: a result now would start a turn
+   * the user has just stopped.
+   */
+  held?: boolean;
+  /** Stopped because the user stopped the turn, for the wording of its result. */
+  withTurn?: boolean;
 }
 
 interface Running {
@@ -179,6 +187,40 @@ export class JobHost {
     return true;
   }
 
+  /**
+   * The user stopped this session's turn, and its running jobs go with it.
+   * Their results wait for the session's next turn; see `release`.
+   */
+  stopSession(sessionId: string): number {
+    let stopped = 0;
+    for (const job of this.jobs.values()) {
+      if (job.sessionId !== sessionId || !this.running.has(job.id)) continue;
+      job.stoppedBy = "user";
+      job.held = true;
+      job.withTurn = true;
+      this.kill(job.id, "stopped");
+      stopped++;
+    }
+    if (stopped) this.save();
+    return stopped;
+  }
+
+  /**
+   * The session has a new turn: the results held back since its last stop
+   * are due now. Returns the ones that have ended; one still shutting down
+   * goes out as usual when it does.
+   */
+  release(sessionId: string): JobRecord[] {
+    const due: JobRecord[] = [];
+    for (const job of this.jobs.values()) {
+      if (job.sessionId !== sessionId || !job.held) continue;
+      job.held = false;
+      if (!this.running.has(job.id) && !job.delivered) due.push(job);
+    }
+    if (due.length) this.save();
+    return due;
+  }
+
   get(id: string): JobRecord | undefined {
     return this.jobs.get(id);
   }
@@ -205,9 +247,9 @@ export class JobHost {
     }));
   }
 
-  /** Finished jobs whose session has not heard about them yet. */
+  /** Finished jobs whose session has not heard about them yet, and should now. */
   undelivered(): JobRecord[] {
-    return [...this.jobs.values()].filter((job) => job.status !== "running" && !job.delivered);
+    return [...this.jobs.values()].filter((job) => job.status !== "running" && !job.delivered && !job.held);
   }
 
   markDelivered(id: string): void {
@@ -291,7 +333,7 @@ export class JobHost {
     if (job.status === "running") job.status = exitCode === 0 ? "done" : "failed";
     this.save();
     this.changed(true);
-    if (!job.delivered) this.options.onFinish?.(job);
+    if (!job.delivered && !job.held) this.options.onFinish?.(job);
   }
 
   /** Starts and ends go out at once; output at most once a second. */
@@ -406,7 +448,11 @@ export function resultMessage(job: JobRecord, tail: string[]): string {
     running: "is still running",
     done: "finished",
     failed: `failed with exit code ${job.exitCode}`,
-    stopped: job.stoppedBy === "user" ? "was stopped by the user" : "was stopped",
+    stopped: job.withTurn
+      ? "was stopped when the user stopped your turn"
+      : job.stoppedBy === "user"
+        ? "was stopped by the user"
+        : "was stopped",
     timed_out: "was stopped because it ran past its time limit",
     interrupted: "was stopped because pios restarted; run it again if you still need it",
   };

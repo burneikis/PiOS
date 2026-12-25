@@ -123,6 +123,30 @@ test("a job past its time limit is stopped and reported as timed out", async () 
   }
 });
 
+test("jobs stopped with the turn wait for the next one, even across a restart", async () => {
+  const { dir, jobs, finished, done } = host();
+  try {
+    const a = jobs.start({ sessionId: "s1", command: "sleep 30", cwd: tmpdir() });
+    const b = jobs.start({ sessionId: "s1", command: "sleep 30", cwd: tmpdir() });
+    const other = jobs.start({ sessionId: "s2", command: "sleep 30", cwd: tmpdir() });
+    assert.equal(jobs.stopSession("s1"), 2);
+    await until(() => jobs.get(a.id)!.endedAt !== undefined && jobs.get(b.id)!.endedAt !== undefined);
+    assert.equal(jobs.get(other.id)!.status, "running", "another session's job runs on");
+    assert.deepEqual(finished, [], "nothing goes out now: it would start the turn the user stopped");
+    assert.deepEqual(jobs.undelivered(), []);
+    const reloaded = new JobHost({ dir }).undelivered().filter((j) => j.sessionId === "s1");
+    assert.deepEqual(reloaded, [], "nor when the daemon starts again");
+
+    const due = jobs.release("s1");
+    assert.deepEqual(due.map((j) => j.id).sort(), [a.id, b.id].sort());
+    assert.match(resultMessage(due[0]!, []), /was stopped when the user stopped your turn/);
+    assert.deepEqual(jobs.release("s1"), [], "once");
+    jobs.stop(other.id, "agent");
+  } finally {
+    done();
+  }
+});
+
 test("jobs the daemon stopped on its way down are still owed to their sessions", async () => {
   const { dir, jobs, done } = host();
   try {
@@ -249,4 +273,25 @@ test("a session whose pi was stopped is woken to hear its job's result", async (
   assert.equal(harness.server.registry.get(sessionId), undefined);
   const text = await resultIn(sessionId);
   assert.equal(parseJobResult(text)!.status, "done");
+});
+
+test("stopping a turn stops its jobs, and the next turn hears why", async () => {
+  const { sessionId } = await newSession("jobs-interrupt");
+  const client = await hello(harness);
+  const started = await jobRoute("start", { sessionId, command: "sleep 30" });
+  const { job } = (await started.json()) as { job: { id: string } };
+  await client.waitForCommand(client.send({ type: "interrupt", sessionId }));
+  await until(() => harness.server.jobs.get(job.id)?.status === "stopped" && harness.server.jobs.get(job.id)?.endedAt !== undefined);
+  // No turn starts on its own: the user has just stopped one.
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(harness.server.jobs.get(job.id)!.delivered, false);
+
+  await client.waitForCommand(
+    client.send({ type: "prompt", sessionId, messageId: `${sessionId}-2`, text: "carry on", images: [] }),
+  );
+  const parsed = parseJobResult(await resultIn(sessionId))!;
+  assert.equal(parsed.jobId, job.id);
+  assert.equal(parsed.status, "stopped");
+  await until(() => harness.server.jobs.get(job.id)!.delivered);
+  client.close();
 });
