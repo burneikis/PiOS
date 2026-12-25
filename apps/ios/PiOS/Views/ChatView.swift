@@ -353,7 +353,7 @@ struct ChatView: View {
             }
         }
         ToolbarItem(placement: .principal) {
-            HStack(spacing: 6) {
+            let heading = HStack(spacing: 6) {
                 Text(title.0)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Theme.text)
@@ -361,6 +361,14 @@ struct ChatView: View {
                     // A path is cut at the front: its end tells two apart.
                     .truncationMode(title.1 ? .head : .tail)
                 StatusMark(state: state).font(.system(size: 13))
+            }
+            if isDraft {
+                heading
+            } else {
+                // A tap on the name renames the session.
+                Button { newName = summary?.name ?? ""; renaming = true } label: { heading }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Renames the session")
             }
         }
         #endif
@@ -383,7 +391,9 @@ struct ChatView: View {
                 }
                 if !isDraft {
                     Section {
+                        #if os(macOS)
                         Button { newName = summary?.name ?? ""; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                        #endif
                         Button { compactNote = ""; compacting = true } label: {
                             Label("Compact", systemImage: "rectangle.compress.vertical")
                         }
