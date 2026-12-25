@@ -339,12 +339,18 @@ export class RelayConnector {
         port: this.options.local.port,
         method: frame.method,
         path: frame.path,
+        // Never shared: one phone's bytes must not prefix another's request.
+        agent: false,
         // Node only adds Host itself for object headers, and HTTP/1.1 without
         // one is a 400.
         headers: [
           "host",
           `${this.options.local.host}:${this.options.local.port}`,
           ...forwardableHeaders(frame.headers).flat(),
+          // The length was dropped on the way. Unframed, Node writes a GET or
+          // DELETE body raw, and the daemon reads it as a second request.
+          "transfer-encoding",
+          "chunked",
         ],
       });
     } catch {

@@ -117,6 +117,11 @@ export class AuthStore {
     return device;
   }
 
+  isActive(deviceId: string): boolean {
+    this.refresh();
+    return this.data.devices.some((d) => d.id === deviceId);
+  }
+
   revoke(deviceId: string): boolean {
     this.refresh();
     const before = this.data.devices.length;

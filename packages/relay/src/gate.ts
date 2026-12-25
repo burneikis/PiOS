@@ -51,6 +51,21 @@ export function challengeMessage(nonce: string): Uint8Array {
   return new TextEncoder().encode(`pios-relay-host:v${RELAY_PROTOCOL_VERSION}:${nonce}`);
 }
 
+/**
+ * What per-address caps count against. One IPv6 subscriber holds a whole /64,
+ * so counting single addresses would cap nothing.
+ */
+export function addressKey(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const rest = tail ? tail.split(":") : [];
+    groups.push(...Array<string>(Math.max(0, 8 - groups.length - rest.length)).fill("0"), ...rest);
+  }
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 export async function decideHost(input: {
   record: StoredHost;
   /** The Worker's configured `ENROLL_SECRET`, if any. */

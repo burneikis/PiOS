@@ -111,8 +111,18 @@ export async function handleRequest(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
-  const url = new URL(req.url ?? "/", "http://localhost");
   cors(req, res);
+  res.setHeader("x-content-type-options", "nosniff");
+  res.setHeader("referrer-policy", "no-referrer");
+
+  // Anyone can send a target that does not parse, and a rejection from this
+  // function would take the daemon down.
+  let url: URL;
+  try {
+    url = new URL(req.url ?? "/", "http://localhost");
+  } catch {
+    return json(res, 400, { error: "bad_request" });
+  }
 
   try {
     // The preflight carries no credentials, so it cannot be authenticated and
@@ -182,6 +192,7 @@ export async function handleRequest(
     return json(res, 404, { error: "not_found" });
   } catch (error) {
     console.error("[pios] request failed", error);
+    if (res.headersSent) return void res.destroy();
     json(res, 500, { error: "internal" });
   }
 }
@@ -203,6 +214,12 @@ async function serveApp(webDir: string, url: URL, res: ServerResponse): Promise<
   if (!found && requested.startsWith("assets/")) return json(res, 404, { error: "not_found" });
   const path = found ? candidate : join(webDir, "index.html");
 
+  // The app holds the device token in storage, so it runs only its own scripts
+  // (blob documents inherit this) and cannot be framed.
+  res.setHeader(
+    "content-security-policy",
+    "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  );
   const immutable = path.includes(`${sep}assets${sep}`);
   await sendFile(res, path, immutable ? "public, max-age=31536000, immutable" : "no-cache");
 }

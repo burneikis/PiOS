@@ -7,6 +7,7 @@ import {
   HOST_OFFLINE_HEADER,
   HOST_PATH,
   MAX_REQUEST_BYTES,
+  MAX_WS_MESSAGE_BYTES,
   PING,
   PONG,
   RELAY_PROTOCOL_VERSION,
@@ -14,7 +15,7 @@ import {
   sendableCloseReason,
   type Frame,
 } from "./codec.ts";
-import { decideHost, newNonce, parseHostRecord } from "./gate.ts";
+import { addressKey, decideHost, newNonce, parseHostRecord } from "./gate.ts";
 
 /**
  * The relay: a dumb pipe between the phone and one daemon.
@@ -269,6 +270,7 @@ export class RelayHost implements DurableObject {
     if (!host) return this.phone(s)?.close(HOST_OFFLINE_CLOSE_CODE, "host offline");
     const text = typeof message === "string";
     const bytes = text ? new TextEncoder().encode(message) : new Uint8Array(message);
+    if (bytes.length > MAX_WS_MESSAGE_BYTES) return this.phone(s)?.close(1009, "message too large");
     host.send(encodeFrame({ t: "ws-msg", s, text }, bytes));
   }
 
@@ -335,7 +337,9 @@ export class RelayHost implements DurableObject {
     const response = new Promise<Response>((resolve) => {
       const timer = setTimeout(() => {
         const pending = this.responses.get(s);
-        if (pending && !pending.answered) this.fail(s, pending, 504);
+        if (!pending || pending.answered) return;
+        this.fail(s, pending, 504);
+        this.host()?.send(encodeFrame({ t: "reset", s, reason: "timed out" }));
       }, RESPONSE_TIMEOUT_MS);
       this.responses.set(s, {
         resolve,
@@ -430,7 +434,7 @@ const FAILURE_TEXT: Record<number, string> = {
 
 /** Set by Cloudflare's edge, which a caller cannot override. */
 function clientIp(request: Request): string {
-  return request.headers.get("cf-connecting-ip") ?? "unknown";
+  return addressKey(request.headers.get("cf-connecting-ip") ?? "unknown");
 }
 
 function expired(attachment: Extract<Attachment, { role: "pending" }>): boolean {

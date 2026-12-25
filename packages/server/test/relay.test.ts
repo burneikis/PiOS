@@ -8,7 +8,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { WebSocket, type ClientOptions } from "ws";
 import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
-import { HOST_OFFLINE_CLOSE_CODE, HOST_OFFLINE_HEADER } from "@pios/relay/codec";
+import { HOST_OFFLINE_CLOSE_CODE, HOST_OFFLINE_HEADER, MAX_WS_MESSAGE_BYTES } from "@pios/relay/codec";
 import { relayKeyPath, defaultConfig } from "../src/config.ts";
 import { enrollAtRelay, RelayConnector, RelayRejectedError } from "../src/relay-connector.ts";
 import { RelayKey } from "../src/relay-key.ts";
@@ -362,6 +362,60 @@ test("one address cannot hold more than two pending host handshakes", async () =
   await until(() => sockets.filter((ws) => ws.readyState === WebSocket.OPEN).length <= 2);
   for (const ws of sockets) ws.terminate();
   assert.equal(harness.server.relay?.state, "online");
+});
+
+test("a body cannot smuggle a second request to the daemon", async () => {
+  const { token } = harness.server.auth.createPairing();
+  const body = JSON.stringify({ pairingToken: token, label: "smuggled" });
+  const smuggled = `POST /pair HTTP/1.1\r\nHost: x\r\nContent-Length: ${body.length}\r\n\r\n${body}`;
+  const devices = harness.server.auth.listDevices().length;
+  for (const method of ["GET", "DELETE", "OPTIONS"]) {
+    await rawRequest(
+      Buffer.from(
+        `${method} /health HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: ${smuggled.length}\r\n\r\n${smuggled}`,
+      ),
+    );
+  }
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(harness.server.auth.listDevices().length, devices);
+});
+
+test("a target the daemon cannot parse does not take it down", async () => {
+  assert.equal((await fetch(`${relayUrl}//`)).status, 400);
+  assert.equal((await fetch(`${relayUrl}/health`)).status, 200);
+});
+
+test("an oversized phone message costs that socket, not the daemon's link", async () => {
+  const ws = relayWs("/ws");
+  await opened(ws);
+  const done = closed(ws);
+  let dropped = false;
+  const off = harness.server.relay!.onState((state) => (dropped ||= state !== "online"));
+  ws.send("x".repeat(MAX_WS_MESSAGE_BYTES + 1));
+  assert.equal((await done).code, 1009);
+  off();
+  assert.equal(dropped, false);
+});
+
+test("revoking a device closes its open socket", async () => {
+  const { token } = harness.server.auth.createPairing();
+  const paired = harness.server.auth.redeemPairing(token, "revoked")!;
+  const ws = relayWs("/ws");
+  await opened(ws);
+  const welcome = new Promise((resolve) => ws.once("message", resolve));
+  const done = closed(ws);
+  ws.send(
+    JSON.stringify({
+      type: "hello",
+      v: WIRE_VERSION,
+      commandId: "c1",
+      deviceToken: paired.deviceToken,
+      clientVersion: "relay-test",
+    }),
+  );
+  await welcome;
+  harness.server.auth.revoke(paired.device.id);
+  assert.equal((await done).code, 4401);
 });
 
 test("an unenrolled key cannot take the host slot", async () => {

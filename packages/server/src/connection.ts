@@ -111,6 +111,7 @@ export class Connection {
     const frame = parsed.data;
     if (frame.type === "hello") return this.onHello(frame);
     if (!this.device) return this.close(4401, "unauthorized");
+    if (this.dropIfRevoked()) return;
 
     try {
       await this.dispatch(frame);
@@ -118,6 +119,14 @@ export class Connection {
       console.error("[pios] frame failed", error);
       this.fail(frame.commandId, "internal", String(error));
     }
+  }
+
+  /** Closes a socket whose device was revoked after its `hello`. */
+  dropIfRevoked(): boolean {
+    if (!this.device || this.deps.auth.isActive(this.device.id)) return false;
+    this.device = null;
+    this.close(4401, "unauthorized");
+    return true;
   }
 
   private onHello(frame: FrameOf<"hello">): void {

@@ -18,7 +18,7 @@
     "@pios/pi-host": "workspace:*",
     "@pios/protocol": "workspace:*",
     "@pios/server": "workspace:*",
-    "ws": "^8.18.0"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/ws": "^8.5.13"

@@ -9,6 +9,7 @@ import { Connection } from "./connection.ts";
 import { handleRequest } from "./http-routes.ts";
 import { ImageStore } from "./image-store.ts";
 import { advertisedEndpoint, type Endpoint } from "./endpoints.ts";
+import { MAX_WS_MESSAGE_BYTES } from "@pios/relay/codec";
 import { RelayConnector } from "./relay-connector.ts";
 import { RelayKey } from "./relay-key.ts";
 import { createSessionHost } from "./session-host.ts";
@@ -28,6 +29,8 @@ import {
   relayKeyPath,
   type ServerConfig,
 } from "./config.ts";
+
+const REVOCATION_CHECK_MS = 1_000;
 
 export interface PiosServerOptions extends Partial<ServerConfig> {
   /** Overridable so tests can run without spawning real pi. */
@@ -61,6 +64,7 @@ export class PiosServer {
   private readonly notifier: SettleNotifier;
   private readonly externalTurns: ExternalTurnNotifier;
   private relayConnector: RelayConnector | null = null;
+  private revocationTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: PiosServerOptions = {}) {
     this.config = defaultConfig(options);
@@ -141,7 +145,12 @@ export class PiosServer {
 
     // No automatic upgrade handling: every socket must reach `hello` before
     // it can do anything, and that check lives in Connection.
-    this.wss = new WebSocketServer({ server: this.http, path: "/ws" });
+    this.wss = new WebSocketServer({
+      server: this.http,
+      path: "/ws",
+      // Applies before `hello`, so it bounds what a stranger can make us buffer.
+      maxPayload: MAX_WS_MESSAGE_BYTES,
+    });
     this.wss.on("connection", (socket) => {
       const connection = new Connection(socket, {
         auth: this.auth,
@@ -169,6 +178,15 @@ export class PiosServer {
     // than a scan of every project the user has ever worked in.
     void this.index.warm();
     await this.watcher.start();
+    // `revoke` runs in another process, and an open socket must not outlive it.
+    this.revocationTimer = setInterval(() => {
+      try {
+        for (const connection of this.connections) connection.dropIfRevoked();
+      } catch (error) {
+        console.error("[pios] revocation check failed", error);
+      }
+    }, REVOCATION_CHECK_MS);
+    this.revocationTimer.unref();
     this.startRelay();
     return this.port;
   }
@@ -230,6 +248,7 @@ export class PiosServer {
   }
 
   async close(): Promise<void> {
+    if (this.revocationTimer) clearInterval(this.revocationTimer);
     await this.relayConnector?.stop();
     this.watcher.stop();
     this.externalTurns.stop();

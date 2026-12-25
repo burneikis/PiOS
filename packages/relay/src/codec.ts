@@ -41,6 +41,12 @@ export const MAX_CHUNK = 256 * 1024;
  */
 export const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
 
+/**
+ * Largest socket message from a phone. Below what the connector accepts, or
+ * one stranger's message would drop the daemon's link and every stream on it.
+ */
+export const MAX_WS_MESSAGE_BYTES = 15 * 1024 * 1024;
+
 export type RejectReason =
   | "version_mismatch"
   | "malformed"
