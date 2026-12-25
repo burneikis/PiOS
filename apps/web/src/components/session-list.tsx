@@ -78,7 +78,7 @@ export function SessionList({
   const rest = (waiting.length ? ordered.filter((s) => !needsYou(s)) : ordered).filter((s) => !folded(s));
   const nameOf = (s: SessionSummary) => s.name ?? s.preview ?? shortenPath(s.cwd);
 
-  const row = (session: SessionSummary, child = false) => {
+  const row = (session: SessionSummary, child = false, grouped = false) => {
     const parent = parentOf.get(session.sessionId);
     const parentRow = parent ? ordered.find((s) => s.sessionId === parent) : undefined;
     const kids = child ? [] : childrenOf(session.sessionId);
@@ -97,6 +97,7 @@ export function SessionList({
         <SessionBadge
           session={session}
           unseen={isUnseen(seen, session.sessionId, session.updatedAt)}
+          grouped={grouped}
         />
         <span className="row-marks">
           <JobsMark count={runningJobs(session.sessionId)} />
@@ -144,7 +145,7 @@ export function SessionList({
         <ul className="scroll-y">
           {/* Only when something waits: otherwise the list looks as it always has. */}
           {waiting.length ? <li className="group-label">Needs you</li> : null}
-          {waiting.map((s) => row(s))}
+          {waiting.map((s) => row(s, false, true))}
           {waiting.length && (drafts.length || rest.length) ? (
             <li className="group-label">Recent</li>
           ) : null}
@@ -169,9 +170,11 @@ export function SessionList({
  * The row's state, worded and coloured exactly as the open session's header
  * does it: a session waiting on a dialog has to be findable from the list.
  * Resting rows carry nothing, so the ones that want something stand out.
+ * In the Needs you group the group's label already says "waiting".
  */
-function SessionBadge({ session, unseen }: { session: SessionSummary; unseen: boolean }) {
+function SessionBadge({ session, unseen, grouped }: { session: SessionSummary; unseen: boolean; grouped: boolean }) {
   const state = sessionState(session, { unseen });
+  if (grouped && state.tone === "waiting") return null;
   if (state.tone === "running") {
     return (
       <span className="row-spin" role="img" aria-label={state.label} title={state.label}>

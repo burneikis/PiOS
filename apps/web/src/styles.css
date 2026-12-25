@@ -713,6 +713,27 @@ button.link {
   font-weight: 500;
 }
 
+/* The name renames on a click, but reads as the title, not as a button. */
+.chat-header .title-button {
+  display: block;
+  min-width: 0;
+  border-color: transparent;
+  background: none;
+  padding: 0 6px;
+  margin-left: -6px;
+  line-height: var(--control);
+}
+
+.chat-header .title-button:hover {
+  background: var(--hover);
+}
+
+.chat-header .title-input {
+  min-width: 0;
+  padding: 0 6px;
+  margin-left: -6px;
+}
+
 .status-mark {
   display: inline-flex;
   align-items: center;
@@ -827,6 +848,23 @@ button.link {
 /* Wide enough for the docked column: there is nothing to overlay. */
 @media (min-width: 721px) {
   .scrim {
+    display: none;
+  }
+}
+
+/* Controls that sit in the bar on a wide window and in a menu on a phone. */
+.chat-header .narrow-only {
+  display: contents;
+}
+
+@media (min-width: 721px) {
+  .chat-header .narrow-only {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .chat-header .wide-only {
     display: none;
   }
 }
@@ -1070,15 +1108,24 @@ button.scroll-bottom {
 }
 
 /* Accounting, not conversation: it sits under the last turn and stays quiet. */
-.session-stats {
+/* pi-status's footer: one quiet line under the composer, cut at the end. */
+.status-line {
   display: flex;
-  /* The transcript is a flex column: without this the row is squeezed flat. */
-  flex: none;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 4px 12px;
-  font-size: 12px;
+  gap: 2ch;
+  padding: 4px 4px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
   color: var(--muted);
+}
+
+.status-line .warn {
+  color: var(--warn);
+}
+
+.status-line .danger {
+  color: var(--error);
 }
 
 .transcript {

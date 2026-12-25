@@ -33,14 +33,13 @@ import {
   ChevronLeftIcon,
   FileIcon,
   PauseIcon,
-  PlusIcon,
   TerminalIcon,
   WarningIcon,
 } from "./icons.tsx";
 import type { SessionState } from "../session-status.ts";
 import { BashCard, MessageBubble, StreamingBubble } from "./message.tsx";
 import { SessionInfo } from "./session-info.tsx";
-import { SessionStatsFooter } from "./session-stats.tsx";
+import { StatusLine } from "./status-line.tsx";
 import { useSettings } from "../settings.ts";
 import type { Draft } from "../drafts.ts";
 
@@ -98,7 +97,6 @@ export function ChatView({
   deviceToken,
   onTrust,
   onBack,
-  onNewSession,
   nativeCommands,
 }: {
   sessionId: string;
@@ -111,7 +109,6 @@ export function ChatView({
   deviceToken: string;
   onTrust: () => void;
   onBack: () => void;
-  onNewSession: () => void;
   /** Commands this client runs itself, offered beside pi's own. */
   nativeCommands: NativeCommand[];
 }) {
@@ -252,6 +249,14 @@ export function ChatView({
     if (name.trim()) client.setSessionName(sessionId, name.trim());
   }
 
+  // The header's title edits in place: a click or tap on the name renames.
+  const [naming, setNaming] = useState(false);
+  useEffect(() => setNaming(false), [sessionId]);
+  function finishNaming(input: HTMLInputElement, keep: boolean) {
+    if (keep && input.value.trim() !== (session?.name ?? "")) rename(input.value);
+    setNaming(false);
+  }
+
   function setAutoCompaction(answer: string) {
     const enabled = /^(on|true|yes|enable)/i.test(answer);
     const disabled = /^(off|false|no|disable)/i.test(answer);
@@ -378,9 +383,6 @@ export function ChatView({
     ...(cwd
       ? [{ label: "Terminal", icon: <TerminalIcon />, onSelect: () => setSubview("terminal") }]
       : []),
-    // Starts from this session's cwd: a second agent on the same project is
-    // the common case.
-    { label: "New session", icon: <PlusIcon />, onSelect: onNewSession },
   ];
 
   if (subview === "git" && baseUrl) {
@@ -424,13 +426,62 @@ export function ChatView({
         </button>
         {/* A path falls back to the directory it names, and is cut at the
             front: the end of a path is what tells two of them apart. */}
-        <span className={`title line${title.path ? " tail" : ""}`}>
-          {title.path ? isolate(title.text) : title.text}
-        </span>
+        {naming ? (
+          <input
+            className="title title-input"
+            aria-label="session name"
+            defaultValue={session?.name ?? ""}
+            placeholder={title.text}
+            autoFocus
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") finishNaming(event.currentTarget, true);
+              if (event.key === "Escape") finishNaming(event.currentTarget, false);
+            }}
+            onBlur={(event) => finishNaming(event.currentTarget, true)}
+          />
+        ) : draft ? (
+          <span className={`title line${title.path ? " tail" : ""}`}>
+            {title.path ? isolate(title.text) : title.text}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`title title-button line${title.path ? " tail" : ""}`}
+            title="Rename"
+            onClick={() => setNaming(true)}
+          >
+            {title.path ? isolate(title.text) : title.text}
+          </button>
+        )}
         <StatusMark state={rowState} />
         <JobsChip sessionId={sessionId} />
         <GitChip git={git} onOpen={() => setSubview("git")} />
-        <Menu label="session menu" items={menuItems} disabled={composing} />
+        {/* Wide windows have room for both in the bar; a phone keeps them
+            in the menu. */}
+        <button
+          type="button"
+          className="icon ghost wide-only"
+          aria-label="Files"
+          title={openPath ? `Files: ${openPath}` : "Files"}
+          onClick={() => setSubview("files")}
+        >
+          <FileIcon />
+        </button>
+        {cwd ? (
+          <button
+            type="button"
+            className="icon ghost wide-only"
+            aria-label="Terminal"
+            title="Terminal"
+            onClick={() => setSubview("terminal")}
+          >
+            <TerminalIcon />
+          </button>
+        ) : null}
+        <span className="narrow-only">
+          <Menu label="session menu" items={menuItems} disabled={composing} />
+        </span>
       </header>
 
       <div
@@ -531,16 +582,6 @@ export function ChatView({
             questions={askQuestions}
             onAnswer={(value) => client.answerDialog(sessionId, ask.id, { value })}
             onDecline={() => client.answerDialog(sessionId, ask.id, { cancelled: true })}
-          />
-        ) : null}
-        {/* Not for a draft: there is nothing accounted for yet, and asking
-            would be a question about a session that does not exist. */}
-        {settings.showSessionStats && !draft ? (
-
-          <SessionStatsFooter
-            sessionId={sessionId}
-            running={view?.running ?? false}
-            onResize={transcript.settle}
           />
         ) : null}
       </div>
@@ -663,6 +704,13 @@ export function ChatView({
         />
       )}
       {widgets(view, "belowEditor")}
+      <StatusLine
+        sessionId={sessionId}
+        running={view?.running ?? false}
+        draft={Boolean(draft)}
+        baseUrl={baseUrl}
+        token={deviceToken}
+      />
       </div>
     </section>
     </FileAccessContext.Provider>

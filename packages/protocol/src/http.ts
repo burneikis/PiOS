@@ -1,3 +1,4 @@
+import type { StatusLineItem } from "./status-line.ts";
 /**
  * Bodies of the daemon's HTTP routes, shared so the web client reads exactly
  * what the server writes.
@@ -122,6 +123,8 @@ export interface UsageWindow {
 export interface DaemonSettings {
   /** The mode a new session starts in unless the device picks another. */
   defaultMode: "full" | "plain" | "bare";
+  /** What the status line under the composer shows, in its own order. */
+  statusLine: StatusLineItem[];
 }
 
 export interface UsageReport {

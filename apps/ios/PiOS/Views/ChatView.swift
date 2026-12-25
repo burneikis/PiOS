@@ -11,14 +11,13 @@ struct ChatView: View {
     /// Beside the list rather than under a drawer.
     let docked: Bool
     @Environment(AppModel.self) private var model
-    @AppStorage("pios.showStats") private var showStats = false
     @State private var renaming = false
     @State private var newName = ""
     @State private var compacting = false
     @State private var compactNote = ""
     @State private var allModels = false
     @State private var showInfo = false
-    @State private var atBottom = true
+    @State private var place = ReadingPlace()
     /// Bumped to ask the transcript to scroll to its tail.
     @State private var toBottom = 0
     /// Top of the composer on screen. The tail is read against it, and the
@@ -28,9 +27,6 @@ struct ChatView: View {
     /// The first row before an older page was asked for, kept on screen
     /// when the page lands above it.
     @State private var olderAnchor: String?
-    /// The first row of the laid-out tail, held while the reader is away
-    /// from it.
-    @State private var tailHead: String?
     /// The question card has scrolled out of sight. Written only on a change,
     /// as the card reports every scroll frame.
     @State private var cardHidden = false
@@ -96,9 +92,6 @@ struct ChatView: View {
                     } else if view.running, view.items.last.map({ isIdleTail($0) }) ?? true {
                         WorkingIndicator(interrupting: view.interrupting, blocked: !view.dialogs.isEmpty)
                     }
-                    if showStats, !view.running, let stats = model.statsFor(sessionId) {
-                        StatsFooter(stats: stats)
-                    }
                     // Also the bottom padding, so its bottom edge is the
                     // content's end and scrolling to it reaches the end.
                     Color.clear.frame(height: 8).id(bottomId)
@@ -106,7 +99,7 @@ struct ChatView: View {
                         // from scroll geometry, so the dock's inset and the
                         // keyboard need no accounting.
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
-                            setAtBottom(y <= composerTop + bottomSlack)
+                            place.update(atBottom: y <= composerTop + bottomSlack, items: view.items)
                         }
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { tail.update(bottom: $0) }
                 }
@@ -118,10 +111,6 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity)
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tail.top = $0; transcriptTop = $0 }
-            .onChange(of: atBottom) { _, atBottom in
-                let split = tailStart(view.items.count)
-                tailHead = atBottom || split >= view.items.count ? nil : view.items[split].id
-            }
             .onChange(of: view.items.first?.id) { _, first in
                 guard let anchor = olderAnchor, first != anchor else { return }
                 olderAnchor = nil
@@ -146,48 +135,7 @@ struct ChatView: View {
             // dock's bounds it would not take taps, and inside them it would
             // resize the dock and so move the transcript.
             .overlay {
-                GeometryReader { geometry in
-                    if let left = questionsLeft(view), composerTop.isFinite {
-                        // The card scrolled away while reading back: one tap brings it
-                        // back, at the end of the chat where it sits.
-                        Button {
-                            toBottom += 1
-                        } label: {
-                            Text(left)
-                                .font(.system(size: 14))
-                                .foregroundStyle(Theme.warn)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .glassSurface(cornerRadius: 18, interactive: true)
-                        }
-                        .buttonStyle(.plain)
-                        .position(
-                            x: geometry.size.width / 2,
-                            y: composerTop - geometry.frame(in: .global).minY - 10 - 18
-                        )
-                        .transition(.opacity)
-                    } else if !atBottom, composerTop.isFinite {
-                        Button {
-                            toBottom += 1
-                        } label: {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
-                                .frame(width: 36, height: 36)
-                                .glassSurface(cornerRadius: 18, interactive: true)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Scroll to latest")
-                        .position(
-                            x: geometry.size.width / 2,
-                            y: composerTop - geometry.frame(in: .global).minY - 10 - 18
-                        )
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
-                    }
-                }
-                .animation(.easeOut(duration: 0.15), value: atBottom)
-                .animation(.easeOut(duration: 0.15), value: questionsLeft(view))
+                ScrollButton(place: place, questionsLeft: questionsLeft(view), composerTop: composerTop) { toBottom += 1 }
             }
         }
         #if os(macOS)
@@ -259,7 +207,7 @@ struct ChatView: View {
             // The composer's model menu reads this; a draft asks on demand,
             // because asking starts its agent.
             model.client.listModels(sessionId)
-            if showStats { model.client.requestStats(sessionId) }
+            model.client.requestStats(sessionId)
         }
         // Anything laid over the chat takes the keyboard down first. Left up,
         // SwiftUI restores focus on the way back while the bar is still
@@ -275,7 +223,7 @@ struct ChatView: View {
             if !isDraft, model.selection != sessionId { model.client.unwatch(sessionId) }
         }
         .onChange(of: view.running) { _, running in
-            if !running, showStats, !isDraft { model.client.requestStats(sessionId) }
+            if !running, !isDraft { model.client.requestStats(sessionId) }
         }
     }
 
@@ -288,19 +236,13 @@ struct ChatView: View {
     /// points, or to the end.
     private func tailSplit(_ items: [ViewItem]) -> Int {
         let natural = tailStart(items.count)
-        guard !atBottom, let tailHead, let held = items.firstIndex(where: { $0.id == tailHead }) else { return natural }
+        guard let tailHead = place.tailHead, let held = items.firstIndex(where: { $0.id == tailHead }) else { return natural }
         return min(held, natural)
     }
 
     private var covered: Bool {
         !model.path.isEmpty || model.drawerOpen || model.showSettings || model.pickerStart != nil
             || allModels || showInfo || model.viewedImage != nil
-    }
-
-    /// Written only on a change: the sentinel reports every scroll frame,
-    /// and each write would re-render the whole transcript.
-    private func setAtBottom(_ value: Bool) {
-        if atBottom != value { atBottom = value }
     }
 
     private func dismissKeyboard() {
@@ -353,7 +295,7 @@ struct ChatView: View {
             }
         }
         ToolbarItem(placement: .principal) {
-            HStack(spacing: 6) {
+            let heading = HStack(spacing: 6) {
                 Text(title.0)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Theme.text)
@@ -361,6 +303,14 @@ struct ChatView: View {
                     // A path is cut at the front: its end tells two apart.
                     .truncationMode(title.1 ? .head : .tail)
                 StatusMark(state: state).font(.system(size: 13))
+            }
+            if isDraft {
+                heading
+            } else {
+                // A tap on the name renames the session.
+                Button { newName = summary?.name ?? ""; renaming = true } label: { heading }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Renames the session")
             }
         }
         #endif
@@ -370,20 +320,34 @@ struct ChatView: View {
         ToolbarItem(placement: .barTrailing) {
             GitChip(git: model.git(sessionId)) { model.path.append(.git) }
         }
+        #if os(macOS)
+        // The Mac's bar has room for both; a phone keeps them in the menu.
+        ToolbarItem(placement: .barTrailing) {
+            Button { model.path.append(.files(nil)) } label: { Label("Files", systemImage: "doc") }
+                .help("Files")
+        }
+        if model.cwd(sessionId) != nil {
+            ToolbarItem(placement: .barTrailing) {
+                Button { model.path.append(.terminal) } label: { Label("Terminal", systemImage: "terminal") }
+                    .help("Terminal")
+            }
+        }
+        #endif
         ToolbarItem(placement: .barTrailing) {
             Menu {
+                #if os(iOS)
                 Section {
                     Button { model.path.append(.files(nil)) } label: { Label("Files", systemImage: "doc") }
                     if model.cwd(sessionId) != nil {
                         Button { model.path.append(.terminal) } label: { Label("Terminal", systemImage: "terminal") }
                     }
-                    Button { model.pickerStart = model.cwd(sessionId) ?? "" } label: {
-                        Label("New session", systemImage: "plus")
-                    }
                 }
+                #endif
                 if !isDraft {
                     Section {
+                        #if os(macOS)
                         Button { newName = summary?.name ?? ""; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                        #endif
                         Button { compactNote = ""; compacting = true } label: {
                             Label("Compact", systemImage: "rectangle.compress.vertical")
                         }
@@ -414,6 +378,74 @@ struct ChatView: View {
             }
             .menuIndicator(.hidden)
         }
+    }
+}
+
+/// Whether the reader is at the end of the transcript.
+///
+/// An object rather than state of the chat: leaving the end must not render
+/// the chat again. That lays the transcript out mid-scroll, and the lazy
+/// history can come out shorter and clamp the offset back to the end.
+@MainActor
+@Observable
+final class ReadingPlace {
+    private(set) var atBottom = true
+    /// The first row of the laid-out tail, held while the reader is away
+    /// from the end.
+    @ObservationIgnored private(set) var tailHead: String?
+
+    /// Written only on a change, as the sentinel reports every scroll frame.
+    func update(atBottom value: Bool, items: [ViewItem]) {
+        guard atBottom != value else { return }
+        let split = tailStart(items.count)
+        tailHead = value || split >= items.count ? nil : items[split].id
+        atBottom = value
+    }
+}
+
+/// Back to the end of the chat, hung from the composer's top edge: a
+/// chevron, or a chip while a question card is scrolled out of sight.
+private struct ScrollButton: View {
+    let place: ReadingPlace
+    let questionsLeft: String?
+    let composerTop: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            let position = CGPoint(
+                x: geometry.size.width / 2,
+                y: composerTop - geometry.frame(in: .global).minY - 10 - 18
+            )
+            if let questionsLeft, composerTop.isFinite {
+                Button(action: action) {
+                    Text(questionsLeft)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.warn)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .glassSurface(cornerRadius: 18, interactive: true)
+                }
+                .buttonStyle(.plain)
+                .position(position)
+                .transition(.opacity)
+            } else if !place.atBottom, composerTop.isFinite {
+                Button(action: action) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 36, height: 36)
+                        .glassSurface(cornerRadius: 18, interactive: true)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Scroll to latest")
+                .position(position)
+                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: place.atBottom)
+        .animation(.easeOut(duration: 0.15), value: questionsLeft)
     }
 }
 
@@ -852,6 +884,9 @@ struct Dock: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { onComposerTop($0) }
             if !composing.wrappedValue {
                 ExtensionStatus(presentation: view.presentation, placement: "belowEditor", chips: false)
+                // Under the editor, as pi-status draws it; folded away with
+                // the keyboard up, when the room goes to the text.
+                StatusLineView(sessionId: sessionId, running: view.running, isDraft: isDraft)
             }
         }
         .padding(.horizontal, 12)
@@ -915,26 +950,48 @@ struct WorkingIndicator: View {
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.mini).tint(Theme.muted)
-            Text(blocked ? "Waiting for your answer" : interrupting ? "Stopping..." : "Working...")
+            Text(blocked ? "Waiting for your answer" : interrupting ? "Stopping…" : "Working…")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
         }
     }
 }
 
-/// Accounting, not conversation: it sits under the last turn and stays quiet.
-struct StatsFooter: View {
-    let stats: SessionStats
+/// The line under the composer, as pi-status draws it under pi's editor:
+/// session cost, context used, and plan usage with its resets. Which parts
+/// show is the machine's setting.
+struct StatusLineView: View {
+    let sessionId: String
+    let running: Bool
+    let isDraft: Bool
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let percent = stats.contextPercent { Text("\(Int(percent.rounded()))% context") }
-            if let total = stats.tokensTotal { Text("\(compactNumber(total)) tokens") }
-            if let cost = stats.cost, cost > 0 { Text(String(format: "$%.2f", cost)) }
+        // A draft has no session to account for yet; plan usage still applies.
+        let parts = statusLineParts(
+            model.statusLineItems,
+            stats: isDraft ? nil : model.statsFor(sessionId),
+            usage: model.planUsage
+        )
+        HStack(spacing: 14) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                Text(part.text)
+                    .foregroundStyle(part.tone == .danger ? Theme.error : part.tone == .warn ? Theme.warn : Theme.muted)
+            }
+            Spacer(minLength: 0)
         }
-        .font(.system(size: 12))
-        .foregroundStyle(Theme.muted)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .font(.system(size: 11, design: .monospaced))
+        .lineLimit(1)
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+        .task { await model.loadStatusLine() }
+        .task(id: running) { await model.refreshPlanUsage(force: !running) }
+        .task {
+            // Once a minute, so the reset countdown moves.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                await model.refreshPlanUsage()
+            }
+        }
     }
 }

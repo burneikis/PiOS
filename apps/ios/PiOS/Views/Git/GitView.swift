@@ -203,12 +203,12 @@ struct SyncBar: View {
             let publish = status.upstream == nil
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    syncButton(pendingKind("fetch") ? "Fetching..." : "Fetch", "arrow.clockwise") { run(.fetch(prune: false)) }
-                    syncButton(pendingKind("pull") ? "Pulling..." : behind > 0 ? "Pull \(behind)" : "Pull", "arrow.down") {
+                    syncButton(pendingKind("fetch") ? "Fetching…" : "Fetch", "arrow.clockwise") { run(.fetch(prune: false)) }
+                    syncButton(pendingKind("pull") ? "Pulling…" : behind > 0 ? "Pull \(behind)" : "Pull", "arrow.down") {
                         run(.pull(rebase: false))
                     }
                     .disabled(publish || behind == 0)
-                    syncButton(pendingKind("push") ? "Pushing..." : publish ? "Publish" : "Push \(ahead)", "arrow.up") {
+                    syncButton(pendingKind("push") ? "Pushing…" : publish ? "Publish" : "Push \(ahead)", "arrow.up") {
                         run(.push(force: false, setUpstream: publish))
                     }
                     .disabled(!publish && ahead == 0)

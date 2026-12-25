@@ -65,7 +65,7 @@ export function Banners({ state, view, session, waiting, onTrust, onStop, onDism
     banners.push({
       key: "compaction",
       tone: "info",
-      text: `Compacting context (${view.status.compaction.reason})...`,
+      text: `Compacting context (${view.status.compaction.reason})…`,
       actionLabel: "Stop",
       action: onStop,
     });
@@ -133,7 +133,7 @@ function transportText(state: SupervisorState): string {
     case "offline":
       return "Offline. Showing cached transcript; prompts are queued.";
     case "connecting":
-      return "Connecting...";
+      return "Connecting…";
     case "waiting":
       // The relay is up but the machine behind it is not: asleep, rebooting,
       // or its daemon stopped. Nothing on the phone can fix that.

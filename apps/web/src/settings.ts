@@ -13,7 +13,6 @@ export interface Settings {
   /** Finished tool cards start expanded. A running one always is. */
   expandTools: boolean;
   /** Token, cost and context accounting under the transcript. */
-  showSessionStats: boolean;
   /** What a prompt typed mid-turn does: steer now, or queue as a follow-up. */
   steeringMode: StreamingBehavior;
   directorySort: DirectorySort;
@@ -27,7 +26,6 @@ export const FONT_SIZES = [6, 8, 10, 12, 14, 16, 18] as const;
 const DEFAULT_SETTINGS: Settings = {
   showThinking: true,
   expandTools: false,
-  showSessionStats: false,
   steeringMode: "steer",
   directorySort: "recent",
   terminalFontSize: 12,
@@ -52,7 +50,6 @@ export function loadSettings(): Settings {
   return {
     showThinking: bool(record.showThinking, DEFAULT_SETTINGS.showThinking),
     expandTools: bool(record.expandTools, DEFAULT_SETTINGS.expandTools),
-    showSessionStats: bool(record.showSessionStats, DEFAULT_SETTINGS.showSessionStats),
     steeringMode:
       record.steeringMode === "steer" || record.steeringMode === "followUp"
         ? record.steeringMode

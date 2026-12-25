@@ -333,6 +333,48 @@ final class AppModel {
     /// an open composer reads it again.
     var composerRefills: [String: Int] = [:]
 
+    // MARK: Status line
+
+    /// The machine's choice of parts for the line under the composer.
+    var statusLineItems: [StatusLineItem] = StatusLineItem.defaults
+    /// Plan usage, shared by every chat; the daemon caches it for five minutes.
+    var planUsage: UsageReport? = nil
+    @ObservationIgnored private var statusLineLoaded: URL? = nil
+    @ObservationIgnored private var planUsageAt: Date = .distantPast
+    @ObservationIgnored private var planUsageLoading = false
+
+    /// Read once per machine; Settings writes it back through `saveStatusLine`.
+    func loadStatusLine() async {
+        guard let api, statusLineLoaded != api.base else { return }
+        statusLineLoaded = api.base
+        if let settings = try? await api.daemonSettings() { statusLineItems = settings.statusLineItems }
+    }
+
+    func saveStatusLine(_ items: [StatusLineItem]) async throws {
+        guard let api else { return }
+        let before = statusLineItems
+        statusLineItems = StatusLineItem.normalised(items.map(\.rawValue))
+        do {
+            statusLineItems = try await api.saveDaemonSettings(statusLine: statusLineItems).statusLineItems
+        } catch {
+            statusLineItems = before
+            throw error
+        }
+    }
+
+    /// Asked when a chat opens, when a turn ends and once a minute; more often
+    /// would only reread the daemon's cache.
+    func refreshPlanUsage(force: Bool = false) async {
+        guard let api, !planUsageLoading else { return }
+        guard force || Date().timeIntervalSince(planUsageAt) >= 60 else { return }
+        planUsageLoading = true
+        defer { planUsageLoading = false }
+        if let report = try? await api.usage() {
+            planUsage = report
+            planUsageAt = Date()
+        }
+    }
+
     func setComposerText(_ sessionId: String, _ text: String) {
         composerTexts[sessionId] = text.isEmpty ? nil : text
         writeVersioned(storage, "pios.composer", version: 1, composerTexts)

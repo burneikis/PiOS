@@ -14,3 +14,4 @@ export * from "./slim.ts";
 export * from "./image-size.ts";
 export * from "./jobs.ts";
 export * from "./sub-sessions.ts";
+export * from "./status-line.ts";

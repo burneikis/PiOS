@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import { SessionModeSchema, type DaemonSettings } from "@pios/protocol";
+import { DEFAULT_STATUS_LINE, normaliseStatusLine, SessionModeSchema, type DaemonSettings } from "@pios/protocol";
 import { writePrivateJson } from "./private-file.ts";
 
 const VERSION = 1;
 
 /** Normal: the user's own pi setup, without pios's tools on top. */
-export const DEFAULT_SETTINGS: DaemonSettings = { defaultMode: "plain" };
+export const DEFAULT_SETTINGS: DaemonSettings = { defaultMode: "plain", statusLine: DEFAULT_STATUS_LINE };
 
 /**
  * Preferences that belong to the machine rather than to a device.
@@ -30,11 +30,15 @@ export class DaemonSettingsStore {
   update(patch: unknown): DaemonSettings | null {
     if (!patch || typeof patch !== "object") return null;
     const next = { ...this.settings };
-    const { defaultMode } = patch as { defaultMode?: unknown };
+    const { defaultMode, statusLine } = patch as { defaultMode?: unknown; statusLine?: unknown };
     if (defaultMode !== undefined) {
       const parsed = SessionModeSchema.safeParse(defaultMode);
       if (!parsed.success) return null;
       next.defaultMode = parsed.data;
+    }
+    if (statusLine !== undefined) {
+      if (!Array.isArray(statusLine)) return null;
+      next.statusLine = normaliseStatusLine(statusLine);
     }
     this.settings = next;
     writePrivateJson(this.path, { v: VERSION, ...next });
@@ -44,10 +48,14 @@ export class DaemonSettingsStore {
 
 function read(path: string): DaemonSettings {
   try {
-    const data = JSON.parse(readFileSync(path, "utf8")) as { v?: unknown; defaultMode?: unknown };
+    const data = JSON.parse(readFileSync(path, "utf8")) as { v?: unknown; defaultMode?: unknown; statusLine?: unknown };
     if (data.v !== VERSION) return { ...DEFAULT_SETTINGS };
     const mode = SessionModeSchema.safeParse(data.defaultMode);
-    return { defaultMode: mode.success ? mode.data : DEFAULT_SETTINGS.defaultMode };
+    return {
+      defaultMode: mode.success ? mode.data : DEFAULT_SETTINGS.defaultMode,
+      // Saved before the status line existed: it shows the default.
+      statusLine: Array.isArray(data.statusLine) ? normaliseStatusLine(data.statusLine) : DEFAULT_SETTINGS.statusLine,
+    };
   } catch {
     // Missing or unreadable: the defaults, as on a machine never configured.
     return { ...DEFAULT_SETTINGS };

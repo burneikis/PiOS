@@ -310,8 +310,8 @@ describe("the web app against the sandbox", () => {
     })()`);
     const picked = () => browser.text('.mode-row [aria-checked="true"]');
     const openPicker = async () => {
-      assert.ok(await browser.tap('button[aria-label="session menu"]'));
-      assert.ok(await browser.tapText("New session"));
+      assert.ok(await browser.tap('button[aria-label="back to sessions"]'));
+      assert.ok(await browser.tap('button[aria-label="new session"]'));
       await browser.waitFor(".mode-row");
     };
 
