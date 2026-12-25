@@ -1,3 +1,4 @@
+import type { TransportHealth } from "@pios/client-core";
 import type { SessionSummary } from "@pios/protocol";
 
 /**
@@ -59,4 +60,15 @@ export function needsBadge(state: SessionState): boolean {
  */
 export function needsYou(session: SessionSummary): boolean {
   return session.awaitingInput && session.status !== "cold";
+}
+
+/**
+ * What a list with no rows says, or null while rows may still be on their way.
+ * The daemon sends the sessions as it accepts the connection, so once
+ * connected, no rows means there are none.
+ */
+export function emptyListText(transport: TransportHealth, query: string): string | null {
+  if (transport === "connected") return query.trim() ? "No matches." : "No sessions yet.";
+  if (transport === "offline" || transport === "blocked") return "Not connected.";
+  return null;
 }

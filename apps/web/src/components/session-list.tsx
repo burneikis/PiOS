@@ -1,8 +1,9 @@
+import type { TransportHealth } from "@pios/client-core";
 import type { SessionSummary } from "@pios/protocol";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { relativeTime, shortenPath } from "../format.ts";
 import { isUnseen } from "../seen.ts";
-import { needsBadge, needsYou, sessionState } from "../session-status.ts";
+import { emptyListText, needsBadge, needsYou, sessionState } from "../session-status.ts";
 import type { Draft } from "../drafts.ts";
 import { PlusIcon, TerminalIcon } from "./icons.tsx";
 import { ListRowButton, SearchField, SkeletonRows } from "./ui.tsx";
@@ -23,7 +24,7 @@ export function SessionList({
   seen,
   shells,
   query,
-  loading,
+  transport,
   hasMore,
   onQuery,
   onSelect,
@@ -39,7 +40,7 @@ export function SessionList({
   /** Sessions with a shell running, which keeps going until it is closed. */
   shells: ReadonlySet<string>;
   query: string;
-  loading: boolean;
+  transport: TransportHealth;
   hasMore: boolean;
   onQuery: (query: string) => void;
   onSelect: (sessionId: string) => void;
@@ -54,6 +55,10 @@ export function SessionList({
   const jobs = useJobs();
   const runningJobs = (sessionId: string) =>
     jobs.filter((job) => job.sessionId === sessionId && job.status === "running").length;
+  // The search these rows answer, not the one being typed: clearing a search
+  // with no match must not claim an empty machine until the rows are back.
+  const answered = useMemo(() => query, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const emptyText = emptyListText(transport, answered);
   const waiting = ordered.filter(needsYou);
   const rest = waiting.length ? ordered.filter((s) => !needsYou(s)) : ordered;
 
@@ -94,12 +99,12 @@ export function SessionList({
       <SearchField value={query} placeholder="Search sessions" onChange={onQuery} />
 
       {ordered.length === 0 && drafts.length === 0 ? (
-        loading ? (
+        emptyText === null ? (
           <ul className="scroll-y">
             <SkeletonRows className="session" count={6} />
           </ul>
         ) : (
-          <p className="muted">No sessions yet.</p>
+          <p className="muted">{emptyText}</p>
         )
       ) : (
         <ul className="scroll-y">

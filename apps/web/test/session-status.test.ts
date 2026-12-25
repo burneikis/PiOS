@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SessionSummary } from "@pios/protocol";
-import { needsBadge, needsYou, sessionState } from "../src/session-status.ts";
+import { emptyListText, needsBadge, needsYou, sessionState } from "../src/session-status.ts";
 
 const session = (status: SessionSummary["status"], awaitingInput: boolean) =>
   ({ sessionId: "s", cwd: "/x", status, awaitingInput, trusted: true, leafId: null, lastSeq: 0, updatedAt: 1 }) as SessionSummary;
@@ -34,4 +34,15 @@ test("a resting session is not badged, and an unread finished one is", () => {
   assert.equal(needsBadge(sessionState(idle)), false);
   assert.equal(needsBadge(sessionState(idle, { unseen: true })), true);
   assert.equal(needsBadge(sessionState(session("cold", false))), false);
+});
+
+test("an empty list only waits while connecting", () => {
+  assert.equal(emptyListText("connected", ""), "No sessions yet.");
+  assert.equal(emptyListText("connected", "zzzz"), "No matches.");
+  for (const transport of ["idle", "connecting", "waiting"] as const) {
+    assert.equal(emptyListText(transport, ""), null, transport);
+  }
+  for (const transport of ["offline", "blocked"] as const) {
+    assert.equal(emptyListText(transport, ""), "Not connected.", transport);
+  }
 });
