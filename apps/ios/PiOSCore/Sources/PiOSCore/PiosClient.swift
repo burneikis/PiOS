@@ -236,7 +236,6 @@ public final class PiosClient {
     @discardableResult
     public func reload(_ sessionId: String) -> Bool { send(.reloadSession(sessionId: sessionId)) }
 
-    @discardableResult
     /// Takes the session's queued steers and follow-ups back off pi's queue,
     /// to edit; they arrive as a `dequeued` notice.
     @discardableResult
@@ -244,6 +243,7 @@ public final class PiosClient {
         send(.dequeue(sessionId: sessionId))
     }
 
+    @discardableResult
     public func exportSession(_ sessionId: String, path: String? = nil) -> Bool {
         send(.exportSession(sessionId: sessionId, outputPath: path?.isEmpty == false ? path : nil))
     }
