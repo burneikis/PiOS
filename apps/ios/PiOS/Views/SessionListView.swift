@@ -124,9 +124,9 @@ struct Sidebar: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .onAppear { loadMore() }
-            } else if model.sessionList.isEmpty, model.drafts.isEmpty {
+            } else if model.sessionList.isEmpty, model.drafts.isEmpty || !query.isEmpty {
                 if model.connection.transport == .connected {
-                    Text("No sessions yet.")
+                    Text(query.isEmpty ? "No sessions yet." : "No matches.")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                         .listRowBackground(Color.clear)
