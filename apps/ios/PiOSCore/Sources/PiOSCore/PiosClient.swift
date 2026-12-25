@@ -85,6 +85,7 @@ public final class PiosClient {
     public let appState: AppStatePolicy
     /// Interactive shells on the machine, over the same socket.
     public private(set) var terminals: TerminalChannel!
+    public private(set) var jobs: JobStore!
     public let notices = Listeners<ClientNotice>()
     /// Models, commands or stats changed for a session.
     public let metadataChanged = Listeners<String>()
@@ -134,6 +135,10 @@ public final class PiosClient {
             send: { [weak supervisor] command, commandId in supervisor?.send(command.frame(commandId: commandId)) ?? false },
             generateId: generateId
         )
+        let makeId = generateId
+        jobs = JobStore { [weak supervisor] jobId in
+            supervisor?.send(ClientCommand.jobStop(jobId: jobId).frame(commandId: makeId())) ?? false
+        }
 
         supervisor.stateChanged.add { [weak self] state in self?.onSupervisorState(state) }
         supervisor.frames.add { [weak self] frame in self?.onFrame(frame) }
@@ -370,6 +375,7 @@ public final class PiosClient {
 
     private func onFrame(_ frame: ServerFrame) {
         if terminals.onFrame(frame) { return }
+        if jobs.onFrame(frame) { return }
         switch frame.body {
         case let .ack(commandId, _):
             outbox.acknowledge(commandId)
@@ -446,7 +452,7 @@ public final class PiosClient {
             if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.clear(sessionId) }
             if subscribed.contains(sessionId) { resync(sessionId) }
             if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
-        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals:
+        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs:
             break
         }
     }

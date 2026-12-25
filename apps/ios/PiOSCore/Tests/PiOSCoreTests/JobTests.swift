@@ -1,0 +1,43 @@
+import XCTest
+@testable import PiOSCore
+
+final class JobTests: XCTestCase {
+    func testTheJobListArrivesOnThisDevicesClock() throws {
+        let now = Date().timeIntervalSince1970 * 1000
+        let daemon = now - 60_000
+        let frame = try ServerFrame(text: """
+        {"v":2,"type":"jobs","now":\(daemon),"jobs":[{"jobId":"j1","sessionId":"s1","command":"pnpm test","status":"running","startedAt":\(daemon - 5_000),"tail":["a","b"]},{"jobId":"j0","sessionId":"s1","command":"ls","status":"timed_out","startedAt":1,"endedAt":2}]}
+        """)
+        guard case let .jobs(jobs) = frame.body else { return XCTFail("not a jobs frame") }
+        XCTAssertEqual(jobs.map(\.jobId), ["j1", "j0"])
+        XCTAssertEqual(jobs[0].tail, ["a", "b"])
+        XCTAssertEqual(jobs[1].status, .timedOut)
+        XCTAssertEqual(now - jobs[0].startedAt, 5_000, accuracy: 1_000)
+    }
+
+    func testStopRidesOnTheSocket() {
+        let frame = ClientCommand.jobStop(jobId: "j1").frame(commandId: "c")
+        XCTAssertEqual(frame["type"], "job_stop")
+        XCTAssertEqual(frame["jobId"], "j1")
+    }
+
+    func testAResultMessageReadsBackAsAResult() throws {
+        let text = """
+        <pios-job id="j1" status="failed" exit="1" duration="4m 12s">
+        Background job j1 failed with exit code 1 after 4m 12s: pnpm test
+        Full log: /data/jobs/j1.log
+        Last 2 lines:
+        ✗ one
+          boom
+        </pios-job>
+        """
+        let result = try XCTUnwrap(JobResult(text: text))
+        XCTAssertEqual(result.jobId, "j1")
+        XCTAssertEqual(result.status, .failed)
+        XCTAssertEqual(result.exitCode, 1)
+        XCTAssertEqual(result.command, "pnpm test")
+        XCTAssertEqual(result.tail, ["✗ one", "  boom"])
+        XCTAssertEqual(result.statusText, "job failed · exit 1")
+        XCTAssertNil(JobResult(text: "hello"))
+    }
+}

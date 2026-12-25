@@ -175,7 +175,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     const command = this.options.command ?? "pi";
     const proc = spawn(command, this.buildArgs(), {
       cwd: this.createOptions.cwd,
-      env: this.options.env ?? process.env,
+      env: { ...(this.options.env ?? process.env), ...this.createOptions.extraEnv },
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.proc = proc;

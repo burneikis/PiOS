@@ -164,7 +164,8 @@ struct Sidebar: View {
                 title: session.name ?? session.preview.map(previewText) ?? shortPath(session.cwd),
                 subtitle: "\(shortPath(session.cwd)) · \(listTime(session.sortKey))",
                 state: .of(session, unseen: model.isUnseen(session)),
-                shell: model.liveTerminals.contains(session.sessionId)
+                shell: model.liveTerminals.contains(session.sessionId),
+                jobs: model.jobs.filter { $0.sessionId == session.sessionId && $0.isRunning }.count
             )
         }
         .contextMenu {
@@ -230,6 +231,8 @@ struct SessionRow: View {
     let state: SessionState
     /// A shell is still running here, whether or not anyone is looking at it.
     var shell = false
+    /// Background jobs still running: a finished turn can leave one going.
+    var jobs = 0
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -247,6 +250,18 @@ struct SessionRow: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 6) {
                 Badge(state: state)
+                if jobs > 0 {
+                    HStack(spacing: 4) {
+                        JobDot()
+                        Text(jobs == 1 ? "1 job" : "\(jobs) jobs").font(.system(size: 11))
+                    }
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 1)
+                    .background(Theme.hover, in: Capsule())
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(jobs == 1 ? "1 background job running" : "\(jobs) background jobs running")
+                }
                 if shell {
                     Image(systemName: "terminal")
                         .font(.system(size: 11, weight: .medium))

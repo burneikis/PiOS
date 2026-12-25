@@ -519,6 +519,9 @@ and the chat.
    card, a check before sending, and a chip to come back to it. iOS uses a
    paged `TabView` with a scroll view per question.
 4. Subagents: the `agent` tool, children folded under their parent.
+   Background bash came first - DONE. `bash_background` and
+   `background_job` in the harness; the daemon runs the command, keeps the
+   log, and sends the result back as a steer or a new turn.
 5. Artifacts: the panel tool as a chat card that opens a viewer.
 6. Desktop shortcuts and polish: about ten accelerators, no modes.
 7. Side panel: artifacts, on wide desktop windows only.

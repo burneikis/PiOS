@@ -1,5 +1,6 @@
 import {
   messageText,
+  parseJobResult,
   parsePartialJson,
   turnFailure,
   type AgentMessage,
@@ -13,6 +14,7 @@ import { useSettings } from "../settings.ts";
 import { PartImage } from "./image-view.tsx";
 import { Markdown } from "./markdown.tsx";
 import { ToolCard } from "./tool-card.tsx";
+import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
 
 type MessageBubbleProps = {
   message: AgentMessage;
@@ -80,6 +82,9 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
   const press = useLongPress(message.role === "user" ? rewind : undefined);
   if (message.role === "user") {
     const text = messageText(message);
+    // The daemon's word that a background job ended, not something typed.
+    const job = parseJobResult(text);
+    if (job) return <JobResultCard result={job} />;
     return (
       <div className={`bubble user${rewind ? " pressable" : ""}`} {...press}>
         {userImages(message).map((image, index) => (
@@ -121,6 +126,7 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
           isError: false,
           status: "running" as const,
         };
+        if (tool.toolName === "bash_background") return <BackgroundToolCard key={part.id} tool={tool} cwd={cwd} />;
         return <ToolCard key={part.id} tool={tool} cwd={cwd} blocked={blocked} />;
       })}
       <StopNote message={message} failedAttempts={failedAttempts ?? 0} />

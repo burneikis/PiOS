@@ -36,6 +36,8 @@ final class AppModel {
     private(set) var drafts: [String: Draft] = [:]
     /// Sessions with a shell running on the machine, from any device.
     private(set) var liveTerminals: Set<String> = []
+    /// Background jobs on the machine, running and recently ended.
+    private(set) var jobs: [BackgroundJob] = []
     private(set) var selection: String?
     /// Screens pushed over the open chat. One typed path for the whole
     /// stack: mixing item-bound and value-bound destinations leaves SwiftUI
@@ -105,6 +107,7 @@ final class AppModel {
         subscriptions.append(client.metadataChanged.add { [weak self] _ in self?.metadataRevision += 1 })
         subscriptions.append(client.notices.add { [weak self] notice in self?.onNotice(notice) })
         subscriptions.append(client.terminals.liveChanged.add { [weak self] live in self?.liveTerminals = Set(live.keys) })
+        subscriptions.append(client.jobs.changed.add { [weak self] jobs in self?.jobs = jobs })
 
         monitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied

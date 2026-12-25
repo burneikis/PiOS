@@ -23,6 +23,7 @@ import { listSessions, liveSummary, summaryFor } from "./sessions.ts";
 import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
 import { modeArgs, type SessionModes } from "./session-modes.ts";
+import type { JobHost } from "./jobs.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 
 type FrameOf<T extends ClientFrame["type"]> = Extract<ClientFrame, { type: T }>;
@@ -46,6 +47,10 @@ export interface ConnectionDeps {
   trust: TrustStore;
   /** How each session was started, applied whenever its process is (re)started. */
   modes: SessionModes;
+  /** Background jobs, when this daemon runs them. */
+  jobs?: JobHost;
+  /** What a session's pi gets in its environment for its mode. */
+  sessionEnv?: (mode: SessionMode) => Record<string, string>;
   /** The machine's default mode, for a new session that names none. */
   settings?: DaemonSettingsStore;
   /** pios's agent tools, loaded into `full` sessions. Null when switched off. */
@@ -148,6 +153,7 @@ export class Connection {
       sessions: this.deps.registry.list().map((info) => liveSummary(info)),
     });
     this.sendTerminals();
+    this.sendJobs();
   }
 
   private async dispatch(frame: Exclude<ClientFrame, { type: "hello" }>): Promise<void> {
@@ -205,6 +211,11 @@ export class Connection {
         return this.terminalFor(frame)?.resize(frame.cols, frame.rows);
       case "terminal_detach":
         this.detachTerminal(frame.terminalId);
+        return this.ack(frame.commandId);
+      case "job_stop":
+        if (!this.deps.jobs?.stop(frame.jobId, "user")) {
+          return this.fail(frame.commandId, "bad_request", "that job is not running");
+        }
         return this.ack(frame.commandId);
       case "terminal_close":
         this.deps.terminals?.close(frame.terminalId);
@@ -536,6 +547,7 @@ export class Connection {
       trustProject: session.info.trusted,
       resumeFrom: branch.sessionFile,
       extraArgs: modeArgs(mode, this.deps.harnessPath),
+      extraEnv: this.deps.sessionEnv?.(mode),
     });
     this.deps.modes.remember(branched.id, mode);
     this.deps.announceSessions?.();
@@ -715,6 +727,7 @@ export class Connection {
         model: create?.model,
         resumeFrom: record?.path,
         extraArgs: modeArgs(this.deps.modes.get(sessionId), this.deps.harnessPath),
+        extraEnv: this.deps.sessionEnv?.(this.deps.modes.get(sessionId)),
       });
       if (create?.trustProject) this.deps.trust.set(cwd, true);
       this.deps.announceSessions?.();
@@ -787,6 +800,12 @@ export class Connection {
   }
 
   /** The shells still running. Ignored before `hello`. */
+  sendJobs(): void {
+    const host = this.deps.jobs;
+    if (!this.device || !host) return;
+    this.send({ v: WIRE_VERSION, type: "jobs", now: Date.now(), jobs: host.list() });
+  }
+
   sendTerminals(): void {
     const host = this.deps.terminals;
     if (!this.device || !host) return;

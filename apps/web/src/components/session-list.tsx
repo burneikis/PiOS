@@ -6,6 +6,8 @@ import { needsYou, sessionState } from "../session-status.ts";
 import type { Draft } from "../drafts.ts";
 import { PlusIcon, TerminalIcon } from "./icons.tsx";
 import { ListRowButton, SearchField } from "./ui.tsx";
+import { JobsMark } from "./job-cards.tsx";
+import { useJobs } from "../client-provider.tsx";
 
 /**
  * Every session on the machine, running or not.
@@ -47,6 +49,11 @@ export function SessionList({
   // The daemon's order: by the last thing the user did, so an agent left
   // running does not bury the conversation that was just open.
   const ordered = [...sessions].sort((a, b) => activeAt(b) - activeAt(a));
+  // A finished turn can still have a job running, and the row is where that
+  // shows without opening the session.
+  const jobs = useJobs();
+  const runningJobs = (sessionId: string) =>
+    jobs.filter((job) => job.sessionId === sessionId && job.status === "running").length;
   const waiting = ordered.filter(needsYou);
   const rest = waiting.length ? ordered.filter((s) => !needsYou(s)) : ordered;
 
@@ -65,7 +72,10 @@ export function SessionList({
           session={session}
           unseen={isUnseen(seen, session.sessionId, session.updatedAt)}
         />
-        {shells.has(session.sessionId) ? <ShellMark /> : null}
+        <span className="row-marks">
+          <JobsMark count={runningJobs(session.sessionId)} />
+          {shells.has(session.sessionId) ? <ShellMark /> : null}
+        </span>
       </ListRowButton>
     </li>
   );
@@ -99,7 +109,7 @@ export function SessionList({
                 <span className="name line">New session</span>
                 <span className="muted line">{shortenPath(draft.cwd)}</span>
                 <span className="badge cold">draft</span>
-                {shells.has(draft.id) ? <ShellMark /> : null}
+                <span className="row-marks">{shells.has(draft.id) ? <ShellMark /> : null}</span>
               </ListRowButton>
             </li>
           ))}

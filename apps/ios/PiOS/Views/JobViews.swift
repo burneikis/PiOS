@@ -1,0 +1,267 @@
+import PiOSCore
+import SwiftUI
+
+/// Background jobs in the chat: the call that started one, the result that
+/// came back, and the chip that says one is still going. Kept short: a job
+/// runs beside the conversation, so its card shows the last few lines only.
+
+/// A `bash_background` call: while its job runs, a live card with the latest
+/// output and Stop; once it has ended, the plain tool row, since the result
+/// shows where it came back.
+struct BackgroundToolCard: View {
+    let tool: ToolExecution
+    let cwd: String?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let id = tool.startedJobId, let job = model.jobs.first(where: { $0.jobId == id }), job.isRunning {
+            RunningJobCard(job: job)
+        } else {
+            ToolCardView(tool: tool, cwd: cwd)
+        }
+    }
+}
+
+struct RunningJobCard: View {
+    let job: BackgroundJob
+    @Environment(AppModel.self) private var model
+    @State private var open = false
+    @State private var confirming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                JobDot()
+                Text(job.command)
+                    .font(Theme.mono(13))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text("in background · \(clock(context.date.timeIntervalSince1970 * 1000 - job.startedAt))")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                }
+                Button("Stop") { confirming = true }
+                    .font(.system(size: 13))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .frame(minHeight: 40)
+
+            Button {
+                withAnimation(.snappy(duration: 0.18)) { open.toggle() }
+            } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    let lines = open ? job.tail : Array(job.tail.suffix(3))
+                    if lines.isEmpty {
+                        Text("No output yet")
+                    }
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        Text(line.isEmpty ? " " : line).lineLimit(1).truncationMode(.tail)
+                    }
+                }
+                .font(Theme.mono(11.5))
+                .foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Theme.bg)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(open ? "Show less output" : "Show more output")
+            .overlay(alignment: .top) { Divider().overlay(Theme.line) }
+        }
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+        .confirmationDialog("Stop \(job.command)?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Stop job", role: .destructive) { model.client.jobs.stop(job.jobId) }
+            Button("Keep running", role: .cancel) {}
+        } message: {
+            Text("The agent is told you stopped it.")
+        }
+    }
+}
+
+/// A job's result, where it came back into the conversation. One row; a
+/// failure also shows its last two lines, since that is usually the reason.
+struct JobResultCard: View {
+    let result: JobResult
+    @State private var open = false
+
+    var body: some View {
+        let ok = result.status == .done
+        let preview = open ? result.tail : ok ? [] : Array(result.tail.suffix(2))
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.snappy(duration: 0.18)) { open.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: ok ? "checkmark" : "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(ok ? Theme.ok : Theme.error)
+                        .frame(width: 16)
+                    Text(result.command)
+                        .font(Theme.mono(13))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(result.statusText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(ok ? Theme.ok : Theme.error)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if !preview.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(preview.enumerated()), id: \.offset) { _, line in
+                        Text(line.isEmpty ? " " : line).lineLimit(1)
+                    }
+                }
+                .font(Theme.mono(11.5))
+                .foregroundStyle(Theme.muted)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Theme.bg)
+                .overlay(alignment: .top) { Divider().overlay(Theme.line) }
+            }
+        }
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+    }
+}
+
+/// "1 job" in the chat's toolbar while any job of this session runs; opens
+/// the list of the session's jobs.
+struct JobsChip: View {
+    let sessionId: String
+    @Environment(AppModel.self) private var model
+    @State private var showing = false
+
+    var body: some View {
+        let running = model.jobs.filter { $0.sessionId == sessionId && $0.isRunning }.count
+        if running > 0 {
+            Button { showing = true } label: {
+                HStack(spacing: 5) {
+                    JobDot()
+                    Text(running == 1 ? "1 job" : "\(running) jobs").font(.system(size: 12))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(Theme.raised, in: Capsule())
+                .overlay(Capsule().stroke(Theme.line))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.text)
+            .accessibilityLabel(running == 1 ? "1 background job running" : "\(running) background jobs running")
+            .sheet(isPresented: $showing) {
+                NavigationStack { JobsSheet(sessionId: sessionId) }
+                    .presentationDetents([.medium, .large]).sheetSize(width: 460, height: 420)
+            }
+        }
+    }
+}
+
+struct JobsSheet: View {
+    let sessionId: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let jobs = model.jobs.filter { $0.sessionId == sessionId }
+            .sorted { $0.isRunning != $1.isRunning ? $0.isRunning : $0.startedAt > $1.startedAt }
+        List {
+            Section {
+                ForEach(jobs.prefix(12)) { job in
+                    HStack(spacing: 10) {
+                        if job.isRunning {
+                            JobDot()
+                        } else {
+                            Image(systemName: job.status == .done ? "checkmark" : "xmark")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(job.status == .done ? Theme.ok : Theme.error)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(job.command).font(Theme.mono(13)).foregroundStyle(Theme.text).lineLimit(1)
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+                                Text(meta(job, now: context.date.timeIntervalSince1970 * 1000))
+                                    .font(.system(size: 12).monospacedDigit())
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        if job.isRunning {
+                            Button("Stop") { model.client.jobs.stop(job.jobId) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                    }
+                    .listRowBackground(Theme.panel)
+                }
+            } footer: {
+                Text("Stopping a job tells the agent it was stopped.").foregroundStyle(Theme.muted)
+            }
+        }
+        .themedList()
+        .navigationTitle("Background jobs")
+        .inlineTitle()
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+
+    private func meta(_ job: BackgroundJob, now: Double) -> String {
+        if job.isRunning { return "running \(clock(now - job.startedAt))" }
+        switch job.status {
+        case .done: return "done · exit 0"
+        case .failed: return "failed · exit \(job.exitCode.map(String.init) ?? "?")"
+        case .stopped: return "stopped"
+        case .timedOut: return "timed out"
+        case .interrupted: return "stopped by a restart"
+        case .running: return "running"
+        }
+    }
+}
+
+/// A job still runs: a dot that breathes, not a spinner, since a job can
+/// run for an hour and a spinner says "wait for me".
+struct JobDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        Circle()
+            .fill(Theme.warn)
+            .frame(width: 7, height: 7)
+            .opacity(dim ? 0.35 : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// m:ss, or h and m past an hour.
+func clock(_ ms: Double) -> String {
+    let seconds = max(0, Int(ms / 1000))
+    let minutes = seconds / 60
+    if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m" }
+    return "\(minutes):\(String(format: "%02d", seconds % 60))"
+}

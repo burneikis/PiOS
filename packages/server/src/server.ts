@@ -2,7 +2,8 @@ import { createServer, type Server } from "node:http";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import { SessionIndex, SessionRegistry, type SessionHost } from "@pios/pi-host";
+import { SessionIndex, SessionRegistry, type PiSession, type SessionHost } from "@pios/pi-host";
+import type { SessionMode } from "@pios/protocol";
 import { AuthStore } from "./auth.ts";
 import { CommandLedger } from "./dedupe.ts";
 import { Connection } from "./connection.ts";
@@ -19,7 +20,8 @@ import { PushStore } from "./push.ts";
 import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
-import { SessionModes } from "./session-modes.ts";
+import { modeArgs, SessionModes } from "./session-modes.ts";
+import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
 import { DaemonSettingsStore } from "./daemon-settings.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
@@ -59,6 +61,7 @@ export class PiosServer {
   private readonly index: SessionIndex;
   private readonly trust: TrustStore;
   private readonly modes: SessionModes;
+  readonly jobs: JobHost;
   private readonly settings: DaemonSettingsStore;
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
@@ -80,6 +83,13 @@ export class PiosServer {
       });
     this.trust = new TrustStore(this.config.agentDir);
     this.modes = new SessionModes(join(this.config.dataDir, "session-modes.json"));
+    this.jobs = new JobHost({
+      dir: join(this.config.dataDir, "jobs"),
+      onChange: () => {
+        for (const connection of this.connections) connection.sendJobs();
+      },
+      onFinish: (job) => void this.deliverJob(job),
+    });
     this.settings = new DaemonSettingsStore(join(this.config.dataDir, "settings.json"));
     // A change on disk invalidates what was skimmed for it and nudges every
     // client; the TUI writes to the same store this daemon reads.
@@ -136,6 +146,7 @@ export class PiosServer {
           push: this.push,
           images: this.images,
           usage: this.usage,
+          jobs: this.jobs,
           settings: this.settings,
         },
         req,
@@ -161,6 +172,8 @@ export class PiosServer {
         index: this.index,
         trust: this.trust,
         modes: this.modes,
+        jobs: this.jobs,
+        sessionEnv: (mode) => this.sessionEnv(mode),
         settings: this.settings,
         harnessPath: this.config.harnessPath,
         announceSessions: () => this.announceSessions(),
@@ -188,6 +201,9 @@ export class PiosServer {
     }, REVOCATION_CHECK_MS);
     this.revocationTimer.unref();
     this.startRelay();
+    // Results owed from before a restart: the jobs were stopped with the
+    // daemon, and their sessions are told so now.
+    for (const job of this.jobs.undelivered()) void this.deliverJob(job);
     return this.port;
   }
 
@@ -239,6 +255,62 @@ export class PiosServer {
     }
   }
 
+  /**
+   * What a session's pi is started with on top of the user's own setup, for
+   * a caller that starts one itself, as the sandbox does.
+   */
+  launchExtras(sessionId: string): { extraArgs: string[]; extraEnv: Record<string, string> } {
+    const mode = this.modes.get(sessionId);
+    return { extraArgs: modeArgs(mode, this.config.harnessPath), extraEnv: this.sessionEnv(mode) };
+  }
+
+  /** Where the harness in a session's pi reaches this daemon's job routes. */
+  private sessionEnv(mode: SessionMode): Record<string, string> {
+    if (mode !== "full" || !this.config.harnessPath) return {};
+    const wildcard = this.config.host === "0.0.0.0" || this.config.host === "::";
+    const host = wildcard ? "127.0.0.1" : this.config.host.includes(":") ? `[${this.config.host}]` : this.config.host;
+    return { PIOS_JOBS_URL: `http://${host}:${this.port}`, PIOS_JOBS_TOKEN: this.jobs.token };
+  }
+
+  /**
+   * Tells a session one of its jobs ended: a steer when the agent is mid-turn,
+   * a new turn when it is not, and a wake first when its pi was stopped.
+   */
+  private async deliverJob(job: JobRecord, attempt = 1): Promise<void> {
+    try {
+      const session = await this.liveSession(job.sessionId);
+      if (!session) {
+        // The session is gone: nobody is left to tell.
+        this.jobs.markDelivered(job.id);
+        return;
+      }
+      const result = await session.prompt(resultMessage(job, this.jobs.tail(job.id)), { streamingBehavior: "steer" });
+      if (!result.accepted) throw new Error(result.error ?? "prompt refused");
+      this.jobs.markDelivered(job.id);
+    } catch (error) {
+      console.warn(`[pios] job ${job.id} result not delivered (try ${attempt})`, error);
+      if (attempt < 3) setTimeout(() => void this.deliverJob(job, attempt + 1), 10_000 * attempt).unref();
+    }
+  }
+
+  /** The session's pi, started from its file if it is not running. */
+  private async liveSession(sessionId: string): Promise<PiSession | undefined> {
+    const live = this.registry.get(sessionId);
+    if (live) return live;
+    const record = await this.index.find(sessionId);
+    if (!record?.cwd) return undefined;
+    const session = await this.registry.create({
+      id: sessionId,
+      cwd: record.cwd,
+      name: record.name,
+      trustProject: this.trust.isTrusted(record.cwd),
+      resumeFrom: record.path,
+      ...this.launchExtras(sessionId),
+    });
+    this.announceSessions();
+    return session;
+  }
+
   private announceSessions(): void {
     for (const connection of this.connections) connection.sendSessions();
   }
@@ -254,6 +326,7 @@ export class PiosServer {
     this.externalTurns.stop();
     this.notifier.releaseAll();
     this.terminals.closeAll();
+    this.jobs.closeAll();
     await this.registry.disposeAll();
     for (const client of this.wss.clients) client.terminate();
     await new Promise<void>((resolve) => this.wss.close(() => resolve()));

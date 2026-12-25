@@ -39,6 +39,13 @@ catches up when it comes back.
   the top of the list, and the push names the first question. When the card
   has scrolled away, a chip above the composer brings it back. Only Full
   sessions have it.
+- **Background jobs:** Full sessions can also call `bash_background`, which
+  runs a long command (tests, a build, a deploy) on the machine while the
+  agent carries on. When it ends, its exit code and last lines come back to
+  the session: mid-turn as a steer, otherwise as a new turn, waking the
+  session if it had gone idle. The chat shows the running command with its
+  latest output and a Stop button, and the session list marks a session with
+  a job still going. Jobs stop if pios restarts, and the agent is told.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,
   skills or tools, for a quick question; Normal is your pi setup as usual;

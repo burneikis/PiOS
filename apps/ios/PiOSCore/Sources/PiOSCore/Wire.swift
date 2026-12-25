@@ -274,6 +274,7 @@ public enum ClientCommand: Sendable {
     case terminalDetach(terminalId: String)
     /// Hangs up the shell for every device.
     case terminalClose(terminalId: String)
+    case jobStop(jobId: String)
 
     /// The full frame, envelope included.
     public func frame(commandId: String) -> JSON {
@@ -356,6 +357,8 @@ public enum ClientCommand: Sendable {
             return ["type": "terminal_detach", "terminalId": .string(id)]
         case let .terminalClose(id):
             return ["type": "terminal_close", "terminalId": .string(id)]
+        case let .jobStop(id):
+            return ["type": "job_stop", "jobId": .string(id)]
         }
     }
 }
@@ -402,6 +405,8 @@ public struct ServerFrame: Sendable {
         case terminalExit(terminalId: String, exitCode: Int, signal: Int?)
         /// Every shell still running, after `welcome` and on any change.
         case terminals([LiveTerminal])
+        /// Background jobs, running and recently ended, after `welcome` and on any change.
+        case jobs([BackgroundJob])
         /// Terminal frames and anything newer than this build.
         case unhandled(String)
     }
@@ -510,6 +515,11 @@ public struct ServerFrame: Sendable {
             body = .terminalExit(terminalId: json["terminalId"]?.string ?? "", exitCode: json["exitCode"]?.int ?? 0, signal: json["signal"]?.int)
         case "terminals":
             body = .terminals(json["terminals"]?.array?.compactMap(LiveTerminal.init(json:)) ?? [])
+        case "jobs":
+            // Times are the daemon's; moved onto this device's clock so a run
+            // time counted here does not start off by the clocks' difference.
+            let skew = json["now"]?.double.map { Date().timeIntervalSince1970 * 1000 - $0 } ?? 0
+            body = .jobs(json["jobs"]?.array?.compactMap { BackgroundJob(json: $0, skew: skew) } ?? [])
         default:
             body = .unhandled(type)
         }
