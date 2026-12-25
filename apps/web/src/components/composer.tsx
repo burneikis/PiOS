@@ -44,6 +44,7 @@ export function Composer({
   editorText,
   editorTextKey,
   insertText,
+  onInserted,
   nativeCommands = [],
   onSend,
   onBash,
@@ -58,7 +59,9 @@ export function Composer({
   /** Changes when the same text is handed over again, e.g. a second rewind. */
   editorTextKey?: number;
   /** Text put in front of what is typed, e.g. queued messages taken back. */
-  insertText?: { text: string; at: number };
+  insertText?: { text: string };
+  /** `insertText` is in the box; the owner lets go of it. */
+  onInserted?: () => void;
   /** Active model, for the picker's label. */
   model?: ModelOption;
   thinkingLevel?: string;
@@ -166,7 +169,8 @@ export function Composer({
       browserStorage.set(COMPOSER_TEXT_PREFIX + sessionId, next);
       return next;
     });
-  }, [insertText, sessionId]);
+    onInserted?.();
+  }, [insertText, onInserted, sessionId]);
 
   function edit(value: string, caret?: number) {
     setText(value);

@@ -182,12 +182,14 @@ export function ChatView({
   }, [client, sessionId]);
 
   // Queued messages taken back to edit land in the composer, ahead of
-  // whatever is typed there already.
-  const [dequeued, setDequeued] = useState<{ text: string; at: number } | null>(null);
+  // whatever is typed there already. Dropped once inserted: the composer
+  // unmounts behind other screens, and would insert them again on return.
+  const [dequeued, setDequeued] = useState<{ sessionId: string; text: string } | null>(null);
+  const clearDequeued = useCallback(() => setDequeued(null), []);
   useEffect(
     () =>
       client.onDequeued((id, texts) => {
-        if (id === sessionId && texts.length) setDequeued({ text: texts.join("\n\n"), at: Date.now() });
+        if (id === sessionId && texts.length) setDequeued({ sessionId: id, text: texts.join("\n\n") });
       }),
     [client, sessionId],
   );
@@ -693,7 +695,8 @@ export function ChatView({
           interrupting={view?.interrupting ?? false}
           editorText={rewound?.text ?? view?.presentation.editorText}
           editorTextKey={rewound?.at}
-          insertText={dequeued ?? undefined}
+          insertText={dequeued?.sessionId === sessionId ? dequeued : undefined}
+          onInserted={clearDequeued}
           nativeCommands={[...nativeCommands, ...sessionCommands]}
           onSend={send}
           onBash={(command, excludeFromContext) =>

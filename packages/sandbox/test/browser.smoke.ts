@@ -125,6 +125,24 @@ describe("the web app against the sandbox", () => {
     await leaveFiles();
   });
 
+  it("puts queued messages back in the composer once, not again on reopening it", async () => {
+    const typed = () => browser.eval<string>(`document.querySelector(".composer textarea")?.value ?? ""`);
+    await send("SLOW_WORK");
+    await browser.waitFor('button[aria-label="stop"]');
+    await send("use sqlite instead");
+    await browser.waitFor(".queue button.link");
+    assert.ok(await browser.tap(".queue button.link"));
+    await until(async () => (await typed()) === "use sqlite instead", "the queued text in the composer");
+
+    assert.ok(await browser.type(".composer textarea", ""));
+    await openFiles();
+    await leaveFiles();
+    await browser.waitFor(".composer textarea");
+    await browser.sleep(300);
+    assert.equal(await typed(), "");
+    await until(shows("echo: SLOW_WORK"), "the slow turn to end");
+  });
+
   it("names the session with /name", async () => {
     await send("/name smoke session");
     await until(
