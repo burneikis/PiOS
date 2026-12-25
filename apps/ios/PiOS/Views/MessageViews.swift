@@ -42,9 +42,9 @@ struct TranscriptItem: View, Equatable {
             if message.role == .assistant {
                 // A context menu would claim the long press that starts a
                 // text selection; `/copy` covers copying the whole reply.
-                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked)
+                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, sessionId: sessionId)
             } else {
-                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, from: from)
+                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, from: from, sessionId: sessionId)
                     .contextMenu { menu(message: message, entryId: entryId) }
             }
         case let .compaction(_, tokens):
@@ -97,6 +97,8 @@ struct MessageView: View {
     var blocked = false
     /// Set on a sub-session's first prompt: the session that sent it.
     var from: String? = nil
+    /// The chat this is in, for the sub-sessions its cards name by handle.
+    var sessionId: String? = nil
 
     var body: some View {
         switch message.role {
@@ -105,7 +107,7 @@ struct MessageView: View {
             if let job = JobResult(text: message.text) {
                 JobResultCard(result: job)
             } else if let answer = SubSessionResult(text: message.text) {
-                SessionResultCard(result: answer)
+                SessionResultCard(result: answer, parentId: sessionId)
             } else if let from {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("from \(from)").font(.system(size: 12)).foregroundStyle(Theme.muted)
@@ -122,7 +124,7 @@ struct MessageView: View {
                     case let .part(_, part):
                         AssistantPart(part: part, tools: tools, cwd: cwd, blocked: blocked)
                     case let .sessions(_, run):
-                        SessionStartGroup(tools: run, cwd: cwd)
+                        SessionStartGroup(tools: run, cwd: cwd, parentId: sessionId)
                     }
                 }
                 if let failure = message.turnFailure {

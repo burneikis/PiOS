@@ -18,6 +18,8 @@ import { writePrivateJson } from "./private-file.ts";
 export interface SubSessionRecord {
   id: string;
   parentId: string;
+  /** "s1", "s2": numbered per parent, so the agent never handles a full id. */
+  handle: string;
   name: string;
   cwd: string;
   status: SubSessionStatus;
@@ -62,6 +64,8 @@ export class SubSessionHost {
   private readonly options: SubSessionHostOptions;
   private readonly records = new Map<string, SubSessionRecord>();
   private readonly watches = new Map<string, Watch>();
+  /** Each parent's highest handle, kept past trimming so none is handed out twice. */
+  private readonly highest = new Map<string, number>();
   private readonly now: () => number;
 
   constructor(options: SubSessionHostOptions) {
@@ -79,6 +83,13 @@ export class SubSessionHost {
   }
 
   /** A sub-session about to start; its first prompt follows. */
+  /** A sub-session by the handle its parent knows it by, or by its id. */
+  find(parentId: string, idOrHandle: string): SubSessionRecord | undefined {
+    const record = this.records.get(idOrHandle);
+    if (record) return record.parentId === parentId ? record : undefined;
+    return [...this.records.values()].find((r) => r.parentId === parentId && r.handle === idOrHandle);
+  }
+
   register(record: { id: string; parentId: string; name: string; cwd: string }): SubSessionRecord {
     if (this.records.has(record.parentId)) {
       throw new SubSessionLimitError("A sub-session can't start sessions of its own.");
@@ -88,7 +99,13 @@ export class SubSessionHost {
     if (running.length >= max) {
       throw new SubSessionLimitError(`This session already has ${running.length} sub-sessions running, the most it can.`);
     }
-    const full: SubSessionRecord = { ...record, status: "running", startedAt: this.now(), delivered: false };
+    const full: SubSessionRecord = {
+      ...record,
+      handle: this.nextHandle(record.parentId),
+      status: "running",
+      startedAt: this.now(),
+      delivered: false,
+    };
     this.records.set(record.id, full);
     this.trim();
     this.save();
@@ -122,6 +139,7 @@ export class SubSessionHost {
     return [...this.records.values()].map((record) => ({
       sessionId: record.id,
       parentId: record.parentId,
+      handle: record.handle,
       name: record.name,
       status: record.status,
       waiting: record.status === "running" && (this.options.waiting?.(record.id) ?? false),
@@ -158,13 +176,13 @@ export class SubSessionHost {
     };
     const clipped = clip(answer);
     return sessionResultMessage({
-      sessionId: record.id,
+      handle: record.handle,
       name: record.name,
       status: record.status,
       duration,
       answer: clipped,
-      headline: `Sub-session "${record.name}" (${record.id}) ${headline[record.status]} after ${duration}.`,
-      footer: "Read the whole session with session_read if you need more than its answer.",
+      headline: `Sub-session ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.`,
+      footer: `Read the whole session with session_read ${record.handle} if you need more than its answer.`,
     });
   }
 
@@ -210,6 +228,17 @@ export class SubSessionHost {
     }
   }
 
+  /** One more than the highest the parent has had, so a handle is never reused. */
+  private nextHandle(parentId: string): string {
+    const used = [...this.records.values()]
+      .filter((r) => r.parentId === parentId)
+      .map((r) => Number(/^s(\d+)$/.exec(r.handle ?? "")?.[1] ?? 0));
+    const kept = this.highest.get(parentId) ?? 0;
+    const next = Math.max(kept, ...used, 0) + 1;
+    this.highest.set(parentId, next);
+    return `s${next}`;
+  }
+
   /** Keeps every running one and every one still owed, and the newest of the rest. */
   private trim(): void {
     const ended = [...this.records.values()].filter((r) => r.status !== "running" && r.delivered);
@@ -231,8 +260,11 @@ export class SubSessionHost {
           raw.status = "interrupted";
           raw.endedAt = raw.endedAt ?? this.now();
         }
+        const n = Number(/^s(\d+)$/.exec(raw.handle ?? "")?.[1] ?? 0);
+        if (n > (this.highest.get(raw.parentId) ?? 0)) this.highest.set(raw.parentId, n);
         this.records.set(raw.id, raw);
       }
+      for (const record of this.records.values()) record.handle ||= this.nextHandle(record.parentId);
     } catch {
       // Missing or unreadable: nothing is owed.
     }

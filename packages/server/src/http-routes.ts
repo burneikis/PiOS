@@ -789,11 +789,12 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
   }
 
   if (url.pathname === "/agent/sessions/result") {
-    const id = text("id");
-    const record = host.get(id);
-    if (!record || record.parentId !== sessionId) {
-      return json(res, 404, { error: "unknown_session", message: `no sub-session ${id} started by this session` });
+    const asked = text("id");
+    const record = host.find(sessionId, asked);
+    if (!record) {
+      return json(res, 404, { error: "unknown_session", message: `no sub-session ${asked} started by this session` });
     }
+    const id = record.id;
     const waitSeconds = typeof body?.waitSeconds === "number" ? Math.min(Math.max(body.waitSeconds, 0), 600) : 0;
     const deadline = Date.now() + waitSeconds * 1000;
     while (host.get(id)?.status === "running" && Date.now() < deadline) {
@@ -805,34 +806,77 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
   if (url.pathname === "/agent/sessions/read") {
     const target = text("target");
     const last = typeof body?.lastMessages === "number" ? Math.min(Math.max(Math.round(body.lastMessages), 1), 100) : 20;
-    const match = await findSession(ctx, target);
-    if (!match) return json(res, 404, { error: "unknown_session", message: `no session matches "${target}"` });
+    const found = await findSession(ctx, host, sessionId, target);
+    if ("error" in found) return json(res, 404, { error: "unknown_session", message: found.error });
+    const match = found;
     const transcript = match.file ? readTranscript(match.file) : null;
     const entries = transcript?.entries ?? (await ctx.registry.get(match.id)?.getEntries())?.entries ?? [];
-    return json(res, 200, { session: { id: match.id, name: match.name, cwd: match.cwd }, text: transcriptText(entries, last) });
+    return json(res, 200, {
+      session: { id: shortId(match.id), handle: host.find(sessionId, match.id)?.handle, name: match.name, cwd: match.cwd },
+      text: transcriptText(entries, last),
+    });
   }
   return json(res, 404, { error: "not_found" });
 }
 
-/** A session by id, or by name when only one has it. */
-async function findSession(ctx: RouteContext, target: string): Promise<{ id: string; name?: string; cwd: string; file?: string } | null> {
-  if (!target) return null;
-  const live = ctx.registry.get(target);
-  const record = await ctx.index.find(target);
-  if (live || record) {
-    return { id: target, name: live?.info.name ?? record?.name, cwd: live?.info.cwd || record?.cwd || "", file: live?.info.sessionFile ?? record?.path };
+/**
+ * The session an agent means: one of its own sub-sessions by handle ("s1"),
+ * a session by id or by the start of one (8 characters is plenty, as with
+ * git commits), or by its exact name. A prefix or name that fits two
+ * sessions is refused rather than guessed.
+ */
+async function findSession(
+  ctx: RouteContext,
+  host: SubSessionHost,
+  askerId: string,
+  target: string,
+): Promise<{ id: string; name?: string; cwd: string; file?: string } | { error: string }> {
+  if (!target) return { error: "name a session: s1, the start of its id, or its name" };
+  const sub = host.find(askerId, target);
+  const exact = sub?.id ?? target;
+  const one = async (id: string) => {
+    const live = ctx.registry.get(id);
+    const record = await ctx.index.find(id);
+    if (!live && !record) return null;
+    return { id, name: live?.info.name ?? record?.name, cwd: live?.info.cwd || record?.cwd || "", file: live?.info.sessionFile ?? record?.path };
+  };
+  const direct = await one(exact);
+  if (direct) return direct;
+  const all = await allSessions(ctx);
+  if (/^[0-9a-f-]{4,}$/i.test(target)) {
+    const prefixed = all.filter((s) => s.id.toLowerCase().startsWith(target.toLowerCase()));
+    if (prefixed.length === 1) return (await one(prefixed[0]!.id)) ?? { error: `no session ${target}` };
+    if (prefixed.length > 1) return { error: `${prefixed.length} sessions start with ${target}; give more of the id` };
   }
-  const named = (await ctx.index.list({ query: target, limit: 20 })).sessions.filter((s) => s.name?.toLowerCase() === target.toLowerCase());
-  if (named.length !== 1) return null;
-  const only = named[0]!;
-  return { id: only.id, name: only.name, cwd: only.cwd ?? "", file: only.path };
+  const named = all.filter((s) => s.name?.toLowerCase() === target.toLowerCase());
+  if (named.length === 1) return (await one(named[0]!.id)) ?? { error: `no session ${target}` };
+  if (named.length > 1) return { error: `${named.length} sessions are named "${target}"; give the start of its id instead` };
+  return { error: `no session matches "${target}"` };
+}
+
+/** Every session the daemon knows: those on disk and those not written yet. */
+async function allSessions(ctx: RouteContext): Promise<{ id: string; name?: string }[]> {
+  const page = await ctx.index.list({ limit: Number.MAX_SAFE_INTEGER });
+  const seen = new Set(page.sessions.map((s) => s.id));
+  const live = ctx.registry.list().filter((info) => !seen.has(info.id)).map((info) => ({ id: info.id, name: info.name }));
+  // A running session's name is its pi's, which a rename reaches first.
+  const named = page.sessions.map((s) => ({ id: s.id, name: ctx.registry.get(s.id)?.info.name ?? s.name }));
+  return [...named, ...live];
+}
+
+/** The start of a session id, which is all an agent needs to name it. */
+export function shortId(id: string): string {
+  return id.slice(0, 8);
 }
 
 function subSessionView(host: SubSessionHost, id: string) {
   const record = host.get(id)!;
   const live = host.list().find((s) => s.sessionId === id);
   return {
-    id: record.id,
+    handle: record.handle,
+    // For the harness to keep with the call, where the apps find it; the
+    // model only ever sees the handle.
+    sessionId: record.id,
     name: record.name,
     cwd: record.cwd,
     status: record.status,

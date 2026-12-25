@@ -436,10 +436,10 @@ async function subSessions(spec: string) {
         headers: { authorization: `Bearer ${process.env.PIOS_JOBS_TOKEN}`, "content-type": "application/json" },
         body: JSON.stringify({ sessionId, ...call.arguments }),
       });
-      const body = (await response.json()) as { session?: { id: string; name: string }; message?: string };
+      const body = (await response.json()) as { session?: { handle: string; sessionId: string; name: string }; message?: string };
       if (body.session) {
-        content = [{ type: "text", text: `Started session "${body.session.name}" (${body.session.id}).` }];
-        details = { sessionId: body.session.id, name: body.session.name };
+        content = [{ type: "text", text: `Started session ${body.session.handle} ("${body.session.name}").` }];
+        details = { sessionId: body.session.sessionId, handle: body.session.handle, name: body.session.name };
         isError = false;
       } else if (body.message) {
         content = [{ type: "text", text: body.message }];

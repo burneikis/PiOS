@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SubSession, SubSessionResult, ToolExecution } from "@pios/protocol";
 import { useSubSessions } from "../client-provider.tsx";
+import { useFileAccess } from "../files.ts";
 import { useSessionLinks } from "../open-session.tsx";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { useElapsed } from "./job-cards.tsx";
@@ -11,13 +12,25 @@ import { ToolCard } from "./tool-card.tsx";
  * doing now, and the answer each sent back. A row opens its session.
  */
 
-/** The session a `session_start` call started, once its result has said which. */
-export function startedSessionId(tool: ToolExecution): string | undefined {
+/**
+ * The sub-session a `session_start` call started, once its result has said
+ * which: by id from the call's details, or by the handle ("s1") its text
+ * gave the model, which is all a call read back without details has.
+ */
+function startedBy(tool: ToolExecution): { id?: string; handle?: string } {
   const result = tool.result as { details?: { sessionId?: unknown }; content?: { text?: string }[] } | undefined;
   const id = result?.details?.sessionId;
-  if (typeof id === "string") return id;
+  if (typeof id === "string") return { id };
   const text = Array.isArray(result?.content) ? result.content.map((part) => part.text ?? "").join("") : "";
-  return /Started session ".*?" \(([\w-]+)\)/.exec(text)?.[1];
+  return { handle: /^Started session (s\d+)\b/.exec(text)?.[1] };
+}
+
+/** One of this chat's sub-sessions, by id or by the handle its agent knows it by. */
+function useSubSession(ref: { id?: string; handle?: string }): SubSession | undefined {
+  const parent = useFileAccess()?.sessionId;
+  return useSubSessions().find((s) =>
+    ref.id ? s.sessionId === ref.id : Boolean(ref.handle) && s.handle === ref.handle && s.parentId === parent,
+  );
 }
 
 /**
@@ -26,9 +39,13 @@ export function startedSessionId(tool: ToolExecution): string | undefined {
  */
 export function SessionStartGroup({ tools, cwd }: { tools: ToolExecution[]; cwd?: string }) {
   const all = useSubSessions();
+  const parent = useFileAccess()?.sessionId;
   const rows = tools.map((tool) => {
-    const id = startedSessionId(tool);
-    return { tool, session: id ? all.find((s) => s.sessionId === id) : undefined };
+    const ref = startedBy(tool);
+    const session = all.find((s) =>
+      ref.id ? s.sessionId === ref.id : Boolean(ref.handle) && s.handle === ref.handle && s.parentId === parent,
+    );
+    return { tool, session };
   });
   const started = rows.filter((row) => row.session);
   if (!started.length) {
@@ -96,12 +113,18 @@ function SubSessionRow({ session }: { session: SubSession }) {
 /** A sub-session's answer, where it came back into the parent. */
 export function SessionResultCard({ result }: { result: SubSessionResult }) {
   const links = useSessionLinks();
+  const session = useSubSession({ handle: result.handle });
   const [open, setOpen] = useState(false);
   const ok = result.status === "done";
   const long = result.answer.length > 280 || result.answer.split("\n").length > 4;
   return (
     <div className={`job-card result sub-result ${ok ? "ok" : "bad"}`}>
-      <button type="button" className="job-head" onClick={() => links.open(result.sessionId)}>
+      <button
+        type="button"
+        className="job-head"
+        disabled={!session}
+        onClick={() => session && links.open(session.sessionId)}
+      >
         {ok ? <CheckIcon className="job-icon" width={15} height={15} /> : <CloseIcon className="job-icon" width={15} height={15} />}
         <span className="sub-name line">{result.name}</span>
         <span className="job-status">{resultStatus(result)}</span>

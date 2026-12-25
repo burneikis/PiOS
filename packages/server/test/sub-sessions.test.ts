@@ -47,6 +47,7 @@ test("one level only, a few at a time, and a restart leaves them owed to their p
   const again = new SubSessionHost({ path });
   const owed = again.undelivered();
   assert.deepEqual(owed.map((r) => [r.id, r.status]).sort(), [["c1", "interrupted"], ["c2", "interrupted"]]);
+  assert.deepEqual(owed.map((r) => r.handle).sort(), ["s1", "s2"]);
   const message = again.message(owed[0]!, "");
   assert.match(message, /was stopped because pios restarted/);
   assert.equal(parseSessionResult(message)!.status, "interrupted");
@@ -103,10 +104,11 @@ test("a sub-session starts beside its parent, and its answer comes back to the p
   const client = await hello(harness);
   const res = await route("start", { sessionId: parentId, prompt: "look at the git view", name: "git look" });
   assert.equal(res.status, 200);
-  const { session } = (await res.json()) as { session: { id: string; name: string; cwd: string } };
+  const { session } = (await res.json()) as { session: { handle: string; sessionId: string; name: string; cwd: string } };
+  assert.equal(session.handle, "s1", "the agent gets a short handle, not the id");
   assert.equal(session.name, "git look");
   assert.equal(session.cwd, join(harness.dir, "subs-parent"));
-  assert.equal(harness.server.launchExtras(session.id).extraEnv.PIOS_SUB_SESSION, "1", "it gets no tools to start its own");
+  assert.equal(harness.server.launchExtras(session.sessionId).extraEnv.PIOS_SUB_SESSION, "1", "it gets no tools to start its own");
   assert.equal(harness.server.launchExtras(parentId).extraEnv.PIOS_SUB_SESSION, undefined);
 
   let answer = "";
@@ -114,25 +116,40 @@ test("a sub-session starts beside its parent, and its answer comes back to the p
     answer = (await userTexts(parentId)).find((t) => t.startsWith("<pios-session")) ?? "";
     return answer !== "";
   });
+  assert.ok(!answer.includes(session.sessionId), "the full id stays out of the agent's context");
   const parsed = parseSessionResult(answer)!;
-  assert.equal(parsed.sessionId, session.id);
+  assert.equal(parsed.handle, "s1");
   assert.equal(parsed.name, "git look");
   assert.equal(parsed.status, "done");
   assert.equal(parsed.answer, "echo: look at the git view");
 
   // The apps see which session started it.
   const frames = client.received.filter((f): f is Extract<ServerFrame, { type: "sub_sessions" }> => f.type === "sub_sessions");
-  assert.ok(frames.some((f) => f.sessions.some((s) => s.sessionId === session.id && s.parentId === parentId && s.status === "done")));
+  assert.ok(frames.some((f) => f.sessions.some((s) => s.sessionId === session.sessionId && s.parentId === parentId && s.status === "done")));
 
-  const result = (await (await route("result", { sessionId: parentId, id: session.id })).json()) as { session: { status: string; answer: string } };
+  const result = (await (await route("result", { sessionId: parentId, id: "s1" })).json()) as { session: { status: string; answer: string } };
   assert.equal(result.session.status, "done");
   assert.equal(result.session.answer, "echo: look at the git view");
-  assert.equal((await route("result", { sessionId: "someone-else", id: session.id })).status, 404);
+  assert.equal((await route("result", { sessionId: "someone-else", id: "s1" })).status, 404, "s1 is only its parent's");
 
-  const read = (await (await route("read", { sessionId: parentId, target: session.id })).json()) as { text: string };
-  assert.match(read.text, /User: look at the git view/);
-  assert.match(read.text, /Assistant: echo: look at the git view/);
+  // session_read takes the handle, the start of the id, or the name.
+  for (const target of ["s1", session.sessionId.slice(0, 8), "git look"]) {
+    const read = (await (await route("read", { sessionId: parentId, target })).json()) as { session: { id: string; handle?: string }; text: string };
+    assert.equal(read.session.id, session.sessionId.slice(0, 8), target);
+    assert.equal(read.session.handle, "s1");
+    assert.match(read.text, /User: look at the git view/);
+    assert.match(read.text, /Assistant: echo: look at the git view/);
+  }
+  // Test sessions' ids all start with zeros, so with a second one that
+  // prefix fits two.
+  await parentSession("subs-other");
+  const ambiguous = await route("read", { sessionId: parentId, target: "00000000" });
+  assert.equal(ambiguous.status, 404);
+  assert.match(((await ambiguous.json()) as { message: string }).message, /sessions start with 00000000/);
 
-  assert.equal((await route("start", { sessionId: session.id, prompt: "and another" })).status, 429, "one level only");
+  const second = (await (await route("start", { sessionId: parentId, prompt: "and the other one" })).json()) as { session: { handle: string } };
+  assert.equal(second.session.handle, "s2");
+
+  assert.equal((await route("start", { sessionId: session.sessionId, prompt: "and another" })).status, 429, "one level only");
   client.close();
 });

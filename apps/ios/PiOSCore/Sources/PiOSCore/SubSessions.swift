@@ -9,6 +9,8 @@ public enum SubSessionStatus: String, Hashable, Sendable {
 public struct SubSession: Hashable, Sendable, Identifiable {
     public var sessionId: String
     public var parentId: String
+    /// What the agent calls it: "s1", "s2", numbered per parent.
+    public var handle: String
     public var name: String
     public var status: SubSessionStatus
     /// Stopped on a question for the user.
@@ -28,6 +30,7 @@ public struct SubSession: Hashable, Sendable, Identifiable {
         else { return nil }
         sessionId = id
         parentId = parent
+        handle = json["handle"]?.string ?? ""
         name = json["name"]?.string ?? ""
         self.status = status
         waiting = json["waiting"]?.bool ?? false
@@ -55,7 +58,8 @@ public struct SubSessionResult: Hashable, Sendable {
     public static let tag = "pios-session"
     static let answerMark = "Its last answer:"
 
-    public var sessionId: String
+    /// The sub-session's handle under the session the message is in.
+    public var handle: String
     public var name: String
     public var status: SubSessionStatus
     /// "6m 10s", as the daemon wrote it.
@@ -75,9 +79,9 @@ public struct SubSessionResult: Hashable, Sendable {
             guard let key = Range(match.range(at: 1), in: head), let value = Range(match.range(at: 2), in: head) else { continue }
             attrs[String(head[key])] = String(head[value])
         }
-        guard let id = attrs["id"], let status = attrs["status"].flatMap(SubSessionStatus.init(rawValue:)) else { return nil }
+        guard let handle = attrs["handle"], let status = attrs["status"].flatMap(SubSessionStatus.init(rawValue:)) else { return nil }
         let body = String(trimmed[trimmed.index(after: headEnd) ..< trimmed.index(trimmed.endIndex, offsetBy: -close.count)])
-        sessionId = id
+        self.handle = handle
         name = (attrs["name"] ?? "").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
         self.status = status
         duration = attrs["duration"] ?? ""
@@ -102,11 +106,14 @@ public struct SubSessionResult: Hashable, Sendable {
 
 extension ToolExecution {
     /// The session a `session_start` call started, once its result says which.
-    public var startedSessionId: String? {
-        if let id = result?["details"]?["sessionId"]?.string { return id }
+    public var startedSessionId: String? { result?["details"]?["sessionId"]?.string }
+
+    /// The handle ("s1") its text gave the model, which is all a call read
+    /// back without its details has.
+    public var startedHandle: String? {
         let text = resultText
-        guard let open = text.range(of: "\" ("), let close = text.range(of: ")", range: open.upperBound ..< text.endIndex) else { return nil }
-        return String(text[open.upperBound ..< close.lowerBound])
+        guard text.hasPrefix("Started session s") else { return nil }
+        return text.dropFirst("Started session ".count).split(separator: " ").first.map(String.init)
     }
 }
 
@@ -117,6 +124,11 @@ public final class SubSessionStore {
     public let changed = Listeners<[SubSession]>()
 
     init() {}
+
+    /// One of a parent's sub-sessions, by the handle its agent knows it by.
+    public func child(of parentId: String, handle: String) -> SubSession? {
+        all.first { $0.parentId == parentId && $0.handle == handle }
+    }
 
     public func parent(of sessionId: String) -> String? {
         all.first { $0.sessionId == sessionId }?.parentId

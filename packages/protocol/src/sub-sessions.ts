@@ -10,6 +10,11 @@ export type SubSessionStatus = "running" | "done" | "failed" | "stopped" | "inte
 export interface SubSession {
   sessionId: string;
   parentId: string;
+  /**
+   * What the agent calls it: "s1", "s2", numbered per parent. A session id
+   * is 36 characters the model would carry around and could miscopy.
+   */
+  handle: string;
   name: string;
   status: SubSessionStatus;
   /** Stopped on a question for the user. */
@@ -25,7 +30,8 @@ export interface SubSession {
 export const SESSION_RESULT_TAG = "pios-session";
 
 export interface SubSessionResult {
-  sessionId: string;
+  /** The sub-session's handle under the session the message is in. */
+  handle: string;
   name: string;
   status: SubSessionStatus;
   /** "6m 10s", as the daemon wrote it. */
@@ -42,12 +48,12 @@ export function parseSessionResult(text: string): SubSessionResult | null {
   const close = `</${SESSION_RESULT_TAG}>`;
   if (!open || !text.trimEnd().endsWith(close)) return null;
   const attrs = Object.fromEntries([...open[1]!.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
-  if (!attrs.id || !attrs.status) return null;
+  if (!attrs.handle || !attrs.status) return null;
   const body = text.slice(open[0].length, text.trimEnd().length - close.length);
   const at = body.indexOf(`\n${ANSWER_MARK}\n`);
   const answer = at >= 0 ? body.slice(at + ANSWER_MARK.length + 2).replace(/\n$/, "") : "";
   return {
-    sessionId: attrs.id,
+    handle: attrs.handle,
     name: unescapeAttr(attrs.name ?? ""),
     status: attrs.status as SubSessionStatus,
     duration: attrs.duration ?? "",
@@ -57,7 +63,7 @@ export function parseSessionResult(text: string): SubSessionResult | null {
 
 export function sessionResultMessage(result: SubSessionResult & { headline: string; footer?: string }): string {
   const attrs = [
-    `id="${result.sessionId}"`,
+    `handle="${result.handle}"`,
     `name="${escapeAttr(result.name)}"`,
     `status="${result.status}"`,
     `duration="${result.duration}"`,

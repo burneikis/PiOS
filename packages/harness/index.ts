@@ -84,7 +84,7 @@ export const SESSION_START_DESCRIPTION =
   "split the work by file.";
 
 export const sessionResultParameters = Type.Object({
-  id: Type.String({ description: "The id session_start gave." }),
+  id: Type.String({ description: "The session's handle, as session_start gave it: s1, s2." }),
   wait_seconds: Type.Optional(
     Type.Number({ description: "Wait up to this long for it to finish, at most 600. Defaults to 0: just check." }),
   ),
@@ -95,7 +95,9 @@ export const SESSION_RESULT_DESCRIPTION =
   "Its answer reaches you by itself when it finishes, so only wait when you can do nothing else until then.";
 
 export const sessionReadParameters = Type.Object({
-  session: Type.String({ description: "A session's id, or its exact name." }),
+  session: Type.String({
+    description: "One of your sub-sessions by handle (s1), any session by the start of its id (8 characters), or its exact name.",
+  }),
   last_messages: Type.Optional(Type.Number({ description: "How many of its last messages to read. Defaults to 20, at most 100." })),
 });
 
@@ -260,7 +262,10 @@ export function describeJob(job: JobView): string {
 }
 
 export interface SubSessionView {
-  id: string;
+  /** "s1": what the model calls it. */
+  handle: string;
+  /** The full id, kept in the call's details for the apps, never in the text. */
+  sessionId: string;
   name: string;
   cwd: string;
   status: string;
@@ -311,9 +316,12 @@ export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient)
         signal,
       );
       const text =
-        `Started session "${session.name}" (${session.id}) in ${session.cwd}. Carry on with other work; ` +
+        `Started session ${session.handle} ("${session.name}") in ${session.cwd}. Carry on with other work; ` +
         "its answer will reach you as a message when it finishes.";
-      return { content: [{ type: "text", text }], details: { sessionId: session.id, name: session.name } };
+      return {
+        content: [{ type: "text", text }],
+        details: { sessionId: session.sessionId, handle: session.handle, name: session.name },
+      };
     },
   });
 
@@ -330,7 +338,7 @@ export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient)
       );
       return {
         content: [{ type: "text", text: describeSession(session) }],
-        details: { sessionId: session.id, status: session.status },
+        details: { sessionId: session.sessionId, handle: session.handle, status: session.status },
       };
     },
   });
@@ -341,15 +349,16 @@ export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient)
     description: SESSION_READ_DESCRIPTION,
     parameters: sessionReadParameters,
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const read = await sessions.call<{ session: { id: string; name?: string; cwd: string }; text: string }>(
+      const read = await sessions.call<{ session: { id: string; handle?: string; name?: string; cwd: string }; text: string }>(
         "read",
         { sessionId: ctx.sessionManager.getSessionId(), target: params.session, lastMessages: params.last_messages },
         signal,
       );
-      const head = `Session "${read.session.name ?? read.session.id}" (${read.session.id}) in ${read.session.cwd}:`;
+      const label = read.session.handle ?? read.session.id;
+      const head = `Session ${label}${read.session.name ? ` ("${read.session.name}")` : ""} in ${read.session.cwd}:`;
       return {
         content: [{ type: "text", text: `${head}\n\n${read.text || "(no messages yet)"}` }],
-        details: { sessionId: read.session.id, name: read.session.name },
+        details: { session: label, name: read.session.name },
       };
     },
   });
@@ -359,8 +368,8 @@ export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient)
 export function describeSession(session: SubSessionView): string {
   if (session.status === "running") {
     const doing = session.waitingOnUser ? "is waiting on a question to the user" : session.activity ? `is working: ${session.activity}` : "is working";
-    return `Session "${session.name}" (${session.id}) ${doing}, ${Math.round((Date.now() - session.startedAt) / 1000)}s so far.`;
+    return `Session ${session.handle} ("${session.name}") ${doing}, ${Math.round((Date.now() - session.startedAt) / 1000)}s so far.`;
   }
-  return `Session "${session.name}" (${session.id}) ended: ${session.status}. Its last answer:\n${session.answer || "(none)"}`;
+  return `Session ${session.handle} ("${session.name}") ended: ${session.status}. Its last answer:\n${session.answer || "(none)"}`;
 }
 

@@ -9,10 +9,12 @@ import SwiftUI
 struct SessionStartGroup: View {
     let tools: [ToolExecution]
     let cwd: String?
+    /// The chat these calls are in, whose sub-sessions their handles name.
+    let parentId: String?
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let rows = tools.map { tool in (tool, tool.startedSessionId.flatMap { id in model.subSessions.first { $0.sessionId == id } }) }
+        let rows = tools.map { tool in (tool, started(by: tool)) }
         let started = rows.compactMap { $0.1 }
         VStack(alignment: .leading, spacing: 12) {
             if !started.isEmpty {
@@ -38,6 +40,12 @@ struct SessionStartGroup: View {
                 ToolCardView(tool: tool, cwd: cwd)
             }
         }
+    }
+
+    private func started(by tool: ToolExecution) -> SubSession? {
+        if let id = tool.startedSessionId { return model.subSessions.first { $0.sessionId == id } }
+        guard let handle = tool.startedHandle, let parentId else { return nil }
+        return model.subSessions.first { $0.parentId == parentId && $0.handle == handle }
     }
 }
 
@@ -92,14 +100,19 @@ struct SubSessionRow: View {
 /// A sub-session's answer, where it came back into the parent.
 struct SessionResultCard: View {
     let result: SubSessionResult
+    /// The chat the answer came back to, whose sub-session the handle names.
+    let parentId: String?
     @Environment(AppModel.self) private var model
     @State private var open = false
 
     var body: some View {
         let ok = result.status == .done
+        let session = parentId.flatMap { parent in
+            model.subSessions.first { $0.parentId == parent && $0.handle == result.handle }
+        }
         let long = result.answer.count > 280 || result.answer.split(separator: "\n").count > 4
         VStack(alignment: .leading, spacing: 0) {
-            Button { model.open(result.sessionId) } label: {
+            Button { if let session { model.open(session.sessionId) } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: ok ? "checkmark" : "xmark")
                         .font(.system(size: 12, weight: .semibold))
@@ -115,6 +128,7 @@ struct SessionResultCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(session == nil)
             Divider().overlay(Theme.line)
             VStack(alignment: .leading, spacing: 6) {
                 Text(result.answer.isEmpty ? "No answer." : result.answer)

@@ -605,6 +605,7 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
       z.object({
         sessionId: z.string(),
         parentId: z.string(),
+        handle: z.string(),
         name: z.string(),
         status: z.enum(["running", "done", "failed", "stopped", "interrupted"]),
         waiting: z.boolean().default(false),
