@@ -66,9 +66,49 @@ export const BACKGROUND_JOB_DESCRIPTION =
   "Check on or stop a job started with bash_background. Its result reaches you by itself when it ends, so " +
   "only check when you need its output early.";
 
+export const sessionStartParameters = Type.Object({
+  prompt: Type.String({
+    description:
+      "Everything the session needs to do the work on its own: the goal, the files and decisions that matter, " +
+      "what to leave alone and what to report back. It starts with none of your context.",
+  }),
+  name: Type.Optional(Type.String({ description: "A short name for the session list, such as \"ios git folders\"." })),
+  cwd: Type.Optional(Type.String({ description: "Directory to work in, relative to yours. Defaults to yours." })),
+});
+
+export const SESSION_START_DESCRIPTION =
+  "Start another pios session that works on its own, beside you, and get its id at once. Use it to run " +
+  "independent pieces of work in parallel, such as the same change on two platforms. The user sees it under " +
+  "your session and can open and message it. Do not poll: when its first turn ends, its last answer reaches " +
+  "you as a message, even if your turn has ended by then. Two sessions editing the same files will clash, so " +
+  "split the work by file.";
+
+export const sessionResultParameters = Type.Object({
+  id: Type.String({ description: "The id session_start gave." }),
+  wait_seconds: Type.Optional(
+    Type.Number({ description: "Wait up to this long for it to finish, at most 600. Defaults to 0: just check." }),
+  ),
+});
+
+export const SESSION_RESULT_DESCRIPTION =
+  "Check on a session you started with session_start, or wait for it to finish, and get its answer once it has. " +
+  "Its answer reaches you by itself when it finishes, so only wait when you can do nothing else until then.";
+
+export const sessionReadParameters = Type.Object({
+  session: Type.String({ description: "A session's id, or its exact name." }),
+  last_messages: Type.Optional(Type.Number({ description: "How many of its last messages to read. Defaults to 20, at most 100." })),
+});
+
+export const SESSION_READ_DESCRIPTION =
+  "Read the last messages of another pios session on this machine, such as one you started or one the user " +
+  "names: what was asked, what it answered, and which tools it called, without their output.";
+
 export default function piosHarness(pi: ExtensionAPI): void {
   const jobs = jobsClient(process.env);
   if (jobs) registerJobTools(pi, jobs);
+  // One level only: a session another session started gets no way to start its own.
+  const sessions = sessionsClient(process.env);
+  if (sessions && process.env.PIOS_SUB_SESSION !== "1") registerSessionTools(pi, sessions);
 
   pi.registerTool({
     name: "ask_user",
@@ -217,5 +257,110 @@ export function describeJob(job: JobView): string {
   const lines = [`Job ${job.id} ${state}: ${job.command}`, `Full log: ${job.logPath}`];
   if (job.tail.length) lines.push(`Last ${job.tail.length} lines:`, ...job.tail);
   return lines.join("\n");
+}
+
+export interface SubSessionView {
+  id: string;
+  name: string;
+  cwd: string;
+  status: string;
+  waitingOnUser?: boolean;
+  activity?: string;
+  startedAt: number;
+  endedAt?: number;
+  answer?: string;
+}
+
+export interface SessionsClient {
+  call<T>(path: "start" | "result" | "read", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
+}
+
+/** The daemon's sub-session routes, when this pi was started by the daemon. */
+export function sessionsClient(
+  env: Record<string, string | undefined>,
+  fetcher: typeof fetch = fetch,
+): SessionsClient | null {
+  const base = env.PIOS_JOBS_URL;
+  const token = env.PIOS_JOBS_TOKEN;
+  if (!base || !token) return null;
+  return {
+    async call<T>(path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+      const response = await fetcher(new URL(`/agent/sessions/${path}`, base), {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
+      if (!response.ok) throw new Error(data.message ?? data.error ?? `pios answered ${response.status}`);
+      return data as T;
+    },
+  };
+}
+
+export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient): void {
+  pi.registerTool({
+    name: "session_start",
+    label: "Start session",
+    description: SESSION_START_DESCRIPTION,
+    parameters: sessionStartParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { session } = await sessions.call<{ session: SubSessionView }>(
+        "start",
+        { sessionId: ctx.sessionManager.getSessionId(), prompt: params.prompt, name: params.name, cwd: params.cwd },
+        signal,
+      );
+      const text =
+        `Started session "${session.name}" (${session.id}) in ${session.cwd}. Carry on with other work; ` +
+        "its answer will reach you as a message when it finishes.";
+      return { content: [{ type: "text", text }], details: { sessionId: session.id, name: session.name } };
+    },
+  });
+
+  pi.registerTool({
+    name: "session_result",
+    label: "Session result",
+    description: SESSION_RESULT_DESCRIPTION,
+    parameters: sessionResultParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { session } = await sessions.call<{ session: SubSessionView }>(
+        "result",
+        { sessionId: ctx.sessionManager.getSessionId(), id: params.id, waitSeconds: params.wait_seconds },
+        signal,
+      );
+      return {
+        content: [{ type: "text", text: describeSession(session) }],
+        details: { sessionId: session.id, status: session.status },
+      };
+    },
+  });
+
+  pi.registerTool({
+    name: "session_read",
+    label: "Read session",
+    description: SESSION_READ_DESCRIPTION,
+    parameters: sessionReadParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const read = await sessions.call<{ session: { id: string; name?: string; cwd: string }; text: string }>(
+        "read",
+        { sessionId: ctx.sessionManager.getSessionId(), target: params.session, lastMessages: params.last_messages },
+        signal,
+      );
+      const head = `Session "${read.session.name ?? read.session.id}" (${read.session.id}) in ${read.session.cwd}:`;
+      return {
+        content: [{ type: "text", text: `${head}\n\n${read.text || "(no messages yet)"}` }],
+        details: { sessionId: read.session.id, name: read.session.name },
+      };
+    },
+  });
+}
+
+/** A sub-session's state and answer, as the model reads it. */
+export function describeSession(session: SubSessionView): string {
+  if (session.status === "running") {
+    const doing = session.waitingOnUser ? "is waiting on a question to the user" : session.activity ? `is working: ${session.activity}` : "is working";
+    return `Session "${session.name}" (${session.id}) ${doing}, ${Math.round((Date.now() - session.startedAt) / 1000)}s so far.`;
+  }
+  return `Session "${session.name}" (${session.id}) ended: ${session.status}. Its last answer:\n${session.answer || "(none)"}`;
 }
 

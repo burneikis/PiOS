@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
 import { WebSocketServer } from "ws";
 import { SessionIndex, SessionRegistry, type PiSession, type SessionHost } from "@pios/pi-host";
 import type { SessionMode } from "@pios/protocol";
@@ -22,6 +23,7 @@ import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
 import { modeArgs, SessionModes } from "./session-modes.ts";
 import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
+import { SubSessionHost, SubSessionLimitError, type SubSessionRecord } from "./sub-sessions.ts";
 import { DaemonSettingsStore } from "./daemon-settings.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
@@ -62,6 +64,7 @@ export class PiosServer {
   private readonly trust: TrustStore;
   private readonly modes: SessionModes;
   readonly jobs: JobHost;
+  readonly subSessions: SubSessionHost;
   private readonly settings: DaemonSettingsStore;
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
@@ -89,6 +92,14 @@ export class PiosServer {
         for (const connection of this.connections) connection.sendJobs();
       },
       onFinish: (job) => void this.deliverJob(job),
+    });
+    this.subSessions = new SubSessionHost({
+      path: join(this.config.dataDir, "sub-sessions.json"),
+      onChange: () => {
+        for (const connection of this.connections) connection.sendSubSessions();
+      },
+      onAnswer: (record, answer) => void this.deliverAnswer(record, answer),
+      waiting: (sessionId) => this.registry.get(sessionId)?.info.awaitingInput ?? false,
     });
     this.settings = new DaemonSettingsStore(join(this.config.dataDir, "settings.json"));
     // A change on disk invalidates what was skimmed for it and nudges every
@@ -130,9 +141,13 @@ export class PiosServer {
         idleMs: this.config.sessionIdleMs,
         onCreate: (session) => {
           this.notifier.attach(session);
+          this.subSessions.attach(session);
           for (const connection of this.connections) connection.attachPending(session);
         },
-        onDispose: (id) => this.notifier.release(id),
+        onDispose: (id) => {
+          this.notifier.release(id);
+          this.subSessions.release(id);
+        },
       },
     );
 
@@ -148,6 +163,8 @@ export class PiosServer {
           usage: this.usage,
           jobs: this.jobs,
           settings: this.settings,
+          startSubSession: (parentId, request) => this.startSubSession(parentId, request),
+          subSessions: this.subSessions,
         },
         req,
         res,
@@ -173,7 +190,8 @@ export class PiosServer {
         trust: this.trust,
         modes: this.modes,
         jobs: this.jobs,
-        sessionEnv: (mode) => this.sessionEnv(mode),
+        sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
+        subSessions: this.subSessions,
         settings: this.settings,
         harnessPath: this.config.harnessPath,
         announceSessions: () => this.announceSessions(),
@@ -204,6 +222,8 @@ export class PiosServer {
     // Results owed from before a restart: the jobs were stopped with the
     // daemon, and their sessions are told so now.
     for (const job of this.jobs.undelivered()) void this.deliverJob(job);
+    // Sub-sessions stopped with the daemon: their parents are told likewise.
+    for (const record of this.subSessions.undelivered()) void this.deliverAnswer(record, record.answer ?? "");
     return this.port;
   }
 
@@ -261,15 +281,54 @@ export class PiosServer {
    */
   launchExtras(sessionId: string): { extraArgs: string[]; extraEnv: Record<string, string> } {
     const mode = this.modes.get(sessionId);
-    return { extraArgs: modeArgs(mode, this.config.harnessPath), extraEnv: this.sessionEnv(mode) };
+    return { extraArgs: modeArgs(mode, this.config.harnessPath), extraEnv: this.sessionEnv(mode, sessionId) };
   }
 
-  /** Where the harness in a session's pi reaches this daemon's job routes. */
-  private sessionEnv(mode: SessionMode): Record<string, string> {
+  /**
+   * Where the harness in a session's pi reaches this daemon's routes for
+   * jobs and sub-sessions. A sub-session is told it is one, so it gets no
+   * tools to start sessions of its own.
+   */
+  private sessionEnv(mode: SessionMode, sessionId?: string): Record<string, string> {
     if (mode !== "full" || !this.config.harnessPath) return {};
     const wildcard = this.config.host === "0.0.0.0" || this.config.host === "::";
     const host = wildcard ? "127.0.0.1" : this.config.host.includes(":") ? `[${this.config.host}]` : this.config.host;
-    return { PIOS_JOBS_URL: `http://${host}:${this.port}`, PIOS_JOBS_TOKEN: this.jobs.token };
+    const env: Record<string, string> = { PIOS_JOBS_URL: `http://${host}:${this.port}`, PIOS_JOBS_TOKEN: this.jobs.token };
+    if (sessionId && this.subSessions.isChild(sessionId)) env.PIOS_SUB_SESSION = "1";
+    return env;
+  }
+
+  /**
+   * Starts a session for another session's agent, in the parent's project
+   * unless it names another folder, and sends it its first prompt.
+   */
+  async startSubSession(
+    parentId: string,
+    request: { prompt: string; name?: string; cwd?: string },
+  ): Promise<SubSessionRecord> {
+    const parent = this.registry.get(parentId);
+    const home = parent?.info.cwd || (await this.index.find(parentId))?.cwd;
+    if (!home) throw new SubSessionLimitError("The session that asked is unknown to pios.");
+    const cwd = request.cwd ? resolvePath(home, request.cwd) : home;
+    const name = request.name?.trim() || request.prompt.trim().split("\n")[0]!.slice(0, 48);
+    const id = randomUUID();
+    const record = this.subSessions.register({ id, parentId, name, cwd });
+    try {
+      const session = await this.registry.create({
+        id,
+        cwd,
+        name,
+        trustProject: this.trust.isTrusted(cwd),
+        ...this.launchExtras(id),
+      });
+      this.announceSessions();
+      const result = await session.prompt(request.prompt);
+      if (!result.accepted) throw new Error(result.error ?? "the first prompt was refused");
+      return record;
+    } catch (error) {
+      this.subSessions.forget(id);
+      throw error;
+    }
   }
 
   /**
@@ -290,6 +349,26 @@ export class PiosServer {
     } catch (error) {
       console.warn(`[pios] job ${job.id} result not delivered (try ${attempt})`, error);
       if (attempt < 3) setTimeout(() => void this.deliverJob(job, attempt + 1), 10_000 * attempt).unref();
+    }
+  }
+
+  /**
+   * Gives a parent its sub-session's answer: a steer when the parent is
+   * mid-turn, a new turn when it is not, a wake first when it has to.
+   */
+  private async deliverAnswer(record: SubSessionRecord, answer: string, attempt = 1): Promise<void> {
+    try {
+      const parent = await this.liveSession(record.parentId);
+      if (!parent) {
+        this.subSessions.markDelivered(record.id);
+        return;
+      }
+      const result = await parent.prompt(this.subSessions.message(record, answer), { streamingBehavior: "steer" });
+      if (!result.accepted) throw new Error(result.error ?? "prompt refused");
+      this.subSessions.markDelivered(record.id);
+    } catch (error) {
+      console.warn(`[pios] sub-session ${record.id} answer not delivered (try ${attempt})`, error);
+      if (attempt < 3) setTimeout(() => void this.deliverAnswer(record, answer, attempt + 1), 10_000 * attempt).unref();
     }
   }
 

@@ -592,6 +592,28 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
       }),
     ),
   }),
+  /**
+   * Sessions that other sessions started, running and recently answered:
+   * which session started each, and what each is doing. Sent after
+   * `welcome` and again on every change.
+   */
+  ServerEnvelope({
+    type: z.literal("sub_sessions"),
+    /** The daemon's clock when sent, so a client can put the times on its own. */
+    now: z.number().optional(),
+    sessions: z.array(
+      z.object({
+        sessionId: z.string(),
+        parentId: z.string(),
+        name: z.string(),
+        status: z.enum(["running", "done", "failed", "stopped", "interrupted"]),
+        waiting: z.boolean().default(false),
+        startedAt: z.number(),
+        endedAt: z.number().optional(),
+        activity: z.string().optional(),
+      }),
+    ),
+  }),
   /** The shell is gone. Sent once live, and again on every later attach. */
   ServerEnvelope({
     type: z.literal("terminal_exit"),
