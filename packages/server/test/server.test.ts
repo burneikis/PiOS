@@ -1,8 +1,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { WIRE_VERSION, type ServerFrame } from "@pios/protocol";
 import { sessionDirName } from "@pios/pi-host";
 import { startHarness, hello, openSession, TestClient, type Harness } from "./helpers.ts";
@@ -377,23 +377,31 @@ test("file search is scoped to the session cwd", async () => {
   client.close();
 });
 
-test("uploads land inside the session cwd", async () => {
+test("a chat attachment goes to the temp folder, under its own name", async () => {
   const client = await hello(harness);
   const cwd = join(harness.dir, "uploads");
   mkdirSync(cwd, { recursive: true });
   const sessionId = await createSession(client, cwd);
 
-  const res = await fetch(
-    `${harness.baseUrl}/upload?session=${sessionId}&name=../../escape.png`,
-    {
+  const post = () =>
+    fetch(`${harness.baseUrl}/upload?session=${sessionId}&name=../../escape.png`, {
       method: "POST",
       headers: { authorization: `Bearer ${harness.deviceToken}` },
       body: Buffer.from("image-bytes"),
-    },
-  );
+    });
+  const res = await post();
   assert.equal(res.status, 200);
-  const { path } = (await res.json()) as { path: string };
-  assert.ok(path.startsWith(join(cwd, ".pios-uploads")), `escaped to ${path}`);
+  const body = (await res.json()) as { path: string; relativePath: string };
+  assert.equal(dirname(dirname(body.path)), tmpdir());
+  assert.equal(basename(body.path), "escape.png");
+  assert.equal(body.relativePath, body.path, "older apps put relativePath in the prompt");
+  assert.equal(readFileSync(body.path, "utf8"), "image-bytes");
+  assert.deepEqual(readdirSync(cwd), [], "nothing is written into the project");
+
+  // A second one with the same name keeps its name too, in a folder of its own.
+  const again = (await (await post()).json()) as { path: string };
+  assert.equal(basename(again.path), "escape.png");
+  assert.notEqual(dirname(again.path), dirname(body.path));
   client.close();
 });
 
@@ -425,39 +433,18 @@ test("uploads into a folder keep their name and never overwrite", async () => {
 
 test("an upload into a project reached through a symlink is named relative to it", async () => {
   const client = await hello(harness);
-  mkdirSync(join(harness.dir, "real-project"), { recursive: true });
+  mkdirSync(join(harness.dir, "real-project", "docs"), { recursive: true });
   const cwd = join(harness.dir, "linked-project");
   symlinkSync(join(harness.dir, "real-project"), cwd);
   const sessionId = await createSession(client, cwd);
 
-  const res = await fetch(`${harness.baseUrl}/upload?session=${sessionId}&name=a.txt`, {
+  const res = await fetch(`${harness.baseUrl}/upload?session=${sessionId}&dir=docs&name=a.txt`, {
     method: "POST",
     headers: { authorization: `Bearer ${harness.deviceToken}` },
     body: "x",
   });
   const body = (await res.json()) as { relativePath: string };
-  assert.equal(body.relativePath, join(".pios-uploads", "a.txt"));
-  client.close();
-});
-
-test("an attachment folder that links out of the project is refused and left alone", async () => {
-  const client = await hello(harness);
-  const cwd = join(harness.dir, "link-out");
-  const outside = join(harness.dir, "outside");
-  mkdirSync(cwd, { recursive: true });
-  mkdirSync(outside, { recursive: true });
-  writeFileSync(join(outside, "old.txt"), "keep");
-  utimesSync(join(outside, "old.txt"), new Date(0), new Date(0));
-  symlinkSync(outside, join(cwd, ".pios-uploads"));
-  const sessionId = await createSession(client, cwd);
-
-  const res = await fetch(`${harness.baseUrl}/upload?session=${sessionId}&name=a.txt`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${harness.deviceToken}` },
-    body: "x",
-  });
-  assert.equal(res.status, 404);
-  assert.deepEqual(readdirSync(outside), ["old.txt"]);
+  assert.equal(body.relativePath, join("docs", "a.txt"));
   client.close();
 });
 

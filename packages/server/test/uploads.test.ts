@@ -1,57 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
-import { prepareUploadDir, receiveUpload, UPLOAD_KEEP_MS } from "../src/uploads.ts";
+import { attachmentDir, receiveUpload } from "../src/uploads.ts";
 import { openSession, startHarness } from "./helpers.ts";
 
 const body = (...chunks: string[]) => Readable.from(chunks.map((c) => Buffer.from(c))) as IncomingMessage;
 
-function repo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "pios-uploads-"));
-  execFileSync("git", ["init", "--quiet"], { cwd: dir });
-  return dir;
-}
-
-test("the attachment folder is excluded from git once, and stays untracked", async () => {
-  const dir = repo();
-  writeFileSync(join(dir, ".git", "info", "exclude"), "# existing\n*.log");
-  await prepareUploadDir(dir);
-  await prepareUploadDir(dir);
-
-  const exclude = readFileSync(join(dir, ".git", "info", "exclude"), "utf8");
-  assert.equal(exclude, "# existing\n*.log\n.pios-uploads/\n");
-  writeFileSync(join(dir, ".pios-uploads", "a.txt"), "x");
-  const status = execFileSync("git", ["status", "--porcelain"], { cwd: dir, encoding: "utf8" });
-  assert.equal(status, "");
-  assert.ok(!existsSync(join(dir, ".gitignore")), "tracked files are left alone");
-});
-
-test("a project without git still gets the folder", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pios-uploads-nogit-"));
-  const uploads = await prepareUploadDir(dir);
-  assert.ok(existsSync(uploads));
-});
-
-test("old attachments are dropped, recent ones and folders are kept", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pios-uploads-prune-"));
-  const uploads = join(dir, ".pios-uploads");
-  mkdirSync(join(uploads, "kept-dir"), { recursive: true });
-  writeFileSync(join(uploads, "old.txt"), "x");
-  writeFileSync(join(uploads, "new.txt"), "x");
-  const now = Date.now();
-  const old = new Date(now - UPLOAD_KEEP_MS - 60_000);
-  utimesSync(join(uploads, "old.txt"), old, old);
-  utimesSync(join(uploads, "kept-dir"), old, old);
-
-  await prepareUploadDir(dir, now);
-  assert.ok(!existsSync(join(uploads, "old.txt")));
-  assert.ok(existsSync(join(uploads, "new.txt")));
-  assert.ok(existsSync(join(uploads, "kept-dir")));
+test("each attachment gets a folder of its own in the temp folder", async () => {
+  const a = await attachmentDir();
+  const b = await attachmentDir();
+  assert.equal(dirname(a), tmpdir());
+  assert.match(basename(a), /^pios-upload-/);
+  assert.notEqual(a, b);
+  assert.deepEqual(readdirSync(a), []);
 });
 
 test("an upload is streamed to its name and leaves no temp file behind", async () => {
@@ -105,7 +70,7 @@ test("an oversized upload is answered with 413 before it is read", async () => {
     });
     assert.equal(res.status, 413);
     assert.deepEqual(await res.json(), { error: "too_large" });
-    assert.ok(!existsSync(join(cwd, ".pios-uploads", "big.bin")));
+    assert.deepEqual(readdirSync(cwd), []);
   } finally {
     await harness.close();
   }

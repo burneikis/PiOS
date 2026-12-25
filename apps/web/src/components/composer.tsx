@@ -239,7 +239,7 @@ export function Composer({
     setFiles((current) => [...current, { id, name: file.name }]);
     if (!access?.baseUrl) return update({ error: "not connected" });
     uploadFile(access, file)
-      .then((done) => update({ path: done.relativePath }))
+      .then((done) => update({ path: done.path }))
       .catch((cause: unknown) => update({ error: messageOf(cause) }));
   }
 

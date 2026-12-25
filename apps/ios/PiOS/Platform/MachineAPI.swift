@@ -148,7 +148,7 @@ struct MachineAPI {
     }
 
     /// Copies a file from this device into the project, streamed from disk.
-    /// Without `dir` it lands in the project's attachment folder.
+    /// Without `dir` it is a chat attachment, kept in the system temp folder.
     func upload(_ project: Project, file: URL, dir: String? = nil) async throws -> UploadedFile {
         // A file from the Files app is readable only while access is held.
         let scoped = file.startAccessingSecurityScopedResource()

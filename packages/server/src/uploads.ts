@@ -1,53 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
-import { appendFile, copyFile, link, mkdir, readdir, readFile, stat, unlink } from "node:fs/promises";
+import { copyFile, link, mkdtemp, unlink } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, extname, join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { git, invalidateGitCache } from "./git.ts";
 import { containedPath } from "./paths.ts";
 
-export const UPLOADS_DIR = ".pios-uploads";
-/** Attachments are for the turn they were sent with; a month is generous. */
-export const UPLOAD_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
-const EXCLUDE_LINE = `${UPLOADS_DIR}/`;
-
 /**
- * The project's attachment folder, ready to write into.
+ * A new folder of its own in the system temp folder, for one chat attachment.
  *
- * Kept out of git through `.git/info/exclude` rather than `.gitignore`: it is
- * local to this machine, and editing a tracked file would itself be a change
- * the user never asked for. Old attachments are dropped here too, since an
- * upload is the only moment the daemon knows which projects have the folder.
+ * The same place pi puts a pasted image, and left the same way: to the
+ * operating system's own clearing of temp files. A folder per attachment
+ * keeps the file's own name, which tells the agent what it is, without two
+ * uploads ever meeting.
  */
-export async function prepareUploadDir(root: string, now = Date.now()): Promise<string> {
-  const dir = join(root, UPLOADS_DIR);
-  await mkdir(dir, { recursive: true });
-  await Promise.all([excludeFromGit(root), pruneUploads(dir, now)]);
-  return dir;
-}
-
-async function excludeFromGit(root: string): Promise<void> {
-  let exclude: string;
-  try {
-    // Asked of git rather than assumed: a worktree or submodule keeps its
-    // git directory somewhere other than `.git/`.
-    exclude = resolve(root, (await git(root, ["rev-parse", "--git-path", "info/exclude"])).trim());
-  } catch {
-    return;
-  }
-  try {
-    const current = await readFile(exclude, "utf8").catch(() => "");
-    if (current.split(/\r?\n/).some((line) => line.trim() === EXCLUDE_LINE)) return;
-    await mkdir(dirname(exclude), { recursive: true });
-    const separator = current && !current.endsWith("\n") ? "\n" : "";
-    await appendFile(exclude, `${separator}${EXCLUDE_LINE}\n`);
-    invalidateGitCache(root);
-  } catch (error) {
-    // Not worth failing an upload over; the folder just shows as untracked.
-    console.warn("[pios] could not exclude uploads from git", error);
-  }
+export async function attachmentDir(): Promise<string> {
+  return await mkdtemp(join(tmpdir(), "pios-upload-"));
 }
 
 export type UploadOutcome =
@@ -140,18 +110,4 @@ async function placeExclusive(temp: string, target: string): Promise<void> {
     if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
     await copyFile(temp, target, constants.COPYFILE_EXCL);
   }
-}
-
-/** Only plain files at the top: anything else in there was put there by someone else. */
-export async function pruneUploads(dir: string, now = Date.now()): Promise<void> {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-  await Promise.all(
-    entries
-      .filter((entry) => entry.isFile())
-      .map(async (entry) => {
-        const path = join(dir, entry.name);
-        const info = await stat(path).catch(() => null);
-        if (info && now - info.mtimeMs > UPLOAD_KEEP_MS) await unlink(path).catch(() => {});
-      }),
-  );
 }
