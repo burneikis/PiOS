@@ -9,6 +9,8 @@ import { ModalCard, PickerHeader, SkeletonText } from "./ui.tsx";
 import { ModeRow } from "./mode-row.tsx";
 import { fetchDaemonSettings, modeBlurb, saveDaemonSettings } from "../session-modes.ts";
 import type { SessionMode } from "@pios/protocol";
+import { STATUS_LINE_ITEMS, STATUS_LINE_LABELS, type StatusLineItem } from "@pios/protocol";
+import { saveStatusLineItems, useStatusLineItems } from "../status-line.ts";
 
 /**
  * Every preference in one place, plus the machine itself.
@@ -46,11 +48,11 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
           checked={settings.expandTools}
           onChange={(expandTools) => patch({ expandTools })}
         />
-        <Toggle
-          label="Show session stats"
-          checked={settings.showSessionStats}
-          onChange={(showSessionStats) => patch({ showSessionStats })}
-        />
+      </div>
+
+      <div className="settings-group">
+        <h3>Status line</h3>
+        <StatusLineItems machine={machine} />
       </div>
 
       <div className="settings-group">
@@ -213,6 +215,38 @@ function Notifications({ machine }: { machine: Machine }) {
  * The mode new sessions start in, kept on the machine so every device paired
  * with it starts the same way. Saved as soon as it is picked.
  */
+/**
+ * What the line under the composer shows, for every device on this machine.
+ * One switch per part, in the order the line draws them.
+ */
+function StatusLineItems({ machine }: { machine: Machine }) {
+  const base = httpBase(machine);
+  const items = useStatusLineItems(base, machine.deviceToken);
+  const [error, setError] = useState<string | null>(null);
+
+  function toggle(item: StatusLineItem, on: boolean) {
+    if (!base) return;
+    const next = on ? [...items, item] : items.filter((i) => i !== item);
+    setError(null);
+    saveStatusLineItems(base, machine.deviceToken, next).catch(() => setError("Could not save. Try again."));
+  }
+
+  return (
+    <>
+      {STATUS_LINE_ITEMS.map((item) => (
+        <Toggle
+          key={item}
+          label={STATUS_LINE_LABELS[item]}
+          checked={items.includes(item)}
+          disabled={!base}
+          onChange={(on) => toggle(item, on)}
+        />
+      ))}
+      {error ? <p className="error">{error}</p> : null}
+    </>
+  );
+}
+
 function StartIn({ machine }: { machine: Machine }) {
   const [mode, setMode] = useState<SessionMode | null>(null);
   const [error, setError] = useState<string | null>(null);

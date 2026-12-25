@@ -11,7 +11,6 @@ struct ChatView: View {
     /// Beside the list rather than under a drawer.
     let docked: Bool
     @Environment(AppModel.self) private var model
-    @AppStorage("pios.showStats") private var showStats = false
     @State private var renaming = false
     @State private var newName = ""
     @State private var compacting = false
@@ -92,9 +91,6 @@ struct ChatView: View {
                         .onDisappear { cardHidden = false }
                     } else if view.running, view.items.last.map({ isIdleTail($0) }) ?? true {
                         WorkingIndicator(interrupting: view.interrupting, blocked: !view.dialogs.isEmpty)
-                    }
-                    if showStats, !view.running, let stats = model.statsFor(sessionId) {
-                        StatsFooter(stats: stats)
                     }
                     // Also the bottom padding, so its bottom edge is the
                     // content's end and scrolling to it reaches the end.
@@ -211,7 +207,7 @@ struct ChatView: View {
             // The composer's model menu reads this; a draft asks on demand,
             // because asking starts its agent.
             model.client.listModels(sessionId)
-            if showStats { model.client.requestStats(sessionId) }
+            model.client.requestStats(sessionId)
         }
         // Anything laid over the chat takes the keyboard down first. Left up,
         // SwiftUI restores focus on the way back while the bar is still
@@ -227,7 +223,7 @@ struct ChatView: View {
             if !isDraft, model.selection != sessionId { model.client.unwatch(sessionId) }
         }
         .onChange(of: view.running) { _, running in
-            if !running, showStats, !isDraft { model.client.requestStats(sessionId) }
+            if !running, !isDraft { model.client.requestStats(sessionId) }
         }
     }
 
@@ -888,6 +884,9 @@ struct Dock: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { onComposerTop($0) }
             if !composing.wrappedValue {
                 ExtensionStatus(presentation: view.presentation, placement: "belowEditor", chips: false)
+                // Under the editor, as pi-status draws it; folded away with
+                // the keyboard up, when the room goes to the text.
+                StatusLineView(sessionId: sessionId, running: view.running, isDraft: isDraft)
             }
         }
         .padding(.horizontal, 12)
@@ -958,19 +957,41 @@ struct WorkingIndicator: View {
     }
 }
 
-/// Accounting, not conversation: it sits under the last turn and stays quiet.
-struct StatsFooter: View {
-    let stats: SessionStats
+/// The line under the composer, as pi-status draws it under pi's editor:
+/// session cost, context used, and plan usage with its resets. Which parts
+/// show is the machine's setting.
+struct StatusLineView: View {
+    let sessionId: String
+    let running: Bool
+    let isDraft: Bool
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let percent = stats.contextPercent { Text("\(Int(percent.rounded()))% context") }
-            if let total = stats.tokensTotal { Text("\(compactNumber(total)) tokens") }
-            if let cost = stats.cost, cost > 0 { Text(String(format: "$%.2f", cost)) }
+        // A draft has no session to account for yet; plan usage still applies.
+        let parts = statusLineParts(
+            model.statusLineItems,
+            stats: isDraft ? nil : model.statsFor(sessionId),
+            usage: model.planUsage
+        )
+        HStack(spacing: 14) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                Text(part.text)
+                    .foregroundStyle(part.tone == .danger ? Theme.error : part.tone == .warn ? Theme.warn : Theme.muted)
+            }
+            Spacer(minLength: 0)
         }
-        .font(.system(size: 12))
-        .foregroundStyle(Theme.muted)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .font(.system(size: 11, design: .monospaced))
+        .lineLimit(1)
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+        .task { await model.loadStatusLine() }
+        .task(id: running) { await model.refreshPlanUsage(force: !running) }
+        .task {
+            // Once a minute, so the reset countdown moves.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                await model.refreshPlanUsage()
+            }
+        }
     }
 }

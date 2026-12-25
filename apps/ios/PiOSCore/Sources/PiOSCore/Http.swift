@@ -18,9 +18,17 @@ public struct GitFile: Decodable, Hashable, Sendable {
 public struct DaemonSettings: Codable, Hashable, Sendable {
     /// The mode a new session starts in unless it picks another.
     public var defaultMode: SessionMode
+    /// What the status line under the composer shows. Absent from a daemon
+    /// older than the status line, which then shows the default.
+    public var statusLine: [String]?
 
-    public init(defaultMode: SessionMode) {
+    public init(defaultMode: SessionMode, statusLine: [String]? = nil) {
         self.defaultMode = defaultMode
+        self.statusLine = statusLine
+    }
+
+    public var statusLineItems: [StatusLineItem] {
+        statusLine.map(StatusLineItem.normalised) ?? StatusLineItem.defaults
     }
 }
 

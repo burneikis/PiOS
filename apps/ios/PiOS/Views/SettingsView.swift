@@ -8,7 +8,6 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("pios.showThinking") private var showThinking = true
     @AppStorage("pios.expandTools") private var expandTools = false
-    @AppStorage("pios.showStats") private var showStats = false
     @AppStorage("pios.steeringMode") private var steeringMode = StreamingBehavior.steer.rawValue
     @AppStorage("pios.directorySort") private var directorySort = "recent"
     @AppStorage("pios.editorFontSize") private var editorFontSize = 12.0
@@ -48,10 +47,11 @@ struct SettingsView: View {
 
             StartInSection()
 
+            StatusLineSection()
+
             Section("Transcript") {
                 Toggle("Show thinking", isOn: $showThinking)
                 Toggle("Expand finished tool calls", isOn: $expandTools)
-                Toggle("Session stats after replies", isOn: $showStats)
             }
             .listRowBackground(Theme.panel)
 
@@ -233,6 +233,34 @@ struct StartInSection: View {
                 self.error = "Could not save. The machine kept the old mode."
             }
         }
+    }
+}
+
+/// What the line under the composer shows, for every device on this machine.
+struct StatusLineSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var failed = false
+
+    var body: some View {
+        Section {
+            ForEach(StatusLineItem.allCases, id: \.self) { item in
+                Toggle(item.label, isOn: Binding(
+                    get: { model.statusLineItems.contains(item) },
+                    set: { on in
+                        let next = on ? model.statusLineItems + [item] : model.statusLineItems.filter { $0 != item }
+                        Task {
+                            do { try await model.saveStatusLine(next); failed = false } catch { failed = true }
+                        }
+                    }
+                ))
+            }
+        } header: {
+            Text("Status line")
+        } footer: {
+            if failed { Text("Could not save. Try again.").foregroundStyle(Theme.error) }
+        }
+        .listRowBackground(Theme.panel)
+        .task { await model.loadStatusLine() }
     }
 }
 

@@ -1108,15 +1108,24 @@ button.scroll-bottom {
 }
 
 /* Accounting, not conversation: it sits under the last turn and stays quiet. */
-.session-stats {
+/* pi-status's footer: one quiet line under the composer, cut at the end. */
+.status-line {
   display: flex;
-  /* The transcript is a flex column: without this the row is squeezed flat. */
-  flex: none;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 4px 12px;
-  font-size: 12px;
+  gap: 2ch;
+  padding: 4px 4px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
   color: var(--muted);
+}
+
+.status-line .warn {
+  color: var(--warn);
+}
+
+.status-line .danger {
+  color: var(--error);
 }
 
 .transcript {
