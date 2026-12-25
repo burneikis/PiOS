@@ -713,6 +713,27 @@ button.link {
   font-weight: 500;
 }
 
+/* The name renames on a click, but reads as the title, not as a button. */
+.chat-header .title-button {
+  display: block;
+  min-width: 0;
+  border-color: transparent;
+  background: none;
+  padding: 0 6px;
+  margin-left: -6px;
+  line-height: var(--control);
+}
+
+.chat-header .title-button:hover {
+  background: var(--hover);
+}
+
+.chat-header .title-input {
+  min-width: 0;
+  padding: 0 6px;
+  margin-left: -6px;
+}
+
 .status-mark {
   display: inline-flex;
   align-items: center;

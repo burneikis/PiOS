@@ -238,6 +238,14 @@ export function ChatView({
     if (name.trim()) client.setSessionName(sessionId, name.trim());
   }
 
+  // The header's title edits in place: a click or tap on the name renames.
+  const [naming, setNaming] = useState(false);
+  useEffect(() => setNaming(false), [sessionId]);
+  function finishNaming(input: HTMLInputElement, keep: boolean) {
+    if (keep && input.value.trim() !== (session?.name ?? "")) rename(input.value);
+    setNaming(false);
+  }
+
   function setAutoCompaction(answer: string) {
     const enabled = /^(on|true|yes|enable)/i.test(answer);
     const disabled = /^(off|false|no|disable)/i.test(answer);
@@ -407,9 +415,34 @@ export function ChatView({
         </button>
         {/* A path falls back to the directory it names, and is cut at the
             front: the end of a path is what tells two of them apart. */}
-        <span className={`title line${title.path ? " tail" : ""}`}>
-          {title.path ? isolate(title.text) : title.text}
-        </span>
+        {naming ? (
+          <input
+            className="title title-input"
+            aria-label="session name"
+            defaultValue={session?.name ?? ""}
+            placeholder={title.text}
+            autoFocus
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") finishNaming(event.currentTarget, true);
+              if (event.key === "Escape") finishNaming(event.currentTarget, false);
+            }}
+            onBlur={(event) => finishNaming(event.currentTarget, true)}
+          />
+        ) : draft ? (
+          <span className={`title line${title.path ? " tail" : ""}`}>
+            {title.path ? isolate(title.text) : title.text}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`title title-button line${title.path ? " tail" : ""}`}
+            title="Rename"
+            onClick={() => setNaming(true)}
+          >
+            {title.path ? isolate(title.text) : title.text}
+          </button>
+        )}
         <StatusMark state={rowState} />
         <JobsChip sessionId={sessionId} />
         <GitChip git={git} onOpen={() => setSubview("git")} />
