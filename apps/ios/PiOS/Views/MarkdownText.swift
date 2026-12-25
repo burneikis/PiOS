@@ -156,10 +156,11 @@ func parseInlineMarkdown(_ content: String) -> AttributedString {
 /// Inline markdown in text view attributes, with code spans drawn as in the
 /// PWA: monospaced on a dark well. Links take the text colour and an
 /// underline from `SelectableText`.
-private func inlineMarkdown(
+func inlineMarkdown(
     _ content: String,
     font: PlatformFont = .systemFont(ofSize: Theme.bodySize),
-    color: PlatformColor = PlatformColor(Theme.text)
+    color: PlatformColor = PlatformColor(Theme.text),
+    codeSize: CGFloat = 13.5
 ) -> NSMutableAttributedString {
     let parsed = parseInlineMarkdown(content)
     let result = NSMutableAttributedString()
@@ -167,7 +168,7 @@ private func inlineMarkdown(
         let intent = run.inlinePresentationIntent ?? []
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if intent.contains(.code) {
-            attributes[.font] = PlatformFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
+            attributes[.font] = PlatformFont.monospacedSystemFont(ofSize: codeSize, weight: .regular)
             attributes[.backgroundColor] = PlatformColor(Theme.well)
         } else {
             let bold = intent.contains(.stronglyEmphasized)

@@ -8,10 +8,6 @@
 
 - context usage, statusbar, session cost metrics shown
 
-## macOS app
-
-- improve scroll performance, as it's laggy
-
 ## Milestone 9 (later, by use)
 
 - pause option
