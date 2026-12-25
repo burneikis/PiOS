@@ -308,7 +308,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
           seen={seen}
           shells={shells}
           query={search}
-          loading={state.transport === "connected" && state.sessions.length === 0}
+          transport={state.transport}
           hasMore={state.hasMoreSessions}
           onQuery={setSearch}
           onSelect={(id) => {

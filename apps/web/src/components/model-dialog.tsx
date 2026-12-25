@@ -3,7 +3,7 @@ import type { ModelOption } from "@pios/protocol";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useClient } from "../client-provider.tsx";
-import { ListRowButton, ModalCard, PickerHeader, SearchField } from "./ui.tsx";
+import { ListRowButton, ModalCard, PickerHeader, SearchField, SkeletonRows } from "./ui.tsx";
 
 /**
  * The full model catalogue, as `/model` offers it.
@@ -67,7 +67,9 @@ export function ModelDialog({ sessionId, create, current, onClose }: {
       {!asked ? <p className="banner error">Not connected: the list may be stale.</p> : null}
 
       {loading && listing.models.length === 0 ? (
-        <p className="muted loading">Reading models…</p>
+        <ul className="models-list scroll-y">
+          <SkeletonRows className="model" count={5} />
+        </ul>
       ) : shown.length === 0 ? (
         <p className="muted">No matching model.</p>
       ) : (

@@ -887,10 +887,6 @@ button.link {
   white-space: nowrap;
 }
 
-.badge.running {
-  color: var(--ok);
-}
-
 .badge.untrusted,
 .badge.waiting {
   color: var(--warn);
@@ -906,9 +902,13 @@ button.link {
   color: var(--error);
 }
 
-/* No process behind it, which is the resting state, not a problem. */
-.badge.cold {
-  color: var(--muted);
+/* The header's spinner, in the badge's corner: running is a state to see at a
+   glance, not one to read. */
+.sessions .row-spin {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
 }
 
 /* The sentinel that asks for the next page. Reads as a row, not a control. */
@@ -1756,6 +1756,29 @@ button.scroll-bottom {
   min-height: 0;
   margin: 0;
   padding: 0;
+}
+
+/* Loading: bars where the text will be, at the text's own line height. */
+.skeleton-text {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.75em;
+  vertical-align: middle;
+  border-radius: 4px;
+  background: var(--hover);
+}
+
+.skeleton-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.skeleton-lines {
+  padding: 12px 16px;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 /* Informational: it may have controls, but the body is not a link. */

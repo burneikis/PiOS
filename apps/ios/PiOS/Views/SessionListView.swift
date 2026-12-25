@@ -140,12 +140,26 @@ struct Sidebar: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .onAppear { loadMore() }
-            } else if model.sessionList.isEmpty, model.drafts.isEmpty {
-                Text(model.connection.transport == .connected ? "No sessions yet." : "Loading sessions...")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.muted)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            } else if model.sessionList.isEmpty, model.drafts.isEmpty || !query.isEmpty {
+                if model.connection.transport == .connected {
+                    Text(query.isEmpty ? "No sessions yet." : "No matches.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                } else {
+                    // Rows shaped like the ones on their way, greyed, so the
+                    // list fills in place instead of swapping a line of text
+                    // for rows.
+                    ForEach(0..<4, id: \.self) { _ in
+                        SessionRow(title: "Session name", subtitle: "~/projects/name · 12:00", state: .init(tone: .idle, label: "idle"))
+                            .redacted(reason: .placeholder)
+                            .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
+                    .accessibilityHidden(true)
+                }
             }
         }
         .searchable(text: $query, placement: .sessionList, prompt: "Search sessions")
@@ -275,7 +289,8 @@ struct Sidebar: View {
     }
 }
 
-/// Two lines and a badge in the corner, so no row grows a third line.
+/// Two lines and, when it wants something, a badge in the corner, so no row
+/// grows a third line.
 struct SessionRow: View {
     let title: String
     let subtitle: String
@@ -300,7 +315,13 @@ struct SessionRow: View {
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 6) {
-                Badge(state: state)
+                // Running shows the header's spinner; a resting row shows
+                // nothing, so the ones that want something stand out.
+                if state.tone == .running {
+                    ProgressView().controlSize(.mini).tint(Theme.ok).accessibilityLabel(state.label)
+                } else if state.needsBadge {
+                    Badge(state: state)
+                }
                 if jobs > 0 {
                     HStack(spacing: 4) {
                         JobDot()

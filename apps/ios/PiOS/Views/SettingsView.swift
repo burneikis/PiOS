@@ -19,7 +19,7 @@ struct SettingsView: View {
     #if os(macOS)
     private let notificationNote = "This Mac notifies you when a session finishes, fails or asks you something, while PiOS runs. Closing the window keeps it running."
     #else
-    private let notificationNote = "Notifications when a turn settles come from the PWA's web push. Keep the PWA installed on the home screen for them; the daemon skips them while this app shows the session."
+    private let notificationNote = "Notifications come from the web app's push, so keep the web app on your home screen."
     #endif
 
     var body: some View {
@@ -96,20 +96,22 @@ struct SettingsView: View {
             }
             .listRowBackground(Theme.panel)
 
-            Section("Connection") {
-                LabeledContent("Status", value: model.connection.transport.rawValue)
-                LabeledContent("Sync", value: model.connection.sync.rawValue)
-                if let reason = model.connection.reason { LabeledContent("Last reason", value: reason) }
-                if let version = model.connection.serverVersion { LabeledContent("Daemon", value: version) }
-                if let version = model.connection.piVersion { LabeledContent("pi", value: version) }
-                LabeledContent("Outbox", value: "\(model.outbox.count) pending")
-                Button("Reconnect now") { model.client.supervisor.wake("manual") }
-            }
-            .listRowBackground(Theme.panel)
-
+            // Diagnostics, one row deep: the banner over the chat already says
+            // when the link is down, so these are for when something is odd.
             Section {
-                LabeledContent("App", value: AppModel.clientVersion)
-                LabeledContent("Wire protocol", value: "v\(wireVersion)")
+                #if os(iOS)
+                NavigationLink {
+                    ConnectionDetails()
+                } label: {
+                    LabeledContent("Connection", value: model.connection.transport.rawValue)
+                }
+                #else
+                DisclosureGroup {
+                    ConnectionRows()
+                } label: {
+                    LabeledContent("Connection", value: model.connection.transport.rawValue)
+                }
+                #endif
             }
             .listRowBackground(Theme.panel)
         }
@@ -119,9 +121,14 @@ struct SettingsView: View {
         #if os(iOS)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         #endif
-        // Presented from here: a second sheet from the root would be refused
-        // while this one is up.
+        #if os(iOS)
+        // Pushed inside the Settings sheet: a sheet on a sheet stacks a
+        // second layer to dismiss, and pairing's QR scanner would add a third.
+        .navigationDestination(isPresented: $pairing) { PairingView(pushed: true) }
+        #else
+        // The Mac's Settings window is not modal, so this is the only sheet.
         .sheet(isPresented: $pairing) { NavigationStack { PairingView() }.sheetSize(width: 480, height: 520) }
+        #endif
         .confirmationDialog(
             "Forget \(confirmForget?.label ?? "")?",
             isPresented: Binding(get: { confirmForget != nil }, set: { if !$0 { confirmForget = nil } }),
@@ -135,6 +142,38 @@ struct SettingsView: View {
         }
     }
 }
+
+/// Link state, versions and the outbox, for when something is odd.
+struct ConnectionRows: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        LabeledContent("Status", value: model.connection.transport.rawValue)
+        LabeledContent("Sync", value: model.connection.sync.rawValue)
+        if let reason = model.connection.reason { LabeledContent("Last reason", value: reason) }
+        LabeledContent("Outbox", value: "\(model.outbox.count) pending")
+        if let version = model.connection.serverVersion { LabeledContent("Daemon", value: version) }
+        if let version = model.connection.piVersion { LabeledContent("pi", value: version) }
+        LabeledContent("App", value: AppModel.clientVersion)
+        LabeledContent("Wire protocol", value: "v\(wireVersion)")
+        Button("Reconnect now") { model.client.supervisor.wake("manual") }
+    }
+}
+
+#if os(iOS)
+/// The Connection row's page in Settings.
+struct ConnectionDetails: View {
+    var body: some View {
+        Form {
+            Section { ConnectionRows() }
+                .listRowBackground(Theme.panel)
+        }
+        .themedList()
+        .navigationTitle("Connection")
+        .inlineTitle()
+    }
+}
+#endif
 
 /// The mode new sessions start in, kept on the machine so every device paired
 /// with it starts the same way. Saved as soon as it is picked.
@@ -151,14 +190,24 @@ struct StartInSection: View {
                     ModeRow(selection: Binding(get: { mode }, set: { save($0) }))
                 }
                 .padding(.vertical, 4)
+            } else if let error {
+                Text(error).foregroundStyle(Theme.muted)
             } else {
-                Text(error ?? "Loading...").foregroundStyle(Theme.muted)
+                // The row it will become, greyed, so nothing moves when the
+                // machine answers.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Start in")
+                    ModeRow(selection: .constant(.fallback))
+                }
+                .padding(.vertical, 4)
+                .redacted(reason: .placeholder)
+                .disabled(true)
             }
         } header: {
             Text("New sessions")
         } footer: {
             if let mode {
-                Text("\(mode.blurb) Each new session can still pick another mode before it starts.\(error.map { " \($0)" } ?? "")")
+                Text("\(mode.blurb)\(error.map { " \($0)" } ?? "")")
             }
         }
         .listRowBackground(Theme.panel)
@@ -197,24 +246,22 @@ struct UsageSection: View {
         Section("Claude usage") {
             switch state {
             case "loading":
-                Text("Loading...").foregroundStyle(Theme.muted)
+                // Two windows, the usual shape, greyed: the section keeps its
+                // height when the numbers arrive.
+                ForEach(["Current session", "This week"], id: \.self) { label in
+                    windowRow(label: label, percent: 0, resets: "Resets later")
+                }
+                .redacted(reason: .placeholder)
             case "error":
                 Text("Usage is unavailable right now.").foregroundStyle(Theme.muted)
             default:
                 if let report {
                     ForEach(report.windows) { window in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(window.label)
-                                Spacer()
-                                Text("\(Int(window.percent.rounded()))%").monospacedDigit().foregroundStyle(Theme.muted)
-                            }
-                            .font(.system(size: 14))
-                            ProgressView(value: min(max(window.percent, 0), 100), total: 100).tint(Theme.accent)
-                            if let resets = window.resetsAt.flatMap({ resetsIn($0) }) {
-                                Text(resets).font(.system(size: 12)).foregroundStyle(Theme.muted)
-                            }
-                        }
+                        windowRow(
+                            label: window.label,
+                            percent: window.percent,
+                            resets: window.resetsAt.flatMap({ resetsIn($0) })
+                        )
                     }
                     if let spend = report.spend {
                         Text("Extra usage: \(format(spend))").font(.system(size: 13)).foregroundStyle(Theme.muted)
@@ -232,6 +279,21 @@ struct UsageSection: View {
                 state = "ready"
             } catch {
                 state = "error"
+            }
+        }
+    }
+
+    private func windowRow(label: String, percent: Double, resets: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(label)
+                Spacer()
+                Text("\(Int(percent.rounded()))%").monospacedDigit().foregroundStyle(Theme.muted)
+            }
+            .font(.system(size: 14))
+            ProgressView(value: min(max(percent, 0), 100), total: 100).tint(Theme.accent)
+            if let resets {
+                Text(resets).font(.system(size: 12)).foregroundStyle(Theme.muted)
             }
         }
     }
