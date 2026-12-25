@@ -38,6 +38,34 @@ test("a job runs in the background, logs its output, and reports how it ended", 
   }
 });
 
+test("a job is reported once its whole log is on disk", async () => {
+  let atReport = -1;
+  const { jobs, done } = host({ onFinish: (job) => (atReport = readFileSync(job.logPath).length) });
+  try {
+    jobs.start({ sessionId: "s1", command: "head -c 3000000 /dev/zero | tr '\\0' x", cwd: tmpdir() });
+    await until(() => atReport >= 0);
+    assert.equal(atReport, 3_000_000);
+  } finally {
+    done();
+  }
+});
+
+test("a job whose log cannot be written is still reported", async (t) => {
+  const { dir, jobs, finished, done } = host();
+  try {
+    // A fixed clock makes the id known, so a folder can sit where its log goes.
+    const clock = t.mock.method(Date, "now", () => 0);
+    mkdirSync(join(dir, "j01.log"));
+    const job = jobs.start({ sessionId: "s1", command: "echo hi", cwd: tmpdir() });
+    clock.mock.restore();
+    assert.equal(job.id, "j01");
+    await until(() => finished.length === 1);
+    assert.deepEqual(jobs.tail(job.id), ["hi"]);
+  } finally {
+    done();
+  }
+});
+
 test("a progress bar redrawn with carriage returns keeps only its last drawing", async () => {
   const { jobs, finished, done } = host();
   try {
@@ -238,6 +266,25 @@ test("a job's result comes back to its session as a new turn", async () => {
   // Every app hears about it too.
   const frames = client.received.filter((f): f is Extract<ServerFrame, { type: "jobs" }> => f.type === "jobs");
   assert.ok(frames.some((f) => f.jobs.some((j) => j.sessionId === sessionId && j.status === "failed")));
+  client.close();
+});
+
+test("taking queued messages back to edit leaves a job's result on the queue", async () => {
+  const { sessionId } = await newSession("jobs-dequeue");
+  const client = await hello(harness);
+  await client.waitForCommand(client.send({ type: "subscribe", sessionId }));
+  const session = harness.server.registry.get(sessionId)!;
+  await session.prompt("SLOW_WORK");
+  await session.prompt("typed by the user", { streamingBehavior: "steer" });
+  assert.equal((await jobRoute("start", { sessionId, command: "echo from the job" })).status, 200);
+  await client.waitFor(
+    (f) => f.type === "agent_event" && f.event.type === "queue_update" && JSON.stringify(f.event).includes("<pios-job"),
+  );
+
+  client.send({ type: "dequeue", sessionId });
+  const frame = await client.waitFor((f) => f.type === "dequeued");
+  assert.deepEqual(frame.type === "dequeued" && [frame.steering, frame.followUp], [["typed by the user"], []]);
+  assert.deepEqual(parseJobResult(await resultIn(sessionId))!.tail, ["from the job"], "the agent still gets it");
   client.close();
 });
 

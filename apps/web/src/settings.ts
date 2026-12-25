@@ -12,7 +12,6 @@ export interface Settings {
   showThinking: boolean;
   /** Finished tool cards start expanded. A running one always is. */
   expandTools: boolean;
-  /** Token, cost and context accounting under the transcript. */
   /** What a prompt typed mid-turn does: steer now, or queue as a follow-up. */
   steeringMode: StreamingBehavior;
   directorySort: DirectorySort;

@@ -77,7 +77,8 @@ struct SessionBanners: View {
 struct QueueView: View {
     let steering: [String]
     let followUp: [String]
-    /// Takes the whole queue back into the composer, as pi's dequeue does.
+    /// Takes every typed message back into the composer, as pi's dequeue
+    /// does. Reports to the agent stay queued.
     let onEdit: () -> Void
 
     var body: some View {
@@ -91,10 +92,12 @@ struct QueueView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Edit", action: onEdit)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.accent)
-                .buttonStyle(.plain)
+            if !(steering + followUp).allSatisfy(isDaemonReport) {
+                Button("Edit", action: onEdit)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .buttonStyle(.plain)
+            }
         }
         .font(.system(size: 12))
         .foregroundStyle(Theme.muted)

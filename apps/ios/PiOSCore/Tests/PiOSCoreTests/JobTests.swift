@@ -39,5 +39,7 @@ final class JobTests: XCTestCase {
         XCTAssertEqual(result.tail, ["✗ one", "  boom"])
         XCTAssertEqual(result.statusText, "job failed · exit 1")
         XCTAssertNil(JobResult(text: "hello"))
+        XCTAssertTrue(isDaemonReport(text))
+        XCTAssertFalse(isDaemonReport("hello"))
     }
 }

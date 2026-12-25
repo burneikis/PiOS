@@ -10,6 +10,7 @@ import type {
 import { readTranscript, sliceEntries } from "@pios/pi-host";
 import {
   ClientFrameSchema,
+  isDaemonReport,
   WIRE_VERSION,
   type ClientFrame,
   type ServerFrame,
@@ -458,14 +459,34 @@ export class Connection {
     } catch (error) {
       return this.fail(frame.commandId, "bad_request", errorMessage(error));
     }
+    // pi hands back its whole queue, with the results of jobs and
+    // sub-sessions in it. Those are the agent's, not the user's to edit.
+    const steering = await this.requeueReports(session, taken.steering, "steer");
+    const followUp = await this.requeueReports(session, taken.followUp, "followUp");
     this.send({
       v: WIRE_VERSION,
       type: "dequeued",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
-      steering: taken.steering,
-      followUp: taken.followUp,
+      steering,
+      followUp,
     });
+  }
+
+  /** Puts the daemon's own reports back on the queue and returns the rest. */
+  private async requeueReports(session: PiSession, texts: string[], behavior: "steer" | "followUp"): Promise<string[]> {
+    const rest: string[] = [];
+    for (const text of texts) {
+      if (isDaemonReport(text)) {
+        // A prompt, not a steer: the turn may have ended since, and then the
+        // report starts one.
+        const result = await session.prompt(text, { streamingBehavior: behavior }).catch(() => null);
+        if (result?.accepted) continue;
+      }
+      // Refused reports go to the user, the only one left who has the text.
+      rest.push(text);
+    }
+    return rest;
   }
 
   private async exportSession(frame: FrameOf<"export_session">): Promise<void> {

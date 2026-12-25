@@ -283,7 +283,6 @@ export class JobHost {
     const job = this.jobs.get(id);
     if (!state || !job) return;
     clearTimeout(state.timer);
-    state.log.end();
     this.finishedTail.set(id, this.tail(id));
     this.running.delete(id);
     job.exitCode = exitCode;
@@ -291,7 +290,11 @@ export class JobHost {
     if (job.status === "running") job.status = exitCode === 0 ? "done" : "failed";
     this.save();
     this.changed(true);
-    if (!job.delivered) this.options.onFinish?.(job);
+    // The result names the log, so it goes out once the log is all on disk.
+    // Called on a failed log too, which must not hold the result back.
+    state.log.end(() => {
+      if (!job.delivered) this.options.onFinish?.(job);
+    });
   }
 
   /** Starts and ends go out at once; output at most once a second. */

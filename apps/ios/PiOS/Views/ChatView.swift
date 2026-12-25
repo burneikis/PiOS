@@ -990,6 +990,7 @@ struct StatusLineView: View {
             // Once a minute, so the reset countdown moves.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
+                await model.loadStatusLine()
                 await model.refreshPlanUsage()
             }
         }

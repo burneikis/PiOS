@@ -212,10 +212,6 @@ function Notifications({ machine }: { machine: Machine }) {
 }
 
 /**
- * The mode new sessions start in, kept on the machine so every device paired
- * with it starts the same way. Saved as soon as it is picked.
- */
-/**
  * What the line under the composer shows, for every device on this machine.
  * One switch per part, in the order the line draws them.
  */
@@ -247,6 +243,10 @@ function StatusLineItems({ machine }: { machine: Machine }) {
   );
 }
 
+/**
+ * The mode new sessions start in, kept on the machine so every device paired
+ * with it starts the same way. Saved as soon as it is picked.
+ */
 function StartIn({ machine }: { machine: Machine }) {
   const [mode, setMode] = useState<SessionMode | null>(null);
   const [error, setError] = useState<string | null>(null);
