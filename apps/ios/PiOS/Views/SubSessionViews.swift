@@ -14,7 +14,7 @@ struct SessionStartGroup: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let rows = tools.map { tool in (tool, started(by: tool)) }
+        let rows = tools.map { tool in (tool, subSession(startedBy: tool)) }
         let started = rows.compactMap { $0.1 }
         VStack(alignment: .leading, spacing: 12) {
             if !started.isEmpty {
@@ -42,7 +42,7 @@ struct SessionStartGroup: View {
         }
     }
 
-    private func started(by tool: ToolExecution) -> SubSession? {
+    private func subSession(startedBy tool: ToolExecution) -> SubSession? {
         if let id = tool.startedSessionId { return model.subSessions.first { $0.sessionId == id } }
         guard let handle = tool.startedHandle, let parentId else { return nil }
         return model.subSessions.first { $0.parentId == parentId && $0.handle == handle }
