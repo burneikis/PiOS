@@ -2,10 +2,10 @@ import type { SessionSummary } from "@pios/protocol";
 import { useEffect, useRef } from "react";
 import { relativeTime, shortenPath } from "../format.ts";
 import { isUnseen } from "../seen.ts";
-import { needsYou, sessionState } from "../session-status.ts";
+import { needsBadge, needsYou, sessionState } from "../session-status.ts";
 import type { Draft } from "../drafts.ts";
 import { PlusIcon, TerminalIcon } from "./icons.tsx";
-import { ListRowButton, SearchField } from "./ui.tsx";
+import { ListRowButton, SearchField, SkeletonRows } from "./ui.tsx";
 import { JobsMark } from "./job-cards.tsx";
 import { useJobs } from "../client-provider.tsx";
 
@@ -94,7 +94,13 @@ export function SessionList({
       <SearchField value={query} placeholder="Search sessions" onChange={onQuery} />
 
       {ordered.length === 0 && drafts.length === 0 ? (
-        <p className="muted">{loading ? "Loading sessions…" : "No sessions yet."}</p>
+        loading ? (
+          <ul className="scroll-y">
+            <SkeletonRows className="session" count={6} />
+          </ul>
+        ) : (
+          <p className="muted">No sessions yet.</p>
+        )
       ) : (
         <ul className="scroll-y">
           {/* Only when something waits: otherwise the list looks as it always has. */}
@@ -108,7 +114,6 @@ export function SessionList({
               <ListRowButton className="session" onClick={() => onSelect(draft.id)}>
                 <span className="name line">New session</span>
                 <span className="muted line">{shortenPath(draft.cwd)}</span>
-                <span className="badge cold">draft</span>
                 <span className="row-marks">{shells.has(draft.id) ? <ShellMark /> : null}</span>
               </ListRowButton>
             </li>
@@ -124,9 +129,18 @@ export function SessionList({
 /**
  * The row's state, worded and coloured exactly as the open session's header
  * does it: a session waiting on a dialog has to be findable from the list.
+ * Resting rows carry nothing, so the ones that want something stand out.
  */
 function SessionBadge({ session, unseen }: { session: SessionSummary; unseen: boolean }) {
   const state = sessionState(session, { unseen });
+  if (state.tone === "running") {
+    return (
+      <span className="row-spin" role="img" aria-label={state.label} title={state.label}>
+        <span className="spinner" />
+      </span>
+    );
+  }
+  if (!needsBadge(state)) return null;
   return <span className={`badge ${state.tone}`}>{state.label}</span>;
 }
 

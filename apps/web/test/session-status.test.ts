@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SessionSummary } from "@pios/protocol";
-import { needsYou } from "../src/session-status.ts";
+import { needsBadge, needsYou, sessionState } from "../src/session-status.ts";
 
 const session = (status: SessionSummary["status"], awaitingInput: boolean) =>
   ({ sessionId: "s", cwd: "/x", status, awaitingInput, trusted: true, leafId: null, lastSeq: 0, updatedAt: 1 }) as SessionSummary;
@@ -18,4 +18,20 @@ test("a session that isn't waiting on anyone doesn't", () => {
 
 test("a sleeping session holds no open question", () => {
   assert.equal(needsYou(session("cold", true)), false);
+});
+
+test("only states that want the user get a badge", () => {
+  for (const tone of ["waiting", "complete", "crashed", "untrusted"]) {
+    assert.equal(needsBadge({ tone, label: tone }), true, tone);
+  }
+  for (const tone of ["idle", "cold", "running"]) {
+    assert.equal(needsBadge({ tone, label: tone }), false, tone);
+  }
+});
+
+test("a resting session is not badged, and an unread finished one is", () => {
+  const idle = session("idle", false);
+  assert.equal(needsBadge(sessionState(idle)), false);
+  assert.equal(needsBadge(sessionState(idle, { unseen: true })), true);
+  assert.equal(needsBadge(sessionState(session("cold", false))), false);
 });

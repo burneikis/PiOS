@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { relativeTime } from "../../format.ts";
 import type { GitLogEntry } from "@pios/protocol";
 import type { Git } from "../../git.ts";
-import { Empty, lastSeen } from "./parts.tsx";
+import { Empty, Loading, lastSeen } from "./parts.tsx";
 
 const PAGE = 40;
 
@@ -10,7 +10,7 @@ const PAGE = 40;
  * Last list drawn for a given head, kept across tab switches.
  *
  * Switching to History and back is a navigation, not a reload: without this
- * the list is rebuilt from "Reading…" every time, which both flickers and
+ * the list is rebuilt from its loading rows every time, which both flickers and
  * loses the page the user had scrolled into.
  */
 const cache = lastSeen<GitLogEntry[]>();
@@ -65,7 +65,7 @@ export function HistoryTab({ git, onOpenCommit }: {
   }
 
   if (error) return <p className="banner error">{error}</p>;
-  if (!commits) return <Empty>Reading…</Empty>;
+  if (!commits) return <Loading />;
   if (commits.length === 0) return <Empty>No commits yet.</Empty>;
 
   return (

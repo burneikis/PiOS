@@ -14,7 +14,7 @@ import { BranchesTab } from "./git/branches.tsx";
 import { ChangesTab, type CommitDraft } from "./git/changes.tsx";
 import { HistoryTab } from "./git/history.tsx";
 import { StashesTab } from "./git/stashes.tsx";
-import { ConfirmBar, DiffPane } from "./git/parts.tsx";
+import { ConfirmBar, DiffPane, Loading } from "./git/parts.tsx";
 import {
   BranchIcon,
   ChevronLeftIcon,
@@ -180,9 +180,11 @@ export function GitView({ git, onClose }: { git: Git; onClose: () => void }) {
       {!status ? (
         <>
           {banners}
-          <p className="muted">
-            {git.loading ? "Reading…" : "This directory is not a git repository."}
-          </p>
+          {git.loading ? (
+            <Loading />
+          ) : (
+            <p className="muted">This directory is not a git repository.</p>
+          )}
           {!git.loading && git.missing ? (
             <button
               type="button"

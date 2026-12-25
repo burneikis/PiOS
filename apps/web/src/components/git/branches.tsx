@@ -4,7 +4,7 @@ import type { GitAction, GitBranch, GitBranches } from "@pios/protocol";
 import type { Git } from "../../git.ts";
 import type { GitRun } from "../git-view.tsx";
 import { PlusIcon } from "../icons.tsx";
-import { Empty, GitSection, lastSeen } from "./parts.tsx";
+import { Empty, GitSection, Loading, lastSeen } from "./parts.tsx";
 
 /** What the tab drew last, so returning to it does not blank the list. */
 const cache = lastSeen<GitBranches>();
@@ -52,7 +52,7 @@ export function BranchesTab({ git, run }: { git: Git; run: GitRun }) {
   );
 
   if (error) return <p className="banner error">{error}</p>;
-  if (!data) return <Empty>Reading…</Empty>;
+  if (!data) return <Loading />;
 
   const local = match(data.local);
   const remote = match(data.remote);

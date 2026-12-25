@@ -37,6 +37,21 @@ export function sessionState(
 }
 
 /**
+ * Whether the list badges this state. Only what asks for the user does: with a
+ * badge on every row, the one that says "waiting" no longer stands out. A
+ * running session shows the header's spinner instead, and a resting one shows
+ * nothing.
+ */
+export function needsBadge(state: SessionState): boolean {
+  return (
+    state.tone === "waiting" ||
+    state.tone === "complete" ||
+    state.tone === "crashed" ||
+    state.tone === "untrusted"
+  );
+}
+
+/**
  * Stopped on a question only someone at a client can answer. These lead the
  * list, so a phone opened for anything else still shows what is waiting.
  * A cold session holds no open question: its process, and the dialog with

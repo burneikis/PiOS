@@ -15,6 +15,8 @@ struct PairingView: View {
     @State private var error: String? = nil
     @State private var busy = false
     @State private var scanning = false
+    /// Pushed onto another screen's stack rather than shown as a sheet.
+    var pushed = false
 
     #if os(macOS)
     private let pairingHint: LocalizedStringKey = "Run `pios-server pair` on the machine, then paste its link, or type the address and token."
@@ -80,17 +82,22 @@ struct PairingView: View {
         .themedList()
         .navigationTitle("PiOS")
         .toolbar {
-            if model.isPaired {
+            // Pushed from Settings, the back button already leaves.
+            if model.isPaired, !pushed {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }
         #if os(iOS)
-        .sheet(isPresented: $scanning) {
+        // Pushed, not a sheet: from Settings this screen is already one
+        // level in, and a sheet on it would be a third layer.
+        .navigationDestination(isPresented: $scanning) {
             QRScanner { payload in
                 scanning = false
                 apply(link: payload)
             }
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: .bottom)
+            .navigationTitle("Scan QR code")
+            .inlineTitle()
         }
         #endif
         .onAppear {

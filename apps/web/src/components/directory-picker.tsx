@@ -5,7 +5,7 @@ import { messageOf } from "../format.ts";
 import { ChevronRightIcon, FolderIcon, FolderUpIcon } from "./icons.tsx";
 import { ModeRow } from "./mode-row.tsx";
 import { FALLBACK_MODE, fetchDaemonSettings, modeBlurb } from "../session-modes.ts";
-import { ListRowButton, ModalCard, PickerHeader } from "./ui.tsx";
+import { ListRowButton, ModalCard, PickerHeader, SkeletonText } from "./ui.tsx";
 
 interface Listing {
   root: string;
@@ -92,7 +92,7 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
           </button>
         }
       />
-      <p className="muted path">{path ?? "loading..."}</p>
+      <p className="muted path">{path ?? <SkeletonText width="40%" />}</p>
       {error ? <p className="error">{error}</p> : null}
 
       <label className="row inline">
