@@ -153,3 +153,37 @@ test("a sub-session starts beside its parent, and its answer comes back to the p
   assert.equal((await route("start", { sessionId: session.sessionId, prompt: "and another" })).status, 429, "one level only");
   client.close();
 });
+
+/** Starts a sub-session and returns how its parent was told it ended. */
+async function outcome(parent: string, prompt: string, during?: (childId: string) => Promise<unknown>) {
+  const parentId = await parentSession(parent);
+  const res = await route("start", { sessionId: parentId, prompt });
+  assert.equal(res.status, 200);
+  const { session } = (await res.json()) as { session: { sessionId: string } };
+  await during?.(session.sessionId);
+  let told: string | undefined;
+  await until(async () => {
+    told = (await userTexts(parentId)).find((t) => t.startsWith("<pios-session"));
+    return told !== undefined;
+  });
+  return parseSessionResult(told!)!;
+}
+
+test("a sub-session whose turn recovers by retrying is done, not failed", async () => {
+  const result = await outcome("subs-retry", "RATE_LIMIT_ONCE please");
+  assert.equal(result.status, "done");
+});
+
+test("a sub-session whose pi crashes mid-turn still reports back", async () => {
+  const result = await outcome("subs-crash", "CRASH_MIDSTREAM");
+  assert.equal(result.status, "failed");
+});
+
+test("a sub-session the user stops reports back as stopped", async () => {
+  const result = await outcome("subs-stop", "SLOW_TOOL", async (childId) => {
+    const child = harness.server.registry.get(childId)!;
+    await until(() => child.info.status === "running");
+    await child.interrupt();
+  });
+  assert.equal(result.status, "stopped");
+});

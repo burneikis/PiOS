@@ -82,7 +82,6 @@ export class SubSessionHost {
     return this.records.get(sessionId);
   }
 
-  /** A sub-session about to start; its first prompt follows. */
   /** A sub-session by the handle its parent knows it by, or by its id. */
   find(parentId: string, idOrHandle: string): SubSessionRecord | undefined {
     const record = this.records.get(idOrHandle);
@@ -90,6 +89,7 @@ export class SubSessionHost {
     return [...this.records.values()].find((r) => r.parentId === parentId && r.handle === idOrHandle);
   }
 
+  /** A sub-session about to start; its first prompt follows. */
   register(record: { id: string; parentId: string; name: string; cwd: string }): SubSessionRecord {
     if (this.records.has(record.parentId)) {
       throw new SubSessionLimitError("A sub-session can't start sessions of its own.");
@@ -193,6 +193,15 @@ export class SubSessionHost {
       this.options.onChange?.();
       return;
     }
+    if (buffered.event.type === "status") {
+      const { status } = buffered.event;
+      // The turn died with its process, and no `agent_settled` will come.
+      if (status === "crashed" || status === "starting") this.finish(record, watch, "failed");
+      // A stopped turn can go idle without settling. When it does settle, that
+      // event follows in this same tick and knows better how the turn ended.
+      if (status === "idle") setImmediate(() => this.finish(record, watch, "stopped"));
+      return;
+    }
     if (buffered.event.type !== "agent_event") return;
     const event = buffered.event.event;
     switch (event.type) {
@@ -206,26 +215,31 @@ export class SubSessionHost {
       case "message_end": {
         if (event.message.role !== "assistant") return;
         const stop = (event.message as { stopReason?: string }).stopReason;
-        if (stop === "aborted") watch.stopped = true;
-        if (stop === "error") watch.failed = true;
+        // The latest message decides: an error may be followed by a retry that works.
+        watch.stopped = stop === "aborted";
+        watch.failed = stop === "error";
         const text = messageText(event.message).trim();
         if (text) watch.lastText = text;
         return;
       }
-      case "agent_settled": {
-        if (!watch.started || record.status !== "running") return;
-        record.status = watch.stopped ? "stopped" : watch.failed ? "failed" : "done";
-        record.endedAt = this.now();
-        record.answer = clip(watch.lastText);
-        watch.activity = undefined;
-        this.save();
-        this.options.onChange?.();
-        this.options.onAnswer?.(record, watch.lastText);
+      case "agent_settled":
+        this.finish(record, watch, watch.stopped ? "stopped" : watch.failed ? "failed" : "done");
         return;
-      }
       default:
         return;
     }
+  }
+
+  /** The first turn ended, whichever way: once only, and only if it began. */
+  private finish(record: SubSessionRecord, watch: Watch, status: SubSessionStatus): void {
+    if (!watch.started || record.status !== "running") return;
+    record.status = status;
+    record.endedAt = this.now();
+    record.answer = clip(watch.lastText);
+    watch.activity = undefined;
+    this.save();
+    this.options.onChange?.();
+    this.options.onAnswer?.(record, watch.lastText);
   }
 
   /** One more than the highest the parent has had, so a handle is never reused. */
