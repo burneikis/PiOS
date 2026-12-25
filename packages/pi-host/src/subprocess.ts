@@ -35,6 +35,7 @@ import type {
   PiSession,
   PromptOptions,
   PromptResult,
+  QueuedMessages,
 } from "./types.ts";
 
 export interface SubprocessOptions {
@@ -665,6 +666,13 @@ export class SubprocessSession extends BaseSession implements PiSession {
     if (!path) throw new Error("export_html returned no path");
     // pi answers relative to its own working directory, which is the cwd.
     return resolvePath(this.createOptions.cwd, path);
+  }
+
+  async clearQueue(): Promise<QueuedMessages> {
+    const response = await this.request({ type: "clear_queue" });
+    if (!response.success) throw new Error(response.error ?? "clear_queue failed");
+    const data = (response.data ?? {}) as Partial<QueuedMessages>;
+    return { steering: data.steering ?? [], followUp: data.followUp ?? [] };
   }
 
   private async replaceChild(reason: string): Promise<void> {

@@ -166,6 +166,11 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
    */
   Envelope({ type: z.literal("reload_session"), sessionId: z.string() }),
   /**
+   * Takes the queued steers and follow-ups back off pi's queue so they can
+   * be edited, as pi's dequeue does. Answered with `dequeued`.
+   */
+  Envelope({ type: z.literal("dequeue"), sessionId: z.string() }),
+  /**
    * pi's `/export` to HTML. Answered with `exported`. Without a path pi picks
    * one in the session cwd.
    */
@@ -454,6 +459,13 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     type: z.literal("session_stats"),
     sessionId: z.string(),
     stats: SessionStatsSchema,
+  }),
+  /** Reply to `dequeue`: what came off the queue, oldest first. */
+  ServerEnvelope({
+    type: z.literal("dequeued"),
+    sessionId: z.string(),
+    steering: z.array(z.string()),
+    followUp: z.array(z.string()),
   }),
   /** Reply to `export_session`: where the file landed, absolute. */
   ServerEnvelope({

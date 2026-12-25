@@ -186,6 +186,8 @@ export class Connection {
         return this.reloadSession(frame);
       case "export_session":
         return this.exportSession(frame);
+      case "dequeue":
+        return this.dequeue(frame);
       case "subscribe":
         return this.subscribe(frame);
       case "unsubscribe":
@@ -445,6 +447,25 @@ export class Connection {
       return this.fail(frame.commandId, "agent_busy", errorMessage(error));
     }
     this.ack(frame.commandId);
+  }
+
+  private async dequeue(frame: FrameOf<"dequeue">): Promise<void> {
+    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    if (!session) return;
+    let taken: { steering: string[]; followUp: string[] };
+    try {
+      taken = await session.clearQueue();
+    } catch (error) {
+      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+    }
+    this.send({
+      v: WIRE_VERSION,
+      type: "dequeued",
+      commandId: frame.commandId,
+      sessionId: frame.sessionId,
+      steering: taken.steering,
+      followUp: taken.followUp,
+    });
   }
 
   private async exportSession(frame: FrameOf<"export_session">): Promise<void> {

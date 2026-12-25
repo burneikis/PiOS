@@ -43,6 +43,7 @@ export function Composer({
   interrupting,
   editorText,
   editorTextKey,
+  insertText,
   nativeCommands = [],
   onSend,
   onBash,
@@ -56,6 +57,8 @@ export function Composer({
   editorText?: string;
   /** Changes when the same text is handed over again, e.g. a second rewind. */
   editorTextKey?: number;
+  /** Text put in front of what is typed, e.g. queued messages taken back. */
+  insertText?: { text: string; at: number };
   /** Active model, for the picker's label. */
   model?: ModelOption;
   thinkingLevel?: string;
@@ -155,6 +158,15 @@ export function Composer({
     setText(editorText);
     browserStorage.set(COMPOSER_TEXT_PREFIX + sessionId, editorText);
   }, [editorText, editorTextKey, sessionId]);
+
+  useEffect(() => {
+    if (!insertText) return;
+    setText((typed) => {
+      const next = typed.trim() ? `${insertText.text}\n\n${typed}` : insertText.text;
+      browserStorage.set(COMPOSER_TEXT_PREFIX + sessionId, next);
+      return next;
+    });
+  }, [insertText, sessionId]);
 
   function edit(value: string, caret?: number) {
     setText(value);

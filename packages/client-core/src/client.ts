@@ -145,6 +145,7 @@ export class PiosClient {
   private readonly commandErrorHandlers = new Listeners<[error: CommandError]>();
   private readonly rewindHandlers = new Listeners<[branchSessionId: string, text: string]>();
   private readonly exportHandlers = new Listeners<[sessionId: string, path: string]>();
+  private readonly dequeueHandlers = new Listeners<[sessionId: string, texts: string[]]>();
   /** Text waiting for the branched session's composer to mount and claim it. */
   private readonly rewoundText = new Map<string, string>();
   private lastTransport: SupervisorState["transport"] = "idle";
@@ -381,6 +382,20 @@ export class PiosClient {
    */
   exportSession(sessionId: string, outputPath?: string): boolean {
     return this.send({ type: "export_session", sessionId, outputPath: outputPath || undefined });
+  }
+
+  /**
+   * Takes this session's queued steers and follow-ups back, to be edited and
+   * sent again; they arrive through `onDequeued`. Not queued: the queue it
+   * would empty may be long gone by a reconnect.
+   */
+  dequeue(sessionId: string): boolean {
+    return this.send({ type: "dequeue", sessionId });
+  }
+
+  /** Fires with what `dequeue` took back, steers first, oldest first. */
+  onDequeued(handler: (sessionId: string, texts: string[]) => void): () => void {
+    return this.dequeueHandlers.add(handler);
   }
 
   /** Fires with the absolute path an export was written to. */
@@ -699,6 +714,9 @@ export class PiosClient {
       }
       case "exported":
         this.exportHandlers.emit(frame.sessionId, frame.path);
+        break;
+      case "dequeued":
+        this.dequeueHandlers.emit(frame.sessionId, [...frame.steering, ...frame.followUp]);
         break;
       case "session_recovered":
         // The process behind the session was replaced, by a crash, a trust

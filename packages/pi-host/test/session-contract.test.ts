@@ -270,6 +270,13 @@ for (const harness of harnesses) {
       assert.ok(existsSync(named));
     });
 
+    test("queued steers and follow-ups come back off the queue", async () => {
+      await session.steer("use sqlite");
+      await session.followUp("then run the tests");
+      assert.deepEqual(await session.clearQueue(), { steering: ["use sqlite"], followUp: ["then run the tests"] });
+      assert.deepEqual(await session.clearQueue(), { steering: [], followUp: [] }, "empty once taken");
+    });
+
     test("a reload replaces the agent in place, and waits for a running one", async () => {
       const local = await harness.start(dir, "sreload");
       const done = settled(local);

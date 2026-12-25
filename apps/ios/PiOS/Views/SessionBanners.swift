@@ -55,7 +55,7 @@ struct SessionBanners: View {
                 }
             }
             if !view.steering.isEmpty || !view.followUp.isEmpty {
-                QueueView(steering: view.steering, followUp: view.followUp)
+                QueueView(steering: view.steering, followUp: view.followUp) { model.client.dequeue(sessionId) }
             }
         }
         .animation(.snappy, value: view.status)
@@ -77,15 +77,24 @@ struct SessionBanners: View {
 struct QueueView: View {
     let steering: [String]
     let followUp: [String]
+    /// Takes the whole queue back into the composer, as pi's dequeue does.
+    let onEdit: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(steering.enumerated()), id: \.offset) { _, text in
-                Label(text, systemImage: "arrow.turn.down.right").lineLimit(1)
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(steering.enumerated()), id: \.offset) { _, text in
+                    Label(text, systemImage: "arrow.turn.down.right").lineLimit(1)
+                }
+                ForEach(Array(followUp.enumerated()), id: \.offset) { _, text in
+                    Label(text, systemImage: "text.append").lineLimit(1)
+                }
             }
-            ForEach(Array(followUp.enumerated()), id: \.offset) { _, text in
-                Label(text, systemImage: "text.append").lineLimit(1)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Edit", action: onEdit)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .buttonStyle(.plain)
         }
         .font(.system(size: 12))
         .foregroundStyle(Theme.muted)

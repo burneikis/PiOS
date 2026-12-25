@@ -148,12 +148,23 @@ export class FakeAgentSession implements AgentSessionLike {
     this.model = model;
   }
 
+  private queued: { steering: string[]; followUp: string[] } = { steering: [], followUp: [] };
+
   async steer(text: string): Promise<void> {
-    this.emit({ type: "queue_update", steering: [text], followUp: [] });
+    this.queued.steering.push(text);
+    this.emit({ type: "queue_update", steering: [...this.queued.steering], followUp: [...this.queued.followUp] });
   }
 
   async followUp(text: string): Promise<void> {
-    this.emit({ type: "queue_update", steering: [], followUp: [text] });
+    this.queued.followUp.push(text);
+    this.emit({ type: "queue_update", steering: [...this.queued.steering], followUp: [...this.queued.followUp] });
+  }
+
+  clearQueue(): { steering: string[]; followUp: string[] } {
+    const taken = this.queued;
+    this.queued = { steering: [], followUp: [] };
+    this.emit({ type: "queue_update", steering: [], followUp: [] });
+    return taken;
   }
 
   async abort(): Promise<void> {

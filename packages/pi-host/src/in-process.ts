@@ -20,6 +20,7 @@ import type {
   PiSession,
   PromptOptions,
   PromptResult,
+  QueuedMessages,
 } from "./types.ts";
 
 /**
@@ -73,6 +74,7 @@ export interface AgentSessionLike {
   setAutoCompactionEnabled?(enabled: boolean): void;
   /** Resolves to the path written, relative to the process cwd when relative. */
   exportToHtml?(outputPath?: string): Promise<string>;
+  clearQueue?(): { steering: string[]; followUp: string[] };
   readonly sessionId: string;
   readonly sessionFile: string | undefined;
   readonly sessionManager: {
@@ -420,6 +422,12 @@ export class InProcessSession extends BaseSession implements PiSession {
     // session's, so it is anchored before pi sees it.
     const target = resolve(this.cwd, outputPath ?? defaultExportName(agent.sessionFile, this.id));
     return resolve(this.cwd, await agent.exportToHtml(target));
+  }
+
+  async clearQueue(): Promise<QueuedMessages> {
+    const agent = this.requireAgent();
+    if (!agent.clearQueue) throw new Error("this host cannot take back queued messages");
+    return agent.clearQueue();
   }
 
   private async relaunch(reason: string): Promise<void> {

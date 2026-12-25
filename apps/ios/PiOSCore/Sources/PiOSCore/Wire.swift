@@ -254,6 +254,7 @@ public enum ClientCommand: Sendable {
     case setAutoCompaction(sessionId: String, enabled: Bool)
     case reloadSession(sessionId: String)
     case exportSession(sessionId: String, outputPath: String?)
+    case dequeue(sessionId: String)
     case getEntries(sessionId: String, since: String?, limit: Int?, before: Int?)
     case prompt(
         sessionId: String, messageId: String, text: String, images: [ImageContent],
@@ -316,6 +317,8 @@ public enum ClientCommand: Sendable {
             return ["type": "reload_session", "sessionId": .string(id)]
         case let .exportSession(id, path):
             return ["type": "export_session", "sessionId": .string(id), "outputPath": path.json]
+        case let .dequeue(id):
+            return ["type": "dequeue", "sessionId": .string(id)]
         case let .getEntries(id, since, limit, before):
             return ["type": "get_entries", "sessionId": .string(id), "since": since.json, "limit": limit.json, "before": before.json]
         case let .prompt(id, messageId, text, images, behavior, create):
@@ -389,6 +392,7 @@ public struct ServerFrame: Sendable {
         case commands(sessionId: String, commands: [CommandOption])
         case sessionStats(sessionId: String, stats: SessionStats)
         case exported(sessionId: String, path: String)
+        case dequeued(sessionId: String, steering: [String], followUp: [String])
         case sessionState(SessionSummary)
         case entries(sessionId: String, entries: [SessionEntry], leafId: String?, reset: Bool, offset: Int, total: Int)
         case agentEvent(sessionId: String, seq: Int, at: Double?, event: AgentEvent)
@@ -472,6 +476,12 @@ public struct ServerFrame: Sendable {
             body = .sessionStats(sessionId: sid, stats: SessionStats(json: json["stats"] ?? .object([:])))
         case "exported":
             body = .exported(sessionId: sid, path: json["path"]?.string ?? "")
+        case "dequeued":
+            body = .dequeued(
+                sessionId: sid,
+                steering: json["steering"]?.array?.compactMap(\.string) ?? [],
+                followUp: json["followUp"]?.array?.compactMap(\.string) ?? []
+            )
         case "session_state":
             guard let summary = json["summary"].flatMap(SessionSummary.init(json:)) else { throw ParseError.malformed }
             body = .sessionState(summary)

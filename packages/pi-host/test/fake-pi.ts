@@ -537,6 +537,8 @@ async function compact(instructions: string | undefined) {
 }
 
 let queue: Promise<void> = Promise.resolve();
+/** Steers and follow-ups waiting on the agent, as pi's queue holds them. */
+const queued: { steering: string[]; followUp: string[] } = { steering: [], followUp: [] };
 
 function handle(command: Record<string, any>) {
   const respond = (extra: Record<string, unknown>) =>
@@ -682,6 +684,21 @@ function handle(command: Record<string, any>) {
       }
       if (command.message === "CRASH_NOW") process.exit(7);
       respond({ success: true });
+      if (streaming) {
+        // Waits on pi's queue, where clear_queue can take it back, and runs
+        // after the turn in front of it if nothing does.
+        const list = command.streamingBehavior === "steer" ? queued.steering : queued.followUp;
+        list.push(command.message);
+        write({ type: "queue_update", steering: [...queued.steering], followUp: [...queued.followUp] });
+        queue = queue.then(() => {
+          const at = list.indexOf(command.message);
+          if (at < 0) return;
+          list.splice(at, 1);
+          write({ type: "queue_update", steering: [...queued.steering], followUp: [...queued.followUp] });
+          return runTurn(command.message);
+        });
+        return;
+      }
       queue = queue.then(() => runTurn(command.message));
       return;
     }
@@ -689,12 +706,16 @@ function handle(command: Record<string, any>) {
     case "steer":
     case "follow_up":
       respond({ success: true });
-      write({
-        type: "queue_update",
-        steering: command.type === "steer" ? [command.message] : [],
-        followUp: command.type === "follow_up" ? [command.message] : [],
-      });
+      (command.type === "steer" ? queued.steering : queued.followUp).push(command.message);
+      write({ type: "queue_update", steering: [...queued.steering], followUp: [...queued.followUp] });
       return;
+
+    case "clear_queue": {
+      const data = { steering: queued.steering.splice(0), followUp: queued.followUp.splice(0) };
+      respond({ success: true, data });
+      write({ type: "queue_update", steering: [], followUp: [] });
+      return;
+    }
 
     case "abort":
       aborted = true;

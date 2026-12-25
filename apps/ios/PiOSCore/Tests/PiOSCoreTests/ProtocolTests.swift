@@ -93,6 +93,14 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(path, "a\u{2028}b\u{2029}c")
     }
 
+    func testDequeuedCarriesSteersAndFollowUps() throws {
+        let frame = try ServerFrame(text: #"{"v":2,"type":"dequeued","sessionId":"s","steering":["use sqlite"],"followUp":["run the tests"]}"#)
+        guard case let .dequeued(sessionId, steering, followUp) = frame.body else { return XCTFail("\(frame.body)") }
+        XCTAssertEqual(sessionId, "s")
+        XCTAssertEqual(steering, ["use sqlite"])
+        XCTAssertEqual(followUp, ["run the tests"])
+    }
+
     func testPreviewCollapsesInjectedBlocks() {
         XCTAssertEqual(previewText("<skill name=\"git\">long body</skill>\n do  it"), "<skill:git> do it")
         XCTAssertEqual(previewText("look /tmp/paste-1.png please"), "look <image> please")
