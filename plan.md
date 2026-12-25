@@ -518,7 +518,10 @@ and the chat.
    time, swipe or dots or Next, list rows with a check, an Other field in the
    card, a check before sending, and a chip to come back to it. iOS uses a
    paged `TabView` with a scroll view per question.
-4. Subagents: the `agent` tool, children folded under their parent.
+4. Subagents: the `agent` tool, children folded under their parent - DONE
+   as sub-sessions: `session_start`, `session_result` and `session_read`
+   in the harness; the daemon starts the session, keeps the link to its
+   parent, and pushes its answer back when its first turn ends. One level.
    Background bash came first - DONE. `bash_background` and
    `background_job` in the harness; the daemon runs the command, keeps the
    log, and sends the result back as a steer or a new turn.

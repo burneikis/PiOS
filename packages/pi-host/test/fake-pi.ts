@@ -275,7 +275,7 @@ async function runTurn(text: string) {
   // "SUBSESSIONS a: do this | b: do that" starts one session per part.
   if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
   // A sub-session that should take a while before it answers.
-  if (text.includes("SLOW_WORK")) await slowWork();
+  if (text.includes("SLOW_WORK") && !text.startsWith("SUBSESSIONS ")) await slowWork();
 
   // pi closes a successful retry only once the next answer has landed.
   let retriedAttempts = 0;
@@ -289,11 +289,13 @@ async function runTurn(text: string) {
     }
   }
 
-  const answer = text.includes("ASK_DIALOG")
+  // The words meant for the sub-sessions are not this session's own asks.
+  const asks = text.startsWith("SUBSESSIONS ") ? "" : text;
+  const answer = asks.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
-    : text.includes("ASK_QUESTIONS")
+    : asks.includes("ASK_QUESTIONS")
       ? await askQuestions(`${sessionId}-questions`, Number(/ASK_QUESTIONS (\d)/.exec(text)?.[1] ?? 3))
-      : text.includes("ASK_QUESTION")
+      : asks.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
   const reply = answer

@@ -954,7 +954,7 @@ button.link {
   font-weight: 500;
 }
 
-.sessions li.active .session {
+.sessions li.active > .session {
   background: var(--raised);
 }
 
@@ -2945,4 +2945,10 @@ button.questions-chip {
   margin: 6px 0 0 14px;
   padding-left: 10px;
   border-left: 1.5px solid var(--line);
+}
+
+/* An answer that came back sits in the reply column, like the card that
+   started its session, not across the whole window. */
+.job-card.result.sub-result {
+  max-width: 46rem;
 }
