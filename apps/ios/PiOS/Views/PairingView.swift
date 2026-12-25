@@ -72,7 +72,7 @@ struct PairingView: View {
                     Task { await submit() }
                 } label: {
                     HStack {
-                        Text(busy ? "Pairing..." : "Pair")
+                        Text(busy ? "Pairing…" : "Pair")
                         if busy { Spacer(); ProgressView() }
                     }
                 }

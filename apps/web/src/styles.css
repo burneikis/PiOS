@@ -831,6 +831,23 @@ button.link {
   }
 }
 
+/* Controls that sit in the bar on a wide window and in a menu on a phone. */
+.chat-header .narrow-only {
+  display: contents;
+}
+
+@media (min-width: 721px) {
+  .chat-header .narrow-only {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .chat-header .wide-only {
+    display: none;
+  }
+}
+
 .sessions {
   flex: 1;
   min-height: 0;

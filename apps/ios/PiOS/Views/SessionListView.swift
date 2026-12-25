@@ -71,30 +71,6 @@ struct Sidebar: View {
         List {
             let drafts = model.drafts.values.sorted { $0.sessionId > $1.sessionId }
             if query.isEmpty {
-                #if os(iOS)
-                // In the list itself, not only in the bar: a crowded or
-                // collapsed toolbar must not hide the way to start.
-                Button(action: newSession) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 18)
-                        Text("New session")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Theme.text)
-                        Spacer()
-                    }
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                #endif
-
                 ForEach(drafts, id: \.sessionId) { draft in
                     row(id: draft.sessionId) {
                         SessionRow(
@@ -112,7 +88,7 @@ struct Sidebar: View {
             let waiting = model.sessionList.filter(\.needsYou)
             if !waiting.isEmpty {
                 groupLabel("Needs you")
-                ForEach(waiting) { session in sessionRow(session) }
+                ForEach(waiting) { session in sessionRow(session, grouped: true) }
                 if waiting.count < model.sessionList.count { groupLabel("Recent") }
             }
             // Sub-sessions sit folded under the session that started them,
@@ -134,7 +110,7 @@ struct Sidebar: View {
             }
 
             if model.connection.hasMoreSessions {
-                Text("Loading more...")
+                Text("Loading more…")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.muted)
                     .listRowBackground(Color.clear)
@@ -187,8 +163,9 @@ struct Sidebar: View {
         model.pickerStart = model.selection.flatMap { model.cwd($0) } ?? ""
     }
 
-    /// One stored session: the same row in the Needs you group and below it.
-    private func sessionRow(_ session: SessionSummary, child: Bool = false) -> some View {
+    /// One stored session: the same row in the Needs you group and below
+    /// it, where the group's label stands in for the waiting badge.
+    private func sessionRow(_ session: SessionSummary, child: Bool = false, grouped: Bool = false) -> some View {
         let parent = child ? nil : model.parentLabel(session.sessionId)
         return row(id: session.sessionId, indent: child) {
             SessionRow(
@@ -196,7 +173,8 @@ struct Sidebar: View {
                 subtitle: parent.map { "in \($0)" } ?? "\(shortPath(session.cwd)) · \(listTime(session.sortKey))",
                 state: .of(session, unseen: model.isUnseen(session)),
                 shell: model.liveTerminals.contains(session.sessionId),
-                jobs: model.jobs.filter { $0.sessionId == session.sessionId && $0.isRunning }.count
+                jobs: model.jobs.filter { $0.sessionId == session.sessionId && $0.isRunning }.count,
+                grouped: grouped
             )
         }
         .contextMenu {
@@ -299,6 +277,8 @@ struct SessionRow: View {
     var shell = false
     /// Background jobs still running: a finished turn can leave one going.
     var jobs = 0
+    /// In the Needs you group, whose label already says it waits.
+    var grouped = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -319,7 +299,7 @@ struct SessionRow: View {
                 // nothing, so the ones that want something stand out.
                 if state.tone == .running {
                     ProgressView().controlSize(.mini).tint(Theme.ok).accessibilityLabel(state.label)
-                } else if state.needsBadge {
+                } else if state.needsBadge && !(grouped && state.tone == .waiting) {
                     Badge(state: state)
                 }
                 if jobs > 0 {
@@ -370,7 +350,7 @@ struct ConnectionBanner: View {
         switch state.transport {
         case .connected: return state.sync == .error ? ("Connected, but out of sync.", .warn) : nil
         case .offline: return ("Offline. Prompts wait in the outbox.", .warn)
-        case .connecting: return ("Connecting...", .muted)
+        case .connecting: return ("Connecting…", .muted)
         case .waiting:
             return state.hostOffline ? ("Machine offline.", .warn) : ("Reconnecting (\(state.reason ?? "lost")).", .warn)
         case .blocked: return ("Blocked: \(state.reason ?? "unknown").", .error)

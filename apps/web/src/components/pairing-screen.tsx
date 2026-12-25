@@ -149,7 +149,7 @@ export function PairingScreen({ notice, onPaired }: {
 
         {error ? <p className="error">{error}</p> : null}
       <button type="submit" disabled={busy || !token.trim()}>
-        {busy ? "Pairing..." : "Pair"}
+        {busy ? "Pairing…" : "Pair"}
       </button>
     </ModalCard>
   );

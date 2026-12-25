@@ -126,7 +126,7 @@ struct FilesView: View {
             if let uploading { StatusLine(text: uploading) { ProgressView().controlSize(.small) } }
             if let uploadError { StatusLine(text: uploadError, tone: .error) { Button("Dismiss") { self.uploadError = nil } } }
             if let uploaded { StatusLine(text: uploaded) { Button("Dismiss") { self.uploaded = nil } } }
-            if let saving { StatusLine(text: "Fetching the file...") {
+            if let saving { StatusLine(text: "Fetching the file…") {
                 Button("Cancel") {
                     saving.cancel()
                     self.saving = nil
@@ -164,7 +164,7 @@ struct FilesView: View {
     }
 
     private func upload(_ items: [PhotosPickerItem]) async {
-        uploading = "Preparing..."
+        uploading = "Preparing…"
         var files: [URL] = []
         var unread = 0
         for item in items {
@@ -239,7 +239,6 @@ struct FileEditorView: View {
     let project: Project
     let path: String
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("pios.editorFontSize") private var fontSize = 12.0
     @AppStorage("pios.editor.wrap") private var wrap = true
     @State private var file: TextFile? = nil
@@ -251,7 +250,6 @@ struct FileEditorView: View {
     @State private var saving = false
     @State private var error: String? = nil
     @State private var image: PlatformImage? = nil
-    @State private var confirmLeave = false
 
     private var isImage: Bool { imageExtensions.contains((path as NSString).pathExtension.lowercased()) }
 
@@ -299,28 +297,16 @@ struct FileEditorView: View {
         .background(Theme.bg)
         .navigationTitle((path as NSString).lastPathComponent + (dirty ? " \u{2022}" : ""))
         .inlineTitle()
-        .navigationBarBackButtonHidden(dirty)
         .toolbar { toolbar }
-        .confirmationDialog("Leave with unsaved changes?", isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Leave") { dismiss() }
-            Button("Stay", role: .cancel) {}
-        } message: {
-            Text("They are kept on this device as a draft.")
-        }
         .task(id: path) { await load() }
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if dirty {
-            ToolbarItem(placement: .barLeading) {
-                Button { confirmLeave = true } label: { Image(systemName: "chevron.left") }
-            }
-        }
         ToolbarItemGroup(placement: .barTrailing) {
             if file?.editable == true {
                 if editing {
-                    Button(saving ? "Saving..." : "Save") { Task { await save(force: false) } }
+                    Button(saving ? "Saving…" : "Save") { Task { await save(force: false) } }
                         .keyboardShortcut("s")
                         .disabled(!dirty || saving)
                 } else {

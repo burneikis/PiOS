@@ -3,6 +3,8 @@
 const query = new URLSearchParams(location.search);
 const url = document.getElementById("url");
 if (url) url.textContent = query.get("url") || "";
+const now = document.getElementById("now");
+if (now && query.get("url")) now.hidden = false;
 const error = document.getElementById("error");
 if (error && query.get("error")) {
   error.textContent = query.get("error");

@@ -204,7 +204,7 @@ struct ComposerView: View {
                 Button { showCamera = true } label: { Label("Take Photo", systemImage: "camera") }
             }
             #endif
-            Button { showFiles = true } label: { Label("Choose Files...", systemImage: "folder") }
+            Button { showFiles = true } label: { Label("Choose Files…", systemImage: "folder") }
             Button { pasteImage() } label: { Label("Paste Image", systemImage: "doc.on.clipboard") }
                 .disabled(!Clipboard.hasImages)
         } label: {
@@ -267,7 +267,7 @@ struct ComposerView: View {
                 }
             }
             Divider()
-            Button { onAllModels() } label: { Label("All models...", systemImage: "list.bullet") }
+            Button { onAllModels() } label: { Label("All models…", systemImage: "list.bullet") }
         } label: {
             pickerLabel(current?.name ?? (isDraft ? "Model" : "Default model"))
         }

@@ -316,17 +316,29 @@ struct ChatView: View {
         ToolbarItem(placement: .barTrailing) {
             GitChip(git: model.git(sessionId)) { model.path.append(.git) }
         }
+        #if os(macOS)
+        // The Mac's bar has room for both; a phone keeps them in the menu.
+        ToolbarItem(placement: .barTrailing) {
+            Button { model.path.append(.files(nil)) } label: { Label("Files", systemImage: "doc") }
+                .help("Files")
+        }
+        if model.cwd(sessionId) != nil {
+            ToolbarItem(placement: .barTrailing) {
+                Button { model.path.append(.terminal) } label: { Label("Terminal", systemImage: "terminal") }
+                    .help("Terminal")
+            }
+        }
+        #endif
         ToolbarItem(placement: .barTrailing) {
             Menu {
+                #if os(iOS)
                 Section {
                     Button { model.path.append(.files(nil)) } label: { Label("Files", systemImage: "doc") }
                     if model.cwd(sessionId) != nil {
                         Button { model.path.append(.terminal) } label: { Label("Terminal", systemImage: "terminal") }
                     }
-                    Button { model.pickerStart = model.cwd(sessionId) ?? "" } label: {
-                        Label("New session", systemImage: "plus")
-                    }
                 }
+                #endif
                 if !isDraft {
                     Section {
                         Button { newName = summary?.name ?? ""; renaming = true } label: { Label("Rename", systemImage: "pencil") }
@@ -929,7 +941,7 @@ struct WorkingIndicator: View {
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.mini).tint(Theme.muted)
-            Text(blocked ? "Waiting for your answer" : interrupting ? "Stopping..." : "Working...")
+            Text(blocked ? "Waiting for your answer" : interrupting ? "Stopping…" : "Working…")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
         }
