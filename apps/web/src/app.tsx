@@ -23,6 +23,8 @@ import { PairingScreen } from "./components/pairing-screen.tsx";
 import { SettingsIcon } from "./components/icons.tsx";
 import type { NativeCommand } from "./components/native-commands.ts";
 import { SessionList } from "./components/session-list.tsx";
+import { SessionLinksContext, type SessionLinks } from "./open-session.tsx";
+import { shortenPath } from "./format.ts";
 import { SettingsView } from "./components/settings-view.tsx";
 import { loadSettings, saveSettings, SettingsProvider, type Settings } from "./settings.ts";
 import { adoptSandboxMachine } from "./sandbox.ts";
@@ -107,6 +109,20 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   const [notice, setNotice] = useState<string | null>(null);
 
   const session = useStickySummary(state.sessions, activeId);
+  // Sub-session cards open other sessions, and name the one that started them.
+  const sessionLinks = useMemo<SessionLinks>(
+    () => ({
+      open: (id) => {
+        setActiveId(id);
+        setDrawerOpen(false);
+      },
+      label: (id) => {
+        const found = state.sessions.find((s) => s.sessionId === id);
+        return found ? (found.name ?? found.preview ?? shortenPath(found.cwd)) : undefined;
+      },
+    }),
+    [state.sessions, setActiveId],
+  );
   const draft = useMemo(
     () => drafts.find((d) => d.id === activeId) ?? null,
     [drafts, activeId],
@@ -255,6 +271,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   }
 
   return (
+    <SessionLinksContext.Provider value={sessionLinks}>
     <div className={`workspace ${activeId ? "chatting" : ""} ${drawerOpen ? "drawer" : ""}`}>
       <aside className="sidebar">
         {/* Machine and link state are one subject, so they are one control;
@@ -341,6 +358,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         </section>
       )}
     </div>
+    </SessionLinksContext.Provider>
   );
 }
 

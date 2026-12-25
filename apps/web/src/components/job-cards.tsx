@@ -232,7 +232,7 @@ function Elapsed({ since, prefix = "" }: { since: number; prefix?: string }) {
 }
 
 /** m:ss since `since`, ticking once a second. */
-function useElapsed(since: number): string {
+export function useElapsed(since: number): string {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);

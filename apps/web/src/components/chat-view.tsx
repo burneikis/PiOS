@@ -24,6 +24,7 @@ import { useQuestionDrafts } from "../question-drafts.ts";
 import { Divider, Menu, type MenuItem } from "./ui.tsx";
 import { GitChip, GitView } from "./git-view.tsx";
 import { JobsChip } from "./job-cards.tsx";
+import { ParentBanner, useParentLabel } from "./sub-session-cards.tsx";
 import { useGitStatus } from "../git.ts";
 import { FileView } from "./file-view.tsx";
 import { recallOpenFile, rememberOpenFile } from "../file-edit.ts";
@@ -153,6 +154,11 @@ export function ChatView({
     () => ({ baseUrl, deviceToken, sessionId, cwd: draftCwd }),
     [baseUrl, deviceToken, sessionId, draftCwd],
   );
+  // A sub-session's first prompt came from the session that started it.
+  const parentLabel = useParentLabel(sessionId);
+  const firstPromptKey = parentLabel && !view?.hasOlder
+    ? view?.items.find((item) => item.kind === "message" && item.message.role === "user")?.key
+    : undefined;
   const title = view?.presentation.title
     ? { text: view.presentation.title, path: false }
     : sessionTitle(session?.name, cwd);
@@ -436,10 +442,12 @@ export function ChatView({
             Load earlier messages
           </button>
         ) : null}
+        <ParentBanner sessionId={sessionId} />
         {view?.items.map((item) => {
           if (item.kind === "message") {
             return (
               <MessageBubble
+                from={item.key === firstPromptKey ? parentLabel : undefined}
                 key={item.key}
                 message={item.message}
                 failedAttempts={item.failedAttempts}
