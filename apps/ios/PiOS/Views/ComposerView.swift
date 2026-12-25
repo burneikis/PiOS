@@ -123,6 +123,9 @@ struct ComposerView: View {
         .onChange(of: view.presentation.editorText) { _, value in
             if let value { text = value }
         }
+        .onChange(of: model.composerRefills[sessionId]) { _, _ in
+            text = model.composerText(sessionId)
+        }
         .onChange(of: picked) { _, items in Task { await attach(items) } }
         // Asked again on every opening: a reload or a newly trusted project
         // changes what pi offers, and an answer from attach would be stale.

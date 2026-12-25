@@ -329,6 +329,10 @@ final class AppModel {
 
     func composerText(_ sessionId: String) -> String { composerTexts[sessionId] ?? "" }
 
+    /// Bumped when text is put in a session's composer from outside it, so
+    /// an open composer reads it again.
+    var composerRefills: [String: Int] = [:]
+
     // MARK: Status line
 
     /// The machine's choice of parts for the line under the composer.
@@ -496,6 +500,14 @@ final class AppModel {
         case let .exported(sessionId, path):
             toast = "Exported to \(collapseHome(path))"
             fetchExport(sessionId: sessionId, path: path)
+        case let .dequeued(sessionId, texts) where !texts.isEmpty:
+            // In front of whatever is typed, to edit and send again.
+            let typed = composerText(sessionId)
+            let taken = texts.joined(separator: "\n\n")
+            setComposerText(sessionId, typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? taken : taken + "\n\n" + typed)
+            composerRefills[sessionId, default: 0] += 1
+        case .dequeued:
+            break
         case .sessionsChanged:
             client.refreshSessions()
         }

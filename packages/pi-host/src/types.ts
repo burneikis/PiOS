@@ -130,6 +130,12 @@ export interface SessionInfo {
   userActiveAt?: number;
 }
 
+/** What `clearQueue` took off pi's queue, oldest first. */
+export interface QueuedMessages {
+  steering: string[];
+  followUp: string[];
+}
+
 export interface PiSession {
   readonly id: string;
   readonly info: SessionInfo;
@@ -205,6 +211,12 @@ export interface PiSession {
 
   /** pi's `/export` to HTML. Resolves to the absolute path written. */
   exportHtml(outputPath?: string): Promise<string>;
+
+  /**
+   * Takes every queued steer and follow-up back off pi's queue, as the TUI's
+   * dequeue does, so they can be edited and sent again.
+   */
+  clearQueue(): Promise<QueuedMessages>;
 
   subscribe(listener: (event: BufferedEvent) => void): () => void;
   /** Buffered events after `sinceSeq`, for a client that was away. */

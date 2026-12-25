@@ -618,3 +618,22 @@ test("an export reports where the file landed", async () => {
   transports.last.emit({ v: WIRE_VERSION, type: "exported", sessionId: "s1", path: "/w/a.html" });
   assert.deepEqual(paths, ["s1:/w/a.html"]);
 });
+
+test("dequeue asks for the queue back and hands over steers first", async () => {
+  const { transports, client } = setup();
+  await flush();
+  transports.last.acceptHello([summary({ sessionId: "s1" })]);
+  const got: string[][] = [];
+  client.onDequeued((sessionId, texts) => got.push([sessionId, ...texts]));
+
+  client.dequeue("s1");
+  assert.equal(transports.last.sentOfType("dequeue").length, 1);
+  transports.last.emit({
+    v: WIRE_VERSION,
+    type: "dequeued",
+    sessionId: "s1",
+    steering: ["use sqlite"],
+    followUp: ["then run the tests"],
+  });
+  assert.deepEqual(got, [["s1", "use sqlite", "then run the tests"]]);
+});

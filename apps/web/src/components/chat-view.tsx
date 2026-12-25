@@ -181,6 +181,19 @@ export function ChatView({
     setRewound(text === undefined ? null : { text, at: Date.now() });
   }, [client, sessionId]);
 
+  // Queued messages taken back to edit land in the composer, ahead of
+  // whatever is typed there already. Dropped once inserted: the composer
+  // unmounts behind other screens, and would insert them again on return.
+  const [dequeued, setDequeued] = useState<{ sessionId: string; text: string } | null>(null);
+  const clearDequeued = useCallback(() => setDequeued(null), []);
+  useEffect(
+    () =>
+      client.onDequeued((id, texts) => {
+        if (id === sessionId && texts.length) setDequeued({ sessionId: id, text: texts.join("\n\n") });
+      }),
+    [client, sessionId],
+  );
+
   // One at a time, oldest first: an extension chains its questions, and a
   // stack of sheets makes it unclear which one is being answered. A question
   // put off on this device waits behind a banner instead, with the composer
@@ -616,16 +629,22 @@ export function ChatView({
         // The daemon's own queue, distinct from the outbox: these were
         // delivered and are waiting on the agent, not on the network.
         <div className="queue">
-          {view.queue.steering.map((text, index) => (
-            <div key={`s${index}`} className="queued steer">
-              steering: {text}
-            </div>
-          ))}
-          {view.queue.followUp.map((text, index) => (
-            <div key={`f${index}`} className="queued follow">
-              follow-up: {text}
-            </div>
-          ))}
+          <div className="queue-list">
+            {view.queue.steering.map((text, index) => (
+              <div key={`s${index}`} className="queued steer">
+                steering: {text}
+              </div>
+            ))}
+            {view.queue.followUp.map((text, index) => (
+              <div key={`f${index}`} className="queued follow">
+                follow-up: {text}
+              </div>
+            ))}
+          </div>
+          {/* pi hands back the whole queue at once, as its own dequeue does. */}
+          <button type="button" className="link" onClick={() => client.dequeue(sessionId)}>
+            Edit
+          </button>
         </div>
       ) : null}
 
@@ -676,6 +695,8 @@ export function ChatView({
           interrupting={view?.interrupting ?? false}
           editorText={rewound?.text ?? view?.presentation.editorText}
           editorTextKey={rewound?.at}
+          insertText={dequeued?.sessionId === sessionId ? dequeued : undefined}
+          onInserted={clearDequeued}
           nativeCommands={[...nativeCommands, ...sessionCommands]}
           onSend={send}
           onBash={(command, excludeFromContext) =>

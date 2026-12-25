@@ -64,6 +64,8 @@ public enum ClientNotice: Sendable {
     case commandError(String)
     case rewound(branchSessionId: String, text: String)
     case exported(sessionId: String, path: String)
+    /// Queued steers and follow-ups taken back to edit, steers first.
+    case dequeued(sessionId: String, texts: [String])
     case sessionsChanged
 }
 
@@ -233,6 +235,13 @@ public final class PiosClient {
 
     @discardableResult
     public func reload(_ sessionId: String) -> Bool { send(.reloadSession(sessionId: sessionId)) }
+
+    /// Takes the session's queued steers and follow-ups back off pi's queue,
+    /// to edit; they arrive as a `dequeued` notice.
+    @discardableResult
+    public func dequeue(_ sessionId: String) -> Bool {
+        send(.dequeue(sessionId: sessionId))
+    }
 
     @discardableResult
     public func exportSession(_ sessionId: String, path: String? = nil) -> Bool {
@@ -449,6 +458,8 @@ public final class PiosClient {
             notices.emit(.rewound(branchSessionId: branch, text: text ?? ""))
         case let .exported(sessionId, path):
             notices.emit(.exported(sessionId: sessionId, path: path))
+        case let .dequeued(sessionId, steering, followUp):
+            notices.emit(.dequeued(sessionId: sessionId, texts: steering + followUp))
         case let .sessionRecovered(sessionId, leafId, _):
             // The process was replaced. Whether the transcript moved is decided
             // by the leaf it came back with.
