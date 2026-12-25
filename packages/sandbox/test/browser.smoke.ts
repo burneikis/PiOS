@@ -99,7 +99,7 @@ describe("the web app against the sandbox", () => {
     assert.ok(picked, `no ${selector}`);
   }
 
-  it("attaches a file to a prompt as a path in the project", async () => {
+  it("attaches a file to a prompt as a path in the temp folder", async () => {
     await pick('.composer .attach input', "brief.txt", "from the phone");
     await until(
       async () => (await browser.text(".composer .file-chip")).includes("brief.txt") &&
@@ -107,8 +107,10 @@ describe("the web app against the sandbox", () => {
       "the upload to finish",
     );
     await send("read this");
-    await until(shows(".pios-uploads/brief.txt"), "the path in the prompt");
-    assert.equal(readFileSync(projectFile(".pios-uploads/brief.txt"), "utf8"), "from the phone");
+    await until(shows("/brief.txt"), "the path in the prompt");
+    const sent = (await browser.text(".chat")).match(/\S*pios-upload-\S*\/brief\.txt/)?.[0];
+    assert.ok(sent, "the whole path is in the prompt");
+    assert.equal(readFileSync(sent, "utf8"), "from the phone");
   });
 
   it("uploads into the folder the file tree is showing", async () => {

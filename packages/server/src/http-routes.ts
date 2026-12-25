@@ -1,5 +1,5 @@
 import { constants, readFileSync, statSync, type Dirent } from "node:fs";
-import { open, readdir, stat, type FileHandle } from "node:fs/promises";
+import { open, readdir, rmdir, stat, type FileHandle } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
@@ -12,7 +12,7 @@ import { gitAction, parseGitAction } from "./git-actions.ts";
 import { invalidateFileIndex, searchFiles } from "./file-index.ts";
 import { MAX_EDIT_BYTES, readTextFile, writeTextFile } from "./file-edit.ts";
 import { containedPath } from "./paths.ts";
-import { prepareUploadDir, receiveUpload, UPLOADS_DIR } from "./uploads.ts";
+import { attachmentDir, receiveUpload } from "./uploads.ts";
 import { IMAGE_CONTENT_TYPES, type ImageStore } from "./image-store.ts";
 import type { PushStore } from "./push.ts";
 import { SERVER_VERSION, type ServerConfig } from "./config.ts";
@@ -598,18 +598,15 @@ async function upload(
   const root = await projectRoot(ctx, url);
   if (!root) return json(res, 404, { error: "unknown_session" });
 
-  // Without a `dir` it is a chat attachment, kept out of the way of the
-  // project's own files. With one, the folder must already exist: an upload
-  // is not a way to create directory trees.
+  // Without a `dir` it is a chat attachment, which goes to the system temp
+  // folder as pi's pasted images do, out of the project altogether. With one,
+  // the folder must already exist: an upload is not a way to create
+  // directory trees.
   const requestedDir = url.searchParams.get("dir");
   let dir = requestedDir ? containedPath(root, requestedDir) : null;
   if (requestedDir) {
     const info = dir ? await stat(dir).catch(() => null) : null;
     if (!info?.isDirectory()) return json(res, 404, { error: "not_found" });
-  } else if (!containedPath(root, UPLOADS_DIR)) {
-    // A repository can ship this folder as a symlink out of the project, and
-    // old files in it are deleted.
-    return json(res, 404, { error: "not_found" });
   }
 
   // Refused before a byte is read: the phone learns now, not after sending
@@ -617,11 +614,18 @@ async function upload(
   const declared = Number(req.headers["content-length"] ?? 0);
   if (declared > ctx.config.maxUploadBytes) return refuseBody(res, 413, { error: "too_large" });
 
-  dir ??= await prepareUploadDir(root);
+  const attachment = !dir;
+  dir ??= await attachmentDir();
   const outcome = await receiveUpload(req, dir, url.searchParams.get("name"), ctx.config.maxUploadBytes);
   if (!outcome.ok) {
+    if (attachment) await rmdir(dir).catch(() => {});
     if (outcome.error === "aborted") return;
     return refuseBody(res, outcome.error === "too_large" ? 413 : 409, { error: outcome.error });
+  }
+  if (attachment) {
+    // The agent gets the whole path, since the file is outside the project.
+    // `relativePath` is what apps put in the prompt, so it carries the same.
+    return json(res, 200, { path: outcome.path, relativePath: outcome.path, bytes: outcome.bytes });
   }
   invalidateFileIndex(root);
   json(res, 200, {

@@ -145,15 +145,20 @@ export async function openFile(
 
 export interface Uploaded {
   path: string;
-  /** Relative to the project, which is how the agent should be told about it. */
+  /**
+   * Relative to the project for an upload into one of its folders. A chat
+   * attachment lives in the system temp folder, so for one this is the
+   * whole path, the same as `path`.
+   */
   relativePath: string;
   bytes: number;
 }
 
 /**
- * Copies a file from this device into the project.
+ * Copies a file from this device to the machine.
  *
- * Without `dir` it lands in the project's attachment folder. The daemon never
+ * Without `dir` it is a chat attachment, kept in the system temp folder
+ * outside the project, and the agent is given its whole `path`. The daemon never
  * overwrites, so the name it answers with may differ from the one sent.
  */
 export async function uploadFile(access: FileAccess, file: File, dir?: string): Promise<Uploaded> {

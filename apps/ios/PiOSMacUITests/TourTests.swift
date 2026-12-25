@@ -210,17 +210,18 @@ final class TourTests: XCTestCase {
         app.typeText("read this")
         shot("50-attached")
         app.typeKey(.return, modifierFlags: [])
-        waitForText(".pios-uploads/hosts", timeout: 15)
+        waitForText("pios-upload-", timeout: 15)
         shot("51-sent")
 
         app.typeKey("3", modifierFlags: .command)
-        XCTAssertTrue(button(".pios-uploads").waitForExistence(timeout: 10))
+        // Shown first: the folder is hidden only once Show Hidden is off.
+        XCTAssertTrue(button(".github").waitForExistence(timeout: 10))
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Folder actions")).firstMatch.click()
         sleep(1)
         shot("52-folder-menu")
         app.menuItems["Show Hidden"].firstMatch.click()
         sleep(1)
-        XCTAssertFalse(button(".pios-uploads").exists, "still shows hidden files")
+        XCTAssertFalse(button(".github").exists, "still shows hidden files")
         shot("53-hidden-off")
     }
 

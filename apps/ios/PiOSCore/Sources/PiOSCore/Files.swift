@@ -3,8 +3,11 @@ import Foundation
 /// What `/upload` answers with. The daemon never overwrites, so the name may
 /// differ from the one sent.
 public struct UploadedFile: Decodable, Hashable, Sendable {
+    /// The whole path on the machine. A chat attachment is kept in the system
+    /// temp folder, outside the project, so this is what the agent is given.
     public var path: String
-    /// Relative to the project, which is how the agent is told about it.
+    /// Relative to the project for an upload into one of its folders; the
+    /// whole path again for a chat attachment.
     public var relativePath: String
     public var bytes: Int
 }

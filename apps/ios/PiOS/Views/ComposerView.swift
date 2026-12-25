@@ -536,7 +536,7 @@ struct ComposerView: View {
             var path: String?
             do {
                 guard let api = model.api else { throw URLError(.notConnectedToInternet) }
-                path = try await api.upload(project, file: url).relativePath
+                path = try await api.upload(project, file: url).path
             } catch {
                 model.toast = "\(file.name) was not uploaded: \(error.localizedDescription)"
             }

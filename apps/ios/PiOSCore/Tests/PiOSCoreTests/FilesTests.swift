@@ -5,8 +5,8 @@ final class FilesTests: XCTestCase {
     func testAttachedFilesAreListedUnderThePrompt() {
         XCTAssertEqual(promptText("read this", attaching: []), "read this")
         XCTAssertEqual(
-            promptText("read this", attaching: [".pios-uploads/a.pdf", ".pios-uploads/b c.txt"]),
-            "read this\n\nAttached files:\n- .pios-uploads/a.pdf\n- .pios-uploads/b c.txt"
+            promptText("read this", attaching: ["/tmp/pios-upload-1/a.pdf", "/tmp/pios-upload-2/b c.txt"]),
+            "read this\n\nAttached files:\n- /tmp/pios-upload-1/a.pdf\n- /tmp/pios-upload-2/b c.txt"
         )
         XCTAssertEqual(promptText("", attaching: ["a.pdf"]), "Attached files:\n- a.pdf")
     }
