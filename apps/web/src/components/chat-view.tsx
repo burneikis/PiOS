@@ -33,7 +33,6 @@ import {
   ChevronLeftIcon,
   FileIcon,
   PauseIcon,
-  PlusIcon,
   TerminalIcon,
   WarningIcon,
 } from "./icons.tsx";
@@ -98,7 +97,6 @@ export function ChatView({
   deviceToken,
   onTrust,
   onBack,
-  onNewSession,
   nativeCommands,
 }: {
   sessionId: string;
@@ -111,7 +109,6 @@ export function ChatView({
   deviceToken: string;
   onTrust: () => void;
   onBack: () => void;
-  onNewSession: () => void;
   /** Commands this client runs itself, offered beside pi's own. */
   nativeCommands: NativeCommand[];
 }) {
@@ -367,9 +364,6 @@ export function ChatView({
     ...(cwd
       ? [{ label: "Terminal", icon: <TerminalIcon />, onSelect: () => setSubview("terminal") }]
       : []),
-    // Starts from this session's cwd: a second agent on the same project is
-    // the common case.
-    { label: "New session", icon: <PlusIcon />, onSelect: onNewSession },
   ];
 
   if (subview === "git" && baseUrl) {
@@ -419,7 +413,31 @@ export function ChatView({
         <StatusMark state={rowState} />
         <JobsChip sessionId={sessionId} />
         <GitChip git={git} onOpen={() => setSubview("git")} />
-        <Menu label="session menu" items={menuItems} disabled={composing} />
+        {/* Wide windows have room for both in the bar; a phone keeps them
+            in the menu. */}
+        <button
+          type="button"
+          className="icon ghost wide-only"
+          aria-label="Files"
+          title={openPath ? `Files: ${openPath}` : "Files"}
+          onClick={() => setSubview("files")}
+        >
+          <FileIcon />
+        </button>
+        {cwd ? (
+          <button
+            type="button"
+            className="icon ghost wide-only"
+            aria-label="Terminal"
+            title="Terminal"
+            onClick={() => setSubview("terminal")}
+          >
+            <TerminalIcon />
+          </button>
+        ) : null}
+        <span className="narrow-only">
+          <Menu label="session menu" items={menuItems} disabled={composing} />
+        </span>
       </header>
 
       <div

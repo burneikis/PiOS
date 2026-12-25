@@ -315,7 +315,9 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
             setActiveId(id);
             setDrawerOpen(false);
           }}
-          onCreate={() => setPickerStart("")}
+          // Starts in the open session's directory: a second agent on the
+          // same project is the common case.
+          onCreate={() => setPickerStart(session?.cwd ?? "")}
           onLoadMore={() =>
             client.listSessions({ query: search || undefined, offset: state.sessions.length })
           }
@@ -341,7 +343,6 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
           baseUrl={base}
           deviceToken={machine.deviceToken}
           onBack={() => setDrawerOpen(true)}
-          onNewSession={() => setPickerStart(session?.cwd ?? "")}
           nativeCommands={screenCommands()}
           onTrust={trustActive}
         />
