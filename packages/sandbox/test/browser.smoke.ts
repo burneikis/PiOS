@@ -344,6 +344,28 @@ describe("the web app against the sandbox", () => {
     await browser.waitFor(".chat");
   });
 
+  it("starts sub-sessions, shows their answers and folds them under their parent", async () => {
+    await send("SUBSESSIONS alpha: look at the api | beta: look at the web");
+    await until(
+      async () => {
+        const chat = await browser.text(".chat");
+        return chat.includes("echo: look at the api") && chat.includes("echo: look at the web");
+      },
+      "both answers to come back",
+      20_000,
+    );
+    assert.ok(await browser.tap('button[aria-label="back to sessions"]'));
+    await browser.waitFor(".sessions .sub-fold");
+    assert.equal(await browser.eval(`document.querySelectorAll(".sessions .sub-list li").length`), 0);
+    assert.ok(await browser.tap(".sessions .sub-fold"));
+    await until(
+      async () => (await browser.eval(`document.querySelectorAll(".sessions .sub-list li").length`)) === 2,
+      "the fold to open",
+    );
+    assert.ok(await browser.tap("li:has(> .sub-fold) > .list-row.session"));
+    await browser.waitFor(".chat");
+  });
+
   it("keeps an open editor through a streaming turn", async () => {
     assert.ok(await browser.tap('button[aria-label="session menu"]'));
     assert.ok(await browser.tap(".menu-popover .list-row"));

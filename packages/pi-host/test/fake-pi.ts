@@ -272,6 +272,10 @@ async function runTurn(text: string) {
 
   if (text.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(text)?.[1] ?? 6));
   if (text.startsWith("BACKGROUND ")) await backgroundJob(text.slice("BACKGROUND ".length));
+  // "SUBSESSIONS a: do this | b: do that" starts one session per part.
+  if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
+  // A sub-session that should take a while before it answers.
+  if (text.includes("SLOW_WORK") && !text.startsWith("SUBSESSIONS ")) await slowWork();
 
   // pi closes a successful retry only once the next answer has landed.
   let retriedAttempts = 0;
@@ -285,11 +289,13 @@ async function runTurn(text: string) {
     }
   }
 
-  const answer = text.includes("ASK_DIALOG")
+  // The words meant for the sub-sessions are not this session's own asks.
+  const asks = text.startsWith("SUBSESSIONS ") ? "" : text;
+  const answer = asks.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
-    : text.includes("ASK_QUESTIONS")
+    : asks.includes("ASK_QUESTIONS")
       ? await askQuestions(`${sessionId}-questions`, Number(/ASK_QUESTIONS (\d)/.exec(text)?.[1] ?? 3))
-      : text.includes("ASK_QUESTION")
+      : asks.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
   const reply = answer
@@ -403,6 +409,63 @@ async function toolStorm(steps: number) {
  * Starts a daemon job as pios's harness would, and records the
  * `bash_background` call: how the sandbox shows a job without a model.
  */
+async function subSessions(spec: string) {
+  const parts = spec.split("|").map((part) => {
+    const [name, ...rest] = part.split(":");
+    return { name: name!.trim(), prompt: rest.join(":").trim() || name!.trim() };
+  });
+  const stamp = Date.now();
+  const calls = parts.map((part, i) => ({
+    type: "toolCall",
+    id: `${sessionId}-sub-${stamp}-${i}`,
+    name: "session_start",
+    arguments: { prompt: part.prompt, name: part.name },
+  }));
+  const assistant = { role: "assistant", content: [{ type: "text", text: "Starting a session for each." }, ...calls], stopReason: "toolUse", timestamp: stamp };
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
+  write({ type: "message_end", message: assistant });
+  addEntry(assistant);
+  for (const call of calls) {
+    write({ type: "tool_execution_start", toolCallId: call.id, toolName: "session_start", args: call.arguments, startedAt: Date.now() });
+    let content = [{ type: "text", text: "no daemon to start it" }];
+    let details: Record<string, unknown> = {};
+    let isError = true;
+    if (process.env.PIOS_JOBS_URL && process.env.PIOS_JOBS_TOKEN) {
+      const response = await fetch(new URL("/agent/sessions/start", process.env.PIOS_JOBS_URL), {
+        method: "POST",
+        headers: { authorization: `Bearer ${process.env.PIOS_JOBS_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({ sessionId, ...call.arguments }),
+      });
+      const body = (await response.json()) as { session?: { handle: string; sessionId: string; name: string }; message?: string };
+      if (body.session) {
+        content = [{ type: "text", text: `Started session ${body.session.handle} ("${body.session.name}").` }];
+        details = { sessionId: body.session.sessionId, handle: body.session.handle, name: body.session.name };
+        isError = false;
+      } else if (body.message) {
+        content = [{ type: "text", text: body.message }];
+      }
+    }
+    const result = { content, details };
+    write({ type: "tool_execution_end", toolCallId: call.id, toolName: "session_start", result, isError });
+    const toolResult = { role: "toolResult", toolCallId: call.id, toolName: "session_start", content, details, isError, timestamp: Date.now() };
+    write({ type: "message_start", message: toolResult });
+    write({ type: "message_end", message: toolResult });
+    addEntry(toolResult);
+  }
+  write({ type: "turn_end", message: assistant });
+  write({ type: "turn_start" });
+}
+
+/** A few tool calls spread over some seconds, so a card has activity to show. */
+async function slowWork() {
+  for (const path of ["src/git/parts.tsx", "apps/ios/GitTabs.swift", "apps/ios/GitRows.swift"]) {
+    const toolCallId = `${sessionId}-slow-${Date.now()}`;
+    write({ type: "tool_execution_start", toolCallId, toolName: "edit", args: { path }, startedAt: Date.now() });
+    await sleep(Number(process.env.FAKE_PI_SLOW_MS ?? 1500));
+    write({ type: "tool_execution_end", toolCallId, toolName: "edit", result: { content: [{ type: "text", text: "ok" }] }, isError: false });
+  }
+}
+
 async function backgroundJob(command: string) {
   const toolCallId = `${sessionId}-bg-${Date.now()}`;
   const args = { command };

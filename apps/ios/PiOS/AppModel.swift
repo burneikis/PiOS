@@ -38,6 +38,8 @@ final class AppModel {
     private(set) var liveTerminals: Set<String> = []
     /// Background jobs on the machine, running and recently ended.
     private(set) var jobs: [BackgroundJob] = []
+    /// Sessions other sessions started, and what each is doing.
+    private(set) var subSessions: [SubSession] = []
     private(set) var selection: String?
     /// Screens pushed over the open chat. One typed path for the whole
     /// stack: mixing item-bound and value-bound destinations leaves SwiftUI
@@ -108,6 +110,7 @@ final class AppModel {
         subscriptions.append(client.notices.add { [weak self] notice in self?.onNotice(notice) })
         subscriptions.append(client.terminals.liveChanged.add { [weak self] live in self?.liveTerminals = Set(live.keys) })
         subscriptions.append(client.jobs.changed.add { [weak self] jobs in self?.jobs = jobs })
+        subscriptions.append(client.subSessions.changed.add { [weak self] list in self?.subSessions = list })
 
         monitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
@@ -188,6 +191,17 @@ final class AppModel {
     /// Newest user activity first.
     var sessionList: [SessionSummary] {
         connection.sessions.sorted { $0.sortKey > $1.sortKey }
+    }
+
+    /// A session's name as the list shows it, when the list has it.
+    func label(_ sessionId: String) -> String? {
+        summary(sessionId).map { $0.name ?? $0.preview.map(previewText) ?? shortPath($0.cwd) }
+    }
+
+    /// The session that started this one, by name, when another did.
+    func parentLabel(_ sessionId: String) -> String? {
+        guard let parent = subSessions.first(where: { $0.sessionId == sessionId })?.parentId else { return nil }
+        return label(parent) ?? "another session"
     }
 
     func summary(_ sessionId: String) -> SessionSummary? {

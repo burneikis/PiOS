@@ -47,13 +47,19 @@ struct ChatView: View {
         let title: (String, Bool) = view.presentation.title.map { ($0, false) } ?? (named.text, named.isPath)
         let state = SessionState.of(summary, running: view.running, interrupting: view.interrupting, blocked: !view.dialogs.isEmpty)
 
+        // A sub-session's first prompt came from the session that started it.
+        let parent = model.parentLabel(sessionId)
+        let firstPrompt = parent == nil || view.hasOlder ? nil : view.items.first(where: isUserMessage)?.id
+        let from = { (item: ViewItem) in item.id == firstPrompt ? parent : nil }
+
         ScrollViewReader { proxy in
             ScrollView {
                 let split = tailSplit(view.items)
                 VStack(alignment: .leading, spacing: Theme.turnGap) {
+                    ParentBanner(sessionId: sessionId)
                     if view.hasOlder || split > 0 {
                         HistoryStack(
-                            rows: view.items[..<split].map { TranscriptItem(item: $0, view: view, sessionId: sessionId, cwd: cwd) },
+                            rows: view.items[..<split].map { TranscriptItem(item: $0, view: view, sessionId: sessionId, cwd: cwd, from: from($0)) },
                             hasOlder: view.hasOlder
                         ) {
                             olderAnchor = view.items.first?.id
@@ -68,7 +74,7 @@ struct ChatView: View {
                     // short, and a finished reply moved the reader. Measured
                     // rows put the end where it really is.
                     ForEach(view.items[split...]) { item in
-                        TranscriptItem(item: item, view: view, sessionId: sessionId, cwd: cwd).equatable()
+                        TranscriptItem(item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item)).equatable()
                             .modifier(AnchorReport(id: item.id))
                     }
                     if let bash = view.bash {
@@ -783,6 +789,11 @@ private struct HistoryStack: View, Equatable {
 /// in steps of 20 so that rows rarely change stack, which rebuilds them.
 private func tailStart(_ count: Int) -> Int {
     max(0, (count - 40) / 20 * 20)
+}
+
+private func isUserMessage(_ item: ViewItem) -> Bool {
+    if case let .message(_, message, _, _) = item { return message.role == .user }
+    return false
 }
 
 /// Within this much of the tail still counts as reading it.

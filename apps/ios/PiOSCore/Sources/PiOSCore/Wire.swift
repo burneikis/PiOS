@@ -407,6 +407,8 @@ public struct ServerFrame: Sendable {
         case terminals([LiveTerminal])
         /// Background jobs, running and recently ended, after `welcome` and on any change.
         case jobs([BackgroundJob])
+        /// Sessions other sessions started, after `welcome` and on any change.
+        case subSessions([SubSession])
         /// Terminal frames and anything newer than this build.
         case unhandled(String)
     }
@@ -520,6 +522,9 @@ public struct ServerFrame: Sendable {
             // time counted here does not start off by the clocks' difference.
             let skew = json["now"]?.double.map { Date().timeIntervalSince1970 * 1000 - $0 } ?? 0
             body = .jobs(json["jobs"]?.array?.compactMap { BackgroundJob(json: $0, skew: skew) } ?? [])
+        case "sub_sessions":
+            let skew = json["now"]?.double.map { Date().timeIntervalSince1970 * 1000 - $0 } ?? 0
+            body = .subSessions(json["sessions"]?.array?.compactMap { SubSession(json: $0, skew: skew) } ?? [])
         default:
             body = .unhandled(type)
         }

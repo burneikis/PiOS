@@ -8,7 +8,7 @@ import {
 } from "@pios/client-core";
 import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import type { ReactNode } from "react";
-import type { BackgroundJob } from "@pios/protocol";
+import type { BackgroundJob, SubSession } from "@pios/protocol";
 import { browserStorage } from "./storage.ts";
 
 const ClientContext = createContext<PiosClient | null>(null);
@@ -95,6 +95,17 @@ export function useJobs(): readonly BackgroundJob[] {
     return client.jobs.subscribe(setJobs);
   }, [client]);
   return jobs;
+}
+
+/** Sessions other sessions started, and what each is doing. */
+export function useSubSessions(): readonly SubSession[] {
+  const client = useClient();
+  const [sessions, setSessions] = useState<readonly SubSession[]>(() => client.subSessions.all());
+  useEffect(() => {
+    setSessions(client.subSessions.all());
+    return client.subSessions.subscribe(setSessions);
+  }, [client]);
+  return sessions;
 }
 
 function useOutbox(): OutboxEntry[] {

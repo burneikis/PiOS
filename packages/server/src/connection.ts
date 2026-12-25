@@ -24,6 +24,7 @@ import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
 import { modeArgs, type SessionModes } from "./session-modes.ts";
 import type { JobHost } from "./jobs.ts";
+import type { SubSessionHost } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 
 type FrameOf<T extends ClientFrame["type"]> = Extract<ClientFrame, { type: T }>;
@@ -50,7 +51,9 @@ export interface ConnectionDeps {
   /** Background jobs, when this daemon runs them. */
   jobs?: JobHost;
   /** What a session's pi gets in its environment for its mode. */
-  sessionEnv?: (mode: SessionMode) => Record<string, string>;
+  sessionEnv?: (mode: SessionMode, sessionId?: string) => Record<string, string>;
+  /** Sessions other sessions started, when this daemon runs them. */
+  subSessions?: SubSessionHost;
   /** The machine's default mode, for a new session that names none. */
   settings?: DaemonSettingsStore;
   /** pios's agent tools, loaded into `full` sessions. Null when switched off. */
@@ -154,6 +157,7 @@ export class Connection {
     });
     this.sendTerminals();
     this.sendJobs();
+    this.sendSubSessions();
   }
 
   private async dispatch(frame: Exclude<ClientFrame, { type: "hello" }>): Promise<void> {
@@ -727,7 +731,7 @@ export class Connection {
         model: create?.model,
         resumeFrom: record?.path,
         extraArgs: modeArgs(this.deps.modes.get(sessionId), this.deps.harnessPath),
-        extraEnv: this.deps.sessionEnv?.(this.deps.modes.get(sessionId)),
+        extraEnv: this.deps.sessionEnv?.(this.deps.modes.get(sessionId), sessionId),
       });
       if (create?.trustProject) this.deps.trust.set(cwd, true);
       this.deps.announceSessions?.();
@@ -797,6 +801,13 @@ export class Connection {
   sendSessions(): void {
     if (!this.device) return;
     this.send({ v: WIRE_VERSION, type: "sessions_changed" });
+  }
+
+  /** Which sessions other sessions started, and what each is doing. */
+  sendSubSessions(): void {
+    const host = this.deps.subSessions;
+    if (!this.device || !host) return;
+    this.send({ v: WIRE_VERSION, type: "sub_sessions", now: Date.now(), sessions: host.list() });
   }
 
   /** The shells still running. Ignored before `hello`. */

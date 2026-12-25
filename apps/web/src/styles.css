@@ -954,7 +954,7 @@ button.link {
   font-weight: 500;
 }
 
-.sessions li.active .session {
+.sessions li.active > .session {
   background: var(--raised);
 }
 
@@ -2802,4 +2802,176 @@ button.questions-chip {
   .question-card .dot::after {
     transition: none;
   }
+}
+
+/* Sub-sessions: the sessions an agent started, as one card where it started
+   them, each row opening its session. */
+.sub-card {
+  flex: none;
+  margin: var(--turn-gap) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.sub-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.sub-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  height: auto;
+  padding: 7px 8px 7px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-weight: 400;
+}
+
+.sub-row + .sub-row {
+  border-top: 1px solid var(--line);
+}
+
+.sub-row:hover {
+  background: var(--hover);
+}
+
+.sub-icon {
+  flex: none;
+  width: 15px;
+  display: flex;
+  justify-content: center;
+}
+
+.sub-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.sub-text .muted {
+  font-size: 12.5px;
+}
+
+.sub-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-meta.asking {
+  color: var(--link);
+}
+
+.sub-dot.asking {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--link);
+}
+
+.sub-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.sub-answer {
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sub-answer.clipped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sub-more {
+  margin: -4px 0 6px 6px;
+}
+
+.sub-banner {
+  margin: 0 0 var(--turn-gap);
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.sub-banner button.link {
+  font-size: 13px;
+  color: var(--link);
+}
+
+.from-parent {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: min(85%, 40rem);
+}
+
+.from-parent > .muted {
+  font-size: 12px;
+}
+
+.from-parent .bubble.user {
+  max-width: 100%;
+}
+
+/* Under the parent's row: how many it started, and the fold that shows them. */
+.sessions .sub-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  height: 24px;
+  margin: 4px 0 0 12px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.sessions .sub-fold .caret.open {
+  transform: rotate(90deg);
+}
+
+.sessions .sub-list {
+  margin: 6px 0 0 14px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--line);
+}
+
+/* An answer that came back sits in the reply column, like the card that
+   started its session, not across the whole window. */
+.job-card.result.sub-result {
+  max-width: 46rem;
 }

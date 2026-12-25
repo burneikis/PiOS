@@ -1,6 +1,7 @@
 import {
   messageText,
   parseJobResult,
+  parseSessionResult,
   parsePartialJson,
   turnFailure,
   type AgentMessage,
@@ -15,6 +16,7 @@ import { PartImage } from "./image-view.tsx";
 import { Markdown } from "./markdown.tsx";
 import { ToolCard } from "./tool-card.tsx";
 import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
+import { SessionResultCard, SessionStartGroup } from "./sub-session-cards.tsx";
 
 type MessageBubbleProps = {
   message: AgentMessage;
@@ -28,6 +30,8 @@ type MessageBubbleProps = {
   entryId?: string;
   /** Press and hold this turn to drop it and everything after it. */
   onRewind?: (entryId: string) => void;
+  /** Set on the first prompt of a sub-session: the session that sent it. */
+  from?: string;
 };
 
 /**
@@ -42,6 +46,7 @@ export const MessageBubble = memo(MessageBubbleImpl, (before, after) =>
   before.blocked === after.blocked &&
   before.entryId === after.entryId &&
   before.onRewind === after.onRewind &&
+  before.from === after.from &&
   sameTools(after.message, before.tools, after.tools),
 );
 
@@ -76,7 +81,7 @@ function resultContent(result: unknown): unknown {
   return result && typeof result === "object" && "content" in result ? result.content : result;
 }
 
-function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entryId, onRewind }: MessageBubbleProps) {
+function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entryId, onRewind, from }: MessageBubbleProps) {
   const rewind = onRewind && entryId ? () => onRewind(entryId) : undefined;
   // Hooks run for every role, so the gesture is bound before the role branch.
   const press = useLongPress(message.role === "user" ? rewind : undefined);
@@ -85,12 +90,22 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
     // The daemon's word that a background job ended, not something typed.
     const job = parseJobResult(text);
     if (job) return <JobResultCard result={job} />;
-    return (
+    // Likewise a sub-session's answer coming back.
+    const answer = parseSessionResult(text);
+    if (answer) return <SessionResultCard result={answer} />;
+    const bubble = (
       <div className={`bubble user${rewind ? " pressable" : ""}`} {...press}>
         {userImages(message).map((image, index) => (
           <PartImage key={index} alt="attachment" image={image} />
         ))}
         {text}
+      </div>
+    );
+    if (!from) return bubble;
+    return (
+      <div className="from-parent">
+        <span className="muted">from {from}</span>
+        {bubble}
       </div>
     );
   }
@@ -111,6 +126,14 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
     return null;
   }
 
+  const toolOf = (part: Extract<(typeof message.content)[number], { type: "toolCall" }>): ToolExecution =>
+    tools.get(part.id) ?? {
+      toolCallId: part.id,
+      toolName: part.name,
+      args: part.arguments,
+      isError: false,
+      status: "running" as const,
+    };
   return (
     <div className="bubble assistant">
       {message.content.map((part, index) => {
@@ -119,14 +142,20 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
         if (part.type === "image") {
           return <PartImage key={index} alt="" image={part} />;
         }
-        const tool = tools.get(part.id) ?? {
-          toolCallId: part.id,
-          toolName: part.name,
-          args: part.arguments,
-          isError: false,
-          status: "running" as const,
-        };
+        const tool = toolOf(part);
         if (tool.toolName === "bash_background") return <BackgroundToolCard key={part.id} tool={tool} cwd={cwd} />;
+        if (tool.toolName === "session_start") {
+          // Sessions started together read as one card, drawn at the first.
+          const previous = message.content[index - 1];
+          if (previous?.type === "toolCall" && previous.name === "session_start") return null;
+          const run = [];
+          for (let i = index; i < message.content.length; i++) {
+            const next = message.content[i]!;
+            if (next.type !== "toolCall" || next.name !== "session_start") break;
+            run.push(toolOf(next));
+          }
+          return <SessionStartGroup key={part.id} tools={run} cwd={cwd} />;
+        }
         return <ToolCard key={part.id} tool={tool} cwd={cwd} blocked={blocked} />;
       })}
       <StopNote message={message} failedAttempts={failedAttempts ?? 0} />

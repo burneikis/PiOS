@@ -1,6 +1,6 @@
 import type { TransportHealth } from "@pios/client-core";
 import type { SessionSummary } from "@pios/protocol";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { relativeTime, shortenPath } from "../format.ts";
 import { isUnseen } from "../seen.ts";
 import { emptyListText, needsBadge, needsYou, sessionState } from "../session-status.ts";
@@ -8,7 +8,8 @@ import type { Draft } from "../drafts.ts";
 import { PlusIcon, TerminalIcon } from "./icons.tsx";
 import { ListRowButton, SearchField, SkeletonRows } from "./ui.tsx";
 import { JobsMark } from "./job-cards.tsx";
-import { useJobs } from "../client-provider.tsx";
+import { useJobs, useSubSessions } from "../client-provider.tsx";
+import { ChevronRightIcon } from "./icons.tsx";
 
 /**
  * Every session on the machine, running or not.
@@ -60,18 +61,38 @@ export function SessionList({
   const answered = useMemo(() => query, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
   const emptyText = emptyListText(transport, answered);
   const waiting = ordered.filter(needsYou);
-  const rest = waiting.length ? ordered.filter((s) => !needsYou(s)) : ordered;
+  // Sub-sessions sit folded under the session that started them, when that
+  // one is on screen; one that needs the user also shows in that group.
+  const subs = useSubSessions();
+  const parentOf = new Map(subs.map((sub) => [sub.sessionId, sub.parentId]));
+  const listed = new Set(ordered.map((s) => s.sessionId));
+  const folded = (s: SessionSummary) => listed.has(parentOf.get(s.sessionId) ?? "");
+  const childrenOf = (parentId: string) => ordered.filter((s) => parentOf.get(s.sessionId) === parentId);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const rest = (waiting.length ? ordered.filter((s) => !needsYou(s)) : ordered).filter((s) => !folded(s));
+  const nameOf = (s: SessionSummary) => s.name ?? s.preview ?? shortenPath(s.cwd);
 
-  const row = (session: SessionSummary) => (
-    <li key={session.sessionId} className={session.sessionId === activeId ? "active" : ""}>
+  const row = (session: SessionSummary, child = false) => {
+    const parent = parentOf.get(session.sessionId);
+    const parentRow = parent ? ordered.find((s) => s.sessionId === parent) : undefined;
+    const kids = child ? [] : childrenOf(session.sessionId);
+    const expanded = open.has(session.sessionId);
+    return (
+    <li key={session.sessionId} className={`${session.sessionId === activeId ? "active" : ""}${child ? " sub" : ""}`}>
       <ListRowButton className="session" onClick={() => onSelect(session.sessionId)}>
         {/* The opening message identifies a session far better than its
             directory, which every session in a project shares. */}
         <span className="name line">
-          {session.name ?? session.preview ?? shortenPath(session.cwd)}
+          {nameOf(session)}
         </span>
         <span className="muted line">
-          {shortenPath(session.cwd)} · {relativeTime(activeAt(session))}
+          {parentRow && !child ? `in ${nameOf(parentRow)}` : `${shortenPath(session.cwd)} · ${relativeTime(activeAt(session))}`}
         </span>
         <SessionBadge
           session={session}
@@ -82,8 +103,21 @@ export function SessionList({
           {shells.has(session.sessionId) ? <ShellMark /> : null}
         </span>
       </ListRowButton>
+      {kids.length ? (
+        <button
+          type="button"
+          className="sub-fold"
+          aria-expanded={expanded}
+          onClick={() => toggle(session.sessionId)}
+        >
+          <ChevronRightIcon className={`caret${expanded ? " open" : ""}`} width={12} height={12} />
+          {kids.length === 1 ? "1 session" : `${kids.length} sessions`}
+        </button>
+      ) : null}
+      {kids.length && expanded ? <ul className="sub-list">{kids.map((kid) => row(kid, true))}</ul> : null}
     </li>
-  );
+    );
+  };
 
   return (
     <nav className="sessions">
@@ -110,7 +144,7 @@ export function SessionList({
         <ul className="scroll-y">
           {/* Only when something waits: otherwise the list looks as it always has. */}
           {waiting.length ? <li className="group-label">Needs you</li> : null}
-          {waiting.map(row)}
+          {waiting.map((s) => row(s))}
           {waiting.length && (drafts.length || rest.length) ? (
             <li className="group-label">Recent</li>
           ) : null}
@@ -123,7 +157,7 @@ export function SessionList({
               </ListRowButton>
             </li>
           ))}
-          {rest.map(row)}
+          {rest.map((s) => row(s))}
           {hasMore ? <MoreRow onVisible={onLoadMore} /> : null}
         </ul>
       )}

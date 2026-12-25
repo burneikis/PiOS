@@ -46,6 +46,14 @@ catches up when it comes back.
   session if it had gone idle. The chat shows the running command with its
   latest output and a Stop button, and the session list marks a session with
   a job still going. Jobs stop if pios restarts, and the agent is told.
+- **Sub-sessions:** Full sessions can start other sessions to work beside
+  them, such as the same change on two platforms, with `session_start`.
+  The chat shows a card with what each is doing; a tap opens it, and it can
+  be messaged like any session. When one finishes, its last answer comes
+  back to the session that started it, as a background job's result does.
+  In the list they sit folded under that session. `session_result` checks
+  on one or waits for it, and `session_read` reads any session's last
+  messages. One level only: a sub-session can't start its own.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,
   skills or tools, for a quick question; Normal is your pi setup as usual;
