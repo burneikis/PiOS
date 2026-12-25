@@ -111,12 +111,18 @@ async function settings(method = "GET", body?: unknown): Promise<Response> {
 }
 
 test("the machine's default mode is Normal, and every device reads the same one", async () => {
+  const statusLine = ["cost", "context", "session", "session_reset", "weekly", "weekly_reset"];
   const first = await settings();
-  assert.deepEqual(await first.json(), { settings: { defaultMode: "plain" } });
+  assert.deepEqual(await first.json(), { settings: { defaultMode: "plain", statusLine } });
 
   const set = await settings("PUT", { defaultMode: "bare" });
-  assert.deepEqual(await set.json(), { settings: { defaultMode: "bare" } });
-  assert.deepEqual(await (await settings()).json(), { settings: { defaultMode: "bare" } });
+  assert.deepEqual(await set.json(), { settings: { defaultMode: "bare", statusLine } });
+  assert.deepEqual(await (await settings()).json(), { settings: { defaultMode: "bare", statusLine } });
+
+  const line = await settings("PUT", { statusLine: ["weekly", "cost"] });
+  assert.deepEqual(await line.json(), { settings: { defaultMode: "bare", statusLine: ["cost", "weekly"] } });
+  assert.equal((await settings("PUT", { statusLine: "cost" })).status, 400);
+  await settings("PUT", { statusLine });
 
   assert.equal((await settings("PUT", { defaultMode: "sideways" })).status, 400);
   assert.equal((await settings("PUT", "bare")).status, 400);
@@ -142,13 +148,18 @@ test("a new session that names no mode starts in the machine's default", async (
   }
 });
 
-test("the default survives a restart of the daemon", () => {
+test("the default and the status line survive a restart of the daemon", () => {
   const dir = mkdtempSync(join(tmpdir(), "pios-settings-"));
   try {
     const path = join(dir, "settings.json");
     assert.equal(new DaemonSettingsStore(path).get().defaultMode, "plain");
     new DaemonSettingsStore(path).update({ defaultMode: "full" });
     assert.equal(new DaemonSettingsStore(path).get().defaultMode, "full");
+    assert.deepEqual(new DaemonSettingsStore(path).get().statusLine, ["cost", "context", "session", "session_reset", "weekly", "weekly_reset"]);
+    new DaemonSettingsStore(path).update({ statusLine: ["weekly", "cost", "nope"] });
+    assert.deepEqual(new DaemonSettingsStore(path).get().statusLine, ["cost", "weekly"]);
+    assert.equal(new DaemonSettingsStore(path).get().defaultMode, "full", "one field changes alone");
+    assert.equal(new DaemonSettingsStore(path).update({ statusLine: "cost" }), null);
     writeFileSync(path, "{not json");
     assert.equal(new DaemonSettingsStore(path).get().defaultMode, "plain");
   } finally {

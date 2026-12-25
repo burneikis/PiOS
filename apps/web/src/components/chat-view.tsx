@@ -40,7 +40,7 @@ import {
 import type { SessionState } from "../session-status.ts";
 import { BashCard, MessageBubble, StreamingBubble } from "./message.tsx";
 import { SessionInfo } from "./session-info.tsx";
-import { SessionStatsFooter } from "./session-stats.tsx";
+import { StatusLine } from "./status-line.tsx";
 import { useSettings } from "../settings.ts";
 import type { Draft } from "../drafts.ts";
 
@@ -522,16 +522,6 @@ export function ChatView({
             onDecline={() => client.answerDialog(sessionId, ask.id, { cancelled: true })}
           />
         ) : null}
-        {/* Not for a draft: there is nothing accounted for yet, and asking
-            would be a question about a session that does not exist. */}
-        {settings.showSessionStats && !draft ? (
-
-          <SessionStatsFooter
-            sessionId={sessionId}
-            running={view?.running ?? false}
-            onResize={transcript.settle}
-          />
-        ) : null}
       </div>
 
       <div className="dock" ref={dock}>
@@ -645,6 +635,13 @@ export function ChatView({
         />
       )}
       {widgets(view, "belowEditor")}
+      <StatusLine
+        sessionId={sessionId}
+        running={view?.running ?? false}
+        draft={Boolean(draft)}
+        baseUrl={baseUrl}
+        token={deviceToken}
+      />
       </div>
     </section>
     </FileAccessContext.Provider>
