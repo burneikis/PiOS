@@ -16,10 +16,13 @@ struct TranscriptItem: View, Equatable {
     let running: Bool
     let sessionId: String
     let cwd: String?
+    /// The session that sent this prompt, on a sub-session's first one.
+    let from: String?
     @Environment(AppModel.self) private var model
 
-    init(item: ViewItem, view: SessionView, sessionId: String, cwd: String?) {
+    init(item: ViewItem, view: SessionView, sessionId: String, cwd: String?, from: String? = nil) {
         self.item = item
+        self.from = from
         tools = rowTools(item, view.tools)
         blocked = !view.dialogs.isEmpty
         // Only a queued prompt shows what the turn is doing.
@@ -30,7 +33,7 @@ struct TranscriptItem: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.item == b.item && a.tools == b.tools && a.blocked == b.blocked && a.running == b.running
-            && a.sessionId == b.sessionId && a.cwd == b.cwd
+            && a.sessionId == b.sessionId && a.cwd == b.cwd && a.from == b.from
     }
 
     var body: some View {
@@ -41,7 +44,7 @@ struct TranscriptItem: View, Equatable {
                 // text selection; `/copy` covers copying the whole reply.
                 MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked)
             } else {
-                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked)
+                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, from: from)
                     .contextMenu { menu(message: message, entryId: entryId) }
             }
         case let .compaction(_, tokens):
@@ -92,6 +95,8 @@ struct MessageView: View {
     let cwd: String?
     var failedAttempts = 0
     var blocked = false
+    /// Set on a sub-session's first prompt: the session that sent it.
+    var from: String? = nil
 
     var body: some View {
         switch message.role {
@@ -99,13 +104,26 @@ struct MessageView: View {
             // The daemon's word that a background job ended, not something typed.
             if let job = JobResult(text: message.text) {
                 JobResultCard(result: job)
+            } else if let answer = SubSessionResult(text: message.text) {
+                SessionResultCard(result: answer)
+            } else if let from {
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("from \(from)").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    UserBubble(text: message.text, images: message.images)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 UserBubble(text: message.text, images: message.images)
             }
         case .assistant:
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(message.content.enumerated()), id: \.offset) { _, part in
-                    AssistantPart(part: part, tools: tools, cwd: cwd, blocked: blocked)
+                ForEach(AssistantSegment.of(message.content, tools: tools)) { segment in
+                    switch segment {
+                    case let .part(_, part):
+                        AssistantPart(part: part, tools: tools, cwd: cwd, blocked: blocked)
+                    case let .sessions(_, run):
+                        SessionStartGroup(tools: run, cwd: cwd)
+                    }
                 }
                 if let failure = message.turnFailure {
                     Text(failure)

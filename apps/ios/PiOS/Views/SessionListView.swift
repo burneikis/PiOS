@@ -9,6 +9,8 @@ struct Sidebar: View {
     @State private var query = ""
     @State private var renaming: SessionSummary?
     @State private var newName = ""
+    /// Parents whose sub-sessions are unfolded.
+    @State private var expanded: Set<String> = []
 
     private static let page = 50
 
@@ -113,8 +115,22 @@ struct Sidebar: View {
                 ForEach(waiting) { session in sessionRow(session) }
                 if waiting.count < model.sessionList.count { groupLabel("Recent") }
             }
-            ForEach(waiting.isEmpty ? model.sessionList : model.sessionList.filter { !$0.needsYou }) { session in
+            // Sub-sessions sit folded under the session that started them,
+            // when that one is listed; one that needs the user also shows
+            // in that group above.
+            let listed = Set(model.sessionList.map(\.sessionId))
+            let parentOf = Dictionary(model.subSessions.map { ($0.sessionId, $0.parentId) }, uniquingKeysWith: { a, _ in a })
+            let top = (waiting.isEmpty ? model.sessionList : model.sessionList.filter { !$0.needsYou })
+                .filter { !listed.contains(parentOf[$0.sessionId] ?? "") }
+            ForEach(top) { session in
                 sessionRow(session)
+                let kids = model.sessionList.filter { parentOf[$0.sessionId] == session.sessionId }
+                if !kids.isEmpty {
+                    foldRow(parent: session.sessionId, count: kids.count)
+                    if expanded.contains(session.sessionId) {
+                        ForEach(kids) { kid in sessionRow(kid, child: true) }
+                    }
+                }
             }
 
             if model.connection.hasMoreSessions {
@@ -158,11 +174,12 @@ struct Sidebar: View {
     }
 
     /// One stored session: the same row in the Needs you group and below it.
-    private func sessionRow(_ session: SessionSummary) -> some View {
-        row(id: session.sessionId) {
+    private func sessionRow(_ session: SessionSummary, child: Bool = false) -> some View {
+        let parent = child ? nil : model.parentLabel(session.sessionId)
+        return row(id: session.sessionId, indent: child) {
             SessionRow(
                 title: session.name ?? session.preview.map(previewText) ?? shortPath(session.cwd),
-                subtitle: "\(shortPath(session.cwd)) · \(listTime(session.sortKey))",
+                subtitle: parent.map { "in \($0)" } ?? "\(shortPath(session.cwd)) · \(listTime(session.sortKey))",
                 state: .of(session, unseen: model.isUnseen(session)),
                 shell: model.liveTerminals.contains(session.sessionId),
                 jobs: model.jobs.filter { $0.sessionId == session.sessionId && $0.isRunning }.count
@@ -174,6 +191,32 @@ struct Sidebar: View {
             Button { Clipboard.copy(session.cwd) } label: { Label("Copy path", systemImage: "doc.on.doc") }
         }
         .onAppear { loadMoreIfLast(session) }
+    }
+
+    /// "2 sessions" under a parent, opening the fold its sub-sessions sit in.
+    private func foldRow(parent: String, count: Int) -> some View {
+        let open = expanded.contains(parent)
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                if open { expanded.remove(parent) } else { expanded.insert(parent) }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                Text(count == 1 ? "1 session" : "\(count) sessions").font(.system(size: 12))
+            }
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Theme.hover, in: RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(open ? "Hide \(count) sub-sessions" : "Show \(count) sub-sessions")
+        .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 4, trailing: 12))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     /// Quiet on purpose: the rows under it carry the state, this only groups them.
@@ -188,17 +231,25 @@ struct Sidebar: View {
             .listRowBackground(Color.clear)
     }
 
-    private func row<Content: View>(id: String, @ViewBuilder content: () -> Content) -> some View {
+    private func row<Content: View>(id: String, indent: Bool = false, @ViewBuilder content: () -> Content) -> some View {
         let active = model.selection == id
+        // A sub-session sits in, behind a rail, under the session that started it.
+        let framed = HStack(spacing: 0) {
+            if indent {
+                Rectangle().fill(Theme.line).frame(width: 1.5).padding(.trailing, 12)
+            }
+            content()
+        }
+        .padding(.leading, indent ? 14 : 0)
         #if os(macOS)
         // The sidebar draws no row backgrounds of ours, so the row does.
         return Button { model.open(id) } label: {
-            content().background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(active ? Theme.hover : .clear))
+            framed.background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(active ? Theme.hover : .clear))
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
         #else
-        return Button { model.open(id) } label: { content() }
+        return Button { model.open(id) } label: { framed }
             .buttonStyle(.plain)
             .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
             .listRowSeparator(.hidden)

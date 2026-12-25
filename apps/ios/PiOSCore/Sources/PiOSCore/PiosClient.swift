@@ -86,6 +86,8 @@ public final class PiosClient {
     /// Interactive shells on the machine, over the same socket.
     public private(set) var terminals: TerminalChannel!
     public private(set) var jobs: JobStore!
+    /// Which sessions other sessions started, and what each is doing.
+    public let subSessions = SubSessionStore()
     public let notices = Listeners<ClientNotice>()
     /// Models, commands or stats changed for a session.
     public let metadataChanged = Listeners<String>()
@@ -376,6 +378,7 @@ public final class PiosClient {
     private func onFrame(_ frame: ServerFrame) {
         if terminals.onFrame(frame) { return }
         if jobs.onFrame(frame) { return }
+        if subSessions.onFrame(frame) { return }
         switch frame.body {
         case let .ack(commandId, _):
             outbox.acknowledge(commandId)
@@ -452,7 +455,7 @@ public final class PiosClient {
             if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.clear(sessionId) }
             if subscribed.contains(sessionId) { resync(sessionId) }
             if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
-        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs:
+        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs, .subSessions:
             break
         }
     }
