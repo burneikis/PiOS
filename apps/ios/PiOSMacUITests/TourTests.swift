@@ -229,6 +229,9 @@ final class TourTests: XCTestCase {
         try launch("MARKDOWN")
         open("markdown")
         shot("20-markdown")
+        // One text view per table: a view per cell makes scrolling late.
+        let table = NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "src/server.ts", "deploy/k8s.yaml")
+        XCTAssertTrue(app.windows.textViews.matching(table).firstMatch.exists, "table is not one text")
     }
 
     /// Scrolled up with a wheel, which has no gesture phases, the transcript
