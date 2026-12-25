@@ -58,6 +58,11 @@ const DEFAULT_PER_SESSION = 4;
 const DEFAULT_TOTAL = 16;
 /** Lines kept in memory per job: the result message's tail and the card's. */
 const TAIL_LINES = 50;
+/**
+ * Characters kept of each of those lines, from its end. Output with no
+ * newline is one endless line, and the tail goes to the model and every app.
+ */
+const MAX_LINE_CHARS = 500;
 /** A log past this keeps its start and drops the rest: the tail is in memory. */
 const MAX_LOG_BYTES = 50 * 1024 * 1024;
 /** Finished jobs kept for the apps, newest last. */
@@ -256,8 +261,8 @@ export class JobHost {
     // last drawing of each line is worth keeping.
     const text = state.partial + chunk.toString("utf8");
     const pieces = text.split("\n");
-    state.partial = lastDrawn(pieces.pop() ?? "");
-    for (const piece of pieces) state.lines.push(lastDrawn(piece));
+    state.partial = clipLine(lastDrawn(pieces.pop() ?? ""));
+    for (const piece of pieces) state.lines.push(clipLine(lastDrawn(piece)));
     if (state.lines.length > TAIL_LINES) state.lines.splice(0, state.lines.length - TAIL_LINES);
     this.changed(false);
   }
@@ -358,6 +363,10 @@ function clampTimeout(minutes: number | undefined): number {
 function lastDrawn(line: string): string {
   const cut = line.lastIndexOf("\r", line.length - 2);
   return (cut >= 0 ? line.slice(cut + 1) : line).replace(/\r$/, "");
+}
+
+function clipLine(line: string): string {
+  return line.length > MAX_LINE_CHARS ? `...${line.slice(-MAX_LINE_CHARS)}` : line;
 }
 
 function killGroup(proc: ChildProcess, signal: NodeJS.Signals): void {

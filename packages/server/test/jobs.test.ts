@@ -49,6 +49,26 @@ test("a progress bar redrawn with carriage returns keeps only its last drawing",
   }
 });
 
+test("a line that never ends keeps only its last part, and the log keeps it all", async () => {
+  const { jobs, finished, done } = host();
+  try {
+    const job = jobs.start({
+      sessionId: "s1",
+      command: "head -c 3000000 /dev/zero | tr '\\0' x; printf 'end\\nnext\\n'",
+      cwd: tmpdir(),
+    });
+    await until(() => finished.length === 1);
+    const [long, next] = jobs.tail(job.id);
+    assert.equal(long!.length, 503);
+    assert.ok(long!.startsWith("...x") && long!.endsWith("xend"));
+    assert.equal(next, "next");
+    assert.ok(resultMessage(finished[0]!, jobs.tail(job.id)).length < 2_000);
+    assert.ok(readFileSync(job.logPath).length > 3_000_000);
+  } finally {
+    done();
+  }
+});
+
 test("a stop from the user is reported to the agent, one from the agent is not", async () => {
   const { jobs, finished, done } = host();
   try {
