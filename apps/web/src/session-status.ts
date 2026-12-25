@@ -1,3 +1,4 @@
+import type { TransportHealth } from "@pios/client-core";
 import type { SessionSummary } from "@pios/protocol";
 
 /**
@@ -37,6 +38,21 @@ export function sessionState(
 }
 
 /**
+ * Whether the list badges this state. Only what asks for the user does: with a
+ * badge on every row, the one that says "waiting" no longer stands out. A
+ * running session shows the header's spinner instead, and a resting one shows
+ * nothing.
+ */
+export function needsBadge(state: SessionState): boolean {
+  return (
+    state.tone === "waiting" ||
+    state.tone === "complete" ||
+    state.tone === "crashed" ||
+    state.tone === "untrusted"
+  );
+}
+
+/**
  * Stopped on a question only someone at a client can answer. These lead the
  * list, so a phone opened for anything else still shows what is waiting.
  * A cold session holds no open question: its process, and the dialog with
@@ -44,4 +60,15 @@ export function sessionState(
  */
 export function needsYou(session: SessionSummary): boolean {
   return session.awaitingInput && session.status !== "cold";
+}
+
+/**
+ * What a list with no rows says, or null while rows may still be on their way.
+ * The daemon sends the sessions as it accepts the connection, so once
+ * connected, no rows means there are none.
+ */
+export function emptyListText(transport: TransportHealth, query: string): string | null {
+  if (transport === "connected") return query.trim() ? "No matches." : "No sessions yet.";
+  if (transport === "offline" || transport === "blocked") return "Not connected.";
+  return null;
 }

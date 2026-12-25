@@ -221,3 +221,54 @@ export function FactRow({ label, value, path }: {
     </div>
   );
 }
+
+/**
+ * Words still on their way: a bar where they will be, inside the element that
+ * will hold them, so the line keeps its height and nothing moves when they land.
+ */
+export function SkeletonText({ width = "60%" }: { width?: string }) {
+  return <span className="skeleton-text" style={{ width }} aria-hidden="true" />;
+}
+
+const SKELETON_WIDTHS = ["58%", "74%", "46%"];
+// In ems: a row's text sits in a shrink-to-fit column, where a percentage
+// would resolve against nothing.
+const SKELETON_NAME_WIDTHS = ["9em", "12em", "7em"];
+const SKELETON_DETAIL_WIDTHS = ["14em", "11em", "16em"];
+
+/**
+ * The one loading state for a list: rows shaped like the ones on their way.
+ * A line of text, then a different line, then the content reads as three
+ * waits; this is one, and it is replaced in place.
+ */
+export function SkeletonRows({ count = 4, className }: { count?: number; className?: string }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, index) => (
+        <li key={`skeleton-${index}`} aria-hidden="true">
+          <div className={withBase("list-row static", className)}>
+            <span className="name line">
+              <SkeletonText width={SKELETON_NAME_WIDTHS[index % 3]} />
+            </span>
+            <span className="muted line">
+              <SkeletonText width={SKELETON_DETAIL_WIDTHS[index % 3]} />
+            </span>
+          </div>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/** The same for a document, a file or a diff: lines of text. */
+export function SkeletonLines({ count = 8 }: { count?: number }) {
+  return (
+    <div className="skeleton-lines" role="status" aria-label="Loading">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="line">
+          <SkeletonText width={SKELETON_WIDTHS[index % 3]} />
+        </div>
+      ))}
+    </div>
+  );
+}

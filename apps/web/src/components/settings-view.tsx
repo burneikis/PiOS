@@ -5,7 +5,7 @@ import { desktopBridge } from "../desktop.ts";
 import { FONT_SIZES, type Settings } from "../settings.ts";
 import type { UsageReport } from "@pios/protocol";
 import { fetchUsage, formatSpend, resetsIn } from "../usage.ts";
-import { ModalCard, PickerHeader } from "./ui.tsx";
+import { ModalCard, PickerHeader, SkeletonText } from "./ui.tsx";
 import { ModeRow } from "./mode-row.tsx";
 import { fetchDaemonSettings, modeBlurb, saveDaemonSettings } from "../session-modes.ts";
 import type { SessionMode } from "@pios/protocol";
@@ -38,19 +38,16 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
         <h3>Transcript</h3>
         <Toggle
           label="Show thinking by default"
-          hint="Reasoning blocks open as they arrive."
           checked={settings.showThinking}
           onChange={(showThinking) => patch({ showThinking })}
         />
         <Toggle
           label="Expand tools by default"
-          hint="Finished tool calls open their output."
           checked={settings.expandTools}
           onChange={(expandTools) => patch({ expandTools })}
         />
         <Toggle
           label="Show session stats"
-          hint="Tokens, cost and context use under the last message."
           checked={settings.showSessionStats}
           onChange={(showSessionStats) => patch({ showSessionStats })}
         />
@@ -175,7 +172,6 @@ function Notifications({ machine }: { machine: Machine }) {
       </p>
     );
   }
-  if (state === null) return <p className="muted">Checking...</p>;
   if (state === "needs-install") {
     return <p className="muted">Add PiOS to the home screen to enable notifications.</p>;
   }
@@ -203,6 +199,9 @@ function Notifications({ machine }: { machine: Machine }) {
         label="Notify when an agent settles"
         hint="One notification per turn, skipped while you are watching."
         checked={state === "on"}
+        // Laid out while the browser answers, so the row does not appear
+        // under the reader a moment later.
+        disabled={state === null}
         onChange={busy ? () => {} : toggle}
       />
       {error ? <p className="muted">{error}</p> : null}
@@ -231,7 +230,21 @@ function StartIn({ machine }: { machine: Machine }) {
   }, [base, machine.deviceToken]);
 
   if (error && !mode) return <p className="muted">{error}</p>;
-  if (!mode || !base) return <p className="muted">Checking...</p>;
+  // The row it will become, with nothing picked yet, so nothing moves when
+  // the machine answers.
+  if (!mode || !base) {
+    return (
+      <>
+        <div className="settings-row stacked">
+          <span className="settings-label">Start in</span>
+          <ModeRow label="Start new sessions in" value={null} onChange={() => {}} disabled />
+        </div>
+        <p className="muted mode-blurb">
+          <SkeletonText width="80%" />
+        </p>
+      </>
+    );
+  }
 
   const pick = (next: SessionMode) => {
     const before = mode;
@@ -252,7 +265,7 @@ function StartIn({ machine }: { machine: Machine }) {
         <ModeRow label="Start new sessions in" value={mode} onChange={pick} />
       </div>
       <p className="muted mode-blurb">
-        {modeBlurb(mode)} Each new session can still pick another mode before it starts.
+        {modeBlurb(mode)}
       </p>
       {error ? <p className="muted">{error}</p> : null}
     </>
@@ -280,13 +293,45 @@ function Usage({ machine }: { machine: Machine }) {
     };
   }, [base, machine.deviceToken]);
 
-  if (report === "loading") return <p className="muted">Checking...</p>;
+  if (report === "loading") return <UsageRows windows={null} />;
   if (report === "error") return <p className="muted">Could not reach the machine.</p>;
   if (!report) return <p className="muted">No usage data on this machine.</p>;
 
   return (
     <>
-      {report.windows.map((window) => {
+      <UsageRows windows={report.windows} />
+      {report.spend ? <p className="muted">Extra usage: {formatSpend(report.spend)}</p> : null}
+    </>
+  );
+}
+
+/**
+ * The usage windows, or while the machine is asked, the usual two in their
+ * final shape, so the section keeps its height when the numbers arrive.
+ */
+function UsageRows({ windows }: { windows: UsageReport["windows"] | null }) {
+  if (!windows) {
+    return (
+      <>
+        {[0, 1].map((index) => (
+          <div key={index} className="usage-row" aria-hidden="true">
+            <span className="settings-label">
+              <span>
+                <SkeletonText width="8em" />
+              </span>
+              <span className="muted">
+                <SkeletonText width="12em" />
+              </span>
+            </span>
+            <span className="usage-bar" />
+          </div>
+        ))}
+      </>
+    );
+  }
+  return (
+    <>
+      {windows.map((window) => {
         const reset = window.resetsAt ? resetsIn(window.resetsAt) : null;
         return (
           <div key={window.key} className="usage-row">
@@ -302,7 +347,6 @@ function Usage({ machine }: { machine: Machine }) {
           </div>
         );
       })}
-      {report.spend ? <p className="muted">Extra usage: {formatSpend(report.spend)}</p> : null}
     </>
   );
 }
@@ -319,10 +363,11 @@ function Row({ label, hint, control }: { label: string; hint?: string; control: 
   );
 }
 
-function Toggle({ label, hint, checked, onChange }: {
+function Toggle({ label, hint, checked, disabled, onChange }: {
   label: string;
   hint?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -333,6 +378,7 @@ function Toggle({ label, hint, checked, onChange }: {
         <input
           type="checkbox"
           checked={checked}
+          disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}
         />
       }

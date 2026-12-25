@@ -30,7 +30,7 @@ import {
   WrapIcon,
 } from "./icons.tsx";
 import { SaveSheet } from "./save-sheet.tsx";
-import { ListRowButton, SearchField } from "./ui.tsx";
+import { ListRowButton, SearchField, SkeletonLines } from "./ui.tsx";
 
 const CodeEditor = lazy(() =>
   import("./code-editor.tsx").then((module) => ({ default: module.CodeEditor })),
@@ -399,7 +399,9 @@ function FileEditor({ access, path, onBrowse, onClose }: {
       ) : null}
 
       {file ? (
-        <Suspense fallback={<p className="muted">Loading editor…</p>}>
+        // The same placeholder as while the file is read, so fetching the
+        // file and then the editor reads as one wait, not two.
+        <Suspense fallback={<SkeletonLines count={14} />}>
           <CodeEditor
             text={text}
             path={path}
@@ -410,7 +412,7 @@ function FileEditor({ access, path, onBrowse, onClose }: {
           />
         </Suspense>
       ) : error ? null : (
-        <p className="muted">Reading…</p>
+        <SkeletonLines count={14} />
       )}
 
       {editing && file?.editable ? (

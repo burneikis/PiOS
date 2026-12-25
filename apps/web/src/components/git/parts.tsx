@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { GitFile } from "@pios/protocol";
 import { fileMark, patchLines } from "../../git.ts";
 import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
+import { SkeletonLines, SkeletonRows } from "../ui.tsx";
 
 /** Pieces shared by the git view's tabs. Nothing here fetches on its own. */
 
@@ -41,6 +42,15 @@ export function GitSection({ title, action, children }: {
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="muted git-empty">{children}</p>;
+}
+
+/** A list on its way: rows in its shape, the same wait in every tab. */
+export function Loading({ rows = 4 }: { rows?: number }) {
+  return (
+    <ul className="skeleton-list" role="status" aria-label="Loading">
+      <SkeletonRows count={rows} />
+    </ul>
+  );
 }
 
 /**
@@ -189,7 +199,7 @@ export function DiffPane({ subject, load }: { subject: string; load: () => Promi
   }, [subject]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <p className="banner error">{error}</p>;
-  if (patch === null) return <Empty>Reading…</Empty>;
+  if (patch === null) return <SkeletonLines />;
   if (patch.trim() === "") return <Empty>No changes to show.</Empty>;
 
   return (

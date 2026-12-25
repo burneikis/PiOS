@@ -173,6 +173,15 @@ struct SessionState: Equatable {
         }
     }
 
+    /// Whether the list badges it: only what asks for the user. With a badge
+    /// on every row, "waiting" no longer stands out. Mirrors `needsBadge`.
+    var needsBadge: Bool {
+        switch tone {
+        case .waiting, .complete, .crashed, .untrusted: return true
+        case .idle, .cold, .running: return false
+        }
+    }
+
     static func of(_ session: SessionSummary?, running: Bool = false, interrupting: Bool = false, blocked: Bool = false, unseen: Bool = false) -> SessionState {
         // Untrusted first, unless cold: nothing is loaded, so it says nothing yet.
         if let session, !session.trusted, session.status != .cold { return .init(tone: .untrusted, label: "untrusted") }
@@ -228,7 +237,8 @@ func compactNumber(_ value: Double) -> String {
     return String(format: "%.1fM", value / 1_000_000)
 }
 
-/// The small uppercase capsule in a session row's corner.
+/// The small uppercase capsule in a session row's corner, for the states
+/// that ask for the user.
 struct Badge: View {
     let state: SessionState
 

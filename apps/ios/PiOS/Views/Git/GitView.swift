@@ -131,9 +131,15 @@ struct GitView: View {
             } else {
                 VStack(spacing: 12) {
                     GitMessages(git: git, run: run)
-                    Text(git.loading ? "Reading..." : "This directory is not a git repository.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.muted)
+                    // The tabs' own loading state, so opening Git shows one
+                    // kind of wait, not a line of text and then a spinner.
+                    if git.loading {
+                        ProgressView()
+                    } else {
+                        Text("This directory is not a git repository.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                    }
                     if !git.loading, git.missing {
                         Button("Initialize repository") { run(.initialize) }
                             .primaryButton()

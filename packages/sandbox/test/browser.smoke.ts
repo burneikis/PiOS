@@ -331,6 +331,19 @@ describe("the web app against the sandbox", () => {
     await browser.eval("(window.restoreFetch(), true)");
   });
 
+  it("says a search found nothing instead of loading forever", async () => {
+    const search = ".sessions input";
+    const list = () => browser.text(".sessions");
+    assert.ok(await browser.tap('button[aria-label="back to sessions"]'));
+    assert.ok(await browser.type(search, "zzzz"));
+    await until(async () => (await list()).includes("No matches."), "the empty search result");
+    assert.equal(await browser.eval(`document.querySelectorAll(".sessions .skeleton-text").length`), 0);
+    assert.ok(await browser.type(search, ""));
+    await browser.waitFor(".sessions .list-row.session");
+    assert.ok(await browser.tap(".sessions .list-row.session"));
+    await browser.waitFor(".chat");
+  });
+
   it("keeps an open editor through a streaming turn", async () => {
     assert.ok(await browser.tap('button[aria-label="session menu"]'));
     assert.ok(await browser.tap(".menu-popover .list-row"));

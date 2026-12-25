@@ -10,7 +10,8 @@ import { SESSION_MODES } from "../session-modes.ts";
  * set of radio buttons, and only the picked segment is a tab stop.
  */
 export function ModeRow({ value, onChange, label, disabled }: {
-  value: SessionMode;
+  /** Null while the saved mode is still on its way: no segment is picked. */
+  value: SessionMode | null;
   onChange: (mode: SessionMode) => void;
   label: string;
   disabled?: boolean;
@@ -36,7 +37,7 @@ export function ModeRow({ value, onChange, label, disabled }: {
           type="button"
           role="radio"
           aria-checked={m.mode === value}
-          tabIndex={m.mode === value ? 0 : -1}
+          tabIndex={m.mode === value || (index < 0 && m === SESSION_MODES[0]) ? 0 : -1}
           disabled={disabled}
           className={m.mode === value ? "on" : undefined}
           onClick={() => onChange(m.mode)}

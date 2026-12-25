@@ -4,7 +4,7 @@ import { stashTitle, type Git } from "../../git.ts";
 import { relativeTime } from "../../format.ts";
 import type { GitRun } from "../git-view.tsx";
 import { ArchiveIcon, TrashIcon, UploadIcon } from "../icons.tsx";
-import { Empty, IconButton } from "./parts.tsx";
+import { Empty, IconButton, Loading } from "./parts.tsx";
 
 /**
  * Stashes, newest first, and a way to make one with a name.
@@ -66,7 +66,7 @@ export function StashesTab({ git, run, onOpenStash }: {
 
       {error ? <p className="banner error">{error}</p> : null}
       <div className="scroll-y">
-        {list === null ? <Empty>Reading…</Empty> : null}
+        {list === null ? <Loading rows={2} /> : null}
         {list?.length === 0 ? <Empty>No stashes.</Empty> : null}
         {list?.map((entry) => (
           <div className="git-row" key={`${entry.ref}:${entry.at}`}>
