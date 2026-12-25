@@ -316,12 +316,6 @@ function FileEditor({ access, path, onBrowse, onClose }: {
     void dropDraft(access.sessionId, path);
   }
 
-  function leave(go: () => void) {
-    // The draft is already on disk, so this asks about attention, not data.
-    if (dirty && !window.confirm("Leave with unsaved changes? They are kept as a draft.")) return;
-    go();
-  }
-
   function toggleWrap() {
     saveWrapLines(!wrap);
     setWrap(!wrap);
@@ -335,13 +329,13 @@ function FileEditor({ access, path, onBrowse, onClose }: {
           type="button"
           className="ghost icon"
           aria-label="back to chat"
-          onClick={() => leave(onClose)}
+          onClick={onClose}
         >
           <ChevronLeftIcon />
         </button>
         {/* The dot sits outside the clipped path: inside, the reversed
             direction would put it ahead of the name. */}
-        <h2 className="file-title" onClick={() => leave(onBrowse)}>
+        <h2 className="file-title" onClick={onBrowse}>
           <span className="line tail">{isolate(path)}</span>
           {dirty ? <span className="dirty-dot" aria-label="unsaved changes" /> : null}
         </h2>

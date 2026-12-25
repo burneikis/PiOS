@@ -25,7 +25,7 @@ struct ChangesTab: View {
                     Button("Stage all") { run(.stageAll) }
                         .glassButton()
                         .disabled(git.busy || status.staged + status.unstaged + status.untracked == 0)
-                    Button(git.pending?.kind == "commit" ? "Committing..." : "Commit") {
+                    Button(git.pending?.kind == "commit" ? "Committing…" : "Commit") {
                         run(.commit(message: git.commitMessage, amend: git.amend))
                     }
                     .primaryButton()

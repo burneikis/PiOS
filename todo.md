@@ -5,6 +5,7 @@
 - rename sessions can be a click on the session name rather than a sub button
 
 - vim editing in desktop/browser desktop pios
+- vim mode in the input box, as a toggleable setting
 
 - context usage, statusbar, session cost metrics shown
 

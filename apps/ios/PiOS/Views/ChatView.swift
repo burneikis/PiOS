@@ -915,7 +915,7 @@ struct WorkingIndicator: View {
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.mini).tint(Theme.muted)
-            Text(blocked ? "Waiting for your answer" : interrupting ? "Stopping..." : "Working...")
+            Text(blocked ? "Waiting for your answer" : interrupting ? "Stopping…" : "Working…")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
         }

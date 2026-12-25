@@ -219,7 +219,7 @@ function setUpNotifications(): void {
 function buildMenu(): void {
   const mac = process.platform === "darwin";
   const machine: MenuItemConstructorOptions[] = [
-    { label: "Connect to a Machine...", click: () => showPage("connect") },
+    { label: "Connect to a Machine…", click: () => showPage("connect") },
     { label: "Open in Browser", click: () => void shell.openExternal(settings.machineUrl) },
   ];
   const template: MenuItemConstructorOptions[] = [
