@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionIndex } from "@pios/pi-host";
@@ -20,6 +20,19 @@ const answer = (id: string, text: string, stopReason = "stop", errorMessage?: st
     message: { role: "assistant", content: text ? [{ type: "text", text }] : [], stopReason, errorMessage },
   });
 
+const FAILURE_QUIET_MS = 40;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Waits for the thing itself: a fixed sleep is too short on a busy machine. */
+async function until(check: () => boolean, ms = 10_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error("timed out waiting");
+    await sleep(5);
+  }
+}
+
 function setup(live = new Set<string>()) {
   const dir = mkdtempSync(join(tmpdir(), "pios-external-"));
   const project = join(dir, "--work--");
@@ -27,41 +40,52 @@ function setup(live = new Set<string>()) {
   const file = join(project, "tui.jsonl");
   writeFileSync(file, line({ type: "session", version: 3, id: "tui", cwd: "/work/tui" }));
   const sent: Notification[] = [];
+  const sentAt: number[] = [];
+  let checks = 0;
   const notifier = new ExternalTurnNotifier({
     index: new SessionIndex({ sessionDir: dir }),
-    isLive: (id) => live.has(id),
+    // Asked once per look at a file, which is how a test knows one happened.
+    isLive: (id) => {
+      checks += 1;
+      return live.has(id);
+    },
     watchers: () => new Set(["watching-device"]),
     send: (notification) => {
       sent.push(notification);
+      sentAt.push(Date.now());
     },
     quietMs: 5,
-    failureQuietMs: 40,
+    failureQuietMs: FAILURE_QUIET_MS,
   });
-  const settle = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
-  return { dir, file, sent, notifier, settle, close: () => rmSync(dir, { recursive: true, force: true }) };
+  /** Reports the file as written and waits until it has been looked at. */
+  const look = async (times = 1) => {
+    const before = checks;
+    for (let i = 0; i < times; i++) notifier.changed([file]);
+    await until(() => checks > before);
+    // The rest of the look, for the tests that expect nothing to come of it.
+    await sleep(30);
+  };
+  return { file, sent, sentAt, notifier, look, close: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test("a turn that ended in the TUI is pushed once, with what the agent said", async () => {
-  const { file, sent, notifier, settle, close } = setup();
+  const { file, sent, notifier, look, close } = setup();
   try {
     appendFileSync(file, user("u1", "rename the module"));
     appendFileSync(file, answer("a1", "", "toolUse"));
-    notifier.changed([file]);
-    await settle();
+    await look();
     assert.equal(sent.length, 0, "a tool call is a turn still in progress");
 
     appendFileSync(file, answer("a2", "Renamed it to `core`."));
-    notifier.changed([file]);
-    notifier.changed([file]);
-    await settle();
+    await look(2);
+    await until(() => sent.length > 0);
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.sessionId, "tui");
     assert.equal(sent[0]!.message.body, "Renamed it to core.");
     assert.equal(sent[0]!.message.title, "rename the module");
     assert.deepEqual([...sent[0]!.skipDeviceIds], ["watching-device"]);
 
-    notifier.changed([file]);
-    await settle();
+    await look();
     assert.equal(sent.length, 1, "the same answer is not announced twice");
   } finally {
     notifier.stop();
@@ -70,12 +94,11 @@ test("a turn that ended in the TUI is pushed once, with what the agent said", as
 });
 
 test("a session this daemon runs is left to its own notifier", async () => {
-  const { file, sent, notifier, settle, close } = setup(new Set(["tui"]));
+  const { file, sent, notifier, look, close } = setup(new Set(["tui"]));
   try {
     appendFileSync(file, user("u1", "hi"));
     appendFileSync(file, answer("a1", "hello"));
-    notifier.changed([file]);
-    await settle();
+    await look();
     assert.equal(sent.length, 0);
   } finally {
     notifier.stop();
@@ -84,15 +107,15 @@ test("a session this daemon runs is left to its own notifier", async () => {
 });
 
 test("a failure waits out pi's retry before it is reported", async () => {
-  const { file, sent, notifier, settle, close } = setup();
+  const { file, sent, sentAt, notifier, close } = setup();
   try {
     appendFileSync(file, user("u1", "hi"));
     appendFileSync(file, answer("a1", "", "error", "429 rate limited"));
     notifier.changed([file]);
-    await settle(15);
-    assert.equal(sent.length, 0, "pi may still retry it");
-    await settle(60);
+    await until(() => sent.length > 0);
     assert.equal(sent.length, 1);
+    const waited = sentAt[0]! - statSync(file).mtimeMs;
+    assert.ok(waited >= FAILURE_QUIET_MS, `pi may still retry it, but it was reported after ${waited}ms`);
     assert.match(sent[0]!.message.body, /^Failed: /);
   } finally {
     notifier.stop();
