@@ -4,7 +4,7 @@ import type {
   SessionSummary,
   StreamingBehavior,
 } from "@pios/protocol";
-import { questionsOf, stripAnsi } from "@pios/protocol";
+import { isDaemonReport, questionsOf, stripAnsi } from "@pios/protocol";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient, useSessionView } from "../client-provider.tsx";
 import { useEdgeSwipe } from "../edge-swipe.ts";
@@ -641,10 +641,13 @@ export function ChatView({
               </div>
             ))}
           </div>
-          {/* pi hands back the whole queue at once, as its own dequeue does. */}
-          <button type="button" className="link" onClick={() => client.dequeue(sessionId)}>
-            Edit
-          </button>
+          {/* Takes back every typed message at once, as pi's own dequeue
+              does. Reports to the agent stay queued. */}
+          {[...view.queue.steering, ...view.queue.followUp].every(isDaemonReport) ? null : (
+            <button type="button" className="link" onClick={() => client.dequeue(sessionId)}>
+              Edit
+            </button>
+          )}
         </div>
       ) : null}
 

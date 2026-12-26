@@ -343,11 +343,15 @@ final class AppModel {
     @ObservationIgnored private var planUsageAt: Date = .distantPast
     @ObservationIgnored private var planUsageLoading = false
 
-    /// Read once per machine; Settings writes it back through `saveStatusLine`.
+    /// Read once per machine, and asked again until it answers; Settings
+    /// writes it back through `saveStatusLine`.
     func loadStatusLine() async {
         guard let api, statusLineLoaded != api.base else { return }
+        guard let settings = try? await api.daemonSettings() else { return }
+        // A save that landed meanwhile is newer than this answer.
+        guard statusLineLoaded != api.base else { return }
         statusLineLoaded = api.base
-        if let settings = try? await api.daemonSettings() { statusLineItems = settings.statusLineItems }
+        statusLineItems = settings.statusLineItems
     }
 
     func saveStatusLine(_ items: [StatusLineItem]) async throws {
@@ -356,6 +360,7 @@ final class AppModel {
         statusLineItems = StatusLineItem.normalised(items.map(\.rawValue))
         do {
             statusLineItems = try await api.saveDaemonSettings(statusLine: statusLineItems).statusLineItems
+            statusLineLoaded = api.base
         } catch {
             statusLineItems = before
             throw error
