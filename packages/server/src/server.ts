@@ -38,6 +38,7 @@ import {
 } from "./config.ts";
 
 const REVOCATION_CHECK_MS = 1_000;
+const STATE_DELAY_MS = 100;
 /** What the pilot chat is called wherever a session's name shows, notifications included. */
 const PILOT_NAME = "pilot";
 
@@ -80,6 +81,7 @@ export class PiosServer {
   private readonly externalTurns: ExternalTurnNotifier;
   private relayConnector: RelayConnector | null = null;
   private revocationTimer: ReturnType<typeof setInterval> | null = null;
+  private stateTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: PiosServerOptions = {}) {
     this.config = defaultConfig(options);
@@ -162,6 +164,7 @@ export class PiosServer {
         onCreate: (session) => {
           this.notifier.attach(session);
           this.subSessions.attach(session);
+          this.followState(session);
           if (session.id === this.pilot?.id) this.followPilot(session);
           for (const connection of this.connections) connection.attachPending(session);
         },
@@ -529,6 +532,21 @@ export class PiosServer {
     });
   }
 
+  /**
+   * A question opening or closing changes what a list says without a word on
+   * disk, where the watcher would see it.
+   */
+  private followState(session: PiSession): void {
+    session.subscribe(({ event }) => {
+      if (event.type !== "status" && event.type !== "extension_ui_request" && event.type !== "extension_ui_closed") return;
+      // Several arrive at once when a turn starts or ends.
+      this.stateTimer ??= setTimeout(() => {
+        this.stateTimer = null;
+        this.announceSessions();
+      }, STATE_DELAY_MS);
+    });
+  }
+
   private announceSessions(): void {
     for (const connection of this.connections) connection.sendSessions();
   }
@@ -539,6 +557,7 @@ export class PiosServer {
 
   async close(): Promise<void> {
     if (this.revocationTimer) clearInterval(this.revocationTimer);
+    if (this.stateTimer) clearTimeout(this.stateTimer);
     await this.relayConnector?.stop();
     this.watcher.stop();
     this.externalTurns.stop();
