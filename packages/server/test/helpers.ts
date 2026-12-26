@@ -18,16 +18,19 @@ export interface Harness {
   baseUrl: string;
   dir: string;
   deviceToken: string;
-  close(): Promise<void>;
+  close(options?: { keepDir?: boolean }): Promise<void>;
 }
 
 /** A real server over the loopback, driven by the stub pi from Phase 2. */
 export async function startHarness(
   index?: SessionIndex,
-  extra: Partial<PiosServerOptions> & { beforeListen?: (dataDir: string) => Promise<void> } = {},
+  extra: Partial<PiosServerOptions> & {
+    beforeListen?: (dataDir: string) => Promise<void>;
+    /** One a harness before this kept, for a daemon that restarts. */
+    dir?: string;
+  } = {},
 ): Promise<Harness> {
-  const dir = mkdtempSync(join(tmpdir(), "pios-server-"));
-  const { beforeListen, ...options } = extra;
+  const { beforeListen, dir = mkdtempSync(join(tmpdir(), "pios-server-")), ...options } = extra;
   await beforeListen?.(join(dir, "data"));
   const server = new PiosServer({
     index,
@@ -71,9 +74,9 @@ export async function startHarness(
     baseUrl,
     dir,
     deviceToken,
-    close: async () => {
+    close: async ({ keepDir = false } = {}) => {
       await server.close();
-      rmSync(dir, { recursive: true, force: true });
+      if (!keepDir) rmSync(dir, { recursive: true, force: true });
     },
   };
 }

@@ -151,6 +151,16 @@ export const sessionAnswerParameters = Type.Object({
   }),
 });
 
+export const chatHistoryParameters = Type.Object({
+  query: Type.Optional(Type.String({ description: "Only messages with all of these words in them. A few distinctive ones find the most." })),
+  before: Type.Optional(Type.Number({ description: "Only messages numbered below this, to page back." })),
+  limit: Type.Optional(Type.Number({ description: "How many messages, newest last. Defaults to 20, at most 50. Fewer show more of each." })),
+});
+
+export const CHAT_HISTORY_DESCRIPTION =
+  "Read back in this chat, past what you can see of it: numbered, dated messages from the user, from you and from " +
+  "the sessions you started. Use it when the user means something you can't see, before you ask them.";
+
 export const SESSION_ANSWER_DESCRIPTION =
   "Answer the question a session is stopped on, with what the user told you to answer. Only when they have: " +
   "never choose for them.";
@@ -331,7 +341,7 @@ export interface SubSessionView {
 }
 
 export interface SessionsClient {
-  call<T>(path: "start" | "result" | "read" | "list" | "answer", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
+  call<T>(path: "start" | "result" | "read" | "list" | "answer" | "history", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
 }
 
 /** The daemon's sub-session routes, when this pi was started by the daemon. */
@@ -465,6 +475,21 @@ export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): 
   });
 
   registerFollowTools(pi, sessions);
+
+  pi.registerTool({
+    name: "chat_history",
+    label: "Chat history",
+    description: CHAT_HISTORY_DESCRIPTION,
+    parameters: chatHistoryParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { text } = await sessions.call<{ text: string }>(
+        "history",
+        { sessionId: ctx.sessionManager.getSessionId(), ...params },
+        signal,
+      );
+      return { content: [{ type: "text", text }], details: {} };
+    },
+  });
 
   pi.registerTool({
     name: "session_answer",

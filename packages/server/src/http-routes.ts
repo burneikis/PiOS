@@ -20,7 +20,8 @@ import type { ClaudeUsage } from "./usage.ts";
 import { JobLimitError, type JobHost } from "./jobs.ts";
 import { SubSessionLimitError, transcriptText, type SubSessionHost, type SubSessionRecord } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
-import type { SessionListing } from "./pilot.ts";
+import type { PilotHost, SessionListing } from "./pilot.ts";
+import type { HistoryQuery } from "./pilot-history.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -76,6 +77,7 @@ const API_PATHS = new Set([
   "/agent/sessions/read",
   "/agent/sessions/list",
   "/agent/sessions/answer",
+  "/agent/sessions/history",
   "/jobs/status",
   "/jobs/stop",
 ]);
@@ -94,7 +96,8 @@ export interface RouteContext {
   startSubSession?: (parentId: string, request: { prompt: string; name?: string; cwd?: string }) => Promise<SubSessionRecord>;
   subSessions?: SubSessionHost;
   /** The one session that may list and answer the others. */
-  pilotId?: string;
+  pilot?: PilotHost;
+  pilotHistory?: (query: HistoryQuery) => Promise<string>;
   listForPilot?: (query: { folder?: string }) => Promise<SessionListing | { error: string }>;
   answerSession?: (sessionId: string, answers: string[]) => { ok: true } | { error: string };
   settings: DaemonSettingsStore;
@@ -779,8 +782,10 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
   if (!ctx.jobs.checkToken(bearerToken(req.headers.authorization))) return json(res, 401, { error: "unauthorized" });
   if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
   const body = await readJson(req, GIT_ACTION_BYTES);
-  const sessionId = typeof body?.sessionId === "string" ? body.sessionId : "";
-  if (!sessionId) return json(res, 400, { error: "bad_request", message: "sessionId is required" });
+  const asker = typeof body?.sessionId === "string" ? body.sessionId : "";
+  if (!asker) return json(res, 400, { error: "bad_request", message: "sessionId is required" });
+  // pi knows the file it is in; pilot is the chat over all of them.
+  const sessionId = ctx.pilot?.owns(asker) ? ctx.pilot.id : asker;
   const text = (key: string) => (typeof body?.[key] === "string" ? (body[key] as string).trim() : "");
 
   if (url.pathname === "/agent/sessions/start") {
@@ -824,9 +829,13 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
     });
   }
 
-  if (url.pathname === "/agent/sessions/list" || url.pathname === "/agent/sessions/answer") {
-    if (!ctx.pilotId || sessionId !== ctx.pilotId || !ctx.listForPilot || !ctx.answerSession) {
+  if (["list", "answer", "history"].some((path) => url.pathname === `/agent/sessions/${path}`)) {
+    if (!ctx.pilot || sessionId !== ctx.pilot.id || !ctx.listForPilot || !ctx.answerSession || !ctx.pilotHistory) {
       return json(res, 403, { error: "forbidden", message: "only pilot can do that" });
+    }
+    if (url.pathname === "/agent/sessions/history") {
+      const number = (key: string) => (typeof body?.[key] === "number" ? (body[key] as number) : undefined);
+      return json(res, 200, { text: await ctx.pilotHistory({ query: text("query"), before: number("before"), limit: number("limit") }) });
     }
     if (url.pathname === "/agent/sessions/list") {
       const listing = await ctx.listForPilot({ folder: text("folder") || undefined });
@@ -881,7 +890,10 @@ async function findSession(
 
 /** Every session the daemon knows: those on disk and those not written yet. */
 async function allSessions(ctx: RouteContext): Promise<{ id: string; name?: string }[]> {
-  const page = await ctx.index.list({ limit: Number.MAX_SAFE_INTEGER });
+  const page = await ctx.index.list({
+    limit: Number.MAX_SAFE_INTEGER,
+    exclude: (id) => id !== ctx.pilot?.id && (ctx.pilot?.owns(id) ?? false),
+  });
   const seen = new Set(page.sessions.map((s) => s.id));
   const live = ctx.registry.list().filter((info) => !seen.has(info.id)).map((info) => ({ id: info.id, name: info.name }));
   // A running session's name is its pi's, which a rename reaches first.
