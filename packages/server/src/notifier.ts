@@ -1,5 +1,12 @@
 import type { BufferedEvent, PiSession } from "@pios/pi-host";
-import { isDialogRequest, messageText, questionsOf, turnFailure, type ExtensionUiRequest } from "@pios/protocol";
+import {
+  isDialogRequest,
+  messageText,
+  parseSessionQuestion,
+  questionsOf,
+  turnFailure,
+  type ExtensionUiRequest,
+} from "@pios/protocol";
 import type { PushMessage } from "./push.ts";
 
 /** Kept short: a lock screen shows two lines and iOS truncates the rest. */
@@ -16,6 +23,9 @@ const BODY_LIMIT = 180;
  * A settle with no turn behind it is silent. Restarts, trust changes, and
  * resubscribes can all end in a settle without the agent ever having run, and
  * a notification for those is pure noise.
+ *
+ * A session that pilot started is silent while pilot is still owed its answer:
+ * pilot tells the user what came of it, and one event is one notification.
  */
 
 export interface Notification {
@@ -29,6 +39,10 @@ export interface NotifierDeps {
   send(notification: Notification): void | Promise<void>;
   /** Devices whose client is watching the session right now. */
   watchers(sessionId: string): Set<string>;
+  /** Whether pilot speaks for this session, so nothing is sent about it directly. */
+  spokenFor?(sessionId: string): boolean;
+  /** A turn ended, and whether a device was showing it. */
+  ended?(sessionId: string, watched: boolean): void;
   now?: () => number;
 }
 
@@ -39,6 +53,11 @@ interface TurnState {
   errored: boolean;
   /** The provider error that ended the turn, once pi has stopped retrying it. */
   failure: string | null;
+  /**
+   * Every prompt in this turn was a session's question passed on to pilot. The
+   * user was notified of the question itself, so the turn adds nothing.
+   */
+  onlyQuestions: boolean | null;
 }
 
 export class SettleNotifier {
@@ -77,7 +96,7 @@ export class SettleNotifier {
     // answers, so waiting for the settle would say nothing for hours.
     if (buffered.event.type === "extension_ui_request") {
       const request = buffered.event.request;
-      if (!isDialogRequest(request)) return;
+      if (!isDialogRequest(request) || this.deps.spokenFor?.(session.id)) return;
       void this.deps.send({
         sessionId: session.id,
         message: pushFor(session.info, { text: askedText(request), fallback: "Needs input" }),
@@ -92,6 +111,7 @@ export class SettleNotifier {
       lastText: null,
       errored: false,
       failure: null,
+      onlyQuestions: null,
     };
     this.turns.set(session.id, turn);
 
@@ -103,6 +123,9 @@ export class SettleNotifier {
         turn.failure = null;
         return;
       case "message_end": {
+        if (event.message.role === "user") {
+          turn.onlyQuestions = turn.onlyQuestions !== false && parseSessionQuestion(messageText(event.message)) !== null;
+        }
         // Only the assistant's prose: a tool call or a thinking block is not
         // what the agent came back to say.
         if (event.message.role !== "assistant") return;
@@ -117,10 +140,13 @@ export class SettleNotifier {
       case "agent_settled": {
         this.turns.delete(session.id);
         if (turn.startedAt === null) return;
+        const watchers = this.deps.watchers(session.id);
+        this.deps.ended?.(session.id, watchers.size > 0);
+        if (this.deps.spokenFor?.(session.id) || (turn.onlyQuestions && !turn.failure)) return;
         void this.deps.send({
           sessionId: session.id,
           message: compose(session, turn, this.now()),
-          skipDeviceIds: this.deps.watchers(session.id),
+          skipDeviceIds: watchers,
         });
         return;
       }

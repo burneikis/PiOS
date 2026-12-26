@@ -74,6 +74,11 @@ export interface ServerConfig {
    * `PIOS_HARNESS=off`. Sessions the TUI starts are pi's own and never get it.
    */
   harnessPath: string | null;
+  /**
+   * Where the pilot chat runs. It works across every project, so it sits in
+   * none of them.
+   */
+  pilotDir: string;
 }
 
 export type SessionHostMode = "subprocess" | "in-process";
@@ -127,6 +132,7 @@ export function defaultConfig(overrides: Partial<ServerConfig> = {}): ServerConf
     relayUrl,
     publicUrl,
     harnessPath: overrides.harnessPath !== undefined ? overrides.harnessPath : harnessPath(process.env.PIOS_HARNESS),
+    pilotDir: overrides.pilotDir ?? homedir(),
     // The relay's https origin identifies this daemon better than a generic
     // URL, and is the one address the operator already knows is real.
     pushSubject:

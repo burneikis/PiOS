@@ -413,6 +413,8 @@ public struct ServerFrame: Sendable {
         case jobs([BackgroundJob])
         /// Sessions other sessions started, after `welcome` and on any change.
         case subSessions([SubSession])
+        /// The machine's pilot chat, after `welcome` and on any change.
+        case pilot(Pilot)
         /// Terminal frames and anything newer than this build.
         case unhandled(String)
     }
@@ -535,6 +537,9 @@ public struct ServerFrame: Sendable {
         case "sub_sessions":
             let skew = json["now"]?.double.map { Date().timeIntervalSince1970 * 1000 - $0 } ?? 0
             body = .subSessions(json["sessions"]?.array?.compactMap { SubSession(json: $0, skew: skew) } ?? [])
+        case "pilot":
+            guard let pilot = Pilot(json: json) else { throw ParseError.malformed }
+            body = .pilot(pilot)
         default:
             body = .unhandled(type)
         }

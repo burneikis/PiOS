@@ -90,6 +90,8 @@ public final class PiosClient {
     public private(set) var jobs: JobStore!
     /// Which sessions other sessions started, and what each is doing.
     public let subSessions = SubSessionStore()
+    /// The machine's pilot chat, when it has one.
+    public let pilot: PilotStore
     public let notices = Listeners<ClientNotice>()
     /// Models, commands or stats changed for a session.
     public let metadataChanged = Listeners<String>()
@@ -131,6 +133,7 @@ public final class PiosClient {
             readVersioned(storage, Self.sessionsKey, version: Self.sessionsVersion, fallback: [SessionSummary]())
         )
         sessions = SessionStore(storage: storage)
+        pilot = PilotStore(storage: storage)
         outbox = ThreadOutbox(storage: storage, scheduler: scheduler) { [weak supervisor] entry in
             supervisor?.send(entry.command.frame(commandId: entry.commandId)) ?? false
         }
@@ -388,6 +391,7 @@ public final class PiosClient {
         if terminals.onFrame(frame) { return }
         if jobs.onFrame(frame) { return }
         if subSessions.onFrame(frame) { return }
+        pilot.onFrame(frame)
         switch frame.body {
         case let .ack(commandId, _):
             outbox.acknowledge(commandId)
@@ -413,6 +417,8 @@ public final class PiosClient {
             case .agentSettled, .compactionEnd: fetchNewEntries(sessionId)
             default: break
             }
+        case let .pilot(pilot):
+            sessions.setDaemonStatus(pilot.sessionId, pilot.session.status)
         case let .sessionState(summary):
             sessions.setDaemonStatus(summary.sessionId, summary.status)
         case let .welcome(_, _, summaries):

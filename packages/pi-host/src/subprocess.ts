@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import type {
@@ -135,8 +136,11 @@ export class SubprocessSession extends BaseSession implements PiSession {
     // A relaunch binds to the exact file pi reported, not to a project lookup
     // by id: the lookup is scoped to the project and misses when the session
     // was never persisted or the directory resolves differently, and a miss
-    // silently starts an empty session under the same id.
-    const resumeFrom = this.sessionFile ?? this.createOptions.resumeFrom;
+    // silently starts an empty session under the same id. pi names a file
+    // before it writes one, and given a name with no file behind it starts a
+    // session under an id of its own: until then the id is what binds.
+    const file = this.sessionFile ?? this.createOptions.resumeFrom;
+    const resumeFrom = file && existsSync(file) ? file : undefined;
     const args = resumeFrom
       ? ["--mode", "rpc", "--session", resumeFrom]
       : ["--mode", "rpc", "--session-id", this.id];

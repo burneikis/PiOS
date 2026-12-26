@@ -11,6 +11,8 @@ export interface LaunchSession {
   /** The session on screen, or null for the session list. */
   activeId: string | null;
   setActiveId: (next: string | null) => void;
+  /** This launch came from a link to that session. */
+  linked: boolean;
 }
 
 /**
@@ -37,8 +39,8 @@ function deepLinkedSession(): string | null {
  * absence from the page on screen proves nothing about the session.
  */
 export function useLaunchSession(machine: Machine): LaunchSession {
+  const [linked] = useState(deepLinkedSession);
   const [activeId, setActiveIdState] = useState<string | null>(() => {
-    const linked = deepLinkedSession();
     // Remembered like any other opened session: iOS may relaunch this app cold
     // moments later, and the query string is already gone by then.
     if (linked) browserStorage.set(activeSessionKey(machine.id), linked);
@@ -52,5 +54,5 @@ export function useLaunchSession(machine: Machine): LaunchSession {
     setActiveIdState(next);
   }
 
-  return { activeId, setActiveId };
+  return { activeId, setActiveId, linked: linked !== null };
 }

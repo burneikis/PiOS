@@ -59,6 +59,11 @@ final class TourTests: XCTestCase {
         app.windows.buttons.matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
     }
 
+    /// One choice of a segmented control.
+    private func segment(_ title: String) -> XCUIElement {
+        app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", title, title)).firstMatch
+    }
+
     /// A row's label is its title, then its directory.
     private func open(_ title: String) {
         let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
@@ -155,6 +160,50 @@ final class TourTests: XCTestCase {
         XCTAssertFalse(button("Send 2 of 3 answers").exists)
     }
 
+    /// Pilot starts a session elsewhere, its question is answered in pilot's
+    /// chat, and the session is one click away and back.
+    func testPilot() throws {
+        try launch("PILOT")
+        let pilot = segment("Pilot")
+        XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
+        sleep(1)
+        shot("60-pilot-switch")
+        pilot.click()
+        waitForText("Pilot starts sessions", timeout: 10)
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        shot("61-pilot-empty")
+
+        app.typeText("LIST_SESSIONS")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("Nothing running or waiting", timeout: 30)
+        shot("62-pilot-list")
+
+        app.typeText("PILOT_START pios: cache store: ASK_QUESTIONS 1")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("SQLite").waitForExistence(timeout: 30), "its question is not in pilot's chat")
+        waitForText("Your answer goes straight to cache store", timeout: 5)
+        sleep(1)
+        shot("63-pilot-question")
+        button("SQLite").click()
+        app.windows.buttons["Send"].firstMatch.click()
+        waitForText("cache store finished", timeout: 30)
+        shot("64-pilot-answered")
+
+        let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "cache store")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "not listed as finished")
+        row.click()
+        waitForText("started this session", timeout: 10)
+        sleep(1)
+        shot("65-pilot-session")
+        app.windows.toolbars.buttons["Back"].firstMatch.click()
+        waitForText("cache store finished", timeout: 10)
+
+        segment("Sessions").click()
+        let tagged = app.outlines.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from pilot")).firstMatch
+        XCTAssertTrue(tagged.waitForExistence(timeout: 10), "not tagged in Sessions")
+        shot("66-pilot-sessions")
+    }
+
     func testScreens() throws {
         try launch("GIT")
         open("feature/git-view")
@@ -163,8 +212,7 @@ final class TourTests: XCTestCase {
         XCTAssertTrue(button("Stage all").waitForExistence(timeout: 10))
         shot("10-git-changes")
         for tab in ["History", "Branches", "Stashes"] {
-            let segment = app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", tab, tab)).firstMatch
-            segment.click()
+            segment(tab).click()
             sleep(1)
             shot("11-git-\(tab.lowercased())")
         }

@@ -151,7 +151,7 @@ stop it and load it with `launchctl bootstrap gui/$(id -u) <plist>`; running
 | `PIOS_PUBLIC_URL` | unset | An https reverse proxy to the daemon, such as `tailscale serve`. Without this or the relay the app only works on this machine. |
 | `PIOS_BIND` | `127.0.0.1` | Listen address. The relay connector and `tailscale serve` both use loopback, so leave it. |
 | `PIOS_PORT` | `4111` | Listen port. |
-| `PIOS_HARNESS` | on | `off` stops the daemon loading `packages/harness` into the sessions it starts, which takes `ask_user` away from the agent everywhere. Only Full sessions load it: pick Normal or Bare on the new session screen, or as the default under Settings > New sessions. Sessions started in the TUI never have it. |
+| `PIOS_HARNESS` | on | `off` stops the daemon loading `packages/harness` into the sessions it starts, which takes `ask_user` away from the agent everywhere, and pilot with it. Only Full sessions load it: pick Normal or Bare on the new session screen, or as the default under Settings > New sessions. Sessions started in the TUI never have it. |
 | `PIOS_ASK_TIMEOUT_HOURS` | `24` | How long a question from `ask_user` waits for an answer before the agent is told there was none. |
 | `PIOS_DATA_DIR` | `~/.pios` | Device tokens (hashed), push keys, relay key, session index cache. |
 | `PIOS_SESSION_DIR` | `~/.pi/agent/sessions` | pi's session store. This is the session list. |

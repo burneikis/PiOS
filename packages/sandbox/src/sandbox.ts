@@ -74,6 +74,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
     agentDir: join(dir, "agent"),
     usageCachePath: join(dir, "usage-cache.json"),
     sessionIdleMs: scenario.sessionIdleMs ?? 30 * 60_000,
+    pilotDir: dir,
     piVersion: "sandbox",
     webDir: options.webDir === undefined ? null : options.webDir,
     // A real shell, but not the developer's: no rc files, and a home that is
@@ -90,7 +91,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
       // Empty: a sandbox must not inherit the developer's own model scope.
       agentDir: join(dir, "agent"),
       branchSessionFile: branchFakeSession,
-      requestTimeoutMs: 5_000,
+      requestTimeoutMs: 30_000,
     }),
   });
   await server.listen();

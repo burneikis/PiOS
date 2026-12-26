@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeAnswers, questionsOf } from "@pios/protocol";
 import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
-import { BARE_FLAGS } from "../../server/src/session-modes.ts";
+import { BARE_FLAGS, modeArgs } from "../../server/src/session-modes.ts";
+import { PILOT_TOOLS } from "../../server/src/pilot.ts";
 
 const PI = fileURLToPath(new URL("../../../node_modules/.bin/pi", import.meta.url));
 const HARNESS = fileURLToPath(new URL("../index.ts", import.meta.url));
@@ -86,7 +87,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function start(extraArgs: string[]) {
+function start(extraArgs: string[], extraEnv: Record<string, string> = {}) {
   const agentDir = join(dir, "agent");
   mkdirSync(agentDir, { recursive: true });
   mkdirSync(join(dir, "project"), { recursive: true });
@@ -106,7 +107,7 @@ function start(extraArgs: string[]) {
     {
       command: PI,
       sessionDir: join(dir, "sessions"),
-      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
+      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1", ...extraEnv },
       extraArgs: ["-e", provider, "--model", "fakeprov/fake", ...extraArgs],
       requestTimeoutMs: 60_000,
     },
@@ -147,6 +148,25 @@ test("without it, the model is never offered ask_user", { skip: !hasPi }, async 
     const last = offered.at(-1)!;
     assert.ok(!last.includes("ask_user"), `tools: ${last.join(", ")}`);
     assert.ok(last.length > 0, "the built-in tools are still offered");
+  } finally {
+    await session.dispose();
+  }
+});
+
+test("Pilot: pi offers its tools alone, runs on a provider from an extension, and takes pilot's prompt", { skip: !hasPi }, async () => {
+  writeFileSync(join(dir, "project", "AGENTS.md"), "Always answer in French.");
+  const session = await start(modeArgs("pilot", HARNESS), {
+    PIOS_PILOT: "1",
+    PIOS_JOBS_URL: "http://127.0.0.1:1",
+    PIOS_JOBS_TOKEN: "t",
+  });
+  try {
+    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request" && e.event.request.method === "input");
+    await session.prompt("ask me something");
+    await asked;
+    assert.deepEqual([...offered.at(-1)!].sort(), [...PILOT_TOOLS].sort());
+    assert.match(systems.at(-1)!, /You are pilot/);
+    assert.doesNotMatch(systems.at(-1)!, /French/);
   } finally {
     await session.dispose();
   }
