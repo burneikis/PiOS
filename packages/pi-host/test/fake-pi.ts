@@ -281,7 +281,7 @@ async function runTurn(text: string) {
   // Pilot's tools: "LIST_SESSIONS", "PILOT_START pios: name: prompt",
   // "PILOT_ANSWER s1: Yes".
   if (text.startsWith("LIST_SESSIONS")) {
-    await daemonTool("sessions_list", {}, "list", {}, (body) => ({
+    await daemonTool("sessions_list", { show: true }, "list", {}, (body) => ({
       text: `${body.sessions.length} sessions.`,
       details: { sessions: body.sessions },
     }));

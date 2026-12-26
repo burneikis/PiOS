@@ -106,12 +106,15 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   // A session opened from pilot, over its chat. Apart from the one open in
   // Sessions, so switching back finds that one where it was.
   const [pilotOpen, setPilotOpen] = useState<string | null>(null);
+  // Pilot's own list, swiped in over its chat on a phone.
+  const [pilotList, setPilotList] = useState(false);
   // Narrow viewports show the list over the chat rather than instead of it,
   // so the open session keeps its scroll position and its composer draft.
   const [drawerOpen, setDrawerOpen, leaveChat] = useDrawer(Boolean(piloting ? pilotOpen : activeId));
   // In pilot, what lies under an open session is the pilot chat, not a list.
   const shownId = piloting ? (pilotOpen && !drawerOpen ? pilotOpen : pilot!.sessionId) : activeId;
   const onPilotChat = piloting && shownId === pilot!.sessionId;
+  const listOver = piloting ? pilotList && onPilotChat : drawerOpen;
 
   // Opening pilot's own chat reaches this client as a session of the list.
   const sessions = useMemo(
@@ -141,6 +144,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   /** Opens a session where the user is: over pilot's chat, or from the list. */
   const openSession = (id: string) => {
+    setPilotList(false);
     if (id === pilot?.sessionId) return openPilot();
     if (piloting) setPilotOpen(id);
     else setActiveId(id);
@@ -151,6 +155,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
     setPilotOpen(null);
   };
   const switchMode = (next: AppMode) => {
+    setPilotList(false);
     if (next === mode) return;
     if (next === "pilot") return openPilot();
     setMode("sessions");
@@ -329,7 +334,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   return (
     <SessionLinksContext.Provider value={sessionLinks}>
-    <div className={`workspace ${shownId ? "chatting" : ""} ${drawerOpen && !piloting ? "drawer" : ""}`}>
+    <div className={`workspace ${shownId ? "chatting" : ""} ${listOver ? "drawer" : ""}`}>
       <aside className="sidebar">
         {/* Machine and link state are one subject, so they are one control;
             it opens the same screen the gear does. */}
@@ -389,12 +394,12 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
       </aside>
 
       {/* Dismisses the drawer without acting on whatever is behind it. */}
-      {drawerOpen && !piloting ? (
+      {listOver ? (
         <button
           type="button"
           className="scrim"
           aria-label="close the session list"
-          onClick={() => setDrawerOpen(false)}
+          onClick={() => (piloting ? setPilotList(false) : setDrawerOpen(false))}
         />
       ) : null}
 
@@ -409,13 +414,13 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
               </>
             ) : undefined
           }
-          backLabel={piloting && !onPilotChat ? "pilot" : undefined}
+          overPilot={piloting && !onPilotChat}
           session={session}
           draft={draft}
           state={state}
           baseUrl={base}
           deviceToken={machine.deviceToken}
-          onBack={piloting ? leaveChat : () => setDrawerOpen(true)}
+          onBack={onPilotChat ? () => setPilotList(true) : piloting ? leaveChat : () => setDrawerOpen(true)}
           nativeCommands={screenCommands()}
           onTrust={trustActive}
         />

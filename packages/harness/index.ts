@@ -113,7 +113,8 @@ export const SESSION_READ_DESCRIPTION =
 
 export const pilotStartParameters = Type.Object({
   folder: Type.String({
-    description: "The project folder to work in, one pios already has sessions in: its path, or the end of it, such as \"pios\".",
+    description: "The project folder to work in, as the user named it, such as \"pios\", or its path. pios must already have " +
+      "sessions in it; if the name fits none or several, the error says which folders there are.",
   }),
   prompt: sessionStartParameters.properties.prompt,
   name: sessionStartParameters.properties.name,
@@ -127,12 +128,19 @@ export const PILOT_START_DESCRIPTION =
 
 export const sessionsListParameters = Type.Object({
   folder: Type.Optional(Type.String({ description: "Only this folder: its path, or the end of it. Defaults to every folder." })),
+  show: Type.Optional(
+    Type.Boolean({
+      description:
+        "Also show the list to the user, as a card. Only when they asked what is going on, what needs them or which " +
+        "sessions there are. Leave it out when you look something up for yourself.",
+    }),
+  ),
 });
 
 export const SESSIONS_LIST_DESCRIPTION =
   "List the pios sessions on this machine, in every folder: the ones waiting on the user, running, finished " +
-  "unread, and the latest idle ones, each with what it asks, does or last said. Also names every folder a " +
-  "session can be started in. The user sees the list as a card.";
+  "unread, and the latest idle ones, each with what it asks, does or last said. Not needed before " +
+  "session_start, which finds the folder itself.";
 
 export const sessionAnswerParameters = Type.Object({
   session: Type.String({ description: "The session that asked: its handle (s1), the start of its id, or its exact name." }),
@@ -429,7 +437,8 @@ export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): 
       );
       return {
         content: [{ type: "text", text: describeListing(listing) }],
-        details: { sessions: listing.sessions },
+        // The card is drawn from these, so a look-up of its own leaves none.
+        details: params.show ? { sessions: listing.sessions } : {},
       };
     },
   });

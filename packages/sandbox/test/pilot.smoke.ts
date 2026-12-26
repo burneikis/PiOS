@@ -76,8 +76,25 @@ describe("pilot in the web app", () => {
   it("opens the session over the chat, and comes back to it", async () => {
     assert.ok(await browser.tap(".sub-result .job-head"));
     await until(shows("started this session"), "the session");
-    assert.ok(await browser.tap(".back-link"));
+    assert.ok(await browser.tap('button[aria-label="back to pilot"]'));
     await until(shows("folder default finished"), "pilot's chat");
+  });
+
+  it("brings its list in with a swipe from the left edge", async () => {
+    const listed = () => browser.eval<boolean>(`document.querySelector(".sidebar").getBoundingClientRect().left === 0`);
+    assert.equal(await listed(), false);
+    await browser.eval(`(() => {
+      const chat = document.querySelector(".chat");
+      const at = (type, x) => {
+        const touch = new Touch({ identifier: 1, target: chat, clientX: x, clientY: 400 });
+        chat.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === "touchend" ? [] : [touch], changedTouches: [touch] }));
+      };
+      at("touchstart", 6); at("touchmove", 60); at("touchmove", 140); at("touchend", 140);
+    })()`);
+    await until(listed, "the list");
+    assert.ok((await browser.text(".pilot-list")).includes("Pilot chat"));
+    assert.ok(await browser.tap(".pilot-list .session"));
+    await until(async () => !(await listed()), "the list to leave for the chat");
   });
 
   it("tags the session in the list, where pilot's own chat is not", async () => {
