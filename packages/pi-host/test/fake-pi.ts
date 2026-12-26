@@ -8,6 +8,7 @@
  * Behaviour is pinned to what the Phase 0 traces actually showed.
  */
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { JsonlFramer, encodeJsonl } from "@pios/protocol/jsonl";
 import { runFakeBash } from "./fake-bash.ts";
@@ -31,7 +32,8 @@ const hangOnExit = argv.includes("--hang-on-exit");
 mkdirSync(sessionDir, { recursive: true });
 const statePath = sessionPath ?? `${sessionDir}/${requestedId}.jsonl`;
 const stored = existsSync(statePath) ? readStubSession(statePath) : null;
-const sessionId = stored?.header?.id ?? requestedId;
+// As pi: a path with nothing at it names the file, not the session.
+const sessionId = stored?.header?.id ?? (sessionPath ? randomUUID() : requestedId);
 // So tests can assert how the host launched pi, including on a relaunch.
 appendFileSync(`${sessionDir}/argv.log`, `${argv.join(" ")}\n`);
 
@@ -278,8 +280,32 @@ async function runTurn(text: string) {
   if (text.startsWith("BACKGROUND ")) await backgroundJob(text.slice("BACKGROUND ".length));
   // "SUBSESSIONS a: do this | b: do that" starts one session per part.
   if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
+  // Pilot's tools: "LIST_SESSIONS", "PILOT_START pios: name: prompt",
+  // "PILOT_ANSWER s1: Yes".
+  if (text.startsWith("LIST_SESSIONS")) {
+    await daemonTool("sessions_list", { show: true }, "list", {}, (body) => ({
+      text: `${body.sessions.length} sessions.`,
+      details: { sessions: body.sessions },
+    }));
+  }
+  if (text.startsWith("PILOT_START ")) {
+    const [folder, name, ...rest] = text.slice("PILOT_START ".length).split(":").map((part) => part.trim());
+    const args = { folder, name, prompt: rest.join(": ") };
+    await daemonTool("session_start", args, "start", { cwd: folder, name, prompt: args.prompt }, ({ session }) => ({
+      text: `Started session ${session.handle} ("${session.name}") in ${session.cwd}.`,
+      details: { sessionId: session.sessionId, handle: session.handle, name: session.name },
+    }));
+  }
+  if (text.startsWith("PILOT_ANSWER ")) {
+    const [session, ...rest] = text.slice("PILOT_ANSWER ".length).split(":").map((part) => part.trim());
+    const answers = [rest.join(": ")];
+    await daemonTool("session_answer", { session, answers }, "answer", { target: session, answers }, () => ({
+      text: `Answered ${session}.`,
+      details: {},
+    }));
+  }
   // A sub-session that should take a while before it answers.
-  if (text.includes("SLOW_WORK") && !text.startsWith("SUBSESSIONS ")) await slowWork();
+  if (text.includes("SLOW_WORK") && !/^(SUBSESSIONS|PILOT_START) /.test(text) && !text.startsWith("<pios-")) await slowWork();
 
   // pi closes a successful retry only once the next answer has landed.
   let retriedAttempts = 0;
@@ -294,7 +320,7 @@ async function runTurn(text: string) {
   }
 
   // The words meant for the sub-sessions are not this session's own asks.
-  const asks = text.startsWith("SUBSESSIONS ") ? "" : text;
+  const asks = /^(SUBSESSIONS|PILOT_START) /.test(text) || text.startsWith("<pios-") ? "" : text;
   const answer = asks.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
     : asks.includes("ASK_QUESTIONS")
@@ -302,7 +328,10 @@ async function runTurn(text: string) {
       : asks.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
-  const reply = answer
+  const relayed = process.env.PIOS_PILOT === "1" ? pilotReply(text) : null;
+  const reply = relayed
+    ? relayed
+    : answer
     ? `dialog: ${JSON.stringify(answer)}`
     : text.includes("SHOW_ARGS")
       ? `argv: ${argv.join(" ")}`
@@ -502,6 +531,50 @@ async function subSessions(spec: string) {
     write({ type: "message_end", message: toolResult });
     addEntry(toolResult);
   }
+  write({ type: "turn_end", message: assistant });
+  write({ type: "turn_start" });
+}
+
+/** What pilot says about its own tools and about what its sessions report. */
+function pilotReply(text: string): string | null {
+  const name = /^<pios-session[^>]* name="([^"]*)"/.exec(text)?.[1];
+  if (text.startsWith("<pios-session-question ")) return `${name} is waiting on your answer.`;
+  if (text.startsWith("<pios-session ")) return `${name} finished. Nothing is left for you there.`;
+  if (text.startsWith("LIST_SESSIONS")) return "Here is where everything stands.";
+  if (text.startsWith("PILOT_START ")) return "I'll tell you here when it finishes.";
+  if (text.startsWith("PILOT_ANSWER ")) return "Passed that on.";
+  return null;
+}
+
+/** One tool call that goes to the daemon, as pios's harness makes them. */
+async function daemonTool(
+  name: string,
+  args: Record<string, unknown>,
+  path: string,
+  request: Record<string, unknown>,
+  read: (body: any) => { text: string; details: Record<string, unknown> },
+) {
+  const stamp = Date.now();
+  const call = { type: "toolCall", id: `${sessionId}-${path}-${stamp}`, name, arguments: args };
+  const assistant = { role: "assistant", content: [call], stopReason: "toolUse", timestamp: stamp };
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
+  write({ type: "message_end", message: assistant });
+  addEntry(assistant);
+  write({ type: "tool_execution_start", toolCallId: call.id, toolName: name, args, startedAt: Date.now() });
+  const response = await fetch(new URL(`/agent/sessions/${path}`, process.env.PIOS_JOBS_URL), {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.PIOS_JOBS_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ sessionId, ...request }),
+  });
+  const body = (await response.json()) as { message?: string };
+  const isError = !response.ok;
+  const { text, details } = isError ? { text: body.message ?? "refused", details: {} } : read(body);
+  const content = [{ type: "text", text }];
+  write({ type: "tool_execution_end", toolCallId: call.id, toolName: name, result: { content, details }, isError });
+  const toolResult = { role: "toolResult", toolCallId: call.id, toolName: name, content, details, isError, timestamp: Date.now() };
+  write({ type: "message_start", message: toolResult });
+  write({ type: "message_end", message: toolResult });
+  addEntry(toolResult);
   write({ type: "turn_end", message: assistant });
   write({ type: "turn_start" });
 }

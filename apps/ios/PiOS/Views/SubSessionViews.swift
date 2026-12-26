@@ -29,12 +29,10 @@ struct SessionStartGroup: View {
                     .frame(height: 32)
                     ForEach(started) { sub in
                         Divider().overlay(Theme.line)
-                        SubSessionRow(sub: sub)
+                        SubSessionRow(sub: sub, here: cwd)
                     }
                 }
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-                .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+                .cardSurface()
             }
             ForEach(rows.filter { $0.1 == nil }.map { $0.0 }, id: \.toolCallId) { tool in
                 ToolCardView(tool: tool, cwd: cwd)
@@ -49,8 +47,17 @@ struct SessionStartGroup: View {
     }
 }
 
+extension SubSession {
+    /// The folder it works in, when that is not the one the chat showing it is in.
+    func elsewhere(from here: String?) -> String? {
+        cwd.flatMap { $0 == here ? nil : folderName($0) }
+    }
+}
+
 struct SubSessionRow: View {
     let sub: SubSession
+    /// The folder of the chat this row is in.
+    let here: String?
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -59,7 +66,7 @@ struct SubSessionRow: View {
                 icon.frame(width: 16)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(sub.name).font(.system(size: 14.5)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(sub.nowText).font(.system(size: 12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text([sub.elsewhere(from: here), sub.nowText].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if sub.waiting {
@@ -102,6 +109,8 @@ struct SessionResultCard: View {
     let result: SubSessionResult
     /// The chat the answer came back to, whose sub-session the handle names.
     let parentId: String?
+    /// The folder that chat is in.
+    let cwd: String?
     @Environment(AppModel.self) private var model
     @State private var open = false
 
@@ -118,7 +127,10 @@ struct SessionResultCard: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(ok ? Theme.ok : Theme.error)
                         .frame(width: 16)
-                    Text(result.name).font(.system(size: 14)).foregroundStyle(Theme.text).lineLimit(1)
+                    (Text(result.name).foregroundColor(Theme.text)
+                        + Text(session?.elsewhere(from: cwd).map { " · \($0)" } ?? "").foregroundColor(Theme.muted))
+                        .font(.system(size: 14))
+                        .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(result.statusText).font(.system(size: 12)).foregroundStyle(ok ? Theme.ok : Theme.error).fixedSize()
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
@@ -147,9 +159,7 @@ struct SessionResultCard: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+        .cardSurface()
     }
 }
 

@@ -83,4 +83,6 @@ The stub echoes prompts and reacts to magic words: `ASK_DIALOG`,
 `RATE_LIMIT_ONCE` (one retry, then an answer), `TOOL_STORM 12` (a working turn:
 twelve steps that each think, call bash and stream its output, for scroll and
 render behaviour while tools run), `LONG_THINKING 6 1` (six paragraphs of
-thinking, then a wide table and prose, once over). See `packages/pi-host/test/fake-pi.ts`.
+thinking, then a wide table and prose, once over). In the pilot chat (scenario
+`pilot`): `LIST_SESSIONS`, `PILOT_START pios: flaky test: ASK_QUESTIONS 1`
+(folder, name, prompt) and `PILOT_ANSWER s1: SQLite`. See `packages/pi-host/test/fake-pi.ts`.

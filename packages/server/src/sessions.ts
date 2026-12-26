@@ -26,6 +26,8 @@ export interface ListQuery {
   query?: string;
   limit?: number;
   offset?: number;
+  /** The pilot chat, which has its own way in and is not one of the list's. */
+  exclude?: string;
 }
 
 export async function listSessions(
@@ -35,7 +37,9 @@ export async function listSessions(
   query: ListQuery = {},
 ): Promise<SessionPage> {
   const page = await index.list(query);
-  const live = new Map(registry.list().map((info) => [info.id, info]));
+  const live = new Map(
+    registry.list().filter((info) => info.id !== query.exclude).map((info) => [info.id, info]),
+  );
 
   const rows = page.sessions.map((record) => {
     const info = live.get(record.id);

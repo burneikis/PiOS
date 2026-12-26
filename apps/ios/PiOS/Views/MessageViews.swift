@@ -18,11 +18,19 @@ struct TranscriptItem: View, Equatable {
     let cwd: String?
     /// The session that sent this prompt, on a sub-session's first one.
     let from: String?
+    /// The pause before this row, where it says something.
+    let gap: String?
+    /// Pilot's one chat is never branched into another.
+    let canRewind: Bool
     @Environment(AppModel.self) private var model
 
-    init(item: ViewItem, view: SessionView, sessionId: String, cwd: String?, from: String? = nil) {
+    init(
+        item: ViewItem, view: SessionView, sessionId: String, cwd: String?, from: String? = nil, gap: String? = nil, canRewind: Bool = true
+    ) {
         self.item = item
         self.from = from
+        self.gap = gap
+        self.canRewind = canRewind
         tools = rowTools(item, view.tools)
         blocked = !view.dialogs.isEmpty
         // Only a queued prompt shows what the turn is doing.
@@ -33,10 +41,23 @@ struct TranscriptItem: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.item == b.item && a.tools == b.tools && a.blocked == b.blocked && a.running == b.running
-            && a.sessionId == b.sessionId && a.cwd == b.cwd && a.from == b.from
+            && a.sessionId == b.sessionId && a.cwd == b.cwd && a.from == b.from && a.gap == b.gap
+            && a.canRewind == b.canRewind
     }
 
     var body: some View {
+        if let gap {
+            VStack(alignment: .leading, spacing: Theme.turnGap) {
+                TextDivider(text: gap)
+                row
+            }
+        } else {
+            row
+        }
+    }
+
+    @ViewBuilder
+    private var row: some View {
         switch item {
         case let .message(_, message, entryId, failedAttempts):
             if message.role == .assistant {
@@ -62,7 +83,7 @@ struct TranscriptItem: View, Equatable {
         if !text.isEmpty {
             Button { Clipboard.copy(text) } label: { Label("Copy", systemImage: "doc.on.doc") }
         }
-        if message.role == .user, let entryId {
+        if canRewind, message.role == .user, let entryId {
             // Branches into a new session; this one is never rewritten.
             Button { model.client.rewind(sessionId, entryId: entryId) } label: {
                 Label("Rewind to here", systemImage: "arrow.uturn.backward")
@@ -107,7 +128,9 @@ struct MessageView: View {
             if let job = JobResult(text: message.text) {
                 JobResultCard(result: job)
             } else if let answer = SubSessionResult(text: message.text) {
-                SessionResultCard(result: answer, parentId: sessionId)
+                SessionResultCard(result: answer, parentId: sessionId, cwd: cwd)
+            } else if let question = SessionQuestion(text: message.text) {
+                SessionQuestionCard(question: question, pilotId: sessionId)
             } else if let from {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("from \(from)").font(.system(size: 12)).foregroundStyle(Theme.muted)
@@ -169,6 +192,8 @@ struct AssistantPart: View {
             let tool = tools[call.id] ?? ToolExecution(toolCallId: call.id, toolName: call.name, args: call.arguments)
             if tool.toolName == "bash_background" {
                 BackgroundToolCard(tool: tool, cwd: cwd)
+            } else if tool.toolName == "sessions_list", let sessions = tool.listedSessions {
+                SessionListCard(sessions: sessions)
             } else {
                 ToolCardView(tool: tool, cwd: cwd, blocked: blocked)
             }

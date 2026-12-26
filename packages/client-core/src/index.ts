@@ -11,3 +11,4 @@ export * from "./view.ts";
 export * from "./terminal.ts";
 export * from "./jobs.ts";
 export * from "./sub-sessions.ts";
+export * from "./pilot.ts";

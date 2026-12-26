@@ -1,7 +1,9 @@
 import {
   messageText,
   parseJobResult,
+  parseSessionQuestion,
   parseSessionResult,
+  listedSessions,
   parsePartialJson,
   turnFailure,
   type AgentMessage,
@@ -16,6 +18,7 @@ import { PartImage } from "./image-view.tsx";
 import { Markdown } from "./markdown.tsx";
 import { ToolCard } from "./tool-card.tsx";
 import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
+import { SessionListCard, SessionQuestionCard } from "./pilot-cards.tsx";
 import { SessionResultCard, SessionStartGroup } from "./sub-session-cards.tsx";
 
 type MessageBubbleProps = {
@@ -92,7 +95,10 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
     if (job) return <JobResultCard result={job} />;
     // Likewise a sub-session's answer coming back.
     const answer = parseSessionResult(text);
-    if (answer) return <SessionResultCard result={answer} />;
+    if (answer) return <SessionResultCard result={answer} cwd={cwd} />;
+    // And, in pilot, a question one of its sessions asked.
+    const question = parseSessionQuestion(text);
+    if (question) return <SessionQuestionCard question={question} />;
     const bubble = (
       <div className={`bubble user${rewind ? " pressable" : ""}`} {...press}>
         {userImages(message).map((image, index) => (
@@ -144,6 +150,10 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
         }
         const tool = toolOf(part);
         if (tool.toolName === "bash_background") return <BackgroundToolCard key={part.id} tool={tool} cwd={cwd} />;
+        if (tool.toolName === "sessions_list") {
+          const listed = listedSessions(tool.result);
+          if (listed) return <SessionListCard key={part.id} sessions={listed} />;
+        }
         if (tool.toolName === "session_start") {
           // Sessions started together read as one card, drawn at the first.
           const previous = message.content[index - 1];

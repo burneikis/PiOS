@@ -624,8 +624,29 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
         startedAt: z.number(),
         endedAt: z.number().optional(),
         activity: z.string().optional(),
+        cwd: z.string().optional(),
+        dialog: ExtensionUiRequestSchema.optional(),
       }),
     ),
+  }),
+  /**
+   * The machine's pilot chat, sent after `welcome` and again whenever its
+   * state changes. A daemon without the harness has no pilot and never sends
+   * it. The chat itself is an ordinary session under this id, left out of the
+   * session list.
+   */
+  ServerEnvelope({
+    type: z.literal("pilot"),
+    sessionId: z.string(),
+    cwd: z.string(),
+    /** Absent until its first message. */
+    summary: SessionSummarySchema.optional(),
+    /**
+     * The last thing worth a notification, worded as the daemon pushed it, for
+     * apps that notify from their open socket. A client announces it once,
+     * when `at` is newer than any it has seen.
+     */
+    alert: z.object({ text: z.string(), at: z.number() }).optional(),
   }),
   /** The shell is gone. Sent once live, and again on every later attach. */
   ServerEnvelope({

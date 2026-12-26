@@ -219,7 +219,7 @@ function recordToolResult(
     toolCallId: message.toolCallId,
     toolName: message.toolName,
     args: existing?.args,
-    result: { content: message.content },
+    result: { content: message.content, ...("details" in message ? { details: message.details } : {}) },
     isError: message.isError ?? false,
     status: "done",
     startedAt: existing?.startedAt,

@@ -1,10 +1,19 @@
 import PiOSCore
 import SwiftUI
 
+/// The list beside or under the chat: sessions, or in pilot what it watches.
+struct Sidebar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.mode == .pilot { PilotSidebar() } else { SessionSidebar() }
+    }
+}
+
 /// Every session in pi's store, the TUI's included, newest user activity
 /// first. Paged and searched on the daemon: past the first page the rows are
 /// not on this phone to filter.
-struct Sidebar: View {
+struct SessionSidebar: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var renaming: SessionSummary?
@@ -17,8 +26,7 @@ struct Sidebar: View {
     var body: some View {
         #if os(macOS)
         list
-            .listStyle(.sidebar)
-            .safeAreaInset(edge: .bottom, spacing: 0) { MachineFooter() }
+            .sidebarFrame()
             .toolbar {
                 ToolbarItem {
                     Button(action: newSession) { Label("New session", systemImage: "square.and.pencil") }
@@ -31,6 +39,8 @@ struct Sidebar: View {
                 .listStyle(.plain)
                 .themedList()
                 .navigationTitle("Sessions")
+                // Beside the switch the list has a heading of its own.
+                .navigationBarTitleDisplayMode(model.pilot == nil ? .automatic : .inline)
                 .toolbar { toolbar }
         }
         #endif
@@ -39,40 +49,37 @@ struct Sidebar: View {
     #if os(iOS)
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        // Machine and link state are one subject, so one control.
-        // The title slot, not a leading item: the bar shrinks its
-        // title to fit, but moves an item that does not fit into an
-        // overflow menu.
-        ToolbarItem(placement: .principal) {
-            Button { model.showSettings = true } label: {
-                HStack(spacing: 8) {
-                    Circle().fill(dotColor).frame(width: 9, height: 9)
-                    Text(model.activeMachine?.label ?? "PiOS")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .padding(.vertical, 5)
-            }
-            .glassButton()
-            // Asks for more than any bar has, so the bar gives it all
-            // the room it has and the button sits at the leading edge.
-            .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
-        }
-        ToolbarItem(placement: .barTrailing) {
-            Button(action: newSession) { Image(systemName: "square.and.pencil") }
-                .accessibilityLabel("New session")
+        ToolbarItem(placement: .principal) { MachineBar() }
+        if model.pilot == nil {
+            ToolbarItem(placement: .barTrailing) { newButton }
         }
     }
     #endif
 
+    private var newButton: some View {
+        Button(action: newSession) { Image(systemName: "square.and.pencil") }
+            .accessibilityLabel("New session")
+    }
+
     private var list: some View {
         List {
+            #if os(iOS)
+            // The switch takes this button's place in the bar.
+            if model.pilot != nil {
+                HStack {
+                    Text("Sessions").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                    Spacer()
+                    newButton.buttonStyle(.borderless).font(.system(size: 17)).foregroundStyle(Theme.text)
+                }
+                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 2, trailing: 18))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
+            #endif
             let drafts = model.drafts.values.sorted { $0.sessionId > $1.sessionId }
             if query.isEmpty {
                 ForEach(drafts, id: \.sessionId) { draft in
-                    row(id: draft.sessionId) {
+                    SidebarRow(id: draft.sessionId) {
                         SessionRow(
                             title: "New session", subtitle: shortPath(draft.cwd), state: SessionState(tone: .cold, label: "draft"),
                             shell: model.liveTerminals.contains(draft.sessionId)
@@ -87,9 +94,9 @@ struct Sidebar: View {
             // always has.
             let waiting = model.sessionList.filter(\.needsYou)
             if !waiting.isEmpty {
-                groupLabel("Needs you")
+                SidebarGroupLabel(text: "Needs you")
                 ForEach(waiting) { session in sessionRow(session, grouped: true) }
-                if waiting.count < model.sessionList.count { groupLabel("Recent") }
+                if waiting.count < model.sessionList.count { SidebarGroupLabel(text: "Recent") }
             }
             // Sub-sessions sit folded under the session that started them,
             // when that one is listed; one that needs the user also shows
@@ -166,15 +173,17 @@ struct Sidebar: View {
     /// One stored session: the same row in the Needs you group and below
     /// it, where the group's label stands in for the waiting badge.
     private func sessionRow(_ session: SessionSummary, child: Bool = false, grouped: Bool = false) -> some View {
-        let parent = child ? nil : model.parentLabel(session.sessionId)
-        return row(id: session.sessionId, indent: child) {
+        let fromPilot = model.startedByPilot(session.sessionId)
+        let parent = child || fromPilot ? nil : model.parentLabel(session.sessionId)
+        return SidebarRow(id: session.sessionId, indent: child) {
             SessionRow(
                 title: session.name ?? session.preview.map(previewText) ?? shortPath(session.cwd),
                 subtitle: parent.map { "in \($0)" } ?? "\(shortPath(session.cwd)) · \(listTime(session.sortKey))",
                 state: .of(session, unseen: model.isUnseen(session)),
                 shell: model.liveTerminals.contains(session.sessionId),
                 jobs: model.jobs.filter { $0.sessionId == session.sessionId && $0.isRunning }.count,
-                grouped: grouped
+                grouped: grouped,
+                fromPilot: fromPilot
             )
         }
         .contextMenu {
@@ -211,37 +220,65 @@ struct Sidebar: View {
         .listRowBackground(Color.clear)
     }
 
-    /// Quiet on purpose: the rows under it carry the state, this only groups them.
-    private func groupLabel(_ text: String) -> some View {
+    private func loadMoreIfLast(_ session: SessionSummary) {
+        if session.sessionId == model.sessionList.last?.sessionId { loadMore() }
+    }
+
+    private func loadMore() {
+        guard model.connection.hasMoreSessions else { return }
+        model.client.listSessions(
+            ListQuery(query: query.isEmpty ? nil : query, limit: Self.page, offset: model.sessionList.count)
+        )
+    }
+}
+
+/// Quiet on purpose: the rows under it carry the state, this only groups them.
+struct SidebarGroupLabel: View {
+    let text: String
+
+    var body: some View {
         Text(text.uppercased())
             .font(.system(size: 11, weight: .semibold))
             .tracking(0.6)
             .foregroundStyle(Theme.muted)
             .padding(.top, 6)
+            #if os(macOS)
+            // In line with the text of the rows, which pad themselves.
+            .padding(.leading, 6)
+            #else
             .listRowInsets(EdgeInsets(top: 2, leading: 18, bottom: 0, trailing: 12))
+            #endif
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
     }
+}
 
-    private func row<Content: View>(id: String, indent: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+/// A row that opens a session, marked while that one is on screen.
+struct SidebarRow<Content: View>: View {
+    let id: String
+    var indent = false
+    @ViewBuilder var content: Content
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
         let active = model.selection == id
         // A sub-session sits in, behind a rail, under the session that started it.
         let framed = HStack(spacing: 0) {
             if indent {
                 Rectangle().fill(Theme.line).frame(width: 1.5).padding(.trailing, 12)
             }
-            content()
+            content
         }
         .padding(.leading, indent ? 14 : 0)
         #if os(macOS)
         // The sidebar draws no row backgrounds of ours, so the row does.
-        return Button { model.open(id) } label: {
+        Button { model.open(id) } label: {
             framed.background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(active ? Theme.hover : .clear))
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
         #else
-        return Button { model.open(id) } label: { framed }
+        Button { model.open(id) } label: { framed }
             .buttonStyle(.plain)
             .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
             .listRowSeparator(.hidden)
@@ -251,19 +288,6 @@ struct Sidebar: View {
                     .padding(.horizontal, 6)
             )
         #endif
-    }
-
-    private var dotColor: Color { model.connection.transport.color }
-
-    private func loadMoreIfLast(_ session: SessionSummary) {
-        if session.sessionId == model.sessionList.last?.sessionId { loadMore() }
-    }
-
-    private func loadMore() {
-        guard model.connection.hasMoreSessions else { return }
-        model.client.listSessions(
-            ListQuery(query: query.isEmpty ? nil : query, limit: Self.page, offset: model.connection.sessions.count)
-        )
     }
 }
 
@@ -279,14 +303,18 @@ struct SessionRow: View {
     var jobs = 0
     /// In the Needs you group, whose label already says it waits.
     var grouped = false
+    var fromPilot = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    if fromPilot { FromPilotTag() }
+                }
                 Text(subtitle)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)

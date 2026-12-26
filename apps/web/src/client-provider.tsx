@@ -3,6 +3,7 @@ import {
   sessionView,
   webSocketTransport,
   type OutboxEntry,
+  type Pilot,
   type SessionView,
   type SupervisorState,
 } from "@pios/client-core";
@@ -106,6 +107,17 @@ export function useSubSessions(): readonly SubSession[] {
     return client.subSessions.subscribe(setSessions);
   }, [client]);
   return sessions;
+}
+
+/** The machine's pilot chat, or null when it has none. */
+export function usePilot(): Pilot | null {
+  const client = useClient();
+  const [pilot, setPilot] = useState<Pilot | null>(() => client.pilot.get());
+  useEffect(() => {
+    setPilot(client.pilot.get());
+    return client.pilot.subscribe(setPilot);
+  }, [client]);
+  return pilot;
 }
 
 function useOutbox(): OutboxEntry[] {

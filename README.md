@@ -59,6 +59,13 @@ catches up when it comes back.
   In the list they sit folded under that session. `session_result` checks
   on one or waits for it, and `session_read` reads any session's last
   messages. One level only: a sub-session can't start its own.
+- **Pilot:** one chat per machine that runs your sessions for you. The
+  Sessions / Pilot switch at the top opens it. Ask it what is waiting on
+  you, have it start a session in any folder pios knows, or tell it what to
+  answer one. Its sessions are ordinary ones, tagged "from pilot", and what
+  they finish with or ask comes back into its chat, where a question can be
+  answered on the spot. It has no other tools, so it never edits or runs
+  anything itself.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,
   skills or tools, for a quick question; Normal is your pi setup as usual;

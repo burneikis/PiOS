@@ -52,6 +52,7 @@ export async function startHarness(
     // The API is the subject here; serving the repo's built PWA would turn
     // every unknown path into an app shell.
     webDir: null,
+    pilotDir: dir,
     relayUrl: null,
     ...options,
   });

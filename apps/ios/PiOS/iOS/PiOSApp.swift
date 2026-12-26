@@ -89,7 +89,7 @@ struct Workspace: View {
                     .transition(.move(edge: .leading))
                 Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
             }
-            detail(docked: true)
+            ChatStack(docked: true)
         }
         .animation(.snappy, value: model.sidebarVisible)
     }
@@ -102,18 +102,14 @@ struct Workspace: View {
             let drawerWidth = min(width * 0.86, 360)
             let progress = min(max((model.drawerOpen ? 1 : 0) + drag / drawerWidth, 0), 1)
             ZStack(alignment: .leading) {
-                detail(docked: false)
+                ChatStack(docked: false)
 
                 // Pulled from the leading edge, as the PWA's edge swipe.
                 // Below the bar, so it never covers the back button, and
                 // only on the chat itself: over a pushed screen the edge
                 // belongs to the system's swipe back.
-                if model.path.isEmpty {
-                    Color.clear
-                        .frame(width: 16)
-                        .frame(maxHeight: .infinity)
-                        .padding(.top, 110)
-                        .contentShape(Rectangle())
+                if model.stack.isEmpty {
+                    edge
                         .gesture(dragGesture(width: drawerWidth))
                         .allowsHitTesting(!model.drawerOpen)
                 }
@@ -138,6 +134,15 @@ struct Workspace: View {
         }
     }
 
+    /// The strip a drag from the leading edge starts in, below the bar.
+    private var edge: some View {
+        Color.clear
+            .frame(width: 16)
+            .frame(maxHeight: .infinity)
+            .padding(.top, 110)
+            .contentShape(Rectangle())
+    }
+
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { value in
@@ -156,16 +161,38 @@ struct Workspace: View {
     private func close() {
         model.drawerOpen = false
     }
+}
 
-    @ViewBuilder
-    private func detail(docked: Bool) -> some View {
-        @Bindable var model = model
-        NavigationStack(path: $model.path) {
-            if let id = model.selection {
-                ChatView(sessionId: id, docked: docked).id(id)
-            } else {
-                EmptyDetail(docked: docked)
+/// The bar's title slot: the machine, whose name opens settings, and beside
+/// it the switch to pilot when the machine has one.
+struct MachineBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        // Machine and link state are one subject, so one control.
+        // The title slot, not a leading item: the bar shrinks its
+        // title to fit, but moves an item that does not fit into an
+        // overflow menu.
+        HStack(spacing: 8) {
+            Button { model.showSettings = true } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(model.connection.transport.color).frame(width: 9, height: 9)
+                    Text(model.activeMachine?.label ?? "PiOS")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.vertical, 5)
+            }
+            .glassButton()
+            if model.pilot != nil {
+                Spacer(minLength: 0)
+                ModeSwitch()
             }
         }
+        // Asks for more than any bar has, so the bar gives it all
+        // the room it has and the button sits at the leading edge.
+        .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
     }
 }

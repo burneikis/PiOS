@@ -16,6 +16,9 @@ struct SessionCommands: Commands {
         }
         SidebarCommands()
         CommandGroup(after: .toolbar) {
+            Button(model.mode == .pilot ? "Show Sessions" : "Show Pilot") { model.show(model.mode == .pilot ? .sessions : .pilot) }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(model.pilot == nil)
             Button("Refresh Sessions") { model.client.refreshSessions() }
                 .keyboardShortcut("r")
                 .disabled(!model.isPaired)
@@ -26,13 +29,13 @@ struct SessionCommands: Commands {
                 .disabled(model.selection == nil)
             Button("Git") { model.path = [.git] }
                 .keyboardShortcut("2")
-                .disabled(model.selection == nil)
+                .disabled(noProject)
             Button("Files") { model.path = [.files(nil)] }
                 .keyboardShortcut("3")
-                .disabled(model.selection == nil)
+                .disabled(noProject)
             Button("Terminal") { model.path = [.terminal] }
                 .keyboardShortcut("4")
-                .disabled(model.selection.flatMap { model.cwd($0) } == nil)
+                .disabled(noProject || model.selection.flatMap { model.cwd($0) } == nil)
             Divider()
             Button("Stop") { if let id = model.selection { model.client.interrupt(id) } }
                 .keyboardShortcut(".")
@@ -47,13 +50,20 @@ struct SessionCommands: Commands {
         }
     }
 
+    /// Pilot's chat sits in no project.
+    private var noProject: Bool { model.selection == nil || model.onPilotChat }
+
     private var running: Bool {
         guard let id = model.selection else { return false }
         return model.view(id).running
     }
 
-    /// As the sidebar shows them: drafts, what needs you, then the rest.
+    /// As the sidebar shows them: drafts, what needs you, then the rest; in
+    /// pilot its chat, then the sessions it watches.
     private var order: [String] {
+        if let pilot = model.pilot, model.mode == .pilot {
+            return [pilot.sessionId] + model.pilotGroups.all.map(\.sessionId)
+        }
         let sessions = model.sessionList
         return model.drafts.keys.sorted(by: >)
             + (sessions.filter(\.needsYou) + sessions.filter { !$0.needsYou }).map(\.sessionId)

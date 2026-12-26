@@ -11,9 +11,17 @@ import SwiftUI
 struct QuestionCardView: View {
     let request: ExtensionUiRequest
     let questions: [AskQuestion]
+    /// Set when it is another session's question, shown in pilot's chat.
+    var asker: Asker?
     let send: (String) -> Void
     let decline: () -> Void
     @Environment(AppModel.self) private var model
+
+    /// Who asks, and the way there.
+    struct Asker {
+        var name: String
+        var open: () -> Void
+    }
 
     /// Room for a question and four rows.
     static let bodyHeight: CGFloat = 228
@@ -43,6 +51,7 @@ struct QuestionCardView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: Self.bodyHeight)
             #endif
+            if let asker { footer(asker) }
         }
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line))
@@ -105,7 +114,26 @@ struct QuestionCardView: View {
         .animation(.snappy(duration: 0.18), value: step)
     }
 
+    private func footer(_ asker: Asker) -> some View {
+        HStack(spacing: 8) {
+            Text("Your answer goes straight to \(asker.name).")
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Open", action: asker.open)
+                .iconButton()
+                .foregroundStyle(Theme.link)
+                .frame(minWidth: 44, minHeight: 40)
+                .contentShape(Rectangle())
+        }
+        .font(.system(size: 13))
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .overlay(alignment: .top) { Divider().overlay(Theme.line) }
+    }
+
     private var label: String {
+        if let asker, step == 0 { return "\(asker.name) asks" }
         if single { return "Question" }
         return step == last ? "Check before sending" : "Question \(step + 1) of \(questions.count)"
     }

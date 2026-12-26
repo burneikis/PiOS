@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { SessionMode } from "@pios/protocol";
+import { pilotArgs } from "./pilot.ts";
 import { writePrivateJson } from "./private-file.ts";
 
 /**
@@ -17,9 +18,13 @@ export const BARE_FLAGS = [
   "--no-tools",
 ];
 
+/** `pilot` is the daemon's own: the one pilot chat runs in it, and no client can ask for it. */
+export type LaunchMode = SessionMode | "pilot";
+
 /** What a session's pi is started with, on top of the user's own setup. */
-export function modeArgs(mode: SessionMode, harnessPath: string | null): string[] {
+export function modeArgs(mode: LaunchMode, harnessPath: string | null): string[] {
   if (mode === "bare") return [...BARE_FLAGS];
+  if (mode === "pilot") return harnessPath ? pilotArgs(harnessPath) : [...BARE_FLAGS];
   if (mode === "plain" || !harnessPath) return [];
   return ["-e", harnessPath];
 }
