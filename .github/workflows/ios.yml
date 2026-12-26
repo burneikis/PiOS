@@ -1,5 +1,6 @@
 # Builds an unsigned PiOS.ipa for sideloading (SideStore/AltStore re-sign it
-# on the device), and runs the Swift core's tests beside it.
+# on the device) from master or on demand, checks the app compiles on other
+# branches, and runs the Swift core's tests beside it.
 name: ios
 
 on:
@@ -40,6 +41,11 @@ jobs:
     defaults:
       run:
         working-directory: apps/ios
+    env:
+      # An ipa only from master, or when one is asked for with "Run workflow"
+      # (on any branch). Elsewhere a Debug build checks the iOS-only code
+      # compiles, which the Mac tests can't, in less time and with no ipa.
+      CONFIGURATION: ${{ (github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch') && 'Release' || 'Debug' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,7 +62,7 @@ jobs:
           # The exit status is xcodebuild's: a half-built .app must never ship.
           set -o pipefail
           xcodebuild \
-            -project PiOS.xcodeproj -scheme PiOS -configuration Release \
+            -project PiOS.xcodeproj -scheme PiOS -configuration "$CONFIGURATION" \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             -skipPackagePluginValidation -skipMacroValidation \
@@ -65,12 +71,14 @@ jobs:
           grep -E "warning:|BUILD" build.log | sort -u | head -50
 
       - name: Package ipa
+        if: env.CONFIGURATION == 'Release'
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/PiOS.app Payload/
           zip -qry PiOS.ipa Payload
 
       - uses: actions/upload-artifact@v4
+        if: env.CONFIGURATION == 'Release'
         with:
           name: PiOS-ipa
           path: apps/ios/PiOS.ipa
