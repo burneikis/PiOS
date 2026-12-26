@@ -32,8 +32,11 @@ const usesHistory = !(
  * history entry above the list, so system back from it reveals the list rather
  * than leaving; a drawer opened from the chat is one more above that, so back
  * closes it and leaves the chat, its scroll and its draft in place.
+ *
+ * `leave` goes back to what is under the chat for good, as system back does,
+ * for a screen that has no use for a drawer.
  */
-export function useDrawer(chatting: boolean): [boolean, (open: boolean) => void] {
+export function useDrawer(chatting: boolean): [open: boolean, setOpen: (open: boolean) => void, leave: () => void] {
   // A reload keeps the history state, so the entry says whether it was open.
   const [open, setOpenState] = useState(() => currentEntry() === "drawer");
   const chattingNow = useRef(chatting);
@@ -90,5 +93,11 @@ export function useDrawer(chatting: boolean): [boolean, (open: boolean) => void]
     setOpenState(false);
   }, []);
 
-  return [chatting && open, setOpen];
+  const leave = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (usesHistory && currentEntry() === "chat") window.history.back();
+    else setOpenState(true);
+  }, []);
+
+  return [chatting && open, setOpen, leave];
 }

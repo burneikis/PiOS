@@ -246,6 +246,9 @@ test("a question from its session reaches pilot, notifies once, and an answer in
     [["pilot", "cache store is asking you: Which store should the cache use? (Redis, SQLite, Postgres)"]],
     "one event, one notification",
   );
+  const latest = client.received.findLast((f) => f.type === "pilot");
+  assert.ok(latest?.type === "pilot");
+  assert.equal(latest.alert?.text, pushes[0]!.body, "apps that notify from their socket say the same");
 
   client.send({
     type: "extension_ui_response",

@@ -56,7 +56,7 @@ export interface ConnectionDeps {
   /** What a session's pi is started with, from the mode it is kept in. */
   launchExtras: (sessionId: string) => { extraArgs: string[]; extraEnv: Record<string, string> };
   /** The machine's pilot chat, when this daemon has one. */
-  pilot?: { id: string; cwd: string; start: () => Promise<PiSession> };
+  pilot?: { id: string; cwd: string; start: () => Promise<PiSession>; alert: () => { text: string; at: number } | undefined };
   /** Sessions a device just reported having on screen. */
   onSeen?: (sessionIds: readonly string[]) => void;
   /** Sessions other sessions started, when this daemon runs them. */
@@ -874,7 +874,7 @@ export class Connection {
     const pilot = this.deps.pilot;
     if (!this.device || !pilot) return;
     const summary = summaryFor(this.deps.index, this.deps.registry, () => false, pilot.id);
-    this.send({ v: WIRE_VERSION, type: "pilot", sessionId: pilot.id, cwd: pilot.cwd, summary });
+    this.send({ v: WIRE_VERSION, type: "pilot", sessionId: pilot.id, cwd: pilot.cwd, summary, alert: pilot.alert() });
   }
 
   /** Which sessions other sessions started, and what each is doing. */

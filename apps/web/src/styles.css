@@ -3062,3 +3062,185 @@ button.questions-chip {
 .job-card.result.sub-result {
   max-width: 46rem;
 }
+
+/* Pilot: the switch between the two ways of using the app, its chat, and what
+   its sidebar and cards add to the ones sessions have. */
+.mode-switch {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.mode-switch > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.mode-switch > button[aria-pressed="true"] {
+  background: var(--raised);
+}
+
+.mode-switch > button:not([aria-pressed="true"]):hover {
+  background: var(--hover);
+}
+
+.news-dot {
+  flex: none;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--link);
+}
+
+/* The switch takes the room the machine's name had to itself. */
+.sidebar > header:has(.mode-switch) .machine {
+  flex: 1;
+  width: auto;
+  padding: 0 4px;
+}
+
+.sidebar > header:has(.mode-switch) {
+  gap: 4px;
+}
+
+.pilot-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pilot-top .machine {
+  flex: 1;
+  width: auto;
+  padding: 0 4px;
+}
+
+.chat-header .pilot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pilot-title .muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+@media (min-width: 721px) {
+  .pilot-top {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .chat-header .pilot-title {
+    display: none;
+  }
+}
+
+.back-link {
+  flex: none;
+  gap: 2px;
+  padding: 0 6px 0 0;
+  color: var(--link);
+}
+
+.pilot-intro {
+  margin: auto;
+  max-width: 24rem;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.pilot-intro ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.from-pilot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 7px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 18px;
+  vertical-align: 1px;
+}
+
+.pilot-list .name svg {
+  vertical-align: -2px;
+}
+
+.pilot-list .pilot-mark {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  display: flex;
+  transform: translateY(-50%);
+}
+
+.pilot-list .list-row {
+  padding-right: 34px;
+}
+
+.listed-group + .listed-group {
+  border-top: 1px solid var(--line);
+}
+
+.listed-group > h4 {
+  margin: 0;
+  padding: 8px 12px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.sub-dot.busy {
+  background: var(--warn);
+}
+
+/* A settled question keeps its words, wrapped, since the card is all that is left of it. */
+.sub-text .asked {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.question-card > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 4px 0 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}

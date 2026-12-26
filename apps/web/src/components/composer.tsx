@@ -46,6 +46,7 @@ export function Composer({
   insertText,
   onInserted,
   nativeCommands = [],
+  recipient = "pi",
   onSend,
   onBash,
   onInterrupt,
@@ -72,9 +73,11 @@ export function Composer({
   interrupting: boolean;
   /** App-level commands, e.g. `/new`. The dock's own are added here. */
   nativeCommands?: NativeCommand[];
+  /** Who the empty field says it writes to. */
+  recipient?: string;
   onSend: (text: string, images: ImageContent[], behavior?: StreamingBehavior) => void;
   /** A `!` line: one shell command in the session cwd, not a prompt. */
-  onBash: (command: string, excludeFromContext: boolean) => void;
+  onBash?: (command: string, excludeFromContext: boolean) => void;
   onInterrupt: () => void;
   /** Focus of the field, so the pane can give the keyboard more room. */
   onComposingChange?: (composing: boolean) => void;
@@ -122,7 +125,8 @@ export function Composer({
   const localCommands = [...nativeCommands, ...dockCommands];
   const query = slashQuery(text);
   const commandMatches = useSlashCommands(sessionId, query, localCommands);
-  const fileMatches = useFileMatches(mention);
+  // A chat with no project, as pilot's is, has no files to name.
+  const fileMatches = useFileMatches(onBash ? mention : null);
   // A line can only be completing one thing at a time, and a slash command is
   // always at the very start, so it wins when both somehow match.
   const matches: MenuEntry[] =
@@ -220,8 +224,8 @@ export function Composer({
     // pi's own shell prefixes: `!` runs a command and keeps the output in the
     // conversation, `!!` runs it for the reader alone. Images are ignored
     // rather than silently dropped into a shell that has no use for them.
-    const bash = bashCommand(trimmed);
-    if (bash) {
+    const bash = onBash ? bashCommand(trimmed) : null;
+    if (bash && onBash) {
       onBash(bash.command, bash.excludeFromContext);
       edit("");
       return;
@@ -309,7 +313,7 @@ export function Composer({
         ref={field}
         value={text}
         rows={1}
-        placeholder="Message pi"
+        placeholder={`Message ${recipient}`}
         onChange={(e) => edit(e.target.value, e.target.selectionStart ?? undefined)}
         // The caret can move without the text changing, which opens or closes
         // the picker just as much as typing does.

@@ -73,6 +73,7 @@ export class PiosServer {
   /** Null without the harness, which is where pilot's tools live. */
   readonly pilot: PilotHost | null;
   private readonly unread: UnreadSessions;
+  private pilotAlert: { text: string; at: number } | undefined;
   private readonly settings: DaemonSettingsStore;
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
@@ -213,7 +214,7 @@ export class PiosServer {
         trust: this.trust,
         modes: this.modes,
         jobs: this.jobs,
-        pilot: this.pilot ? { id: this.pilot.id, cwd: this.pilot.cwd, start: () => this.startPilot(this.pilot!) } : undefined,
+        pilot: this.pilot ? { id: this.pilot.id, cwd: this.pilot.cwd, start: () => this.startPilot(this.pilot!), alert: () => this.pilotAlert } : undefined,
         launchExtras: (sessionId) => this.launchExtras(sessionId),
         sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
         onSeen: (sessionIds) => this.unread.read(sessionIds),
@@ -294,6 +295,10 @@ export class PiosServer {
   }
 
   private async sendPush(notification: Notification): Promise<void> {
+    if (notification.sessionId === this.pilot?.id) {
+      this.pilotAlert = { text: notification.message.body, at: Date.now() };
+      this.announcePilot();
+    }
     try {
       await this.push.send(notification.message, notification.skipDeviceIds);
     } catch (error) {

@@ -19,6 +19,7 @@ import { SessionStore } from "./session-store.ts";
 import { TerminalChannel } from "./terminal.ts";
 import { JobStore } from "./jobs.ts";
 import { SubSessionStore } from "./sub-sessions.ts";
+import { PilotStore } from "./pilot.ts";
 import { systemScheduler, type Scheduler } from "./scheduler.ts";
 import {
   MemoryStorage,
@@ -106,6 +107,7 @@ export class PiosClient {
   readonly terminals: TerminalChannel;
   readonly jobs: JobStore;
   readonly subSessions = new SubSessionStore();
+  readonly pilot: PilotStore;
 
   private readonly scheduler: Scheduler;
   private readonly storage: StorageAdapter;
@@ -163,6 +165,7 @@ export class PiosClient {
       readVersioned<SessionSummary[]>(storage, SESSIONS_KEY, SESSIONS_VERSION, []),
     );
     this.sessions = new SessionStore(storage);
+    this.pilot = new PilotStore(storage);
     this.outbox = new ThreadOutbox({
       storage,
       scheduler: this.scheduler,
@@ -633,6 +636,7 @@ export class PiosClient {
     if (this.terminals.onFrame(frame)) return;
     if (this.jobs.onFrame(frame)) return;
     if (this.subSessions.onFrame(frame)) return;
+    this.pilot.onFrame(frame);
     switch (frame.type) {
       case "ack":
         this.outbox.acknowledge(frame.commandId);
@@ -660,6 +664,9 @@ export class PiosClient {
         if (frame.event.type === "agent_settled" || frame.event.type === "compaction_end") {
           this.fetchNewEntries(frame.sessionId);
         }
+        break;
+      case "pilot":
+        if (frame.summary) this.trackStatus([frame.summary]);
         break;
       case "session_state":
         this.trackStatus([frame.summary]);

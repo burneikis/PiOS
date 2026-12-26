@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
-import type { SessionSummary } from "@pios/protocol";
+import type { Pilot } from "@pios/client-core";
+import type { SessionSummary, SubSession } from "@pios/protocol";
+import { useSubSessions } from "./client-provider.tsx";
 import { shortenPath } from "./format.ts";
 
 /**
@@ -44,11 +46,13 @@ export function desktopAlerts(
   before: ReadonlyMap<string, Seen>,
   sessions: readonly SessionSummary[],
   watching: { activeId: string | null; focused: boolean },
+  /** Sessions pilot speaks for: it says itself what came of them. */
+  spokenFor: (sessionId: string) => boolean = () => false,
 ): Alert[] {
   const alerts: Alert[] = [];
   for (const session of sessions) {
     const prev = before.get(session.sessionId);
-    if (!prev) continue;
+    if (!prev || spokenFor(session.sessionId)) continue;
     if (watching.focused && watching.activeId === session.sessionId) continue;
     const body = change(prev, session);
     if (body) alerts.push({ sessionId: session.sessionId, title: titleOf(session), body });
@@ -68,6 +72,21 @@ function titleOf(session: SessionSummary): string {
   return session.name ?? session.preview ?? shortenPath(session.cwd);
 }
 
+/** The daemon's two reports of one ending can arrive either way round. */
+const JUST_ENDED_MS = 5_000;
+
+/** Whether pilot started this session and still owes the user word of it. */
+export function pilotSpeaksFor(
+  sessionId: string,
+  pilotId: string | undefined,
+  subs: readonly SubSession[],
+  now = Date.now(),
+): boolean {
+  const sub = subs.find((s) => s.sessionId === sessionId);
+  if (!sub || !pilotId || sub.parentId !== pilotId) return false;
+  return sub.status === "running" || now - (sub.endedAt ?? 0) < JUST_ENDED_MS;
+}
+
 /**
  * Notifies through the desktop app when a session finishes, fails or asks,
  * and opens the session a clicked notification names. Does nothing in a
@@ -75,19 +94,23 @@ function titleOf(session: SessionSummary): string {
  */
 export function useDesktopNotifications(
   sessions: readonly SessionSummary[],
+  pilot: Pilot | null,
   activeId: string | null,
   onOpen: (sessionId: string) => void,
 ): void {
   const last = useRef<Map<string, Seen>>(new Map());
   const open = useRef(onOpen);
   open.current = onOpen;
+  const subs = useSubSessions();
 
   useEffect(() => {
     const bridge = desktopBridge();
     const next = new Map(sessions.map((s) => [s.sessionId, { status: s.status, awaitingInput: s.awaitingInput }]));
     if (bridge) {
       const focused = document.visibilityState === "visible" && document.hasFocus();
-      for (const alert of desktopAlerts(last.current, sessions, { activeId, focused })) {
+      for (const alert of desktopAlerts(last.current, sessions, { activeId, focused }, (id) =>
+        pilotSpeaksFor(id, pilot?.sessionId, subs),
+      )) {
         bridge.notify(alert.title, alert.body, alert.sessionId);
       }
     }
@@ -95,6 +118,19 @@ export function useDesktopNotifications(
     // its last known state, so coming back to it is not a transition.
     for (const [id, seen] of next) last.current.set(id, seen);
   }, [sessions, activeId]);
+
+  // The daemon words pilot's news, so a push and this say the same thing. What
+  // was there on arrival is old: only what comes after it is announced.
+  const announced = useRef<number | null>(null);
+  useEffect(() => {
+    if (!pilot) return;
+    const at = pilot.alert?.at ?? 0;
+    const known = announced.current;
+    announced.current = Math.max(known ?? 0, at);
+    if (known === null || at <= known) return;
+    const focused = document.visibilityState === "visible" && document.hasFocus();
+    if (!(focused && activeId === pilot.sessionId)) desktopBridge()?.notify("pilot", pilot.alert!.text, pilot.sessionId);
+  }, [pilot, activeId]);
 
   useEffect(() => desktopBridge()?.onOpenSession((id) => open.current(id)), []);
 }

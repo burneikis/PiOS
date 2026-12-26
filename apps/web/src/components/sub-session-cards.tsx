@@ -3,6 +3,7 @@ import type { SubSession, SubSessionResult, ToolExecution } from "@pios/protocol
 import { useSubSessions } from "../client-provider.tsx";
 import { useFileAccess } from "../files.ts";
 import { useSessionLinks } from "../open-session.tsx";
+import { basename } from "../format.ts";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { useElapsed } from "./job-cards.tsx";
 import { ToolCard } from "./tool-card.tsx";
@@ -65,7 +66,7 @@ export function SessionStartGroup({ tools, cwd }: { tools: ToolExecution[]; cwd?
           {started.length === 1 ? "1 session started" : `${started.length} sessions started`}
         </div>
         {started.map(({ session }) => (
-          <SubSessionRow key={session!.sessionId} session={session!} />
+          <SubSessionRow key={session!.sessionId} session={session!} here={cwd} />
         ))}
       </div>
       {rows
@@ -77,7 +78,12 @@ export function SessionStartGroup({ tools, cwd }: { tools: ToolExecution[]; cwd?
   );
 }
 
-function SubSessionRow({ session }: { session: SubSession }) {
+/** The folder a session works in, when it is not the one this chat is in. */
+function elsewhere(session: SubSession | undefined, here: string | undefined): string | undefined {
+  return session?.cwd && session.cwd !== here ? basename(session.cwd) : undefined;
+}
+
+function SubSessionRow({ session, here }: { session: SubSession; here?: string }) {
   const links = useSessionLinks();
   const running = session.status === "running";
   const elapsed = useElapsed(session.startedAt);
@@ -102,7 +108,7 @@ function SubSessionRow({ session }: { session: SubSession }) {
       <span className="sub-icon">{icon}</span>
       <span className="sub-text">
         <span className="line">{session.name}</span>
-        <span className="muted line">{now}</span>
+        <span className="muted line">{[elsewhere(session, here), now].filter(Boolean).join(" · ")}</span>
       </span>
       <span className={`sub-meta${session.waiting ? " asking" : ""}`}>{meta}</span>
       <ChevronRightIcon className="caret" width={14} height={14} />
@@ -111,10 +117,11 @@ function SubSessionRow({ session }: { session: SubSession }) {
 }
 
 /** A sub-session's answer, where it came back into the parent. */
-export function SessionResultCard({ result }: { result: SubSessionResult }) {
+export function SessionResultCard({ result, cwd }: { result: SubSessionResult; cwd?: string }) {
   const links = useSessionLinks();
   const session = useSubSession({ handle: result.handle });
   const [open, setOpen] = useState(false);
+  const folder = elsewhere(session, cwd);
   const ok = result.status === "done";
   const long = result.answer.length > 280 || result.answer.split("\n").length > 4;
   return (
@@ -126,7 +133,10 @@ export function SessionResultCard({ result }: { result: SubSessionResult }) {
         onClick={() => session && links.open(session.sessionId)}
       >
         {ok ? <CheckIcon className="job-icon" width={15} height={15} /> : <CloseIcon className="job-icon" width={15} height={15} />}
-        <span className="sub-name line">{result.name}</span>
+        <span className="sub-name line">
+          {result.name}
+          {folder ? <span className="muted"> · {folder}</span> : null}
+        </span>
         <span className="job-status">{resultStatus(result)}</span>
         <ChevronRightIcon className="caret" width={14} height={14} />
       </button>

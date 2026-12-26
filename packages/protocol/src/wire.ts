@@ -641,6 +641,12 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     cwd: z.string(),
     /** Absent until its first message. */
     summary: SessionSummarySchema.optional(),
+    /**
+     * The last thing worth a notification, worded as the daemon pushed it, for
+     * apps that notify from their open socket. A client announces it once,
+     * when `at` is newer than any it has seen.
+     */
+    alert: z.object({ text: z.string(), at: z.number() }).optional(),
   }),
   /** The shell is gone. Sent once live, and again on every later attach. */
   ServerEnvelope({
