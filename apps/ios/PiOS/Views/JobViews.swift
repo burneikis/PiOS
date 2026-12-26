@@ -249,11 +249,12 @@ struct JobDot: View {
         Circle()
             .fill(Theme.warn)
             .frame(width: 7, height: 7)
-            .opacity(dim ? 0.35 : 1)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+            // Scoped to the opacity: withAnimation would also catch the first
+            // layout, and the dot would drift in and out of its place forever.
+            .animation(reduceMotion ? nil : Animation.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
+                $0.opacity(dim ? 0.35 : 1)
             }
+            .onAppear { dim = !reduceMotion }
             .accessibilityHidden(true)
     }
 }
