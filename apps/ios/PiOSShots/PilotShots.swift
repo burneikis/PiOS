@@ -34,6 +34,12 @@ final class PilotShots: XCTestCase {
         sleep(1)
     }
 
+    /// The drawer keeps a copy of the bar off to the side.
+    private func onScreen(_ label: String) -> XCUIElement {
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label))
+        return all.allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.width > 0 } ?? all.firstMatch
+    }
+
     private func swipeFromEdge() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
@@ -57,10 +63,10 @@ final class PilotShots: XCTestCase {
         shot("13-list")
         send("PILOT_START pios: cache store: ASK_QUESTIONS 1")
         XCTAssertTrue(app.buttons["SQLite"].firstMatch.waitForExistence(timeout: 30))
-        app.buttons["Sessions"].firstMatch.tap()
+        onScreen("Sessions").tap()
         sleep(2)
         shot("14-needs-you")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pilot")).firstMatch.tap()
+        onScreen("Pilot").tap()
         sleep(2)
         shot("14b-question")
         app.buttons["SQLite"].firstMatch.tap()
@@ -88,10 +94,10 @@ final class PilotShots: XCTestCase {
         swipeFromEdge()
         sleep(1)
         shot("17c-pilot-list")
-        wait("Pilot chat")
+        XCTAssertGreaterThanOrEqual(onScreen("Pilot chat").frame.minX, 0, "the list is not swiped in")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         sleep(1)
-        app.buttons["Sessions"].firstMatch.tap()
+        onScreen("Sessions").tap()
         sleep(1)
         shot("18-sessions-tagged")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "api rate limits")).firstMatch.tap()
