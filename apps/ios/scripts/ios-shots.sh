@@ -31,7 +31,7 @@ for test in json.load(open(f"{shots}/manifest.json")):
     for item in test["attachments"]:
         name = item["suggestedHumanReadableName"].split("_")[0]
         path = f"{shots}/{item['exportedFileName']}"
-        if re.match(r"\d\d-|failure-", name): os.replace(path, f"{shots}/{name}.png")
+        if re.match(r"\d\d.?-|failure-", name): os.replace(path, f"{shots}/{name}.png")
         else: os.remove(path)
 PY
 exit $status
