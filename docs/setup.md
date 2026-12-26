@@ -125,8 +125,8 @@ Linux box (always on)   relay connector / tailscale serve
 
 - **This Mac**: `http://127.0.0.1:4111`, plain HTTP on loopback. The app
   starts the daemon with `PIOS_RELAY_URL` and `PIOS_PUBLIC_URL` unset and
-  `PIOS_BIND=127.0.0.1`, so it never dials a relay (where it would compete
-  with the Linux box's enrollment) and nothing off the Mac can reach it.
+  `PIOS_BIND=127.0.0.1`, even if your shell profile sets them, so it never
+  dials the Linux box's relay and nothing off the Mac can reach it.
   Its sessions show only in the app on that Mac: a phone can't reach them.
 - **The Linux box**: the URL from its pairing link, unchanged. The app keeps
   one origin per machine and opens its socket and HTTP routes there; it has
