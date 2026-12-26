@@ -1,0 +1,11 @@
+
+  scenario   pilot - Sessions in several folders, for the pilot chat to list, start and answer.
+  daemon     http://127.0.0.1:4328
+  workdir    /Users/runner/.pios-uitest.xV2GbZ/pios-sandbox-xQ5bOO
+  session    desktop git folders /Users/runner/.pios-uitest.xV2GbZ/pios-sandbox-xQ5bOO/projects/pios
+  session    api rate limits  /Users/runner/.pios-uitest.xV2GbZ/pios-sandbox-xQ5bOO/projects/api
+  session    docs search      /Users/runner/.pios-uitest.xV2GbZ/pios-sandbox-xQ5bOO/projects/docs
+
+  open       http://localhost:5173/?sandbox=1&token=T4Z3p_yiar_ML5F72TT7sMKbk9xxrNq0MNaEd3Tsako
+  native     http://127.0.0.1:4328/#pt=G59CUPKH9Wm9Qq1C4qCZ_bFDgWhOMWL5dx0QAfsVL5Y
+
