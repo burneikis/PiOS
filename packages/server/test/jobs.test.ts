@@ -195,6 +195,14 @@ test("the result message reads back as a result, command and tail included", () 
   // A command over several lines comes back whole, not cut at its first.
   const multi = { ...job, command: "for f in a b; do\n  echo $f\ndone" };
   assert.equal(parseJobResult(resultMessage(multi, ["a", "b"]))?.command, multi.command);
+
+  // The daemon's own words inside a command end neither it nor the output.
+  const lookalike = { ...job, command: "cat <<E\nFull log: x\nLast words\nLast 5 lines:\nE" };
+  for (const tail of [["a", "Full log: y", "Last 2 lines:", "b"], []]) {
+    const parsed = parseJobResult(resultMessage(lookalike, tail));
+    assert.equal(parsed?.command, lookalike.command);
+    assert.deepEqual(parsed?.tail, tail);
+  }
 });
 
 let harness: Harness;

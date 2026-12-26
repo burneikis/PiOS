@@ -47,10 +47,14 @@ export function parseJobResult(text: string): JobResult | null {
   if (body.at(-1) === "") body.pop();
   const headline = body[0] ?? "";
   // A command can run over several lines (a heredoc, a loop): it ends where
-  // the daemon's "Full log:" line starts.
-  const logLine = body.findIndex((line) => line.startsWith("Full log: "));
+  // the daemon's "Full log:" line starts. Only the output's header or the end
+  // follows that line, which tells it from the same words in the command.
+  const isTailHeader = (line: string) => /^Last \d+ lines:$/.test(line);
+  const logLine = body.findIndex(
+    (line, i) => line.startsWith("Full log: ") && (i === body.length - 1 || isTailHeader(body[i + 1]!)),
+  );
   const command = [headline.slice(headline.indexOf(": ") + 2), ...body.slice(1, logLine > 0 ? logLine : 1)].join("\n");
-  const tailStart = body.findIndex((line) => /^Last \d+ lines:$/.test(line));
+  const tailStart = body.findIndex((line, i) => i > logLine && isTailHeader(line));
   return {
     jobId: attrs.id,
     status: attrs.status as JobStatus,
