@@ -1,5 +1,5 @@
 # Builds an unsigned PiOS.ipa for sideloading (SideStore/AltStore re-sign it
-# on the device), and runs the Swift core's tests on the way.
+# on the device), and runs the Swift core's tests beside it.
 name: ios
 
 on:
@@ -13,7 +13,25 @@ on:
 permissions:
   contents: write
 
+# A newer push to the same branch makes an older run's answer moot. Master
+# keeps every run, so each merge publishes its build.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
+  # Beside the app build rather than before it: the two share nothing.
+  core:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests
+        run: swift test --package-path PiOSCore
+
   ipa:
     # The iOS 27 SDK: Liquid Glass on bars, menus and sheets, and the
     # glassEffect APIs. Preview image; macos-26 (Xcode 26) also builds.
@@ -27,9 +45,6 @@ jobs:
 
       - name: Xcode
         run: xcodebuild -version
-
-      - name: Core tests
-        run: swift test --package-path PiOSCore
 
       - name: Generate project
         run: |
@@ -60,20 +75,29 @@ jobs:
           name: PiOS-ipa
           path: apps/ios/PiOS.ipa
 
-      # A fixed URL a phone can open: .../releases/download/ios-latest/PiOS.ipa
-      # Only from master: a branch under test must not replace it.
-      - name: Publish ios-latest release
-        if: github.ref == 'refs/heads/master'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete ios-latest --cleanup-tag -y || true
-          gh release create ios-latest PiOS.ipa --prerelease --target "$GITHUB_SHA" \
-            --title "PiOS iOS (latest build)" \
-            --notes "Unsigned build of ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}. Sideload with SideStore or AltStore."
-
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: build-log
           path: apps/ios/build.log
+
+  # A fixed URL a phone can open: .../releases/download/ios-latest/PiOS.ipa
+  # Only from master, and only once the core tests passed too: a branch under
+  # test, or a build whose tests failed, must not replace it.
+  publish:
+    if: github.ref == 'refs/heads/master'
+    needs: [core, ipa]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PiOS-ipa
+      - name: Publish ios-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete ios-latest --cleanup-tag -y || true
+          gh release create ios-latest PiOS.ipa --prerelease --target "$GITHUB_SHA" \
+            --title "PiOS iOS (latest build)" \
+            --notes "Unsigned build of ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}. Sideload with SideStore or AltStore."
