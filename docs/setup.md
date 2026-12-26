@@ -100,28 +100,7 @@ switches back; the session list shows the machine the app is on.
 
 ### How it sits beside the relay
 
-The Mac's daemon never touches the relay or the tailnet. The app talks to it
-on loopback, and to the always-on machine by whatever address that machine
-was paired at:
-
-```
-Mac (on some of the time)
-  PiOS app
-    Run on: This Mac  --- http://127.0.0.1:4111 --->  pios-server on the Mac
-                                                     (started by the app,
-                                                      loopback only)
-
-    Run on: Linux box --- https / wss to the URL it was paired at
-                              |
-                              v
-                Cloudflare relay   or   https://<box>.<tailnet>.ts.net
-                              |                 (tailscale serve)
-                              v
-Linux box (always on)   relay connector / tailscale serve
-                              |  loopback
-                              v
-                        pios-server :4111 (systemd unit)
-```
+The Mac's daemon never touches the relay or the tailnet:
 
 - **This Mac**: `http://127.0.0.1:4111`, plain HTTP on loopback. The app
   starts the daemon with `PIOS_RELAY_URL` and `PIOS_PUBLIC_URL` unset and
