@@ -1,0 +1,437 @@
+wiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots-generated-files.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots-own-target-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS-10f6ecfdbe15447a4f4e9d8227a8fb84-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots-project-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots-Swift.h -working-directory /Users/runner/work/PiOS/PiOS/apps/ios -experimental-emit-module-separately -disable-cmo
+
+SwiftMergeGeneratedHeaders /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/DerivedSources/PiOSShots-Swift.h /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots-Swift.h (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots-Swift.h -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/DerivedSources/PiOSShots-Swift.h
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftmodule (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftmodule /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftdoc (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftdoc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.abi.json (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.abi.json /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftsourceinfo (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftsourceinfo /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal arm64 Compiling MarkdownText.swift, MessageViews.swift, PairingView.swift, Persistence.swift, PiOSApp.swift, PickedFile.swift, PilotModel.swift, PilotViews.swift, Platform.swift, QRScanner.swift, QuestionCard.swift, ScrollViewFinder.swift, SelectableText.swift, SelectableTextView.swift (in target 'PiOS' from project 'PiOS')
+
+SwiftDriverJobDiscovery normal arm64 Compiling AppModel.swift, CameraPicker.swift, ChatView.swift, CodeTextView.swift, ComposerView.swift, DialogSheet.swift, DirectoryPicker.swift, FileViews.swift, GitModel.swift, GitTabs.swift, GitView.swift, ImageViews.swift, JobViews.swift, MachineAPI.swift, MarkdownTableView.swift (in target 'PiOS' from project 'PiOS')
+
+SwiftDriver\ Compilation PiOS normal arm64 com.apple.xcode.tools.swift.compiler (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-Swift-Compilation -- /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name PiOS -Onone @/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -F /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/SDKStatCaches.noindex/iphonesimulator27.1-24A94232-e829b21a6f8c9b70876ba0858053c0444d9d9db8bd6230e456490c80ea63f8ae.sdkstatcache -output-file-map /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-generated-files.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-own-target-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS-10f6ecfdbe15447a4f4e9d8227a8fb84-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-project-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS-Swift.h -working-directory /Users/runner/work/PiOS/PiOS/apps/ios -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS.debug.dylib normal (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -dynamiclib -isysroot /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS.LinkFileList -install_name @rpath/PiOS.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path -Xlinker -rpath -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS.swiftmodule -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -Xlinker -no_adhoc_codesign -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS.debug.dylib
+
+ConstructStubExecutorLinkFileList /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-ExecutorLinkFileList-normal-arm64.txt (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    construct-stub-executor-link-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS.debug.dylib /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'PiOS' from project 'PiOS')
+
+Ld /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS normal (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -isysroot /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @loader_path -Xlinker -rpath -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS-ExecutorLinkFileList-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS.app-Simulated.xcent.der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS.debug.dylib -Xlinker -no_adhoc_codesign -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS
+
+CopySwiftLibs /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS.debug.dylib --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/Frameworks --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PlugIns --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/SystemExtensions --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.1.266.1.kLYsc4/Metal.xctoolchain --toolchain /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+ExtractAppIntentsMetadata (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.1.266.1.kLYsc4/Metal.xctoolchain --module-name PiOS --sdk-root /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk --xcode-version 27A9275 --platform-family iOS --deployment-target 17.0 --bundle-identifier dev.pios.app --output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app --target-triple arm64-apple-ios17.0-simulator --binary-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS --dependency-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS_dependency_info.dat --stringsdata-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS.SwiftFileList --metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/Objects-normal/arm64/PiOS.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --no-app-shortcuts-localization
+2026-12-26 22:03:38.502 appintentsmetadataprocessor[5605:19581] Starting appintentsmetadataprocessor export
+2026-12-26 22:03:38.505 appintentsmetadataprocessor[5605:19581] warning: Metadata extraction skipped, no AppIntents.framework dependency found
+
+AppIntentsSSUTraining (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/Info.plist --temp-dir-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/ssu --bundle-id dev.pios.app --product-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app --extracted-metadata-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/Metadata.appintents --metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOS.build/PiOS.DependencyMetadataFileList --source-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/Info.plist --archive-ssu-assets
+2026-12-26 22:03:38.554 appintentsnltrainingprocessor[5606:19584] Parsing options for appintentsnltrainingprocessor
+2026-12-26 22:03:38.555 appintentsnltrainingprocessor[5606:19584] Starting AppIntents SSU YAML Generation
+2026-12-26 22:03:38.559 appintentsnltrainingprocessor[5606:19584] No AppShortcuts found - Skipping.
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS.debug.dylib (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/PiOS.debug.dylib
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/__preview.dylib (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app/__preview.dylib
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app
+
+RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app
+
+Validate /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-validationUtility /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app (in target 'PiOS' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /usr/bin/touch -c /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOS.app
+
+ProcessInfoPlistFile /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Info.plist /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/empty-PiOSShots.plist (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-infoPlistUtility /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/empty-PiOSShots.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/ProductTypeInfoPlistAdditions.plist -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Info.plist
+
+Ld /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/PiOSShots normal (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -bundle -isysroot /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -L/Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/Developer/Library/Frameworks -filelist /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.swiftmodule -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots.xctest-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/PiOSShots
+
+CopySwiftLibs /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/PiOSShots --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Frameworks --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/PlugIns --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/SystemExtensions --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.1.266.1.kLYsc4/Metal.xctoolchain --toolchain /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+ExtractAppIntentsMetadata (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.1.266.1.kLYsc4/Metal.xctoolchain --module-name PiOSShots --sdk-root /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk --xcode-version 27A9275 --platform-family iOS --deployment-target 17.0 --bundle-identifier dev.pios.shots --output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest --target-triple arm64-apple-ios17.0-simulator --binary-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/PiOSShots --dependency-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots_dependency_info.dat --stringsdata-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.SwiftFileList --metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/Objects-normal/arm64/PiOSShots.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --no-app-shortcuts-localization
+2026-12-26 22:03:38.993 appintentsmetadataprocessor[5617:19627] Starting appintentsmetadataprocessor export
+2026-12-26 22:03:38.994 appintentsmetadataprocessor[5617:19627] warning: Metadata extraction skipped, no AppIntents.framework dependency found
+
+AppIntentsSSUTraining (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Info.plist --temp-dir-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/ssu --bundle-id dev.pios.shots --product-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest --extracted-metadata-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Metadata.appintents --metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug-iphonesimulator/PiOSShots.build/PiOSShots.DependencyMetadataFileList --source-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Info.plist --archive-ssu-assets
+2026-12-26 22:03:39.020 appintentsnltrainingprocessor[5618:19628] Parsing options for appintentsnltrainingprocessor
+2026-12-26 22:03:39.020 appintentsnltrainingprocessor[5618:19628] Starting AppIntents SSU YAML Generation
+2026-12-26 22:03:39.020 appintentsnltrainingprocessor[5618:19628] No AppShortcuts found - Skipping.
+
+MkDir /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /bin/mkdir -p /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app
+
+CopyAndPreserveArchs /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PiOSShots-Runner (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_27.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner -output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PiOSShots-Runner -extract arm64
+
+CopyPlistFile /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/Info.plist /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME PiOSShots-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER dev.pios.shots.xctrunner --macro-expansion TESTPRODUCTNAME PiOSShots --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER dev.pios.shots --copy-value UIDeviceFamily /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest/Info.plist --outdir /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app -- /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PkgInfo /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app: replacing existing signature
+
+RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest
+
+Touch /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest (in target 'PiOSShots' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /usr/bin/touch -c /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug-iphonesimulator/PiOSShots-Runner.app/PlugIns/PiOSShots.xctest
+
+PruneExplicitPrecompiledModules /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /Users/runner/work/PiOS/PiOS/apps/ios/build/SDKExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+2026-12-26 22:04:35.984 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-26 22:08:32.100 xcodebuild[1900:21524]  iOSSimulator: 📱<DVTiPhoneSimulator (0x791fccea00), iPhone 18 Pro, unknown class, 27.2 (24B8117), F852F897-E237-4900-A00E-504F5C61EED1> unable to connect to "com.apple.instruments.deviceservice.lockdown" - timed out after 120 seconds
+2026-12-26 22:08:56.933593+0000 PiOSShots-Runner[6047:22203] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-26 22:09:11.953.
+Test Suite 'PiOSShots.xctest' started at 2026-12-26 22:09:11.954.
+Test Suite 'PilotShots' started at 2026-12-26 22:09:11.954.
+Test Case '-[PiOSShots.PilotShots testPilot]' started.
+    t =     0.03s Start Test at 2026-12-26 22:09:11.983
+    t =     0.86s Set Up
+objc[6047]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.twhjMl/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10a4c8310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.twhjMl/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10a47c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     0.89s Open dev.pios.app
+    t =     0.89s     Launch dev.pios.app
+2026-12-26 22:09:14.088 xcodebuild[1900:9289] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 22:09:14.089 xcodebuild[1900:9289] [MT] IDELaunchParametersSnapshot: no debugger version
+2026-12-26 22:09:14.327 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+    t =     8.11s         Setting up automation session
+    t =    14.51s         Wait for dev.pios.app to idle
+    t =    17.82s Waiting 40.0s for "Pilot" Button to exist
+    t =    18.86s     Checking `Expect predicate `existsNoRetry == 1` for object "Pilot" Button`
+    t =    18.86s         Checking existence of `"Pilot" Button`
+    t =    21.55s Added attachment named '10-sessions'
+    t =    21.55s Tap "Pilot" Button
+    t =    21.55s     Wait for dev.pios.app to idle
+    t =    21.56s     Find the "Pilot" Button
+    t =    21.66s     Check for interrupting elements affecting "Pilot" Button
+    t =    21.81s     Synthesize event
+    t =    22.29s     Wait for dev.pios.app to idle
+    t =    23.48s Waiting 30.0s for Any (First Match) to exist
+    t =    24.53s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    24.54s         Checking existence of `Any (First Match)`
+    t =    26.03s Added attachment named '11-empty'
+    t =    26.03s Waiting 10.0s for Any (First Match) to exist
+    t =    27.07s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    27.07s         Checking existence of `Any (First Match)`
+    t =    27.13s Tap Any (First Match)
+    t =    27.13s     Wait for dev.pios.app to idle
+    t =    27.13s     Find the Any (First Match)
+    t =    27.31s     Check for interrupting elements affecting "Message pilot" TextField
+    t =    27.44s     Synthesize event
+    t =    27.75s     Wait for dev.pios.app to idle
+    t =    31.09s Type 'LIST_SESSIONS' into "Message pilot" TextField
+    t =    31.09s     Wait for dev.pios.app to idle
+    t =    31.57s     Find the "Message pilot" TextField
+    t =    33.05s     Check for interrupting elements affecting "Message pilot" TextField
+    t =    33.24s     Synthesize event
+    t =    33.71s     Wait for dev.pios.app to idle
+    t =    34.92s Added attachment named '12-typing'
+    t =    34.92s Get all elements bound by index for: Elements matching predicate 'label IN {"Arrow Up", "arrow.up", "Up", "Send"}'
+    t =    35.26s Tap Button (Element at index 0)
+    t =    35.26s     Wait for dev.pios.app to idle
+    t =    35.26s     Find the Button (Element at index 0)
+    t =    39.84s     Check for interrupting elements affecting "arrow.up" Button
+    t =    40.35s     Synthesize event
+    t =    40.88s     Wait for dev.pios.app to idle
+    t =    42.45s Swipe down Target Application 'dev.pios.app'
+    t =    42.45s     Wait for dev.pios.app to idle
+    t =    42.46s     Find the Target Application 'dev.pios.app'
+    t =    46.88s     Check for interrupting elements affecting "PiOS" Application
+    t =    47.70s     Synthesize event
+    t =    48.57s     Wait for dev.pios.app to idle
+    t =    50.06s Waiting 30.0s for Any (First Match) to exist
+    t =    51.12s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    51.12s         Checking existence of `Any (First Match)`
+    t =    61.82s Added attachment named '13-list'
+    t =    61.83s Waiting 10.0s for Any (First Match) to exist
+    t =    62.87s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    62.87s         Checking existence of `Any (First Match)`
+    t =    66.80s Tap Any (First Match)
+    t =    66.80s     Wait for dev.pios.app to idle
+    t =    66.83s     Find the Any (First Match)
+    t =    68.28s     Check for interrupting elements affecting "Message pilot" TextField
+    t =    68.58s     Synthesize event
+    t =    68.99s     Wait for dev.pios.app to idle
+    t =    69.00s Type 'PILOT_START pios: ...' into "Message pilot" TextField
+    t =    69.00s     Wait for dev.pios.app to idle
+    t =    69.01s     Find the "Message pilot" TextField
+    t =    71.14s     Check for interrupting elements affecting "Message pilot" TextField
+    t =    71.62s     Synthesize event
+    t =    72.64s     Wait for dev.pios.app to idle
+    t =    73.69s Get all elements bound by index for: Elements matching predicate 'label IN {"Arrow Up", "arrow.up", "Up", "Send"}'
+    t =    73.94s Tap Button (Element at index 0)
+    t =    73.94s     Wait for dev.pios.app to idle
+    t =    73.96s     Find the Button (Element at index 0)
+    t =    74.45s     Check for interrupting elements affecting "arrow.up" Button
+    t =    74.84s     Synthesize event
+    t =    75.45s     Wait for dev.pios.app to idle
+    t =    76.64s Swipe down Target Application 'dev.pios.app'
+    t =    76.64s     Wait for dev.pios.app to idle
+    t =    76.65s     Find the Target Application 'dev.pios.app'
+    t =    76.81s     Check for interrupting elements affecting "PiOS" Application
+    t =    77.14s     Synthesize event
+    t =    77.61s     Wait for dev.pios.app to idle
+    t =    79.18s Waiting 30.0s for "SQLite" Button to exist
+    t =    80.22s     Checking `Expect predicate `existsNoRetry == 1` for object "SQLite" Button`
+    t =    80.22s         Checking existence of `"SQLite" Button`
+    t =    82.26s Get all elements bound by index for: Elements matching predicate 'label BEGINSWITH "Sessions"'
+    t =    82.52s Find the Button (Element at index 0)
+    t =    82.72s Find the Button (Element at index 1)
+    t =    82.92s Find the "Sessions" Button
+    t =    83.07s Tap "Sessions" Button
+    t =    83.07s     Wait for dev.pios.app to idle
+    t =    83.08s     Find the "Sessions" Button
+    t =    83.20s     Check for interrupting elements affecting "Sessions" Button
+    t =    83.35s     Synthesize event
+    t =    83.73s     Wait for dev.pios.app to idle
+    t =    87.04s Added attachment named '14-needs-you'
+    t =    87.04s Get all elements bound by index for: Elements matching predicate 'label BEGINSWITH "Pilot"'
+    t =    87.21s Find the Button (Element at index 0)
+    t =    87.34s Find the "Pilot" Button
+    t =    87.44s Tap "Pilot" Button
+    t =    87.44s     Wait for dev.pios.app to idle
+    t =    87.45s     Find the "Pilot" Button
+    t =    87.56s     Check for interrupting elements affecting "Pilot" Button
+    t =    87.66s     Synthesize event
+    t =    88.03s     Wait for dev.pios.app to idle
+    t =    90.98s Added attachment named '14b-question'
+    t =    91.00s Tap "SQLite" Button
+    t =    91.00s     Wait for dev.pios.app to idle
+    t =    91.01s     Find the "SQLite" Button
+    t =    91.79s     Check for interrupting elements affecting "SQLite" Button
+    t =    92.02s     Synthesize event
+    t =    92.36s     Wait for dev.pios.app to idle
+    t =    93.70s Added attachment named '15-picked'
+    t =    93.71s Tap "Send" Button
+    t =    93.71s     Wait for dev.pios.app to idle
+    t =    93.71s     Find the "Send" Button
+    t =    94.22s     Check for interrupting elements affecting "Send" Button
+    t =    94.34s     Synthesize event
+    t =    94.69s     Wait for dev.pios.app to idle
+    t =    94.73s Waiting 30.0s for Any (First Match) to exist
+    t =    95.79s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    95.80s         Checking existence of `Any (First Match)`
+    t =    97.58s Added attachment named '16-answered'
+    t =    97.59s Tap Button (First Match)
+    t =    97.59s     Wait for dev.pios.app to idle
+    t =    97.59s     Find the Button (First Match)
+    t =    97.94s     Check for interrupting elements affecting "cache store · pios, done · 19s" Button
+    t =    98.10s     Synthesize event
+    t =    98.46s     Wait for dev.pios.app to idle
+    t =    98.81s Waiting 30.0s for Any (First Match) to exist
+    t =    99.86s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    99.86s         Checking existence of `Any (First Match)`
+    t =   101.70s Added attachment named '17-session'
+    t =   101.70s Get all elements bound by index for: Descendants matching type Button
+    t =   101.83s Find the Button (Element at index 0)
+    t =   101.94s Find the Button (Element at index 1)
+    t =   102.07s Find the Button (Element at index 2)
+    t =   102.20s Find the Button (Element at index 3)
+    t =   102.38s Find the "BackButton" Button
+    t =   102.52s Tap "BackButton" Button
+    t =   102.52s     Wait for dev.pios.app to idle
+    t =   102.53s     Find the "BackButton" Button
+    t =   102.64s     Check for interrupting elements affecting "BackButton" Button
+    t =   102.75s     Synthesize event
+    t =   103.08s     Wait for dev.pios.app to idle
+    t =   103.58s Waiting 30.0s for Any (First Match) to exist
+    t =   104.62s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   104.62s         Checking existence of `Any (First Match)`
+    t =   106.15s Added attachment named '17a-back'
+    t =   106.15s Tap Button (First Match)
+    t =   106.15s     Wait for dev.pios.app to idle
+    t =   106.16s     Find the Button (First Match)
+    t =   106.31s     Check for interrupting elements affecting "cache store · pios, done · 19s" Button
+    t =   106.41s     Synthesize event
+    t =   106.72s     Wait for dev.pios.app to idle
+    t =   106.86s Waiting 30.0s for Any (First Match) to exist
+    t =   107.90s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   107.90s         Checking existence of `Any (First Match)`
+    t =   109.21s Press Target Application 'dev.pios.app'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.80, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   109.21s     Wait for dev.pios.app to idle
+    t =   109.22s     Find the Target Application 'dev.pios.app'
+    t =   109.29s     Check for interrupting elements affecting "PiOS" Application
+    t =   109.40s     Synthesize event
+    t =   109.41s         Find the Target Application 'dev.pios.app'
+    t =   109.50s         Find the Target Application 'dev.pios.app'
+    t =   109.58s         Find the Target Application 'dev.pios.app'
+    t =   109.64s         Find the Target Application 'dev.pios.app'
+    t =   109.73s         Find the Target Application 'dev.pios.app'
+    t =   110.77s     Wait for dev.pios.app to idle
+    t =   112.34s Added attachment named '17b-swiped-back'
+    t =   112.34s Waiting 30.0s for Any (First Match) to exist
+    t =   113.38s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   113.38s         Checking existence of `Any (First Match)`
+    t =   113.63s Press Target Application 'dev.pios.app'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.80, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   113.63s     Wait for dev.pios.app to idle
+    t =   113.64s     Find the Target Application 'dev.pios.app'
+    t =   113.76s     Check for interrupting elements affecting "PiOS" Application
+    t =   113.85s     Synthesize event
+    t =   113.85s         Find the Target Application 'dev.pios.app'
+    t =   113.97s         Find the Target Application 'dev.pios.app'
+    t =   114.10s         Find the Target Application 'dev.pios.app'
+    t =   114.21s         Find the Target Application 'dev.pios.app'
+    t =   114.38s         Find the Target Application 'dev.pios.app'
+    t =   115.41s     Wait for dev.pios.app to idle
+    t =   116.67s Added attachment named '17c-pilot-list'
+    t =   116.68s Get all elements bound by index for: Elements matching predicate 'label BEGINSWITH "Pilot chat"'
+    t =   116.78s Find the Button (Element at index 0)
+    t =   116.90s Find the "Pilot chat, nothing running" Button
+    t =   117.09s Find the "Pilot chat, nothing running" Button
+    t =   117.24s Tap Target Application 'dev.pios.app'[0.97, 0.50]
+    t =   117.24s     Wait for dev.pios.app to idle
+    t =   117.24s     Find the Target Application 'dev.pios.app'
+    t =   117.32s     Check for interrupting elements affecting "PiOS" Application
+    t =   117.40s     Synthesize event
+    t =   117.40s         Find the Target Application 'dev.pios.app'
+    t =   117.46s         Find the Target Application 'dev.pios.app'
+    t =   117.56s         Find the Target Application 'dev.pios.app'
+    t =   117.92s     Wait for dev.pios.app to idle
+    t =   118.97s Get all elements bound by index for: Elements matching predicate 'label BEGINSWITH "Sessions"'
+    t =   119.23s Find the Button (Element at index 0)
+    t =   119.40s Find the Button (Element at index 1)
+    t =   119.59s Find the "Sessions" Button
+    t =   119.82s Tap "Sessions" Button
+    t =   119.83s     Wait for dev.pios.app to idle
+    t =   119.83s     Find the "Sessions" Button
+    t =   119.96s     Check for interrupting elements affecting "Sessions" Button
+    t =   120.06s     Synthesize event
+    t =   120.39s     Wait for dev.pios.app to idle
+    t =   121.96s Added attachment named '18-sessions-tagged'
+    t =   121.96s Get all elements bound by index for: Elements matching predicate 'label BEGINSWITH "api rate limits"'
+    t =   122.04s Find the Button (Element at index 0)
+    t =   122.13s Find the "api rate limits, .../projects/api · 10:01 PM" Button
+    t =   122.22s Tap "api rate limits, .../projects/api · 10:01 PM" Button
+    t =   122.22s     Wait for dev.pios.app to idle
+    t =   122.22s     Find the "api rate limits, .../projects/api · 10:01 PM" Button
+    t =   122.27s     Check for interrupting elements affecting "api rate limits, .../projects/api · 10:01 PM" Button
+    t =   122.34s     Synthesize event
+    t =   122.67s     Wait for dev.pios.app to idle
+    t =   125.17s Added attachment named '19-ordinary-session'
+    t =   125.17s Tap Target Application 'dev.pios.app'[0.10, 0.12]
+    t =   125.17s     Wait for dev.pios.app to idle
+    t =   125.18s     Find the Target Application 'dev.pios.app'
+    t =   125.37s     Check for interrupting elements affecting "PiOS" Application
+    t =   125.51s     Synthesize event
+    t =   125.51s         Find the Target Application 'dev.pios.app'
+    t =   125.62s         Find the Target Application 'dev.pios.app'
+    t =   125.73s         Find the Target Application 'dev.pios.app'
+    t =   126.16s     Wait for dev.pios.app to idle
+    t =   128.19s Added attachment named '20-drawer'
+    t =   128.19s Tap Target Application 'dev.pios.app'[0.97, 0.50]
+    t =   128.19s     Wait for dev.pios.app to idle
+    t =   128.21s     Find the Target Application 'dev.pios.app'
+    t =   128.67s     Check for interrupting elements affecting "PiOS" Application
+    t =   128.81s     Synthesize event
+    t =   128.82s         Find the Target Application 'dev.pios.app'
+    t =   128.92s         Find the Target Application 'dev.pios.app'
+    t =   128.99s         Find the Target Application 'dev.pios.app'
+    t =   129.35s     Wait for dev.pios.app to idle
+    t =   130.52s Added attachment named '21-drawer-closed'
+    t =   130.53s Tear Down
+Test Case '-[PiOSShots.PilotShots testPilot]' passed (130.927 seconds).
+Test Suite 'PilotShots' passed at 2026-12-26 22:11:22.911.
+	 Executed 1 test, with 0 failures (0 unexpected) in 130.927 (130.957) seconds
+Test Suite 'PiOSShots.xctest' passed at 2026-12-26 22:11:22.934.
+	 Executed 1 test, with 0 failures (0 unexpected) in 130.927 (130.980) seconds
+Test Suite 'All tests' passed at 2026-12-26 22:11:22.935.
+	 Executed 1 test, with 0 failures (0 unexpected) in 130.927 (130.982) seconds
+2026-12-26 22:11:23.418 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-26 22:11:23.419 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-26 22:11:23.454 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-26 22:11:23.922 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-26 22:11:23.923 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-26 22:11:23.957 xcodebuild[1900:9289] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-26 22:11:24.258 xcodebuild[1900:9289] [MT] IDETestOperationsObserverDebug: 465.114 elapsed -- Testing started completed.
+2026-12-26 22:11:24.258 xcodebuild[1900:9289] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-26 22:11:24.258 xcodebuild[1900:9289] [MT] IDETestOperationsObserverDebug: 465.114 sec, +465.114 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+** TEST SUCCEEDED **
+
+Testing started

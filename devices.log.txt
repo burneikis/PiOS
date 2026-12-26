@@ -1,0 +1,51 @@
+== Devices ==
+-- iOS 27.0 --
+    iPhone 18 Pro (60A4A74A-640F-4600-ABC5-2D85354622DE) (Shutdown) 
+    iPhone 18 Pro Max (F009E434-8C1E-4D9B-B5D1-8995E032D0AB) (Shutdown) 
+    iPhone 17e (FEE5AA99-E41B-40E7-94AA-3E9AAFF2632B) (Shutdown) 
+    iPhone Air (B883A340-82CD-4A04-82B4-3E4F736D7CE5) (Shutdown) 
+    iPhone 17 (67A19394-84B0-410F-B0E3-A58B4380B622) (Shutdown) 
+    iPad Pro 13-inch (M5) (2A4C13B2-DA79-4D93-9813-EFC7026E7A8C) (Shutdown) 
+    iPad Pro 11-inch (M5) (AFB5081C-5C5C-4641-9D87-655A12D168E5) (Shutdown) 
+    iPad mini (A17 Pro) (CDBE4D77-F8A3-4133-BAB8-7768CD7A6AD9) (Shutdown) 
+    iPad Air 13-inch (M4) (3075A677-B56E-43FF-BBD6-C883013293CF) (Shutdown) 
+    iPad Air 11-inch (M4) (E4C979B6-7BA6-4BFA-AFC6-8AD2B0606964) (Shutdown) 
+    iPad (A16) (AF1AB73E-9A53-4501-B2F1-8FAF1E704E40) (Shutdown) 
+-- iOS 27.1 --
+    iPhone Duo (02705C03-0C87-48E3-9E18-DA670F27CAE9) (Shutdown) 
+-- iOS 27.2 --
+    iPhone 18 Pro Max (8032D466-0CD8-413E-84DF-4E303703E126) (Shutdown) 
+    iPhone 17e (E0512A00-C77B-4564-9BF2-EE24E6EBFC23) (Shutdown) 
+    iPhone Air (148FB4DA-67C9-427F-9871-08BCB3F2B4B4) (Shutdown) 
+    iPhone 17 (05C22DCA-6EC8-42A1-8643-809849D2E8EC) (Shutdown) 
+    iPad mini (A20 Pro) (4274A68D-72E4-4858-AC3B-3C501186BA69) (Shutdown) 
+    iPad Pro 13-inch (M5) (85A84C82-EE92-4D03-9047-DA9CD73E095D) (Shutdown) 
+    iPad Air 13-inch (M4) (D4F1CCB4-E658-404D-8AF3-1821603E8401) (Shutdown) 
+    iPad Air 11-inch (M4) (B2B45ECA-B121-42D8-86CA-3F787C0C0D54) (Shutdown) 
+    iPad (A16) (6B8BB7FC-886A-41FC-BC7D-EA9DDDEAA624) (Shutdown) 
+    iPhone 18 Pro (F852F897-E237-4900-A00E-504F5C61EED1) (Shutdown) 
+    iPad Pro 11-inch (M5) (1EEB425B-5A57-400D-A945-61577C0AC32F) (Shutdown) 
+-- iOS 27.2 --
+    iPhone Duo (76F23A9A-4125-41F1-BB30-303F85A79E46) (Shutdown) 
+-- tvOS 27.0 --
+    Apple TV 4K (3rd generation) (67F1BDD8-4B39-4312-A5A9-2E3BCDD7BB58) (Shutdown) 
+    Apple TV 4K (3rd generation) (at 1080p) (B24E11EA-40FC-4107-AE39-3D4F7993D7F2) (Shutdown) 
+-- tvOS 27.2 --
+    Apple TV 4K (4th generation) (EEECF6DF-0C98-4EC2-9E08-A61990AA4D94) (Shutdown) 
+    Apple TV 4K (4th generation) (at 1080p) (843543DF-6320-4135-9EAF-15017522CF37) (Shutdown) 
+-- watchOS 27.0 --
+    Apple Watch Series 12 (46mm) (24EFF48A-4BC4-43AC-880B-BCC4BFA6320C) (Shutdown) 
+    Apple Watch Series 12 (42mm) (6357CE79-7D78-4267-8166-791090C6152E) (Shutdown) 
+    Apple Watch Ultra 4 (49mm) (36F963A5-A4BF-4FA1-AFED-124D66623F9E) (Shutdown) 
+    Apple Watch SE 3 (44mm) (04D95A6F-6E4F-4282-8DE7-90ADA47FE451) (Shutdown) 
+    Apple Watch SE 3 (40mm) (77A5B8B7-349E-4E06-B9CA-E4A332F63679) (Shutdown) 
+-- watchOS 27.2 --
+    Apple Watch Series 12 (46mm) (DAB6EE4F-1553-4758-9364-7A955121EFFD) (Shutdown) 
+    Apple Watch Series 12 (42mm) (52B0C4B7-45FA-4E80-BD8B-6E492FC9FE99) (Shutdown) 
+    Apple Watch Ultra 4 (49mm) (5A203AE7-81F8-4824-B9CF-E520A37DAA15) (Shutdown) 
+    Apple Watch SE 3 (44mm) (F49D1830-2016-43A7-BA35-3D2B286E95D2) (Shutdown) 
+    Apple Watch SE 3 (40mm) (58D1E6B2-E434-47F1-9DC3-40D6927175A4) (Shutdown) 
+-- visionOS 27.0 --
+    Apple Vision Pro (CA15349B-3DB5-46DF-8A2C-58BE7C7E4EFD) (Shutdown) 
+-- visionOS 27.2 --
+    Apple Vision Pro (8F1B4A74-06E7-46D5-922C-FF4632ED4487) (Shutdown) 
