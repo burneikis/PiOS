@@ -1,5 +1,7 @@
 # Tests the native Mac app against sandbox daemons, keeps the screenshots, and
-# builds an unsigned universal PiOS.app.
+# builds an unsigned universal PiOS.app. The two run side by side: neither
+# needs the other, and one after the other they were the longest wait on
+# every push.
 name: macos
 
 on:
@@ -11,6 +13,12 @@ on:
 
 permissions:
   contents: read
+
+# A newer push to the same branch makes an older run's answer moot. On
+# master each run is its own group, so every merge gets its build.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   mac:
@@ -38,8 +46,21 @@ jobs:
             apps/ios/build/shots
             apps/ios/build/*.log
 
-      - name: Build
+  mac-app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
         working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
         run: |
           set -o pipefail
           xcodebuild \
@@ -54,3 +75,9 @@ jobs:
         with:
           name: PiOS-mac
           path: apps/ios/PiOS-mac.zip
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mac-build-log
+          path: apps/ios/build.log
