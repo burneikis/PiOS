@@ -94,6 +94,18 @@ final class TourTests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "")
         shot("04-reply")
 
+        // A running job shows as two gears with a count in the toolbar.
+        app.typeText("BACKGROUND sleep 6")
+        app.typeKey(.return, modifierFlags: [])
+        let jobs = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "background job running")).firstMatch
+        XCTAssertTrue(jobs.waitForExistence(timeout: 15), "no jobs glyph")
+        shot("04-job-running")
+        // The glyph goes when the job ends; its result comes back as a turn
+        // of its own, which the rest of the tour waits out.
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: jobs)
+        wait(for: [gone], timeout: 30)
+        sleep(3)
+
         // Tab completes the command the list is on.
         app.typeText("/thinki")
         sleep(1)

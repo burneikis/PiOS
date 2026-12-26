@@ -18,32 +18,22 @@
     while the tree is dirty, plus `git worktree prune` for folders gone
   - cost: the worktree shares git objects, but dependencies are installed
     again per worktree
-- several machines: see sessions on every paired machine, and let a Full
-  session list, read and start sessions on another one (MacBook or Linux box)
-  - the apps already hold a token for each paired machine, so one session
-    list across machines, each row marked with its machine, is app-only work
-  - for the agent, a machine pairs with another as if it were a device
-    (`pios-server peer add <pair link>`), keeps that token, and passes
-    `session_start`/`session_read`/`session_result` with a `machine` argument
-    on to the other daemon's `/agent/sessions` routes
-  - the answer coming back: the starting daemon keeps a socket open to the
-    other one and watches the child, then hands its answer to the parent as
-    it does for a local sub-session
-  - no relay change: a machine reaches another through that machine's own
-    relay (or Tailscale or LAN) as a phone does; a relay change is needed only
-    for machines to find each other without pairing
-  - bigger than it looks:
-    - the MacBook needs the macOS daemon first (path handling, a launchd
-      unit), listed under Unplanned in plan.md
-    - folders differ per machine: the same repo sits at another path, so the
-      other machine's folder is picked there, or found by its git remote
-    - the code has to be there: push a branch from one machine and fetch it
-      on the other, which fits worktrees above
-    - pi setup, models, logins and trust differ per machine
-    - a paired machine can run anything on the other, like an SSH key, so
-      peers are listed and revoked like devices
-  - moving a session between machines (copying pi's session file and
-    starting it in the other folder) comes after
+- local or remote: start a session on this computer (the MacBook, only on
+  some of the time) or on the always-on machine, without any multi-host work
+  - the apps already keep several paired machines with one active; the new
+    session sheet gets a "Run on" row (This Mac, the Linux box) beside the
+    mode row, with a machine that doesn't answer shown as off
+  - the desktop and Mac apps start a local pios-server on loopback when
+    "This Mac" is first picked, and pair with it themselves, so there is no
+    launchd unit or pairing link to set up; the daemon already runs on macOS
+    (the Mac UI tests use it)
+  - the session list shows the active machine's sessions, as now; one list
+    across both, each row marked, comes later
+  - local sessions stop when the laptop sleeps or the app's daemon quits;
+    that is the trade for not needing the Mac on
+  - later, if wanted: a Full session starting or reading sessions on the
+    other machine (pair machines like devices, pass the session tools on,
+    no relay change), and moving a session between machines
 
 ## Milestone 9 (later, by use)
 
