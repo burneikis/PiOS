@@ -80,20 +80,11 @@ struct MacRoot: View {
 
 /// The session list beside the open chat, whose screens push over it.
 struct MacWorkspace: View {
-    @Environment(AppModel.self) private var model
-
     var body: some View {
-        @Bindable var model = model
         NavigationSplitView {
             Sidebar().navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 420)
         } detail: {
-            NavigationStack(path: $model.path) {
-                if let id = model.selection {
-                    ChatView(sessionId: id, docked: true).id(id)
-                } else {
-                    EmptyDetail(docked: true)
-                }
-            }
+            ChatStack(docked: true)
         }
     }
 }
