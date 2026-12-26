@@ -30,7 +30,7 @@ export function sessionQuestionMessage(question: SessionQuestion): string {
     { handle: question.handle, name: question.name, request: question.requestId },
     [
       `Session ${question.handle} ("${question.name}") stopped to ask the user a question.`,
-      "The user sees it in this chat as a card and can answer it there; the answer goes straight to the session.",
+      "The user sees it in this chat as a card and can answer it there; the answer goes straight to the session. Just say which session is waiting.",
       ASKS_MARK,
       question.text,
     ],

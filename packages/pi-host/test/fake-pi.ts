@@ -8,6 +8,7 @@
  * Behaviour is pinned to what the Phase 0 traces actually showed.
  */
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { JsonlFramer, encodeJsonl } from "@pios/protocol/jsonl";
 import { runFakeBash } from "./fake-bash.ts";
@@ -31,7 +32,8 @@ const hangOnExit = argv.includes("--hang-on-exit");
 mkdirSync(sessionDir, { recursive: true });
 const statePath = sessionPath ?? `${sessionDir}/${requestedId}.jsonl`;
 const stored = existsSync(statePath) ? readStubSession(statePath) : null;
-const sessionId = stored?.header?.id ?? requestedId;
+// As pi: a path with nothing at it names the file, not the session.
+const sessionId = stored?.header?.id ?? (sessionPath ? randomUUID() : requestedId);
 // So tests can assert how the host launched pi, including on a relaunch.
 appendFileSync(`${sessionDir}/argv.log`, `${argv.join(" ")}\n`);
 

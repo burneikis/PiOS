@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +45,22 @@ function statuses(session: { subscribe(l: (e: BufferedEvent) => void): () => voi
   });
   return seen;
 }
+
+test("a session that slept before its first message keeps its id once it is written", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pios-reap-"));
+  const registry = new SessionRegistry(host(dir), { idleMs: 0 });
+  try {
+    const session = (await registry.create({ id: "unwritten", cwd: dir })) as SubprocessSession;
+    await session.sleep();
+    await session.prompt("hello");
+    await waitFor(() => existsSync(session.info.sessionFile!));
+    const header = JSON.parse(readFileSync(session.info.sessionFile!, "utf8").split("\n")[0]!) as { id: string };
+    assert.equal(header.id, "unwritten");
+  } finally {
+    await registry.disposeAll();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("a sleeping session wakes on the next command, same id and transcript", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pios-reap-"));

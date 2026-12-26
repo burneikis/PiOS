@@ -131,8 +131,8 @@ export const sessionsListParameters = Type.Object({
   show: Type.Optional(
     Type.Boolean({
       description:
-        "Also show the list to the user, as a card. Only when they asked what is going on, what needs them or which " +
-        "sessions there are. Leave it out when you look something up for yourself.",
+        "Also show the user the list, as a card, so your reply needn't repeat it. Only when they ask what is going " +
+        "on, what needs them or which sessions there are, not when you look something up for yourself.",
     }),
   ),
 });
