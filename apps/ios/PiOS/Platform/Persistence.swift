@@ -92,6 +92,25 @@ struct Machine: Codable, Hashable, Identifiable {
     /// The one route to the machine: its relay, or the daemon in development.
     var url: URL
 
+    /// The daemon the Mac app starts for itself, on loopback at the default
+    /// port. A daemon at another loopback port is someone else's, such as a
+    /// sandbox, and keeps its own name.
+    static let localURL = URL(string: "http://127.0.0.1:4111")!
+
+    var isLocal: Bool {
+        let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        return parts?.scheme == "http" && ["127.0.0.1", "localhost"].contains(parts?.host ?? "") && parts?.port == 4111
+    }
+
+    /// What the app calls it: the address it was paired at, except for the
+    /// daemon this Mac runs itself.
+    var displayName: String {
+        #if os(macOS)
+        if isLocal { return "This Mac" }
+        #endif
+        return label
+    }
+
     var socketURL: URL? {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         components.scheme = components.scheme == "https" ? "wss" : "ws"

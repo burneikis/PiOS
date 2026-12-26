@@ -71,6 +71,15 @@ struct MachineAPI {
         return try await decode(request)
     }
 
+    /// Whether the daemon answers at all. Unauthenticated and quick, so a
+    /// sheet can mark a machine that is asleep or off without waiting long.
+    func isUp(timeout: TimeInterval = 3) async -> Bool {
+        var request = URLRequest(url: base.appendingPathComponent("health"))
+        request.timeoutInterval = timeout
+        guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 200
+    }
+
     /// Whether the machine revoked this device. Only an authenticated route
     /// answering 401 proves it; a relay hiccup must never cost a pairing.
     func isRevoked() async -> Bool {

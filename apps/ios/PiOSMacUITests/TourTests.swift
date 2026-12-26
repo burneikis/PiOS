@@ -196,6 +196,16 @@ final class TourTests: XCTestCase {
         XCTAssertTrue(app.buttons["Start here"].waitForExistence(timeout: 10))
         sleep(1)
         shot("15-new-session")
+        // Where it runs: this Mac, or the machine the app is on. Looked at
+        // only: picking This Mac would start a real daemon.
+        let runOn = app.popUpButtons["Run on"].firstMatch
+        if runOn.exists {
+            runOn.click()
+            sleep(1)
+            shot("15-run-on")
+            app.typeKey(.escape, modifierFlags: [])
+            sleep(1)
+        }
         app.buttons["Start here"].click()
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
         sleep(1)

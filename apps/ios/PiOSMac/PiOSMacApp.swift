@@ -108,9 +108,9 @@ struct MachineFooter: View {
             ForEach(model.machines.machines) { machine in
                 Button { model.activate(machine) } label: {
                     if machine.id == model.activeMachine?.id {
-                        Label(machine.label, systemImage: "checkmark")
+                        Label(machine.displayName, systemImage: "checkmark")
                     } else {
-                        Text(machine.label)
+                        Text(machine.displayName)
                     }
                 }
             }
@@ -121,7 +121,7 @@ struct MachineFooter: View {
         } label: {
             HStack(spacing: 8) {
                 Circle().fill(model.connection.transport.color).frame(width: 8, height: 8)
-                Text(model.activeMachine?.label ?? "PiOS")
+                Text(model.activeMachine?.displayName ?? "PiOS")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)

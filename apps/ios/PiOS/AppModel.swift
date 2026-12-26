@@ -73,6 +73,11 @@ final class AppModel {
     /// A link that opened the app, waiting for the pairing sheet to claim it.
     var pendingPairingLink: String?
 
+    #if os(macOS)
+    /// The daemon behind "This Mac", which the app starts itself.
+    @ObservationIgnored let localServer = LocalServer()
+    #endif
+
     @ObservationIgnored private var gitModels: [Project: GitModel] = [:]
     @ObservationIgnored private var pendingRevisions: Set<String> = []
     @ObservationIgnored private var flushScheduled = false
@@ -127,24 +132,54 @@ final class AppModel {
 
     var activeMachine: Machine? { machines.active }
 
-    var api: MachineAPI? {
-        guard let machine = activeMachine else { return nil }
-        return MachineAPI(base: machine.url, token: Keychain.token(for: machine.id))
+    var api: MachineAPI? { activeMachine.map(api(for:)) }
+
+    func api(for machine: Machine) -> MachineAPI {
+        MachineAPI(base: machine.url, token: Keychain.token(for: machine.id))
     }
 
     var isPaired: Bool { activeMachine != nil }
 
-    func pair(url: URL, pairingToken: String, label: String) async throws {
+    /// Pairs and, unless told otherwise, switches to the machine.
+    @discardableResult
+    func pair(url: URL, pairingToken: String, label: String, activate: Bool = true) async throws -> Machine {
         let result = try await MachineAPI(base: url, token: nil).pair(pairingToken: pairingToken, label: label)
         Keychain.setToken(result.deviceToken, for: result.deviceId)
         let machine = Machine(id: result.deviceId, label: url.host ?? url.absoluteString, url: url)
+        // Pairing again at an address replaces the machine, the open one too.
+        let replaced = machines.machines.filter { $0.url == url && $0.id != machine.id }
+        for old in replaced { Keychain.removeToken(for: old.id) }
+        let wasActive = replaced.contains { $0.id == machines.activeId }
         machines.machines.removeAll { $0.url == url }
         machines.machines.append(machine)
-        machines.activeId = machine.id
+        if activate || wasActive || machines.active == nil { machines.activeId = machine.id }
         saveMachines()
         pairingNotice = nil
         showPairing = false
-        connectActiveMachine()
+        if machines.activeId == machine.id { connectActiveMachine() }
+        return machine
+    }
+
+    #if os(macOS)
+    /// "This Mac": starts the daemon here if nothing answers, and pairs with
+    /// it the first time, or again if it no longer knows this app.
+    func startLocalMachine() async throws -> Machine {
+        try await localServer.ensureRunning()
+        if let machine = machines.machines.first(where: \.isLocal) {
+            let revoked = await api(for: machine).isRevoked()
+            if !revoked { return machine }
+        }
+        let link = try await localServer.pairingLink()
+        guard let parsed = MachineAPI.parsePairingLink(link) else { throw MachineAPIError.badURL }
+        return try await pair(url: parsed.origin, pairingToken: parsed.token, label: "mac app", activate: false)
+    }
+    #endif
+
+    /// Where a new session runs is the machine the app is on, so a session
+    /// started on another one switches to it, list and all.
+    func newDraft(on machine: Machine, cwd: String, trustProject: Bool, mode: SessionMode?) {
+        if machine.id != activeMachine?.id { activate(machine) }
+        newDraft(cwd: cwd, trustProject: trustProject, mode: mode)
     }
 
     /// `pios://host/#pt=...` is the printed link with its scheme swapped, so
@@ -184,6 +219,20 @@ final class AppModel {
             return
         }
         client.start(Credentials(url: url, deviceToken: token))
+        #if os(macOS)
+        // The app's own daemon stops when the app does, so coming back to
+        // This Mac starts it again rather than showing it offline.
+        if machine.isLocal {
+            Task {
+                do {
+                    try await localServer.ensureRunning()
+                    client.supervisor.wake("local-server")
+                } catch {
+                    toast = error.localizedDescription
+                }
+            }
+        }
+        #endif
     }
 
     // MARK: Sessions

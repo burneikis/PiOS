@@ -47,7 +47,7 @@ struct Sidebar: View {
             Button { model.showSettings = true } label: {
                 HStack(spacing: 8) {
                     Circle().fill(dotColor).frame(width: 9, height: 9)
-                    Text(model.activeMachine?.label ?? "PiOS")
+                    Text(model.activeMachine?.displayName ?? "PiOS")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)

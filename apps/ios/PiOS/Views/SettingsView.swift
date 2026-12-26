@@ -30,7 +30,7 @@ struct SettingsView: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(machine.label).foregroundStyle(Theme.text)
+                                Text(machine.displayName).foregroundStyle(Theme.text)
                                 Text(machine.url.absoluteString).font(.system(size: 12)).foregroundStyle(Theme.muted)
                             }
                             Spacer()

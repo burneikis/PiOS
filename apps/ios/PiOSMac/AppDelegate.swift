@@ -20,6 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Closing the window keeps the app, and so its notifications, running.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    /// The daemon behind This Mac is the app's: its sessions stop with it.
+    func applicationWillTerminate(_ notification: Notification) { model?.localServer.stop() }
+
     func applicationDidBecomeActive(_ notification: Notification) { model?.setScenePhase(.active) }
     // Never `.background`: a Mac app keeps its socket, so coming back needs
     // no reconnect. Inactive is enough for the daemon to push elsewhere.
