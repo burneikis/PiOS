@@ -91,7 +91,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
       // Empty: a sandbox must not inherit the developer's own model scope.
       agentDir: join(dir, "agent"),
       branchSessionFile: branchFakeSession,
-      requestTimeoutMs: 5_000,
+      requestTimeoutMs: 30_000,
     }),
   });
   await server.listen();
