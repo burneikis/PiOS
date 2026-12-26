@@ -58,6 +58,18 @@ final class AppModel {
     /// popping the wrong screen. Belongs to the selection, so it resets
     /// with it.
     var path: [ChatRoute] = []
+    /// What the navigation stack holds over its root: a session opened from
+    /// pilot is a screen of its own, and its own screens lie over that.
+    var stack: [ChatRoute] {
+        get {
+            guard overPilot, let pilotOpen else { return path }
+            return [ChatRoute.session(pilotOpen)] + path
+        }
+        set {
+            guard overPilot else { return path = newValue }
+            if newValue.isEmpty { closePilotSession() } else { path = Array(newValue.dropFirst()) }
+        }
+    }
     /// The session list over the chat, on a narrow screen.
     var drawerOpen = false
     /// The docked list beside the chat, on a wide one.
@@ -264,38 +276,53 @@ final class AppModel {
     func open(_ sessionId: String?) {
         if isPilot(sessionId) {
             show(.pilot)
-            return closePilotSession()
+            closePilotSession()
+            drawerOpen = false
+            return
         }
+        let before = openChats
         if sessionId != selection {
             path = []
             if let previous = selection { dropIfEmpty(previous) }
         }
         if mode == .pilot { pilotOpen = sessionId } else { sessionOpen = sessionId }
-        landed()
+        landed(from: before)
     }
 
     /// Sessions or Pilot. Pilot opens on its chat; a phone gets the list of
     /// sessions, which is what the switch names.
     func show(_ next: AppMode) {
         guard next != mode, pilot != nil else { return }
+        let before = openChats
         wantedMode = next
         writeVersioned(storage, modeKey, version: 1, next)
         path = []
         pilotOpen = nil
-        landed()
+        landed(from: before)
         drawerOpen = next == .sessions
     }
 
     /// Back from a session pilot's chat opened.
     func closePilotSession() {
-        guard mode == .pilot, pilotOpen != nil else { return }
+        guard mode == .pilot, let closed = pilotOpen else { return }
+        let before = openChats
         path = []
         pilotOpen = nil
-        landed()
+        dropIfEmpty(closed)
+        landed(from: before)
     }
 
-    private func landed() {
+    /// The chats in the navigation stack. Pilot's stays under a session
+    /// opened from it, and up to date.
+    private var openChats: [String] {
+        (mode == .pilot ? [pilot?.sessionId, pilotOpen] : [sessionOpen]).compactMap { $0 }
+    }
+
+    private func landed(from before: [String]) {
         drawerOpen = false
+        // Here rather than as its view goes: a chat under another screen has
+        // no view to say so. A draft was never watched.
+        for id in before where !openChats.contains(id) && drafts[id] == nil { client.unwatch(id) }
         if let selection, let summary = summary(selection) { markSeen(summary) }
         reportActivity()
     }

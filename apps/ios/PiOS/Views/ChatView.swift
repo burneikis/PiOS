@@ -156,23 +156,6 @@ struct ChatView: View {
         .inlineTitle()
         #endif
         .toolbar { toolbar(view: view, summary: summary, isDraft: isDraft, title: title, state: state) }
-        // Every pushed screen is declared here, at the stack's root, so no
-        // destination depends on a pushed view staying alive.
-        .navigationDestination(for: ChatRoute.self) { route in
-            switch route {
-            case .git:
-                GitView(git: model.git(sessionId))
-            case let .gitDetail(subject):
-                GitDetailView(git: model.git(sessionId), subject: subject)
-            case let .files(path):
-                FilesView(project: model.project(sessionId), root: cwd ?? "", path: path)
-            case let .file(path):
-                FileEditorView(project: model.project(sessionId), path: path)
-            case .terminal:
-                // One shell per session, shared by every device.
-                TerminalScreen(terminalId: sessionId, cwd: cwd ?? "")
-            }
-        }
         .task(id: view.running) {
             // A turn that settled has stopped writing files.
             if !view.running, !isPilot { await model.git(sessionId).refresh(fresh: false) }
@@ -229,9 +212,6 @@ struct ChatView: View {
         }
         .onDisappear {
             dismissKeyboard()
-            // A screen pushed over the chat hides it without leaving the
-            // session; only a new selection ends the subscription.
-            if !isDraft, model.selection != sessionId { model.client.unwatch(sessionId) }
         }
         .onChange(of: view.running) { _, running in
             if !running, !isDraft { model.client.requestStats(sessionId) }
@@ -264,7 +244,7 @@ struct ChatView: View {
     }
 
     private var covered: Bool {
-        !model.path.isEmpty || model.drawerOpen || model.showSettings || model.pickerStart != nil
+        !model.path.isEmpty || model.selection != sessionId || model.drawerOpen || model.showSettings || model.pickerStart != nil
             || allModels || showInfo || model.viewedImage != nil
     }
 
@@ -320,17 +300,6 @@ struct ChatView: View {
             }
         }
         #endif
-        if model.overPilot {
-            ToolbarItem(placement: .barLeading) {
-                Button { model.closePilotSession() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                        Text("pilot")
-                    }
-                }
-                .accessibilityLabel("Back to pilot")
-            }
-        }
         #if os(iOS)
         ToolbarItem(placement: .principal) {
             let heading = HStack(spacing: 6) {
@@ -885,7 +854,56 @@ private func isUserMessage(_ item: ViewItem) -> Bool {
 private let bottomSlack: CGFloat = 48
 
 /// A screen over the chat. `files(nil)` is the project root.
+/// The open chat and the screens pushed over it. Every one is declared
+/// here, at the stack's root, so no destination depends on a pushed view
+/// staying alive.
+struct ChatStack: View {
+    let docked: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack(path: $model.stack) {
+            Group {
+                if let root = model.mode == .pilot ? model.pilot?.sessionId : model.selection {
+                    ChatView(sessionId: root, docked: docked).id(root)
+                } else {
+                    EmptyDetail(docked: docked)
+                }
+            }
+            .navigationDestination(for: ChatRoute.self) { route in
+                if case let .session(id) = route {
+                    ChatView(sessionId: id, docked: docked).id(id)
+                } else if let id = model.selection {
+                    screen(route, of: id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ route: ChatRoute, of sessionId: String) -> some View {
+        switch route {
+        case .session:
+            EmptyView()
+        case .git:
+            GitView(git: model.git(sessionId))
+        case let .gitDetail(subject):
+            GitDetailView(git: model.git(sessionId), subject: subject)
+        case let .files(path):
+            FilesView(project: model.project(sessionId), root: model.cwd(sessionId) ?? "", path: path)
+        case let .file(path):
+            FileEditorView(project: model.project(sessionId), path: path)
+        case .terminal:
+            // One shell per session, shared by every device.
+            TerminalScreen(terminalId: sessionId, cwd: model.cwd(sessionId) ?? "")
+        }
+    }
+}
+
 enum ChatRoute: Hashable {
+    /// A session over pilot's chat.
+    case session(String)
     case git
     case gitDetail(GitDetailView.Subject)
     case files(String?)

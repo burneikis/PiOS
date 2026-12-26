@@ -3157,14 +3157,7 @@ button.questions-chip {
   }
 }
 
-.back-link {
-  flex: none;
-  gap: 2px;
-  padding: 0 6px 0 0;
-  color: var(--link);
-}
-
-.back-link + .title-button {
+.over-pilot + .title-button {
   text-align: left;
 }
 

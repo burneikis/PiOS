@@ -73,11 +73,15 @@ test("pilot reads the list as text, and the apps find the rows in the call's det
   registerPilotTools({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
   const ctx = { sessionManager: { getSessionId: () => "pilot-id" } };
 
-  const listed = await tools.get("sessions_list")!.execute("t1", {}, undefined, undefined, ctx);
+  const listed = await tools.get("sessions_list")!.execute("t1", { show: true }, undefined, undefined, ctx);
   assert.deepEqual(listedSessions(listed), listing.sessions);
+  const lookedUp = await tools.get("sessions_list")!.execute("t1", {}, undefined, undefined, ctx);
+  assert.equal(listedSessions(lookedUp), null, "no card for a list the user didn't ask for");
+  assert.equal(lookedUp.content[0]!.text, listed.content[0]!.text);
   await tools.get("session_start")!.execute("t2", { folder: "pios", prompt: "go" }, undefined, undefined, ctx);
   await tools.get("session_answer")!.execute("t3", { session: "s1", answers: ["Yes"] }, undefined, undefined, ctx);
   assert.deepEqual(calls, [
+    { path: "list", sessionId: "pilot-id", folder: undefined },
     { path: "list", sessionId: "pilot-id", folder: undefined },
     { path: "start", sessionId: "pilot-id", prompt: "go", name: undefined, cwd: "pios" },
     { path: "answer", sessionId: "pilot-id", target: "s1", answers: ["Yes"] },

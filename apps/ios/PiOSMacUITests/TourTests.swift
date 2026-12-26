@@ -59,6 +59,11 @@ final class TourTests: XCTestCase {
         app.windows.buttons.matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
     }
 
+    /// One choice of a segmented control.
+    private func segment(_ title: String) -> XCUIElement {
+        app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", title, title)).firstMatch
+    }
+
     /// A row's label is its title, then its directory.
     private func open(_ title: String) {
         let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
@@ -159,7 +164,7 @@ final class TourTests: XCTestCase {
     /// chat, and the session is one click away and back.
     func testPilot() throws {
         try launch("PILOT")
-        let pilot = app.windows.buttons["Pilot"].firstMatch
+        let pilot = segment("Pilot")
         XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
         sleep(1)
         shot("60-pilot-switch")
@@ -190,10 +195,10 @@ final class TourTests: XCTestCase {
         waitForText("started this session", timeout: 10)
         sleep(1)
         shot("65-pilot-session")
-        app.buttons["Back to pilot"].firstMatch.click()
+        app.windows.toolbars.buttons["Back"].firstMatch.click()
         waitForText("cache store finished", timeout: 10)
 
-        app.windows.buttons["Sessions"].firstMatch.click()
+        segment("Sessions").click()
         let tagged = app.outlines.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from pilot")).firstMatch
         XCTAssertTrue(tagged.waitForExistence(timeout: 10), "not tagged in Sessions")
         shot("66-pilot-sessions")
@@ -207,8 +212,7 @@ final class TourTests: XCTestCase {
         XCTAssertTrue(button("Stage all").waitForExistence(timeout: 10))
         shot("10-git-changes")
         for tab in ["History", "Branches", "Stashes"] {
-            let segment = app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", tab, tab)).firstMatch
-            segment.click()
+            segment(tab).click()
             sleep(1)
             shot("11-git-\(tab.lowercased())")
         }

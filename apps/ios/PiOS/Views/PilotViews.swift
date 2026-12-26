@@ -39,36 +39,19 @@ struct ModeSwitch: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 2) {
-            segment(.sessions)
-            segment(.pilot)
+        let news = model.mode == .sessions && model.pilotHasNews
+        Picker("Mode", selection: Binding(get: { model.mode }, set: { model.show($0) })) {
+            Text("Sessions").tag(AppMode.sessions)
+            Text("Pilot").tag(AppMode.pilot)
         }
-        .padding(3)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.line))
+        .pickerStyle(.segmented)
+        .labelsHidden()
         .fixedSize(horizontal: !wide, vertical: true)
-    }
-
-    private func segment(_ mode: AppMode) -> some View {
-        let selected = model.mode == mode
-        let news = mode == .pilot && !selected && model.pilotHasNews
-        return Button { model.show(mode) } label: {
-            HStack(spacing: 5) {
-                if mode == .pilot { CompassIcon() }
-                Text(mode == .pilot ? "Pilot" : "Sessions").lineLimit(1)
-                if news { NewsDot() }
-            }
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(selected ? Theme.text : Theme.muted)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: wide ? .infinity : nil)
-            .frame(height: 28)
-            .background(selected ? Theme.line : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(Rectangle())
+        // A segment takes a word or a picture, not both, so the dot lies on its corner.
+        .overlay(alignment: .topTrailing) {
+            if news { NewsDot().padding(4).allowsHitTesting(false).accessibilityHidden(true) }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel((mode == .pilot ? "Pilot" : "Sessions") + (news ? ", has news" : ""))
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(news ? "Pilot has news" : "")
     }
 }
 
@@ -91,7 +74,7 @@ struct FromPilotTag: View {
 
 // MARK: Sidebar
 
-/// Beside the pilot chat when there is room: the chat itself, then the
+/// Beside the pilot chat, or swiped in over it on a phone: the chat itself, then the
 /// sessions that want something, run, or finished unread.
 struct PilotSidebar: View {
     @Environment(AppModel.self) private var model

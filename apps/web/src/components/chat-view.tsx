@@ -101,7 +101,7 @@ export function ChatView({
   onBack,
   nativeCommands,
   pilotTop,
-  backLabel,
+  overPilot,
 }: {
   sessionId: string;
   session: SessionSummary | null;
@@ -120,8 +120,8 @@ export function ChatView({
    * Pilot sits in no project, so the git, file and shell controls go with it.
    */
   pilotTop?: ReactNode;
-  /** Where back leads, when that is not the session list. */
-  backLabel?: string;
+  /** Opened from pilot, so back leads to its chat, on a wide window too. */
+  overPilot?: boolean;
 }) {
   const client = useClient();
   const view = useSessionView(sessionId);
@@ -444,15 +444,13 @@ export function ChatView({
               <span className="muted line">steers your sessions, never edits</span>
             </div>
           </>
-        ) : backLabel ? (
-          <>
-            <button type="button" className="ghost link back-link" onClick={onBack} aria-label={`back to ${backLabel}`}>
-              <ChevronLeftIcon />
-              {backLabel}
-            </button>
-          </>
         ) : (
-          <button type="button" className="back icon ghost" onClick={onBack} aria-label="back to sessions">
+          <button
+            type="button"
+            className={`${overPilot ? "over-pilot" : "back"} icon ghost`}
+            onClick={onBack}
+            aria-label={overPilot ? "back to pilot" : "back to sessions"}
+          >
             <ChevronLeftIcon />
           </button>
         )}

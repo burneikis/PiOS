@@ -89,37 +89,26 @@ struct Workspace: View {
                     .transition(.move(edge: .leading))
                 Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
             }
-            detail(docked: true)
+            ChatStack(docked: true)
         }
         .animation(.snappy, value: model.sidebarVisible)
     }
 
     @ViewBuilder
     private func narrow(width: CGFloat) -> some View {
-        if model.mode == .pilot {
-            // No list here: the chat is what pilot is, and a session opened
-            // from it lies over it.
-            ZStack(alignment: .leading) {
-                detail(docked: false)
-                if model.overPilot, model.path.isEmpty {
-                    edge.gesture(DragGesture(minimumDistance: 12).onEnded { value in
-                        if value.translation.width > 80, abs(value.translation.height) < value.translation.width { model.closePilotSession() }
-                    })
-                }
-            }
-        } else if model.selection == nil {
+        if model.selection == nil {
             Sidebar()
         } else {
             let drawerWidth = min(width * 0.86, 360)
             let progress = min(max((model.drawerOpen ? 1 : 0) + drag / drawerWidth, 0), 1)
             ZStack(alignment: .leading) {
-                detail(docked: false)
+                ChatStack(docked: false)
 
                 // Pulled from the leading edge, as the PWA's edge swipe.
                 // Below the bar, so it never covers the back button, and
                 // only on the chat itself: over a pushed screen the edge
                 // belongs to the system's swipe back.
-                if model.path.isEmpty {
+                if model.stack.isEmpty {
                     edge
                         .gesture(dragGesture(width: drawerWidth))
                         .allowsHitTesting(!model.drawerOpen)
@@ -171,18 +160,6 @@ struct Workspace: View {
 
     private func close() {
         model.drawerOpen = false
-    }
-
-    @ViewBuilder
-    private func detail(docked: Bool) -> some View {
-        @Bindable var model = model
-        NavigationStack(path: $model.path) {
-            if let id = model.selection {
-                ChatView(sessionId: id, docked: docked).id(id)
-            } else {
-                EmptyDetail(docked: docked)
-            }
-        }
     }
 }
 
