@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -20,7 +20,8 @@ test("each attachment gets a folder of its own in the temp folder", async () => 
 });
 
 test("an upload is streamed to its name and leaves no temp file behind", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pios-receive-"));
+  // macOS reaches its temp folder through a symlink; the outcome has the real path.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "pios-receive-")));
   writeFileSync(join(dir, "a.txt"), "original");
   const outcome = await receiveUpload(body("new ", "bytes"), dir, "a.txt", 1024);
   assert.deepEqual(outcome, { ok: true, path: join(dir, "a (2).txt"), bytes: 9 });

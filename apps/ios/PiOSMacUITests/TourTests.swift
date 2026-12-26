@@ -228,7 +228,9 @@ final class TourTests: XCTestCase {
         app.typeKey("3", modifierFlags: .command)
         // Shown first: the folder is hidden only once Show Hidden is off.
         XCTAssertTrue(button(".github").waitForExistence(timeout: 10))
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Folder actions")).firstMatch.click()
+        // Which of the two holds a menu's name depends on the macOS release.
+        let folderActions = NSPredicate(format: "label == %@ OR title == %@", "Folder actions", "Folder actions")
+        app.descendants(matching: .any).matching(folderActions).firstMatch.click()
         sleep(1)
         shot("52-folder-menu")
         app.menuItems["Show Hidden"].firstMatch.click()
@@ -244,6 +246,32 @@ final class TourTests: XCTestCase {
         // One text view per table: a view per cell makes scrolling late.
         let table = NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "src/server.ts", "deploy/k8s.yaml")
         XCTAssertTrue(app.windows.textViews.matching(table).firstMatch.exists, "table is not one text")
+    }
+
+    /// A row with less thinking and a longer reply than the one before it
+    /// keeps all of its thinking, and the chat ends where the reply does.
+    func testThinkingKeepsItsHeight() throws {
+        try launch("THINKING")
+        open("short")
+        for prompt in ["LONG_THINKING 6 1", "LONG_THINKING 3 3"] {
+            app.typeText(prompt)
+            app.typeKey(.return, modifierFlags: [])
+            waitForText("echo: \(prompt)", timeout: 40)
+        }
+        sleep(2)
+        shot("32-thinking")
+        let thinking = app.windows.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", "Thought 1:"))
+        let heights = thinking.allElementsBoundByIndex.map(\.frame.height)
+        let (three, six) = (try XCTUnwrap(heights.min()), try XCTUnwrap(heights.max()))
+        XCTAssertLessThan(three, six, "found only one thinking text")
+        XCTAssertGreaterThan(three, six * 0.4, "three paragraphs of thinking are cut short beside six")
+
+        let transcript = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.4))
+        for _ in 0 ..< 10 { transcript.scroll(byDeltaX: 0, deltaY: -30) }
+        sleep(2)
+        shot("33-thinking-end")
+        let last = app.windows.textViews.matching(NSPredicate(format: "value == %@", "echo: LONG_THINKING 3 3")).firstMatch
+        XCTAssertLessThan(composer.frame.minY - last.frame.maxY, 160, "blank space under the last reply")
     }
 
     /// Scrolled up with a wheel, which has no gesture phases, the transcript

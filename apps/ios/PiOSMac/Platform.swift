@@ -134,7 +134,9 @@ extension View {
     func fillsScrollView() -> some View {
         ZStack(alignment: .bottom) {
             Color.clear.containerRelativeFrame(.vertical)
-            self
+            // At its own height: a ZStack offers its children a fixed one,
+            // which a stack shares out between its rows by cutting text short.
+            fixedSize(horizontal: false, vertical: true)
         }
     }
 

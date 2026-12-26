@@ -270,6 +270,10 @@ async function runTurn(text: string) {
     }
   }
 
+  if (text.includes("LONG_THINKING")) {
+    const [, paragraphs, replies] = /LONG_THINKING\s+(\d+)(?:\s+(\d+))?/.exec(text) ?? [];
+    await longThinking(Number(paragraphs ?? 8), Number(replies ?? 1));
+  }
   if (text.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(text)?.[1] ?? 6));
   if (text.startsWith("BACKGROUND ")) await backgroundJob(text.slice("BACKGROUND ".length));
   // "SUBSESSIONS a: do this | b: do that" starts one session per part.
@@ -403,6 +407,52 @@ async function toolStorm(steps: number) {
     write({ type: "turn_end", message: assistant, toolResults: [result] });
     write({ type: "turn_start" });
   }
+}
+
+const REASONED_REPLY = `Here is how the three options compare before I pick one.
+
+| Option | Where it lives | What it costs | What breaks if it is wrong | Verdict |
+| --- | --- | --- | --- | --- |
+| Measure twice | src/layout/measure.ts, called on every width change | One extra pass over each long reply while it streams | Rows overlap for a frame when the width changes mid-stream | Safe, slow |
+| Cache by width | src/layout/cache.ts, keyed on the rounded width | A few kilobytes for each reply on screen | A stale height stays until the next width change | Fast, fragile |
+| Ask the view | src/layout/view.ts, after the first draw | Nothing until the row is on screen | The end of the transcript moves as rows are drawn | Rejected |
+
+The first option is the one I would take. It costs one pass per reply, and a reply is only laid out while it is on screen or close to it.
+
+- **Width changes** go through one function, so nothing can hold a height for the wrong width.
+- **Long replies** are split at tables, so each pass is over a part and not the whole.
+
+Reasoned reply ends here.`;
+
+/** Paragraphs of reasoning, then a wide table and prose, `replies` times over, in the same message. */
+async function longThinking(paragraphs: number, replies: number) {
+  const thinking = Array.from(
+    { length: paragraphs },
+    (_, i) =>
+      `Thought ${i + 1}: the height a row is given has to be the height its text is drawn at, so follow one row from the moment it is measured to the moment it is on screen, and write down every number on the way. If two of them differ, the first place they do is the one to look at.`,
+  ).join("\n\n");
+  const reply = Array(replies).fill(REASONED_REPLY).join("\n\n");
+  const stamp = Date.now();
+  const update = (event: Record<string, unknown>) => write({ type: "message_update", assistantMessageEvent: event });
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
+  for (const [contentIndex, kind, whole] of [[0, "thinking", thinking], [1, "text", reply]] as const) {
+    update({ type: `${kind}_start`, contentIndex });
+    for (const chunk of whole.match(/.{1,12}/gs) ?? []) {
+      if (aborted) break;
+      await sleep(12);
+      update({ type: `${kind}_delta`, contentIndex, delta: chunk });
+    }
+    update({ type: `${kind}_end`, contentIndex, content: whole });
+  }
+  const assistant = {
+    role: "assistant",
+    content: [{ type: "thinking", thinking }, { type: "text", text: reply }],
+    timestamp: stamp,
+  };
+  write({ type: "message_end", message: assistant });
+  addEntry(assistant);
+  write({ type: "turn_end", message: assistant, toolResults: [] });
+  write({ type: "turn_start" });
 }
 
 /**
