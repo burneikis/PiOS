@@ -109,6 +109,7 @@ struct ChatView: View {
                 .padding(.top, 8)
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
+                .fillsScrollView()
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tail.top = $0; transcriptTop = $0 }
             .onChange(of: view.items.first?.id) { _, first in

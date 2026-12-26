@@ -82,6 +82,7 @@ extension View {
     func sectionButton() -> some View { self }
     /// A menu for what a swipe does here, which a mouse cannot find.
     func pointerMenu<Items: View>(@ViewBuilder _ items: () -> Items) -> some View { self }
+    func fillsScrollView() -> some View { self }
     func sheetSize(width: CGFloat, height: CGFloat) -> some View { self }
 }
 

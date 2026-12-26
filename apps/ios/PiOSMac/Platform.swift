@@ -128,6 +128,16 @@ extension View {
         return contextMenu { menu }
     }
 
+    /// Scroll content at least as tall as the visible area, resting at its
+    /// bottom. A bottom scroll anchor alone fills the gap above short content
+    /// with top inset, and the toolbar's hover effect covers all of that.
+    func fillsScrollView() -> some View {
+        ZStack(alignment: .bottom) {
+            Color.clear.containerRelativeFrame(.vertical)
+            self
+        }
+    }
+
     func sheetSize(width: CGFloat, height: CGFloat) -> some View { frame(width: width, height: height) }
 }
 
