@@ -40,7 +40,19 @@ final class AppModel {
     private(set) var jobs: [BackgroundJob] = []
     /// Sessions other sessions started, and what each is doing.
     private(set) var subSessions: [SubSession] = []
-    private(set) var selection: String?
+    /// The machine's pilot chat, when it has one.
+    private(set) var pilot: Pilot?
+    /// Sessions or Pilot, as last chosen on this machine.
+    private(set) var wantedMode: AppMode = .sessions
+    /// The session open in Sessions, and the one opened over pilot's chat.
+    /// Apart, so switching back finds the first where it was.
+    private var sessionOpen: String?
+    private var pilotOpen: String?
+    /// What became of questions pilot's chat showed, by request id. In
+    /// memory: after a relaunch such a card only says it is settled.
+    private(set) var settledQuestions: [String: String] = [:]
+    /// The session on screen.
+    var selection: String? { mode == .pilot ? pilotOpen ?? pilot?.sessionId : sessionOpen }
     /// Screens pushed over the open chat. One typed path for the whole
     /// stack: mixing item-bound and value-bound destinations leaves SwiftUI
     /// popping the wrong screen. Belongs to the selection, so it resets
@@ -101,6 +113,7 @@ final class AppModel {
         composerTexts = readVersioned(storage, "pios.composer", version: 1, fallback: [String: String]())
         connection = client.supervisor.state
         outbox = client.outbox.entries
+        pilot = client.pilot.pilot
         for id in drafts.keys { dropIfEmpty(id) }
 
         subscriptions.append(client.supervisor.stateChanged.add { [weak self] state in self?.onConnection(state) })
@@ -111,6 +124,7 @@ final class AppModel {
         subscriptions.append(client.terminals.liveChanged.add { [weak self] live in self?.liveTerminals = Set(live.keys) })
         subscriptions.append(client.jobs.changed.add { [weak self] jobs in self?.jobs = jobs })
         subscriptions.append(client.subSessions.changed.add { [weak self] list in self?.subSessions = list })
+        subscriptions.append(client.pilot.changed.add { [weak self] pilot in self?.onPilot(pilot) })
 
         monitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
@@ -118,7 +132,7 @@ final class AppModel {
         }
         monitor.start(queue: DispatchQueue(label: "pios.network"))
 
-        seen = readVersioned(storage, seenKey, version: 1, fallback: [String: Double]())
+        loadMachineState()
         connectActiveMachine()
         startActivityReports()
     }
@@ -144,6 +158,10 @@ final class AppModel {
         saveMachines()
         pairingNotice = nil
         showPairing = false
+        // Pilot is the machine's, and so is what this device remembers of it.
+        pilotOpen = nil
+        client.pilot.forget()
+        loadMachineState()
         connectActiveMachine()
     }
 
@@ -158,8 +176,7 @@ final class AppModel {
     func activate(_ machine: Machine) {
         machines.activeId = machine.id
         saveMachines()
-        leaveSelection()
-        seen = readVersioned(storage, seenKey, version: 1, fallback: [String: Double]())
+        leaveMachine()
         connectActiveMachine()
     }
 
@@ -167,10 +184,12 @@ final class AppModel {
     /// until `pios-server revoke`, which is the side that matters.
     func forget(_ machine: Machine) {
         Keychain.removeToken(for: machine.id)
+        let wasActive = machines.activeId == machine.id
         machines.machines.removeAll { $0.id == machine.id }
-        if machines.activeId == machine.id { machines.activeId = machines.machines.first?.id }
+        if wasActive { machines.activeId = machines.machines.first?.id }
         saveMachines()
-        leaveSelection()
+        guard wasActive else { return }
+        leaveMachine()
         connectActiveMachine()
     }
 
@@ -188,9 +207,10 @@ final class AppModel {
 
     // MARK: Sessions
 
-    /// Newest user activity first.
+    /// Newest user activity first. Pilot's chat is not one of them, though
+    /// having it open puts it among the connection's.
     var sessionList: [SessionSummary] {
-        connection.sessions.sorted { $0.sortKey > $1.sortKey }
+        connection.sessions.filter { !isPilot($0.sessionId) }.sorted { $0.sortKey > $1.sortKey }
     }
 
     /// A session's name as the list shows it, when the list has it.
@@ -205,7 +225,7 @@ final class AppModel {
     }
 
     func summary(_ sessionId: String) -> SessionSummary? {
-        connection.sessions.first { $0.sessionId == sessionId }
+        isPilot(sessionId) ? pilot?.session : connection.sessions.first { $0.sessionId == sessionId }
     }
 
     func revision(_ sessionId: String) -> Int { revisions[sessionId] ?? 0 }
@@ -220,6 +240,7 @@ final class AppModel {
         let id = client.newSessionId()
         drafts[id] = Draft(sessionId: id, cwd: cwd, trustProject: trustProject, mode: mode)
         saveDrafts()
+        show(.sessions)
         open(id)
     }
 
@@ -238,15 +259,44 @@ final class AppModel {
         if path.last == .terminal { path.removeLast() }
     }
 
-    /// Opens a session; on a phone that also puts the list away.
+    /// Opens a session where the user is: from the list, or over pilot's
+    /// chat. On a phone that also puts the list away.
     func open(_ sessionId: String?) {
+        if isPilot(sessionId) {
+            show(.pilot)
+            return closePilotSession()
+        }
         if sessionId != selection {
             path = []
             if let previous = selection { dropIfEmpty(previous) }
         }
-        selection = sessionId
+        if mode == .pilot { pilotOpen = sessionId } else { sessionOpen = sessionId }
+        landed()
+    }
+
+    /// Sessions or Pilot. Pilot opens on its chat; a phone gets the list of
+    /// sessions, which is what the switch names.
+    func show(_ next: AppMode) {
+        guard next != mode, pilot != nil else { return }
+        wantedMode = next
+        writeVersioned(storage, modeKey, version: 1, next)
+        path = []
+        pilotOpen = nil
+        landed()
+        drawerOpen = next == .sessions
+    }
+
+    /// Back from a session pilot's chat opened.
+    func closePilotSession() {
+        guard mode == .pilot, pilotOpen != nil else { return }
+        path = []
+        pilotOpen = nil
+        landed()
+    }
+
+    private func landed() {
         drawerOpen = false
-        if let sessionId, let summary = summary(sessionId) { markSeen(summary) }
+        if let selection, let summary = summary(selection) { markSeen(summary) }
         reportActivity()
     }
 
@@ -268,9 +318,26 @@ final class AppModel {
 
     func forgetQuestionDraft(_ id: String) { questionDrafts[id] = nil }
 
+    /// Answers a question pilot's chat shows for another session, or turns it
+    /// down when there is no answer. It goes straight to that session.
+    func settle(_ requestId: String, of sessionId: String, answer: String?) {
+        guard client.answerDialog(sessionId, requestId: requestId, value: answer, cancelled: answer == nil ? true : nil) else {
+            toast = "Not connected. The answer was not sent."
+            return
+        }
+        settledQuestions[requestId] = answer == nil ? "Not answered" : "Answered"
+    }
+
     // MARK: Unread
 
     private var seenKey: String { "pios.seen.\(activeMachine?.id ?? "none")" }
+    private var modeKey: String { "pios.mode.\(activeMachine?.id ?? "none")" }
+
+    /// What this device remembers per machine.
+    private func loadMachineState() {
+        seen = readVersioned(storage, seenKey, version: 1, fallback: [String: Double]())
+        wantedMode = readVersioned(storage, modeKey, version: 1, fallback: AppMode.sessions)
+    }
 
     /// Finished while the user was elsewhere. A session never seen on this
     /// device is not unread: the first sync seeds every row as read.
@@ -302,10 +369,13 @@ final class AppModel {
         return SessionCreate(cwd: draft.cwd, trustProject: draft.trustProject, mode: draft.mode)
     }
 
-    private func leaveSelection() {
-        if let previous = selection { dropIfEmpty(previous) }
-        selection = nil
+    private func leaveMachine() {
+        for id in [sessionOpen, pilotOpen].compactMap({ $0 }) { dropIfEmpty(id) }
+        sessionOpen = nil
+        pilotOpen = nil
         path = []
+        client.pilot.forget()
+        loadMachineState()
     }
 
     /// A draft left with nothing typed and nothing queued holds no work, so
@@ -485,6 +555,13 @@ final class AppModel {
         // The open session is being read, so whatever it did is seen.
         if let selection, let open = state.sessions.first(where: { $0.sessionId == selection }) { markSeen(open) }
         if state.transport == .blocked, state.reason == "unauthorized" { Task { await checkRevoked() } }
+    }
+
+    private func onPilot(_ next: Pilot?) {
+        pilot = next
+        // Before its first message it has no time of its own to have been seen at.
+        guard let session = next?.session, session.updatedAt > 0 else { return }
+        if onPilotChat { markSeen(session) } else { seedSeen([session]) }
     }
 
     /// A refused socket alone does not prove revocation; an authenticated

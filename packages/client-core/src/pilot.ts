@@ -9,6 +9,8 @@ export interface Pilot {
   session: SessionSummary;
   /** The last thing worth a notification, on the daemon's clock. */
   alert?: { text: string; at: number };
+  /** False while all there is of it is what the last run remembered. */
+  live: boolean;
 }
 
 const KEY = "pios.pilot";
@@ -30,7 +32,7 @@ export class PilotStore {
   constructor(storage: StorageAdapter) {
     this.storage = storage;
     const saved = readVersioned<{ sessionId: string; cwd: string } | null>(storage, KEY, VERSION, null);
-    this.pilot = saved ? { ...saved, session: summaryOf(saved.sessionId, saved.cwd) } : null;
+    this.pilot = saved ? { ...saved, session: summaryOf(saved.sessionId, saved.cwd), live: false } : null;
   }
 
   get(): Pilot | null {
@@ -57,6 +59,7 @@ export class PilotStore {
           cwd: frame.cwd,
           session: summaryOf(frame.sessionId, frame.cwd, frame.summary),
           alert: frame.alert,
+          live: true,
         });
         return;
       case "session_state":

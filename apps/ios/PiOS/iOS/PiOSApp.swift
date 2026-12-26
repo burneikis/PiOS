@@ -96,7 +96,18 @@ struct Workspace: View {
 
     @ViewBuilder
     private func narrow(width: CGFloat) -> some View {
-        if model.selection == nil {
+        if model.mode == .pilot {
+            // No list here: the chat is what pilot is, and a session opened
+            // from it lies over it.
+            ZStack(alignment: .leading) {
+                detail(docked: false)
+                if model.overPilot, model.path.isEmpty {
+                    edge.gesture(DragGesture(minimumDistance: 12).onEnded { value in
+                        if value.translation.width > 80, abs(value.translation.height) < value.translation.width { model.closePilotSession() }
+                    })
+                }
+            }
+        } else if model.selection == nil {
             Sidebar()
         } else {
             let drawerWidth = min(width * 0.86, 360)
@@ -109,11 +120,7 @@ struct Workspace: View {
                 // only on the chat itself: over a pushed screen the edge
                 // belongs to the system's swipe back.
                 if model.path.isEmpty {
-                    Color.clear
-                        .frame(width: 16)
-                        .frame(maxHeight: .infinity)
-                        .padding(.top, 110)
-                        .contentShape(Rectangle())
+                    edge
                         .gesture(dragGesture(width: drawerWidth))
                         .allowsHitTesting(!model.drawerOpen)
                 }
@@ -136,6 +143,15 @@ struct Workspace: View {
             }
             .animation(.snappy(duration: 0.22), value: model.drawerOpen)
         }
+    }
+
+    /// The strip a drag from the leading edge starts in, below the bar.
+    private var edge: some View {
+        Color.clear
+            .frame(width: 16)
+            .frame(maxHeight: .infinity)
+            .padding(.top, 110)
+            .contentShape(Rectangle())
     }
 
     private func dragGesture(width: CGFloat) -> some Gesture {
@@ -167,5 +183,39 @@ struct Workspace: View {
                 EmptyDetail(docked: docked)
             }
         }
+    }
+}
+
+/// The bar's title slot: the machine, whose name opens settings, and beside
+/// it the switch to pilot when the machine has one.
+struct MachineBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        // Machine and link state are one subject, so one control.
+        // The title slot, not a leading item: the bar shrinks its
+        // title to fit, but moves an item that does not fit into an
+        // overflow menu.
+        HStack(spacing: 8) {
+            Button { model.showSettings = true } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(model.connection.transport.color).frame(width: 9, height: 9)
+                    Text(model.activeMachine?.label ?? "PiOS")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.vertical, 5)
+            }
+            .glassButton()
+            if model.pilot != nil {
+                Spacer(minLength: 0)
+                ModeSwitch()
+            }
+        }
+        // Asks for more than any bar has, so the bar gives it all
+        // the room it has and the button sits at the leading edge.
+        .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
     }
 }

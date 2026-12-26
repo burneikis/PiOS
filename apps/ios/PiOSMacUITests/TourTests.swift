@@ -155,6 +155,50 @@ final class TourTests: XCTestCase {
         XCTAssertFalse(button("Send 2 of 3 answers").exists)
     }
 
+    /// Pilot starts a session elsewhere, its question is answered in pilot's
+    /// chat, and the session is one click away and back.
+    func testPilot() throws {
+        try launch("PILOT")
+        let pilot = app.windows.buttons["Pilot"].firstMatch
+        XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
+        sleep(1)
+        shot("60-pilot-switch")
+        pilot.click()
+        waitForText("Pilot starts sessions", timeout: 10)
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        shot("61-pilot-empty")
+
+        app.typeText("LIST_SESSIONS")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("Nothing running or waiting", timeout: 30)
+        shot("62-pilot-list")
+
+        app.typeText("PILOT_START pios: cache store: ASK_QUESTIONS 1")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("SQLite").waitForExistence(timeout: 30), "its question is not in pilot's chat")
+        waitForText("Your answer goes straight to cache store", timeout: 5)
+        sleep(1)
+        shot("63-pilot-question")
+        button("SQLite").click()
+        app.windows.buttons["Send"].firstMatch.click()
+        waitForText("cache store finished", timeout: 30)
+        shot("64-pilot-answered")
+
+        let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "cache store")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "not listed as finished")
+        row.click()
+        waitForText("started this session", timeout: 10)
+        sleep(1)
+        shot("65-pilot-session")
+        app.buttons["Back to pilot"].firstMatch.click()
+        waitForText("cache store finished", timeout: 10)
+
+        app.windows.buttons["Sessions"].firstMatch.click()
+        let tagged = app.outlines.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from pilot")).firstMatch
+        XCTAssertTrue(tagged.waitForExistence(timeout: 10), "not tagged in Sessions")
+        shot("66-pilot-sessions")
+    }
+
     func testScreens() throws {
         try launch("GIT")
         open("feature/git-view")

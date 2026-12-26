@@ -34,6 +34,9 @@ struct ChatView: View {
     @State private var transcriptTop: CGFloat = 0
     @FocusState private var composing: Bool
 
+    /// Pilot sits in no project, so the git, file and shell controls stay away.
+    private var isPilot: Bool { model.isPilot(sessionId) }
+
     var body: some View {
         let view = model.view(sessionId)
         let summary = model.summary(sessionId)
@@ -47,15 +50,22 @@ struct ChatView: View {
         let parent = model.parentLabel(sessionId)
         let firstPrompt = parent == nil || view.hasOlder ? nil : view.items.first(where: isUserMessage)?.id
         let from = { (item: ViewItem) in item.id == firstPrompt ? parent : nil }
+        let gaps = isPilot ? pauses(view.items) : [:]
+        let row = { (item: ViewItem) in
+            TranscriptItem(
+                item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item), gap: gaps[item.id], canRewind: !isPilot
+            )
+        }
 
         ScrollViewReader { proxy in
             ScrollView {
                 let split = tailSplit(view.items)
                 VStack(alignment: .leading, spacing: Theme.turnGap) {
                     ParentBanner(sessionId: sessionId)
+                    if isPilot, view.items.isEmpty, !view.running, model.connection.sync != .syncing { PilotIntro() }
                     if view.hasOlder || split > 0 {
                         HistoryStack(
-                            rows: view.items[..<split].map { TranscriptItem(item: $0, view: view, sessionId: sessionId, cwd: cwd, from: from($0)) },
+                            rows: view.items[..<split].map(row),
                             hasOlder: view.hasOlder
                         ) {
                             olderAnchor = view.items.first?.id
@@ -70,7 +80,7 @@ struct ChatView: View {
                     // short, and a finished reply moved the reader. Measured
                     // rows put the end where it really is.
                     ForEach(view.items[split...]) { item in
-                        TranscriptItem(item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item)).equatable()
+                        row(item).equatable()
                             .modifier(AnchorReport(id: item.id))
                     }
                     if let bash = view.bash {
@@ -141,7 +151,7 @@ struct ChatView: View {
         }
         #if os(macOS)
         .navigationTitle(title.0)
-        .navigationSubtitle(state.tone == .idle || state.tone == .cold ? "" : state.label)
+        .navigationSubtitle(state.tone == .idle || state.tone == .cold ? (isPilot ? pilotMotto : "") : state.label)
         #else
         .inlineTitle()
         #endif
@@ -165,7 +175,7 @@ struct ChatView: View {
         }
         .task(id: view.running) {
             // A turn that settled has stopped writing files.
-            if !view.running { await model.git(sessionId).refresh(fresh: false) }
+            if !view.running, !isPilot { await model.git(sessionId).refresh(fresh: false) }
         }
         .sheet(item: dialogBinding(view)) { request in
             DialogSheet(request: request) { answer in
@@ -229,6 +239,18 @@ struct ChatView: View {
     }
 
     private let bottomId = "bottom"
+    private let pilotMotto = "steers your sessions, never edits"
+
+    /// The pauses worth marking, by the row that follows each.
+    private func pauses(_ items: [ViewItem]) -> [String: String] {
+        func stamp(_ item: ViewItem) -> Double? {
+            if case let .message(_, message, _, _) = item { return message.timestamp }
+            return nil
+        }
+        var gaps: [String: String] = [:]
+        for (before, item) in zip(items, items.dropFirst()) { gaps[item.id] = gapText(from: stamp(before), to: stamp(item)) }
+        return gaps
+    }
 
     /// Where the laid-out tail starts. It moves on only while the reader is
     /// at the end, where the bottom anchor holds the screen still: rows that
@@ -287,14 +309,29 @@ struct ChatView: View {
     @ToolbarContentBuilder
     private func toolbar(view: SessionView, summary: SessionSummary?, isDraft: Bool, title: (String, Bool), state: SessionState) -> some ToolbarContent {
         #if os(iOS)
-        ToolbarItem(placement: .barLeading) {
-            if docked {
+        if docked {
+            ToolbarItem(placement: .barLeading) {
                 Button { model.sidebarVisible.toggle() } label: { Image(systemName: "sidebar.left") }
-            } else {
+            }
+        } else if model.mode == .sessions {
+            ToolbarItem(placement: .barLeading) {
                 // Not a pop: the list slides over the chat, which stays put.
                 Button { model.drawerOpen = true } label: { Image(systemName: "chevron.left") }
             }
         }
+        #endif
+        if model.overPilot {
+            ToolbarItem(placement: .barLeading) {
+                Button { model.closePilotSession() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                        Text("pilot")
+                    }
+                }
+                .accessibilityLabel("Back to pilot")
+            }
+        }
+        #if os(iOS)
         ToolbarItem(placement: .principal) {
             let heading = HStack(spacing: 6) {
                 Text(title.0)
@@ -305,7 +342,15 @@ struct ChatView: View {
                     .truncationMode(title.1 ? .head : .tail)
                 StatusMark(state: state).font(.system(size: 13))
             }
-            if isDraft {
+            if isPilot, !docked {
+                MachineBar()
+            } else if isPilot {
+                HStack(spacing: 6) {
+                    CompassIcon(size: 15).foregroundStyle(Theme.text)
+                    heading
+                    Text(pilotMotto).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+            } else if isDraft {
                 heading
             } else {
                 // A tap on the name renames the session.
@@ -315,6 +360,11 @@ struct ChatView: View {
             }
         }
         #endif
+        if !isPilot { projectToolbar(view: view, summary: summary, isDraft: isDraft) }
+    }
+
+    @ToolbarContentBuilder
+    private func projectToolbar(view: SessionView, summary: SessionSummary?, isDraft: Bool) -> some ToolbarContent {
         ToolbarItem(placement: .barTrailing) {
             JobsChip(sessionId: sessionId)
         }

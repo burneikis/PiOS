@@ -1,7 +1,9 @@
 import Foundation
 
 /// Sub-sessions: sessions an agent in a Full session starts to work beside
-/// it, one level deep. Matches `protocol/src/sub-sessions.ts`.
+/// it, one level deep. Pilot starts sessions the same way; those are
+/// top-level ones and may start sub-sessions. Matches
+/// `protocol/src/sub-sessions.ts`.
 public enum SubSessionStatus: String, Hashable, Sendable {
     case running, done, failed, stopped, interrupted
 }
@@ -20,6 +22,10 @@ public struct SubSession: Hashable, Sendable, Identifiable {
     public var endedAt: Double?
     /// What it is doing now, as "edit GitTabs.swift", while it runs.
     public var activity: String?
+    public var cwd: String?
+    /// The question it is stopped on. Only for sessions pilot started, whose
+    /// questions pilot shows.
+    public var dialog: ExtensionUiRequest?
 
     public var id: String { sessionId }
     public var isRunning: Bool { status == .running }
@@ -37,6 +43,8 @@ public struct SubSession: Hashable, Sendable, Identifiable {
         startedAt = (json["startedAt"]?.double ?? 0) + skew
         endedAt = json["endedAt"]?.double.map { $0 + skew }
         activity = json["activity"]?.string
+        cwd = json["cwd"]?.string
+        dialog = json["dialog"].flatMap(ExtensionUiRequest.init(json:))
     }
 
     /// The second line of its row: what it is doing, or how it ended.
@@ -67,29 +75,14 @@ public struct SubSessionResult: Hashable, Sendable {
     public var answer: String
 
     public init?(text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let close = "</\(Self.tag)>"
-        guard trimmed.hasPrefix("<\(Self.tag) "), trimmed.hasSuffix(close),
-              let headEnd = trimmed.firstIndex(of: "\n")
+        guard let message = TaggedMessage(tag: Self.tag, text: text), let handle = message.attrs["handle"],
+              let status = message.attrs["status"].flatMap(SubSessionStatus.init(rawValue:))
         else { return nil }
-        let head = String(trimmed[trimmed.startIndex ..< headEnd])
-        var attrs: [String: String] = [:]
-        let pattern = try! NSRegularExpression(pattern: #"(\w+)="([^"]*)""#)
-        for match in pattern.matches(in: head, range: NSRange(head.startIndex..., in: head)) {
-            guard let key = Range(match.range(at: 1), in: head), let value = Range(match.range(at: 2), in: head) else { continue }
-            attrs[String(head[key])] = String(head[value])
-        }
-        guard let handle = attrs["handle"], let status = attrs["status"].flatMap(SubSessionStatus.init(rawValue:)) else { return nil }
-        let body = String(trimmed[trimmed.index(after: headEnd) ..< trimmed.index(trimmed.endIndex, offsetBy: -close.count)])
         self.handle = handle
-        name = (attrs["name"] ?? "").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
+        name = message.attrs["name"] ?? ""
         self.status = status
-        duration = attrs["duration"] ?? ""
-        if let range = body.range(of: "\n\(Self.answerMark)\n") {
-            answer = String(body[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        } else {
-            answer = ""
-        }
+        duration = message.attrs["duration"] ?? ""
+        answer = message.text(after: Self.answerMark)
     }
 
     /// "done · 6m 10s", as the card's status reads.

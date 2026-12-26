@@ -181,10 +181,10 @@ private func recordToolCalls(_ tools: inout [String: ToolExecution], _ message: 
 private func recordToolResult(_ tools: inout [String: ToolExecution], _ message: AgentMessage) {
     guard let id = message.toolCallId else { return }
     let existing = tools[id]
-    let content = message.raw["content"] ?? .array([])
+    let result = JSON.compact(["content": message.raw["content"] ?? .array([]), "details": message.raw["details"]])
     tools[id] = ToolExecution(
         toolCallId: id, toolName: message.toolName ?? existing?.toolName ?? "tool", args: existing?.args,
-        result: .object(["content": content]), isError: message.isError, status: .done,
+        result: result, isError: message.isError, status: .done,
         startedAt: existing?.startedAt, durationMs: existing?.durationMs
     )
 }

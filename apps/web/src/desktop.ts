@@ -87,6 +87,17 @@ export function pilotSpeaksFor(
 }
 
 /**
+ * What pilot has to announce, given when its last announced alert was. The
+ * daemon words it, so a push and this say the same thing. What was there on
+ * arrival is old: only what comes after it is announced.
+ */
+export function pilotAlert(pilot: Pilot, last: number | null): { text?: string; at: number | null } {
+  if (!pilot.live) return { at: last };
+  const at = Math.max(last ?? 0, pilot.alert?.at ?? 0);
+  return { text: last !== null && at > last ? pilot.alert!.text : undefined, at };
+}
+
+/**
  * Notifies through the desktop app when a session finishes, fails or asks,
  * and opens the session a clicked notification names. Does nothing in a
  * browser, where the daemon's Web Push does this job.
@@ -118,17 +129,13 @@ export function useDesktopNotifications(
     for (const [id, seen] of next) last.current.set(id, seen);
   }, [sessions, activeId]);
 
-  // The daemon words pilot's news, so a push and this say the same thing. What
-  // was there on arrival is old: only what comes after it is announced.
   const announced = useRef<number | null>(null);
   useEffect(() => {
     if (!pilot) return;
-    const at = pilot.alert?.at ?? 0;
-    const known = announced.current;
-    announced.current = Math.max(known ?? 0, at);
-    if (known === null || at <= known) return;
+    const { text, at } = pilotAlert(pilot, announced.current);
+    announced.current = at;
     const focused = document.visibilityState === "visible" && document.hasFocus();
-    if (!(focused && activeId === pilot.sessionId)) desktopBridge()?.notify("pilot", pilot.alert!.text, pilot.sessionId);
+    if (text && !(focused && activeId === pilot.sessionId)) desktopBridge()?.notify("pilot", text, pilot.sessionId);
   }, [pilot, activeId]);
 
   useEffect(() => desktopBridge()?.onOpenSession((id) => open.current(id)), []);

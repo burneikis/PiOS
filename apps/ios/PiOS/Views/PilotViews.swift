@@ -1,0 +1,371 @@
+import PiOSCore
+import SwiftUI
+
+/// Pilot's mark: a compass.
+struct CompassIcon: View {
+    var size: CGFloat = 14
+
+    var body: some View {
+        ZStack {
+            Circle().inset(by: size / 8).stroke(lineWidth: size / 12)
+            Needle().stroke(style: StrokeStyle(lineWidth: size / 12, lineJoin: .round))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private struct Needle: Shape {
+        func path(in rect: CGRect) -> Path {
+            let points = [(15.5, 8.5), (13.5, 13.5), (8.5, 15.5), (10.5, 10.5)]
+            var path = Path()
+            path.addLines(points.map { CGPoint(x: rect.minX + $0.0 / 24 * rect.width, y: rect.minY + $0.1 / 24 * rect.height) })
+            path.closeSubpath()
+            return path
+        }
+    }
+}
+
+/// The blue dot for something the user has not seen.
+struct NewsDot: View {
+    var body: some View {
+        Circle().fill(Theme.link).frame(width: 7, height: 7)
+    }
+}
+
+/// Sessions or Pilot, with a dot on Pilot while it has news and is not on screen.
+struct ModeSwitch: View {
+    /// As wide as it is offered, for a sidebar.
+    var wide = false
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(.sessions)
+            segment(.pilot)
+        }
+        .padding(3)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.line))
+        .fixedSize(horizontal: !wide, vertical: true)
+    }
+
+    private func segment(_ mode: AppMode) -> some View {
+        let selected = model.mode == mode
+        let news = mode == .pilot && !selected && model.pilotHasNews
+        return Button { model.show(mode) } label: {
+            HStack(spacing: 5) {
+                if mode == .pilot { CompassIcon() }
+                Text(mode == .pilot ? "Pilot" : "Sessions").lineLimit(1)
+                if news { NewsDot() }
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(selected ? Theme.text : Theme.muted)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .frame(height: 28)
+            .background(selected ? Theme.line : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((mode == .pilot ? "Pilot" : "Sessions") + (news ? ", has news" : ""))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Beside a session's name when pilot started it: it is otherwise a session
+/// like any other.
+struct FromPilotTag: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            CompassIcon(size: 10)
+            Text("from pilot")
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(Theme.muted)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Theme.hover, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .fixedSize()
+    }
+}
+
+// MARK: Sidebar
+
+/// Beside the pilot chat when there is room: the chat itself, then the
+/// sessions that want something, run, or finished unread.
+struct PilotSidebar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        #if os(macOS)
+        list.sidebarFrame()
+        #else
+        NavigationStack {
+            list
+                .listStyle(.plain)
+                .themedList()
+                .inlineTitle()
+                .toolbar { ToolbarItem(placement: .principal) { MachineBar() } }
+        }
+        #endif
+    }
+
+    private var list: some View {
+        let groups = model.pilotGroups
+        return List {
+            if let pilot = model.pilot {
+                SidebarRow(id: pilot.sessionId) {
+                    row("Pilot chat", detail: groups.line, icon: true) {
+                        if model.pilotHasNews { NewsDot().accessibilityLabel("Has news") }
+                    }
+                }
+            }
+            section("Needs you", groups.waiting) { _ in "asks a question" } mark: { NewsDot() }
+            section("Running", groups.running) { model.subSession($0.sessionId)?.activity ?? "working" } mark: { JobDot() }
+            section("Finished, unread", groups.finished) { listTime($0.updatedAt) } mark: {
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ok)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func section<Mark: View>(
+        _ title: String, _ sessions: [SessionSummary], doing: @escaping (SessionSummary) -> String, @ViewBuilder mark: @escaping () -> Mark
+    ) -> some View {
+        if !sessions.isEmpty {
+            SidebarGroupLabel(text: title)
+            ForEach(sessions) { session in
+                SidebarRow(id: session.sessionId) {
+                    row(
+                        model.label(session.sessionId) ?? "", detail: "\(folderName(session.cwd)) · \(doing(session))",
+                        tagged: model.startedByPilot(session.sessionId), mark: mark
+                    )
+                }
+            }
+        }
+    }
+
+    private func row<Mark: View>(
+        _ title: String, detail: String, icon: Bool = false, tagged: Bool = false, @ViewBuilder mark: () -> Mark
+    ) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    if icon { CompassIcon() }
+                    Text(title).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                    if tagged { FromPilotTag() }
+                }
+                .foregroundStyle(Theme.text)
+                Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            mark()
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 6)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: In the chat
+
+/// An empty pilot chat says what it is for, in the three things it answers.
+struct PilotIntro: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            CompassIcon(size: 26).foregroundStyle(Theme.text)
+            Text("Pilot starts sessions, watches them and tells you what came of them.")
+                .font(Theme.body)
+                .foregroundStyle(Theme.text)
+            VStack(spacing: 8) {
+                Text("“What’s waiting on me?”")
+                Text("“Start a session in pios to fix the flaky test.”")
+                Text("“Tell the api session to go with SQLite.”")
+            }
+            .font(.system(size: 14))
+            .foregroundStyle(Theme.muted)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 320)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 120)
+    }
+}
+
+/// What `sessions_list` found when it ran. Idle sessions only stand in when
+/// there is nothing else.
+struct SessionListCard: View {
+    let sessions: [ListedSession]
+    @Environment(AppModel.self) private var model
+
+    private static let groups: [(ListedSession.State, String)] = [
+        (.needsYou, "Needs you"), (.running, "Running"), (.unread, "Finished"), (.idle, "Recent"),
+    ]
+
+    var body: some View {
+        let busy = sessions.filter { $0.state != .idle }
+        let shown = busy.isEmpty ? Array(sessions.prefix(5)) : busy
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "list.bullet").font(.system(size: 12))
+                Text(heading(busy: busy, shown: shown))
+            }
+            .font(.system(size: 12.5))
+            .foregroundStyle(Theme.muted)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            ForEach(Self.groups, id: \.0) { state, title in
+                let rows = shown.filter { $0.state == state }
+                if !rows.isEmpty {
+                    Divider().overlay(Theme.line)
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                    ForEach(rows) { session in
+                        if session.id != rows.first?.id { Divider().overlay(Theme.line) }
+                        row(session)
+                    }
+                }
+            }
+        }
+        .cardSurface()
+    }
+
+    private func heading(busy: [ListedSession], shown: [ListedSession]) -> String {
+        guard !busy.isEmpty else { return shown.isEmpty ? "No sessions yet" : "Nothing running or waiting" }
+        let folders = Set(shown.map(\.cwd)).count
+        return "\(shown.count) session\(shown.count == 1 ? "" : "s") in \(folders) folder\(folders == 1 ? "" : "s")"
+    }
+
+    private func row(_ session: ListedSession) -> some View {
+        Button { model.open(session.sessionId) } label: {
+            HStack(spacing: 10) {
+                mark(session.state).frame(width: 16)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.name).font(.system(size: 14.5)).foregroundStyle(Theme.text)
+                    Text(detail(session)).font(.system(size: 12.5)).foregroundStyle(Theme.muted)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(meta(session.state))
+                    .font(.system(size: 12))
+                    .foregroundStyle(session.state == .needsYou ? Theme.link : Theme.muted)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the session")
+    }
+
+    @ViewBuilder
+    private func mark(_ state: ListedSession.State) -> some View {
+        switch state {
+        case .needsYou: NewsDot()
+        case .running: JobDot()
+        case .unread: Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ok)
+        case .idle: Circle().fill(Theme.line).frame(width: 7, height: 7)
+        }
+    }
+
+    private func detail(_ session: ListedSession) -> String {
+        guard let detail = session.detail else { return folderName(session.cwd) }
+        return "\(folderName(session.cwd)) · \(session.state == .needsYou ? "asks: " : "")\(detail)"
+    }
+
+    private func meta(_ state: ListedSession.State) -> String {
+        switch state {
+        case .needsYou: return "question"
+        case .running: return "running"
+        case .unread: return "unread"
+        case .idle: return ""
+        }
+    }
+}
+
+/// A question from a session pilot started. While it is open the card takes
+/// the answer, which goes straight to that session; once it is settled, here
+/// or anywhere else, the card keeps the question.
+struct SessionQuestionCard: View {
+    let question: SessionQuestion
+    /// Pilot's chat, whose session the handle names.
+    let pilotId: String?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let session = pilotId.flatMap { parent in
+            model.subSessions.first { $0.parentId == parent && $0.handle == question.handle }
+        }
+        let settled = model.settledQuestions[question.requestId]
+        let dialog = settled == nil && session?.dialog?.id == question.requestId ? session?.dialog : nil
+        if let session, let dialog, let questions = dialog.questions {
+            QuestionCardView(
+                request: dialog, questions: questions,
+                asker: QuestionCardView.Asker(name: question.name) { model.open(session.sessionId) }
+            ) { value in
+                model.settle(dialog.id, of: session.sessionId, answer: value)
+            } decline: {
+                model.settle(dialog.id, of: session.sessionId, answer: nil)
+            }
+            .id(dialog.id)
+        } else {
+            Button { if let session { model.open(session.sessionId) } } label: {
+                HStack(spacing: 10) {
+                    Group {
+                        if dialog != nil {
+                            NewsDot()
+                        } else {
+                            Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .frame(width: 16)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(question.name) \(dialog == nil ? "asked" : "asks")")
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                        Text(question.text)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 4)
+                    // Another kind of dialog, a permission say, is answered in the session itself.
+                    Text(dialog == nil ? settled ?? "settled" : "Open to answer")
+                        .font(.system(size: 12))
+                        .foregroundStyle(dialog == nil ? Theme.muted : Theme.link)
+                        .fixedSize()
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 10)
+                .padding(.vertical, 9)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(session == nil)
+            .cardSurface()
+        }
+    }
+}
+
+extension View {
+    /// The outlined panel cards in the chat sit on.
+    func cardSurface() -> some View {
+        background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+    }
+}
+
+/// The folder a path ends in.
+func folderName(_ path: String) -> String {
+    path.split(separator: "/").last.map(String.init) ?? path
+}
