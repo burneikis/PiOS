@@ -596,7 +596,9 @@ button.link {
 }
 
 .mode-row > button {
-  flex: 1;
+  /* Even segments: a long machine name is cut, not given the row. */
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 32px;
   padding: 0 8px;
   border: 0;
@@ -605,6 +607,10 @@ button.link {
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
+}
+
+.mode-row > button > .line {
+  display: block;
 }
 
 .mode-row > button.on {

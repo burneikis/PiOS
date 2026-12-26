@@ -102,5 +102,16 @@ export interface MachineChoice {
 export function machineChoices(settings: DesktopSettings, localUrl: string, platform: string): MachineChoice[] {
   const here = { url: localUrl, name: platform === "darwin" ? "This Mac" : "This computer", local: true };
   if (!settings.remoteUrl) return [here];
-  return [here, { url: settings.remoteUrl, name: new URL(settings.remoteUrl).host, local: false }];
+  return [here, { url: settings.remoteUrl, name: machineName(settings.remoteUrl), local: false }];
+}
+
+/**
+ * A host's first label names the machine: `pios-relay` of a workers.dev
+ * relay, `box` of `box.tailnet.ts.net`. The rest would be cut off in a
+ * two-way choice anyway. An address stays whole.
+ */
+export function machineName(url: string): string {
+  const { hostname, host } = new URL(url);
+  if (/^[\d.]+$/.test(hostname) || hostname.startsWith("[")) return host;
+  return hostname.split(".")[0] || host;
 }

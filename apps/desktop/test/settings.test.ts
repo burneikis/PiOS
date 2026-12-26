@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultSettings, machineChoices, parseSettings, visibleBounds } from "../src/settings.ts";
+import { defaultSettings, machineChoices, machineName, parseSettings, visibleBounds } from "../src/settings.ts";
 
 const fallback = "http://127.0.0.1:4111/";
 
@@ -59,6 +59,12 @@ test("a session runs here, or on the remote machine once one has loaded", () => 
   const remote = { ...none, remoteUrl: "https://relay.example.dev/" };
   assert.deepEqual(machineChoices(remote, fallback, "linux"), [
     { url: fallback, name: "This computer", local: true },
-    { url: "https://relay.example.dev/", name: "relay.example.dev", local: false },
+    { url: "https://relay.example.dev/", name: "relay", local: false },
   ]);
+});
+
+test("a machine goes by its host's first label, an address by itself", () => {
+  assert.equal(machineName("https://pios-relay.alex.workers.dev/"), "pios-relay");
+  assert.equal(machineName("https://box.tailnet.ts.net/"), "box");
+  assert.equal(machineName("http://127.0.0.1:4111/"), "127.0.0.1:4111");
 });
