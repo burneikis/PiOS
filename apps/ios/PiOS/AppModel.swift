@@ -335,7 +335,7 @@ final class AppModel {
 
     // MARK: Status line
 
-    /// The machine's choice of parts for the line under the composer.
+    /// The machine's choice of parts for the status pill over the composer.
     var statusLineItems: [StatusLineItem] = StatusLineItem.defaults
     /// Plan usage, shared by every chat; the daemon caches it for five minutes.
     var planUsage: UsageReport? = nil

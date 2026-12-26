@@ -20,8 +20,8 @@ struct ChatView: View {
     @State private var place = ReadingPlace()
     /// Bumped to ask the transcript to scroll to its tail.
     @State private var toBottom = 0
-    /// Top of the composer on screen. The tail is read against it, and the
-    /// scroll button hangs from it, clear of the status chips above.
+    /// Top of the composer and its status pill on screen. The tail is read
+    /// against it, and the scroll button hangs from it.
     @State private var composerTop: CGFloat = .infinity
     @State private var tail = TailProbe()
     /// The first row before an older page was asked for, kept on screen
@@ -403,7 +403,7 @@ final class ReadingPlace {
     }
 }
 
-/// Back to the end of the chat, hung from the composer's top edge: a
+/// Back to the end of the chat, hung from the status pill's or composer's top edge: a
 /// chevron, or a chip while a question card is scrolled out of sight.
 private struct ScrollButton: View {
     let place: ReadingPlace
@@ -877,16 +877,20 @@ struct Dock: View {
             if !composing.wrappedValue {
                 ExtensionStatus(presentation: view.presentation, placement: "aboveEditor")
             }
-            ComposerView(
-                sessionId: sessionId, view: view, summary: summary, isDraft: isDraft, focused: composing,
-                onAllModels: onAllModels, onInfo: onInfo, onSent: onSent
-            )
+            VStack(spacing: 0) {
+                // Folded away with the keyboard up, when the room goes to the text.
+                if !composing.wrappedValue {
+                    StatusPill(sessionId: sessionId, running: view.running, isDraft: isDraft)
+                }
+                ComposerView(
+                    sessionId: sessionId, view: view, summary: summary, isDraft: isDraft, focused: composing,
+                    onAllModels: onAllModels, onInfo: onInfo, onSent: onSent
+                )
+            }
+            // With the pill, so the scroll button hangs clear of it.
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { onComposerTop($0) }
             if !composing.wrappedValue {
                 ExtensionStatus(presentation: view.presentation, placement: "belowEditor", chips: false)
-                // Under the editor, as pi-status draws it; folded away with
-                // the keyboard up, when the room goes to the text.
-                StatusLineView(sessionId: sessionId, running: view.running, isDraft: isDraft)
             }
         }
         .padding(.horizontal, 12)
@@ -957,10 +961,10 @@ struct WorkingIndicator: View {
     }
 }
 
-/// The line under the composer, as pi-status draws it under pi's editor:
-/// session cost, context used, and plan usage with its resets. Which parts
-/// show is the machine's setting.
-struct StatusLineView: View {
+/// The status line as a glass pill over the composer: session cost, context
+/// used, and plan usage with its resets. Which parts show is the machine's
+/// setting.
+struct StatusPill: View {
     let sessionId: String
     let running: Bool
     let isDraft: Bool
@@ -973,17 +977,26 @@ struct StatusLineView: View {
             stats: isDraft ? nil : model.statsFor(sessionId),
             usage: model.planUsage
         )
-        HStack(spacing: 14) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                Text(part.text)
-                    .foregroundStyle(part.tone == .danger ? Theme.error : part.tone == .warn ? Theme.warn : Theme.muted)
+        // The stack stays when there is nothing to show: its tasks load the parts.
+        VStack(spacing: 0) {
+            if !parts.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                        if index > 0 { Capsule().fill(Theme.muted.opacity(0.35)).frame(width: 1, height: 11) }
+                        Text(part.text)
+                            .foregroundStyle(part.tone == .danger ? Theme.error : part.tone == .warn ? Theme.warn : Theme.muted)
+                    }
+                }
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .glassSurface(cornerRadius: 14)
+                .accessibilityElement(children: .combine)
+                .padding(.bottom, 8)
             }
-            Spacer(minLength: 0)
         }
-        .font(.system(size: 11, design: .monospaced))
-        .lineLimit(1)
-        .padding(.horizontal, 4)
-        .accessibilityElement(children: .combine)
         .task { await model.loadStatusLine() }
         .task(id: running) { await model.refreshPlanUsage(force: !running) }
         .task {

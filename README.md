@@ -31,7 +31,8 @@ catches up when it comes back.
 - **Composer:** slash commands (`/model`, `/thinking`, `/compact`, `/name`,
   `/export`, `/reload`, ...), `@path` file mentions with fuzzy search, and
   images from the camera, the photo library or the clipboard.
-- **Status line:** under the composer, as the pi-status footer draws it:
+- **Status line:** under the composer, or in a pill above it in the native
+  apps, in the format of the pi-status footer:
   session cost, context used, and Claude plan usage with when each window
   resets (`$0.229  2.7%/1.0M  5h:63% ↺2h16m 7d:73% ↺2d10h`). Which parts show
   is set in Settings for every device on the machine.

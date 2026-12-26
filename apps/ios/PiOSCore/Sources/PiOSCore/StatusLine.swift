@@ -1,6 +1,6 @@
 import Foundation
 
-/// The parts of the status line under the composer, in the order they show.
+/// The parts of the status line at the composer, in the order they show.
 /// Modelled on the pi-status footer: `$0.229  2.7%/1.0M  5h:63% ↺2h16m`.
 /// Mirrors `status-line.ts` in the protocol package.
 public enum StatusLineItem: String, CaseIterable, Sendable, Hashable {

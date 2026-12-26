@@ -236,7 +236,7 @@ struct StartInSection: View {
     }
 }
 
-/// What the line under the composer shows, for every device on this machine.
+/// What the status pill over the composer shows, for every device on this machine.
 struct StatusLineSection: View {
     @Environment(AppModel.self) private var model
     @State private var failed = false
