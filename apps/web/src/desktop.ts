@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Pilot } from "@pios/client-core";
 import type { SessionSummary, SubSession } from "@pios/protocol";
-import { useSubSessions } from "./client-provider.tsx";
 import { shortenPath } from "./format.ts";
 
 /**
@@ -95,13 +94,13 @@ export function pilotSpeaksFor(
 export function useDesktopNotifications(
   sessions: readonly SessionSummary[],
   pilot: Pilot | null,
+  subs: readonly SubSession[],
   activeId: string | null,
   onOpen: (sessionId: string) => void,
 ): void {
   const last = useRef<Map<string, Seen>>(new Map());
   const open = useRef(onOpen);
   open.current = onOpen;
-  const subs = useSubSessions();
 
   useEffect(() => {
     const bridge = desktopBridge();

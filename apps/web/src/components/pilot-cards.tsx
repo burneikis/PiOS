@@ -110,7 +110,7 @@ export function SessionQuestionCard({ question }: { question: SessionQuestion })
     );
   }
   return (
-    <div className="sub-card">
+    <div className="sub-card settled">
       <button type="button" className="sub-row" disabled={!open} onClick={open}>
         <span className="sub-icon">
           {dialog ? <span className="sub-dot asking" /> : <CheckIcon className="job-icon" width={15} height={15} />}

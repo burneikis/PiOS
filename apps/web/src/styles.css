@@ -3116,6 +3116,10 @@ button.questions-chip {
   gap: 4px;
 }
 
+.machine > .dot {
+  flex: none;
+}
+
 .pilot-top {
   display: flex;
   align-items: center;
@@ -3158,6 +3162,18 @@ button.questions-chip {
   gap: 2px;
   padding: 0 6px 0 0;
   color: var(--link);
+}
+
+.back-link + .title-button {
+  text-align: left;
+}
+
+/* A session's question in pilot's chat reads as one of its cards, not as the
+   dialog this chat itself is stopped on. */
+.question-card:has(> footer),
+.sub-card.settled {
+  max-width: 46rem;
+  width: 100%;
 }
 
 .pilot-intro {
@@ -3240,7 +3256,11 @@ button.questions-chip {
   justify-content: space-between;
   gap: 8px;
   min-height: 40px;
-  padding: 0 4px 0 14px;
+  padding: 0 14px;
   border-top: 1px solid var(--line);
   font-size: 12.5px;
+}
+
+.question-card > footer .link {
+  padding: 0;
 }

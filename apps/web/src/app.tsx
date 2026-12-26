@@ -5,6 +5,7 @@ import {
   useClient,
   useLiveTerminals,
   usePilot,
+  useSubSessions,
   useSupervisorState,
 } from "./client-provider.tsx";
 import {
@@ -269,7 +270,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   useAttentionReport(client, shownId, state.transport);
   useKeepPushRegistered(base, machine.deviceToken);
-  useDesktopNotifications(sessions, pilot, shownId, openSession);
+  useDesktopNotifications(sessions, pilot, useSubSessions(), shownId, openSession);
 
   // A rejected session command has no other place to appear: it is not queued
   // and it does not make the transcript stale.
@@ -319,7 +320,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   }
 
   const machineButton = (
-    <button type="button" className="ghost machine" onClick={() => setShowSettings(true)}>
+    <button type="button" className="ghost machine" title="Settings" onClick={() => setShowSettings(true)}>
       <span className={`dot ${state.transport}`} title={state.transport} />
       <span className="line">{machine.label}</span>
     </button>
@@ -334,15 +335,17 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
             it opens the same screen the gear does. */}
         <header className="row">
           {machineButton}
-          {modeSwitch}
-          <button
-            type="button"
-            className="ghost icon"
-            aria-label="settings"
-            onClick={() => setShowSettings(true)}
-          >
-            <SettingsIcon />
-          </button>
+          {/* The switch takes the gear's place: the machine's name opens the same screen. */}
+          {modeSwitch ?? (
+            <button
+              type="button"
+              className="ghost icon"
+              aria-label="settings"
+              onClick={() => setShowSettings(true)}
+            >
+              <SettingsIcon />
+            </button>
+          )}
         </header>
 
         {notice ? (
