@@ -48,6 +48,8 @@ export interface ListOptions {
   query?: string;
   limit?: number;
   offset?: number;
+  /** A session to leave out, as if it were not on disk. */
+  exclude?: string;
 }
 
 export interface ListPage {
@@ -128,12 +130,17 @@ export class SessionIndex {
     const filtered = Boolean(wanted || needle);
     const needed = offset + limit;
     const kept: SessionRecord[] = [];
+    let excluded = 0;
 
     for (const candidate of candidates) {
       const latest = candidate.mtimeMs + MTIME_SLACK_MS;
       if (!filtered && kept.length >= needed && latest < kthActive(kept, needed)) break;
       const record = await this.record(candidate);
       if (!record) continue;
+      if (record.id === options.exclude) {
+        excluded++;
+        continue;
+      }
       if (wanted && resolve(record.cwd || "/") !== wanted) continue;
       if (needle && !matches(record, needle)) continue;
       kept.push(record);
@@ -144,7 +151,7 @@ export class SessionIndex {
     this.persist();
     // Unfiltered, an upper bound: a file with no header is counted but never
     // listed. Paging stays correct because a page is filled by walking on.
-    const total = filtered ? kept.length : candidates.length;
+    const total = filtered ? kept.length : candidates.length - excluded;
     return { sessions: page, offset, total, hasMore: offset + page.length < total };
   }
 

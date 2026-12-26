@@ -20,6 +20,7 @@ import type { ClaudeUsage } from "./usage.ts";
 import { JobLimitError, type JobHost } from "./jobs.ts";
 import { SubSessionLimitError, transcriptText, type SubSessionHost, type SubSessionRecord } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
+import type { SessionListing } from "./pilot.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -73,6 +74,8 @@ const API_PATHS = new Set([
   "/agent/sessions/start",
   "/agent/sessions/result",
   "/agent/sessions/read",
+  "/agent/sessions/list",
+  "/agent/sessions/answer",
   "/jobs/status",
   "/jobs/stop",
 ]);
@@ -90,6 +93,10 @@ export interface RouteContext {
   /** Starts a session for another session's agent. */
   startSubSession?: (parentId: string, request: { prompt: string; name?: string; cwd?: string }) => Promise<SubSessionRecord>;
   subSessions?: SubSessionHost;
+  /** The one session that may list and answer the others. */
+  pilotId?: string;
+  listForPilot?: (query: { folder?: string }) => Promise<SessionListing | { error: string }>;
+  answerSession?: (sessionId: string, answers: string[]) => { ok: true } | { error: string };
   settings: DaemonSettingsStore;
 }
 
@@ -815,6 +822,24 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
       session: { id: shortId(match.id), handle: host.find(sessionId, match.id)?.handle, name: match.name, cwd: match.cwd },
       text: transcriptText(entries, last),
     });
+  }
+
+  if (url.pathname === "/agent/sessions/list" || url.pathname === "/agent/sessions/answer") {
+    if (!ctx.pilotId || sessionId !== ctx.pilotId || !ctx.listForPilot || !ctx.answerSession) {
+      return json(res, 403, { error: "forbidden", message: "only pilot can do that" });
+    }
+    if (url.pathname === "/agent/sessions/list") {
+      const listing = await ctx.listForPilot({ folder: text("folder") || undefined });
+      if ("error" in listing) return json(res, 404, { error: "unknown_folder", message: listing.error });
+      return json(res, 200, listing);
+    }
+    const answers = Array.isArray(body?.answers) ? body.answers.filter((a): a is string => typeof a === "string") : [];
+    if (!answers.some((a) => a.trim())) return json(res, 400, { error: "bad_request", message: "answers is required" });
+    const found = await findSession(ctx, host, sessionId, text("target"));
+    if ("error" in found) return json(res, 404, { error: "unknown_session", message: found.error });
+    const result = ctx.answerSession(found.id, answers);
+    if ("error" in result) return json(res, 409, { error: "not_answered", message: result.error });
+    return json(res, 200, { session: { id: shortId(found.id), handle: host.find(sessionId, found.id)?.handle, name: found.name } });
   }
   return json(res, 404, { error: "not_found" });
 }

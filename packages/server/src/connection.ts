@@ -23,7 +23,7 @@ import { SERVER_VERSION } from "./config.ts";
 import { listSessions, liveSummary, summaryFor } from "./sessions.ts";
 import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
-import { modeArgs, type SessionModes } from "./session-modes.ts";
+import { modeArgs, type LaunchMode, type SessionModes } from "./session-modes.ts";
 import type { JobHost } from "./jobs.ts";
 import type { SubSessionHost } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
@@ -52,7 +52,13 @@ export interface ConnectionDeps {
   /** Background jobs, when this daemon runs them. */
   jobs?: JobHost;
   /** What a session's pi gets in its environment for its mode. */
-  sessionEnv?: (mode: SessionMode, sessionId?: string) => Record<string, string>;
+  sessionEnv?: (mode: LaunchMode, sessionId?: string) => Record<string, string>;
+  /** What a session's pi is started with, from the mode it is kept in. */
+  launchExtras: (sessionId: string) => { extraArgs: string[]; extraEnv: Record<string, string> };
+  /** The machine's pilot chat, when this daemon has one. */
+  pilot?: { id: string; cwd: string; start: () => Promise<PiSession> };
+  /** Sessions a device just reported having on screen. */
+  onSeen?: (sessionIds: readonly string[]) => void;
   /** Sessions other sessions started, when this daemon runs them. */
   subSessions?: SubSessionHost;
   /** The machine's default mode, for a new session that names none. */
@@ -154,8 +160,12 @@ export class Connection {
       piVersion: this.deps.piVersion,
       // The list itself is a disk read, so it is asked for rather than paid
       // for on every handshake; this is only what is running right now.
-      sessions: this.deps.registry.list().map((info) => liveSummary(info)),
+      sessions: this.deps.registry
+        .list()
+        .filter((info) => info.id !== this.deps.pilot?.id)
+        .map((info) => liveSummary(info)),
     });
+    this.sendPilot();
     this.sendTerminals();
     this.sendJobs();
     this.sendSubSessions();
@@ -311,6 +321,7 @@ export class Connection {
       query: frame.query,
       limit: frame.limit,
       offset: frame.offset,
+      exclude: this.deps.pilot?.id,
     });
     this.send({
       v: WIRE_VERSION,
@@ -572,6 +583,11 @@ export class Connection {
   }
 
   private async rewind(frame: FrameOf<"rewind">): Promise<void> {
+    // The branch would be a second pilot, and the sessions the first one
+    // started would still report to it.
+    if (frame.sessionId === this.deps.pilot?.id) {
+      return this.fail(frame.commandId, "bad_request", "The pilot chat can't be rewound.");
+    }
     const session = await this.requireLive(frame.sessionId, frame.commandId);
     if (!session) return;
     // Not idempotent: a redelivered rewind would branch a second time and
@@ -629,6 +645,7 @@ export class Connection {
       foreground: frame.visible && frame.appState === "active",
       at: Date.now(),
     };
+    if (this.activity.foreground) this.deps.onSeen?.(frame.sessionIds);
     this.ack(frame.commandId);
   }
 
@@ -747,6 +764,14 @@ export class Connection {
   ): Promise<PiSession | undefined> {
     const live = this.deps.registry.get(sessionId);
     if (live) return live;
+    if (sessionId === this.deps.pilot?.id) {
+      try {
+        return await this.deps.pilot.start();
+      } catch (error) {
+        this.fail(commandId, "internal", errorMessage(error));
+        return undefined;
+      }
+    }
 
     const record = await this.deps.index.find(sessionId);
     const cwd = record?.cwd || create?.cwd;
@@ -772,8 +797,7 @@ export class Connection {
         trustProject: this.deps.trust.isTrusted(cwd) || (create?.trustProject ?? false),
         model: create?.model,
         resumeFrom: record?.path,
-        extraArgs: modeArgs(this.deps.modes.get(sessionId), this.deps.harnessPath),
-        extraEnv: this.deps.sessionEnv?.(this.deps.modes.get(sessionId), sessionId),
+        ...this.deps.launchExtras(sessionId),
       });
       if (create?.trustProject) this.deps.trust.set(cwd, true);
       this.deps.announceSessions?.();
@@ -843,6 +867,14 @@ export class Connection {
   sendSessions(): void {
     if (!this.device) return;
     this.send({ v: WIRE_VERSION, type: "sessions_changed" });
+  }
+
+  /** Where the pilot chat is, and what it is doing. */
+  sendPilot(): void {
+    const pilot = this.deps.pilot;
+    if (!this.device || !pilot) return;
+    const summary = summaryFor(this.deps.index, this.deps.registry, () => false, pilot.id);
+    this.send({ v: WIRE_VERSION, type: "pilot", sessionId: pilot.id, cwd: pilot.cwd, summary });
   }
 
   /** Which sessions other sessions started, and what each is doing. */

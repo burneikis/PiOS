@@ -13,14 +13,20 @@
  * hands the result back to the session when the command ends. Only a session
  * the daemon started has the address and token for that, so pi run from the
  * TUI gets neither tool.
+ *
+ * Pilot, the machine's one chat that steers the others, gets the session
+ * tools with a folder to start in, a list of every session and a way to pass
+ * on the user's answer, and none of the tools that do work.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { homedir } from "node:os";
 import {
   answerText,
   decodeAnswers,
   encodeQuestions,
   MAX_QUESTIONS,
   type AskQuestion,
+  type ListedSession,
 } from "@pios/protocol";
 import { Type } from "typebox";
 
@@ -105,12 +111,52 @@ export const SESSION_READ_DESCRIPTION =
   "Read the last messages of another pios session on this machine, such as one you started or one the user " +
   "names: what was asked, what it answered, and which tools it called, without their output.";
 
+export const pilotStartParameters = Type.Object({
+  folder: Type.String({
+    description: "The project folder to work in, one pios already has sessions in: its path, or the end of it, such as \"pios\".",
+  }),
+  prompt: sessionStartParameters.properties.prompt,
+  name: sessionStartParameters.properties.name,
+});
+
+export const PILOT_START_DESCRIPTION =
+  "Start a pios session in one of the user's project folders and get its id at once. It works on its own; the " +
+  "user can open and message it. Do not poll: when its first turn ends, its last answer reaches you as a " +
+  "message, and so does any question it asks the user. Two sessions editing the same files will clash, so " +
+  "split work in one folder by file.";
+
+export const sessionsListParameters = Type.Object({
+  folder: Type.Optional(Type.String({ description: "Only this folder: its path, or the end of it. Defaults to every folder." })),
+});
+
+export const SESSIONS_LIST_DESCRIPTION =
+  "List the pios sessions on this machine, in every folder: the ones waiting on the user, running, finished " +
+  "unread, and the latest idle ones, each with what it asks, does or last said. Also names every folder a " +
+  "session can be started in. The user sees the list as a card.";
+
+export const sessionAnswerParameters = Type.Object({
+  session: Type.String({ description: "The session that asked: its handle (s1), the start of its id, or its exact name." }),
+  answers: Type.Array(Type.String(), {
+    minItems: 1,
+    maxItems: MAX_QUESTIONS,
+    description: "One answer per question, in the order asked: an option's text, or the user's own words. Empty to skip one.",
+  }),
+});
+
+export const SESSION_ANSWER_DESCRIPTION =
+  "Answer the question a session is stopped on, with what the user told you to answer. Only when they have: " +
+  "never choose for them.";
+
 export default function piosHarness(pi: ExtensionAPI): void {
-  const jobs = jobsClient(process.env);
-  if (jobs) registerJobTools(pi, jobs);
-  // One level only: a session another session started gets no way to start its own.
   const sessions = sessionsClient(process.env);
-  if (sessions && process.env.PIOS_SUB_SESSION !== "1") registerSessionTools(pi, sessions);
+  if (process.env.PIOS_PILOT === "1") {
+    if (sessions) registerPilotTools(pi, sessions);
+  } else {
+    const jobs = jobsClient(process.env);
+    if (jobs) registerJobTools(pi, jobs);
+    // One level only: a session another session started gets no way to start its own.
+    if (sessions && process.env.PIOS_SUB_SESSION !== "1") registerSessionTools(pi, sessions);
+  }
 
   pi.registerTool({
     name: "ask_user",
@@ -277,7 +323,7 @@ export interface SubSessionView {
 }
 
 export interface SessionsClient {
-  call<T>(path: "start" | "result" | "read", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
+  call<T>(path: "start" | "result" | "read" | "list" | "answer", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
 }
 
 /** The daemon's sub-session routes, when this pi was started by the daemon. */
@@ -325,6 +371,11 @@ export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient)
     },
   });
 
+  registerFollowTools(pi, sessions);
+}
+
+/** Checking on a session and reading one, which pilot does as any session does. */
+function registerFollowTools(pi: ExtensionAPI, sessions: SessionsClient): void {
   pi.registerTool({
     name: "session_result",
     label: "Session result",
@@ -362,6 +413,113 @@ export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient)
       };
     },
   });
+}
+
+export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): void {
+  pi.registerTool({
+    name: "sessions_list",
+    label: "List sessions",
+    description: SESSIONS_LIST_DESCRIPTION,
+    parameters: sessionsListParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const listing = await sessions.call<SessionListing>(
+        "list",
+        { sessionId: ctx.sessionManager.getSessionId(), folder: params.folder },
+        signal,
+      );
+      return {
+        content: [{ type: "text", text: describeListing(listing) }],
+        details: { sessions: listing.sessions },
+      };
+    },
+  });
+
+  pi.registerTool({
+    name: "session_start",
+    label: "Start session",
+    description: PILOT_START_DESCRIPTION,
+    parameters: pilotStartParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { session } = await sessions.call<{ session: SubSessionView }>(
+        "start",
+        { sessionId: ctx.sessionManager.getSessionId(), prompt: params.prompt, name: params.name, cwd: params.folder },
+        signal,
+      );
+      const text =
+        `Started session ${session.handle} ("${session.name}") in ${session.cwd}. ` +
+        "Its answer will reach you as a message when it finishes.";
+      return {
+        content: [{ type: "text", text }],
+        details: { sessionId: session.sessionId, handle: session.handle, name: session.name },
+      };
+    },
+  });
+
+  registerFollowTools(pi, sessions);
+
+  pi.registerTool({
+    name: "session_answer",
+    label: "Answer session",
+    description: SESSION_ANSWER_DESCRIPTION,
+    parameters: sessionAnswerParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { session } = await sessions.call<{ session: { id: string; handle?: string; name?: string } }>(
+        "answer",
+        { sessionId: ctx.sessionManager.getSessionId(), target: params.session, answers: params.answers },
+        signal,
+      );
+      const label = session.handle ?? session.id;
+      return {
+        content: [{ type: "text", text: `Answered ${label}${session.name ? ` ("${session.name}")` : ""}; it is working again.` }],
+        details: { session: label, name: session.name },
+      };
+    },
+  });
+}
+
+export interface SessionListing {
+  sessions: ListedSession[];
+  /** Idle sessions beyond the ones listed. */
+  moreIdle: number;
+  folders: string[];
+}
+
+const LIST_GROUPS = [
+  { state: "needs_you", title: "Waiting on the user", detail: (text: string) => `asks: ${text}` },
+  { state: "running", title: "Running", detail: (text: string) => `now: ${text}` },
+  { state: "unread", title: "Finished, not read by the user yet", detail: (text: string) => `last said: ${text}` },
+  { state: "idle", title: "Idle", detail: (text: string) => `last said: ${text}` },
+] as const;
+
+/** Every session worth telling about, as the model reads it. */
+export function describeListing(listing: SessionListing, now = Date.now()): string {
+  const lines: string[] = [];
+  for (const group of LIST_GROUPS) {
+    const rows = listing.sessions.filter((s) => s.state === group.state);
+    if (!rows.length) continue;
+    lines.push(`${group.title}:`);
+    for (const s of rows) {
+      const id = s.handle ? `${s.handle}, ${s.sessionId.slice(0, 8)}` : s.sessionId.slice(0, 8);
+      lines.push(`- "${s.name}" [${id}] in ${tilde(s.cwd)}, ${ago(now - s.at)}${s.detail ? `; ${group.detail(s.detail)}` : ""}`);
+    }
+    if (group.state === "idle" && listing.moreIdle) lines.push(`- and ${listing.moreIdle} older`);
+  }
+  if (!lines.length) lines.push("No sessions.");
+  if (listing.folders.length) lines.push(`Folders you can start a session in: ${listing.folders.slice(0, 40).map(tilde).join(", ")}`);
+  return lines.join("\n");
+}
+
+function tilde(path: string): string {
+  const home = homedir();
+  return path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
+function ago(ms: number): string {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return `${Math.round(minutes / (24 * 60))} days ago`;
 }
 
 /** A sub-session's state and answer, as the model reads it. */

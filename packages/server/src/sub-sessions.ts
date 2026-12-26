@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import type { BufferedEvent, PiSession } from "@pios/pi-host";
-import { messageText, sessionResultMessage, type SubSession, type SubSessionStatus } from "@pios/protocol";
+import {
+  isDialogRequest,
+  messageText,
+  sessionResultMessage,
+  type ExtensionUiRequest,
+  type SubSession,
+  type SubSessionStatus,
+} from "@pios/protocol";
 import { formatDuration } from "./jobs.ts";
 import { writePrivateJson } from "./private-file.ts";
 
@@ -13,6 +20,9 @@ import { writePrivateJson } from "./private-file.ts";
  * to its parent and one promise: when its first turn ends, its last answer
  * goes back to the parent, as a background job's result does. One level only:
  * a sub-session gets no tools to start its own.
+ *
+ * Pilot starts sessions through the same link. Those stand on their own: they
+ * may start sub-sessions, and pilot also hears the questions they stop on.
  */
 
 export interface SubSessionRecord {
@@ -34,12 +44,16 @@ export interface SubSessionRecord {
 export interface SubSessionHostOptions {
   path: string;
   maxRunningPerParent?: number;
+  /** The pilot chat, whose sessions are top-level ones. */
+  pilotId?: string;
   /** Any change the apps should see. */
   onChange?: () => void;
   /** A sub-session's first turn ended: its parent should hear the answer. */
   onAnswer?: (record: SubSessionRecord, answer: string) => void;
-  /** Whether a session is stopped on a question for the user. */
-  waiting?: (sessionId: string) => boolean;
+  /** A session pilot started stopped on a question for the user. */
+  onQuestion?: (record: SubSessionRecord, request: ExtensionUiRequest) => void;
+  /** The question a session is stopped on, if it is. */
+  dialog?: (sessionId: string) => ExtensionUiRequest | undefined;
   now?: () => number;
 }
 
@@ -47,8 +61,10 @@ export class SubSessionLimitError extends Error {}
 
 /** The most of an answer that goes back to the parent; the rest is in the session. */
 const ANSWER_CHARS = 12_000;
-/** Ended sub-sessions kept for the apps. */
+/** Ended sessions kept for the apps, of pilot's and of everyone else's. */
 const KEEP_ENDED = 60;
+/** Pilot's sessions are the user's own work across every folder, not parts of one task. */
+const PILOT_MAX_RUNNING = 12;
 const VERSION = 1;
 
 interface Watch {
@@ -78,6 +94,22 @@ export class SubSessionHost {
     return this.records.has(sessionId);
   }
 
+  /** Started by an ordinary session, so it is part of that one's work. */
+  isNested(sessionId: string): boolean {
+    const record = this.records.get(sessionId);
+    return record !== undefined && !this.isPilots(record);
+  }
+
+  /** Pilot is still owed its first answer, and speaks for it to the user until then. */
+  reportsToPilot(sessionId: string): boolean {
+    const record = this.records.get(sessionId);
+    return record !== undefined && this.isPilots(record) && record.status === "running";
+  }
+
+  private isPilots(record: SubSessionRecord): boolean {
+    return this.options.pilotId !== undefined && record.parentId === this.options.pilotId;
+  }
+
   get(sessionId: string): SubSessionRecord | undefined {
     return this.records.get(sessionId);
   }
@@ -91,10 +123,10 @@ export class SubSessionHost {
 
   /** A sub-session about to start; its first prompt follows. */
   register(record: { id: string; parentId: string; name: string; cwd: string }): SubSessionRecord {
-    if (this.records.has(record.parentId)) {
+    if (this.isNested(record.parentId)) {
       throw new SubSessionLimitError("A sub-session can't start sessions of its own.");
     }
-    const max = this.options.maxRunningPerParent ?? 6;
+    const max = this.options.maxRunningPerParent ?? (record.parentId === this.options.pilotId ? PILOT_MAX_RUNNING : 6);
     const running = [...this.records.values()].filter((r) => r.parentId === record.parentId && r.status === "running");
     if (running.length >= max) {
       throw new SubSessionLimitError(`This session already has ${running.length} sub-sessions running, the most it can.`);
@@ -136,17 +168,22 @@ export class SubSessionHost {
 
   /** The sub-sessions the apps should show, running ones first. */
   list(): SubSession[] {
-    return [...this.records.values()].map((record) => ({
-      sessionId: record.id,
-      parentId: record.parentId,
-      handle: record.handle,
-      name: record.name,
-      status: record.status,
-      waiting: record.status === "running" && (this.options.waiting?.(record.id) ?? false),
-      startedAt: record.startedAt,
-      endedAt: record.endedAt,
-      activity: record.status === "running" ? this.watches.get(record.id)?.activity : undefined,
-    }));
+    return [...this.records.values()].map((record) => {
+      const dialog = record.status === "running" ? this.options.dialog?.(record.id) : undefined;
+      return {
+        sessionId: record.id,
+        parentId: record.parentId,
+        handle: record.handle,
+        name: record.name,
+        status: record.status,
+        waiting: dialog !== undefined,
+        startedAt: record.startedAt,
+        endedAt: record.endedAt,
+        activity: record.status === "running" ? this.watches.get(record.id)?.activity : undefined,
+        cwd: record.cwd,
+        dialog: this.isPilots(record) ? dialog : undefined,
+      };
+    });
   }
 
   /** Ended sub-sessions whose parent has not heard yet. */
@@ -181,7 +218,7 @@ export class SubSessionHost {
       status: record.status,
       duration,
       answer: clipped,
-      headline: `Sub-session ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.`,
+      headline: `${this.isPilots(record) ? "Session" : "Sub-session"} ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.`,
       footer: `Read the whole session with session_read ${record.handle} if you need more than its answer.`,
     });
   }
@@ -191,6 +228,9 @@ export class SubSessionHost {
     if (!record) return;
     if (buffered.event.type === "extension_ui_request" || buffered.event.type === "extension_ui_closed") {
       this.options.onChange?.();
+      if (buffered.event.type === "extension_ui_closed") return;
+      const { request } = buffered.event;
+      if (isDialogRequest(request) && this.reportsToPilot(record.id)) this.options.onQuestion?.(record, request);
       return;
     }
     if (buffered.event.type === "status") {
@@ -256,7 +296,9 @@ export class SubSessionHost {
   /** Keeps every running one and every one still owed, and the newest of the rest. */
   private trim(): void {
     const ended = [...this.records.values()].filter((r) => r.status !== "running" && r.delivered);
-    for (const record of ended.slice(0, Math.max(0, ended.length - KEEP_ENDED))) this.records.delete(record.id);
+    for (const kind of [ended.filter((r) => this.isPilots(r)), ended.filter((r) => !this.isPilots(r))]) {
+      for (const record of kind.slice(0, Math.max(0, kind.length - KEEP_ENDED))) this.records.delete(record.id);
+    }
   }
 
   private save(): void {

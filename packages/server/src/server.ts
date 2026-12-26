@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { WebSocketServer } from "ws";
 import { SessionIndex, SessionRegistry, type PiSession, type SessionHost } from "@pios/pi-host";
-import type { SessionMode } from "@pios/protocol";
+import { encodeAnswers, questionsOf, sessionQuestionMessage, type ExtensionUiRequest } from "@pios/protocol";
 import { AuthStore } from "./auth.ts";
 import { CommandLedger } from "./dedupe.ts";
 import { Connection } from "./connection.ts";
@@ -15,13 +15,16 @@ import { MAX_WS_MESSAGE_BYTES } from "@pios/relay/codec";
 import { RelayConnector } from "./relay-connector.ts";
 import { RelayKey } from "./relay-key.ts";
 import { createSessionHost } from "./session-host.ts";
-import { SettleNotifier, type Notification } from "./notifier.ts";
+import { pushFor, SettleNotifier, type Notification } from "./notifier.ts";
 import { ExternalTurnNotifier } from "./external-turns.ts";
 import { PushStore } from "./push.ts";
 import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
-import { modeArgs, SessionModes } from "./session-modes.ts";
+import { modeArgs, SessionModes, type LaunchMode } from "./session-modes.ts";
+import { knownFolders, listForPilot, PilotHost, questionText, resolveFolder, type SessionListing } from "./pilot.ts";
+import { matchAnswers } from "./pilot-answers.ts";
+import { UnreadSessions } from "./unread.ts";
 import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
 import { SubSessionHost, SubSessionLimitError, type SubSessionRecord } from "./sub-sessions.ts";
 import { DaemonSettingsStore } from "./daemon-settings.ts";
@@ -35,6 +38,8 @@ import {
 } from "./config.ts";
 
 const REVOCATION_CHECK_MS = 1_000;
+/** What the pilot chat is called wherever a session's name shows, notifications included. */
+const PILOT_NAME = "pilot";
 
 export interface PiosServerOptions extends Partial<ServerConfig> {
   /** Overridable so tests can run without spawning real pi. */
@@ -65,6 +70,9 @@ export class PiosServer {
   private readonly modes: SessionModes;
   readonly jobs: JobHost;
   readonly subSessions: SubSessionHost;
+  /** Null without the harness, which is where pilot's tools live. */
+  readonly pilot: PilotHost | null;
+  private readonly unread: UnreadSessions;
   private readonly settings: DaemonSettingsStore;
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
@@ -93,13 +101,20 @@ export class PiosServer {
       },
       onFinish: (job) => void this.deliverJob(job),
     });
+    this.pilot =
+      this.config.harnessPath && this.config.sessionHostMode === "subprocess"
+        ? new PilotHost(join(this.config.dataDir, "pilot.json"), this.config.pilotDir)
+        : null;
+    this.unread = new UnreadSessions(join(this.config.dataDir, "unread.json"));
     this.subSessions = new SubSessionHost({
+      pilotId: this.pilot?.id,
       path: join(this.config.dataDir, "sub-sessions.json"),
       onChange: () => {
         for (const connection of this.connections) connection.sendSubSessions();
       },
       onAnswer: (record, answer) => void this.deliverAnswer(record, answer),
-      waiting: (sessionId) => this.registry.get(sessionId)?.info.awaitingInput ?? false,
+      onQuestion: (record, request) => void this.deliverQuestion(record, request),
+      dialog: (sessionId) => this.registry.get(sessionId)?.pendingDialogs[0],
     });
     this.settings = new DaemonSettingsStore(join(this.config.dataDir, "settings.json"));
     // A change on disk invalidates what was skimmed for it and nudges every
@@ -125,6 +140,10 @@ export class PiosServer {
     this.notifier = new SettleNotifier({
       send: (notification) => this.sendPush(notification),
       watchers: (sessionId) => this.watchers(sessionId),
+      spokenFor: (sessionId) => this.subSessions.reportsToPilot(sessionId),
+      ended: (sessionId, watched) => {
+        if (sessionId !== this.pilot?.id) this.unread.ended(sessionId, watched);
+      },
     });
     this.externalTurns = new ExternalTurnNotifier({
       index: this.index,
@@ -142,6 +161,7 @@ export class PiosServer {
         onCreate: (session) => {
           this.notifier.attach(session);
           this.subSessions.attach(session);
+          if (session.id === this.pilot?.id) this.followPilot(session);
           for (const connection of this.connections) connection.attachPending(session);
         },
         onDispose: (id) => {
@@ -164,6 +184,9 @@ export class PiosServer {
           jobs: this.jobs,
           settings: this.settings,
           startSubSession: (parentId, request) => this.startSubSession(parentId, request),
+          pilotId: this.pilot?.id,
+          listForPilot: (query) => this.listForPilot(query),
+          answerSession: (sessionId, answers) => this.answerSession(sessionId, answers),
           subSessions: this.subSessions,
         },
         req,
@@ -190,7 +213,10 @@ export class PiosServer {
         trust: this.trust,
         modes: this.modes,
         jobs: this.jobs,
+        pilot: this.pilot ? { id: this.pilot.id, cwd: this.pilot.cwd, start: () => this.startPilot(this.pilot!) } : undefined,
+        launchExtras: (sessionId) => this.launchExtras(sessionId),
         sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
+        onSeen: (sessionIds) => this.unread.read(sessionIds),
         subSessions: this.subSessions,
         settings: this.settings,
         harnessPath: this.config.harnessPath,
@@ -207,7 +233,7 @@ export class PiosServer {
     await new Promise<void>((resolve) => this.http.listen(this.config.port, this.config.host, resolve));
     // Warmed before anyone asks, so the first session list is instant rather
     // than a scan of every project the user has ever worked in.
-    void this.index.warm();
+    void this.index.warm().then(() => this.announcePilot());
     await this.watcher.start();
     // `revoke` runs in another process, and an open socket must not outlive it.
     this.revocationTimer = setInterval(() => {
@@ -280,36 +306,36 @@ export class PiosServer {
    * a caller that starts one itself, as the sandbox does.
    */
   launchExtras(sessionId: string): { extraArgs: string[]; extraEnv: Record<string, string> } {
-    const mode = this.modes.get(sessionId);
+    const mode: LaunchMode = sessionId === this.pilot?.id ? "pilot" : this.modes.get(sessionId);
     return { extraArgs: modeArgs(mode, this.config.harnessPath), extraEnv: this.sessionEnv(mode, sessionId) };
   }
 
   /**
    * Where the harness in a session's pi reaches this daemon's routes for
    * jobs and sub-sessions. A sub-session is told it is one, so it gets no
-   * tools to start sessions of its own.
+   * tools to start sessions of its own; pilot is told it is pilot, so it gets
+   * pilot's.
    */
-  private sessionEnv(mode: SessionMode, sessionId?: string): Record<string, string> {
-    if (mode !== "full" || !this.config.harnessPath) return {};
+  private sessionEnv(mode: LaunchMode, sessionId?: string): Record<string, string> {
+    if ((mode !== "full" && mode !== "pilot") || !this.config.harnessPath) return {};
     const wildcard = this.config.host === "0.0.0.0" || this.config.host === "::";
     const host = wildcard ? "127.0.0.1" : this.config.host.includes(":") ? `[${this.config.host}]` : this.config.host;
     const env: Record<string, string> = { PIOS_JOBS_URL: `http://${host}:${this.port}`, PIOS_JOBS_TOKEN: this.jobs.token };
-    if (sessionId && this.subSessions.isChild(sessionId)) env.PIOS_SUB_SESSION = "1";
+    if (mode === "pilot") env.PIOS_PILOT = "1";
+    else if (sessionId && this.subSessions.isNested(sessionId)) env.PIOS_SUB_SESSION = "1";
     return env;
   }
 
   /**
    * Starts a session for another session's agent, in the parent's project
-   * unless it names another folder, and sends it its first prompt.
+   * unless it names another folder, and sends it its first prompt. Pilot has
+   * no project of its own, so it names a folder every time.
    */
   async startSubSession(
     parentId: string,
     request: { prompt: string; name?: string; cwd?: string },
   ): Promise<SubSessionRecord> {
-    const parent = this.registry.get(parentId);
-    const home = parent?.info.cwd || (await this.index.find(parentId))?.cwd;
-    if (!home) throw new SubSessionLimitError("The session that asked is unknown to pios.");
-    const cwd = request.cwd ? resolvePath(home, request.cwd) : home;
+    const cwd = await this.startFolder(parentId, request.cwd);
     const name = request.name?.trim() || request.prompt.trim().split("\n")[0]!.slice(0, 48);
     const id = randomUUID();
     const record = this.subSessions.register({ id, parentId, name, cwd });
@@ -329,6 +355,63 @@ export class PiosServer {
       this.subSessions.forget(id);
       throw error;
     }
+  }
+
+  private async startFolder(parentId: string, asked: string | undefined): Promise<string> {
+    if (parentId === this.pilot?.id) {
+      const found = resolveFolder(asked ?? "", await knownFolders(this.index, this.registry, parentId));
+      if ("error" in found) throw new SubSessionLimitError(found.error);
+      return found.cwd;
+    }
+    const parent = this.registry.get(parentId);
+    const home = parent?.info.cwd || (await this.index.find(parentId))?.cwd;
+    if (!home) throw new SubSessionLimitError("The session that asked is unknown to pios.");
+    return asked ? resolvePath(home, asked) : home;
+  }
+
+  /** What `sessions_list` shows pilot, in every folder or one. */
+  private async listForPilot(query: { folder?: string }): Promise<SessionListing | { error: string }> {
+    if (!this.pilot) return { error: "This daemon has no pilot." };
+    const { index, registry, subSessions, unread } = this;
+    let folder: string | undefined;
+    if (query.folder) {
+      const found = resolveFolder(query.folder, await knownFolders(index, registry, this.pilot.id));
+      if ("error" in found) return found;
+      folder = found.cwd;
+    }
+    return await listForPilot({ index, registry, subSessions, unread, pilotId: this.pilot.id }, { folder });
+  }
+
+  /**
+   * Answers the questions a session is stopped on, in words the user gave
+   * pilot. Only `ask_user`'s: any other dialog can be a permission, which is
+   * for the user to give in the session itself.
+   */
+  private answerSession(sessionId: string, answers: string[]): { ok: true } | { error: string } {
+    const session = this.registry.get(sessionId);
+    const request = session?.pendingDialogs[0];
+    if (!session || !request) return { error: "That session isn't waiting on a question. It may have been answered already." };
+    const questions = questionsOf(request);
+    if (!questions) return { error: "That is a dialog only the user can answer, in the session itself." };
+    const value = encodeAnswers(matchAnswers(questions, answers));
+    const delivered = session.answerDialog({ type: "extension_ui_response", id: request.id, value });
+    return delivered ? { ok: true } : { error: "The question was answered or closed just now." };
+  }
+
+  /** Tells every device what the pilot chat is doing, since no list shows it. */
+  private followPilot(session: PiSession): void {
+    session.subscribe(({ event }) => {
+      const matters =
+        event.type === "status" ||
+        event.type === "session_recovered" ||
+        (event.type === "agent_event" && event.event.type === "agent_settled");
+      if (matters) this.announcePilot();
+    });
+    this.announcePilot();
+  }
+
+  private announcePilot(): void {
+    for (const connection of this.connections) connection.sendPilot();
   }
 
   /**
@@ -372,10 +455,49 @@ export class PiosServer {
     }
   }
 
+  /**
+   * Passes a question from a session pilot started on to pilot, and notifies
+   * the user of it at once: pilot's own turn says nothing the question doesn't.
+   */
+  private async deliverQuestion(record: SubSessionRecord, request: ExtensionUiRequest, attempt = 1): Promise<void> {
+    const pilot = this.pilot;
+    if (!pilot) return;
+    if (attempt === 1) {
+      void this.sendPush({
+        sessionId: pilot.id,
+        message: pushFor(
+          { id: pilot.id, name: PILOT_NAME, cwd: pilot.cwd },
+          { text: `${record.name} is asking you: ${questionText(request)}`, fallback: "Needs input" },
+        ),
+        skipDeviceIds: new Set([...this.watchers(pilot.id), ...this.watchers(record.id)]),
+      });
+    }
+    try {
+      const session = await this.liveSession(pilot.id);
+      const text = sessionQuestionMessage({
+        handle: record.handle,
+        name: record.name,
+        requestId: request.id,
+        text: questionText(request, "\n"),
+      });
+      const result = await session?.prompt(text, { streamingBehavior: "steer" });
+      if (!result?.accepted) throw new Error(result?.error ?? "pilot could not be started");
+    } catch (error) {
+      console.warn(`[pios] question from ${record.id} not passed to pilot (try ${attempt})`, error);
+      const again = () => {
+        // Answered in the meantime: there is nothing left to pass on.
+        const open = this.registry.get(record.id)?.pendingDialogs.some((d) => d.id === request.id);
+        if (open) void this.deliverQuestion(record, request, attempt + 1);
+      };
+      if (attempt < 3) setTimeout(again, 10_000 * attempt).unref();
+    }
+  }
+
   /** The session's pi, started from its file if it is not running. */
   private async liveSession(sessionId: string): Promise<PiSession | undefined> {
     const live = this.registry.get(sessionId);
     if (live) return live;
+    if (sessionId === this.pilot?.id) return await this.startPilot(this.pilot);
     const record = await this.index.find(sessionId);
     if (!record?.cwd) return undefined;
     const session = await this.registry.create({
@@ -388,6 +510,18 @@ export class PiosServer {
     });
     this.announceSessions();
     return session;
+  }
+
+  private async startPilot(pilot: PilotHost): Promise<PiSession> {
+    return await this.registry.create({
+      id: pilot.id,
+      cwd: pilot.cwd,
+      name: PILOT_NAME,
+      // It belongs to no project, so it loads no project's code.
+      trustProject: false,
+      resumeFrom: (await this.index.find(pilot.id))?.path,
+      ...this.launchExtras(pilot.id),
+    });
   }
 
   private announceSessions(): void {
