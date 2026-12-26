@@ -34,28 +34,3 @@ jobs:
           cd "$out" && git init -q && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iphone shots"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/pilot-m10-out-iphone
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: pnpm install --frozen-lockfile
-      - run: brew install xcodegen
-      - name: Shots
-        timeout-minutes: 25
-        run: apps/ios/scripts/mac-ui-test.sh
-      - name: Keep
-        if: always()
-        run: |
-          out=$(mktemp -d)
-          cp apps/ios/build/shots/*.png "$out" || true
-          for f in apps/ios/build/*.log; do tail -c 60000 "$f" > "$out/$(basename "$f").txt"; done
-          cd "$out" && git init -q && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "mac shots"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/pilot-m10-out-mac
