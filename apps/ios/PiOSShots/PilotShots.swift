@@ -34,6 +34,11 @@ final class PilotShots: XCTestCase {
         sleep(1)
     }
 
+    private func swipeFromEdge() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+    }
+
     func testPilot() throws {
         app = XCUIApplication()
         app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "shots-\(UUID().uuidString)"]
@@ -69,8 +74,23 @@ final class PilotShots: XCTestCase {
         wait("started this session")
         sleep(1)
         shot("17-session")
-        app.buttons["Back to pilot"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
         wait("cache store finished")
+        sleep(1)
+        shot("17a-back")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "done ·")).firstMatch.tap()
+        wait("started this session")
+        sleep(1)
+        swipeFromEdge()
+        sleep(1)
+        shot("17b-swiped-back")
+        wait("cache store finished")
+        swipeFromEdge()
+        sleep(1)
+        shot("17c-pilot-list")
+        wait("Pilot chat")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        sleep(1)
         app.buttons["Sessions"].firstMatch.tap()
         sleep(1)
         shot("18-sessions-tagged")
