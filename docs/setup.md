@@ -105,20 +105,22 @@ on loopback, and to the always-on machine by whatever address that machine
 was paired at:
 
 ```
-  Mac (on some of the time)                Linux box (always on)
- +----------------------------+          +-------------------------+
- | PiOS app                   |          | pios-server :4111       |
- |   Run on: This Mac --------+--+       |   (systemd unit)        |
- |   Run on: Linux box ----+  |  |       +------------^------------+
- |                         |  |  |                    | loopback
- | pios-server :4111  <----+--+--+       +------------+------------+
- |  127.0.0.1 only,        |  | started  | relay connector, or     |
- |  no relay, no tailnet   |  | by the   | tailscale serve         |
- +-------------------------+--+ app      +------------^------------+
-                           |                          |
-                           +--- https / wss ----------+
-                                 Cloudflare relay, or
-                                 https://<box>.<tailnet>.ts.net
+Mac (on some of the time)
+  PiOS app
+    Run on: This Mac  --- http://127.0.0.1:4111 --->  pios-server on the Mac
+                                                     (started by the app,
+                                                      loopback only)
+
+    Run on: Linux box --- https / wss to the URL it was paired at
+                              |
+                              v
+                Cloudflare relay   or   https://<box>.<tailnet>.ts.net
+                              |                 (tailscale serve)
+                              v
+Linux box (always on)   relay connector / tailscale serve
+                              |  loopback
+                              v
+                        pios-server :4111 (systemd unit)
 ```
 
 - **This Mac**: `http://127.0.0.1:4111`, plain HTTP on loopback. The app
