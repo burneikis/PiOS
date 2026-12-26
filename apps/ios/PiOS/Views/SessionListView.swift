@@ -39,6 +39,8 @@ struct SessionSidebar: View {
                 .listStyle(.plain)
                 .themedList()
                 .navigationTitle("Sessions")
+                // Beside the switch the list has a heading of its own.
+                .navigationBarTitleDisplayMode(model.pilot == nil ? .automatic : .inline)
                 .toolbar { toolbar }
         }
         #endif
