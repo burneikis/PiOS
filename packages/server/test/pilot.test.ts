@@ -209,7 +209,6 @@ test("a session pilot starts is a session of its own, and its answer comes back 
   const env = harness.server.launchExtras(child.sessionId).extraEnv;
   assert.equal(env.PIOS_SUB_SESSION, undefined, "it may start sub-sessions");
   assert.equal(env.PIOS_PILOT, undefined);
-  assert.equal((await route("start", { sessionId: child.sessionId, prompt: "help" })).status, 200);
   const reply = await client.waitForCommand(client.send({ type: "list_sessions" }));
   assert.ok(reply.type === "sessions" && reply.sessions.some((s) => s.sessionId === child.sessionId), "it is in the list like any other");
 
@@ -219,6 +218,10 @@ test("a session pilot starts is a session of its own, and its answer comes back 
   const told = pushes.find((p) => /flaky test finished/.test(p.body))!;
   assert.equal(told.title, "pilot");
   assert.ok(told.url.includes(pilotId));
+
+  assert.equal((await route("start", { sessionId: child.sessionId, prompt: "help" })).status, 200);
+  // Pilot has had its answer, so a later turn speaks for itself.
+  await until(() => pushes.some((p) => p.url.includes(child.sessionId)));
 });
 
 test("pilot starts sessions only in folders pios knows", async () => {
@@ -281,6 +284,29 @@ test("the pilot chat can't be rewound into a second pilot", async () => {
   const [first] = await entries(pilotId);
   const reply = await client.waitForCommand(client.send({ type: "rewind", sessionId: pilotId, entryId: first!.id }));
   assert.ok(reply.type === "error" && /can't be rewound/.test(reply.message));
+});
+
+test("a question opening or closing reaches the list of a client that has the session closed", async () => {
+  const own = await startHarness(undefined, { harnessPath: HARNESS });
+  // What the store's files say would give the same nudge a moment later.
+  own.server["watcher"].stop();
+  const [asker, onlooker] = [await hello(own), await hello(own)];
+  const sessionId = nextSessionId();
+  asker.send({
+    type: "prompt", sessionId, messageId: "q", text: "ASK_QUESTIONS 1", images: [],
+    create: { cwd: own.dir, trustProject: false, mode: "full" },
+  });
+  const nudges = () => onlooker.received.filter((f) => f.type === "sessions_changed").length;
+  const waits = () => own.server.registry.get(sessionId)?.pendingDialogs[0];
+  const dialog = await until(waits);
+  await until(() => nudges() > 1);
+  const opened = nudges();
+  asker.send({ type: "extension_ui_response", sessionId, requestId: dialog.id, cancelled: true });
+  await until(() => nudges() > opened);
+  assert.equal(waits(), undefined);
+  asker.close();
+  onlooker.close();
+  await own.close();
 });
 
 test("without the harness there is no pilot, and nothing says there is", async () => {

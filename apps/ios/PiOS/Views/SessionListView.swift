@@ -240,7 +240,12 @@ struct SidebarGroupLabel: View {
             .tracking(0.6)
             .foregroundStyle(Theme.muted)
             .padding(.top, 6)
+            #if os(macOS)
+            // In line with the text of the rows, which pad themselves.
+            .padding(.leading, 6)
+            #else
             .listRowInsets(EdgeInsets(top: 2, leading: 18, bottom: 0, trailing: 12))
+            #endif
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
     }
