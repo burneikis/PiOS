@@ -666,6 +666,8 @@ private struct EdgeScroll: ViewModifier {
         let below = tail.below
         if tail.userScrolling {
             follow(near: below)
+            // The last scroll step may be the last change there is.
+            retry()
             return
         }
         switch phase {

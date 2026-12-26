@@ -36,6 +36,7 @@ start GIT git-dirty 4322
 start MARKDOWN markdown 4323
 start LONG long 4324
 start QUESTIONS chat 4325
+start THINKING long 4327
 
 xcodegen generate
 status=0
