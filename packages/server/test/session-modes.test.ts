@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SessionMode } from "@pios/protocol";
+import type { DaemonSettings, SessionMode } from "@pios/protocol";
 import { BARE_FLAGS, modeArgs, SessionModes } from "../src/session-modes.ts";
 import { DaemonSettingsStore } from "../src/daemon-settings.ts";
 import { startHarness, hello, nextSessionId, type Harness } from "./helpers.ts";
@@ -113,14 +113,14 @@ async function settings(method = "GET", body?: unknown): Promise<Response> {
 test("the machine's default mode is Normal, and every device reads the same one", async () => {
   const statusLine = ["cost", "context", "session", "session_reset", "weekly", "weekly_reset"];
   const first = await settings();
-  assert.deepEqual(await first.json(), { settings: { defaultMode: "plain", statusLine } });
+  assert.deepEqual(await first.json(), { settings: { defaultMode: "plain", statusLine, trustNewSessions: false } });
 
   const set = await settings("PUT", { defaultMode: "bare" });
-  assert.deepEqual(await set.json(), { settings: { defaultMode: "bare", statusLine } });
-  assert.deepEqual(await (await settings()).json(), { settings: { defaultMode: "bare", statusLine } });
+  assert.deepEqual(await set.json(), { settings: { defaultMode: "bare", statusLine, trustNewSessions: false } });
+  assert.deepEqual(await (await settings()).json(), { settings: { defaultMode: "bare", statusLine, trustNewSessions: false } });
 
   const line = await settings("PUT", { statusLine: ["weekly", "cost"] });
-  assert.deepEqual(await line.json(), { settings: { defaultMode: "bare", statusLine: ["cost", "weekly"] } });
+  assert.deepEqual(await line.json(), { settings: { defaultMode: "bare", statusLine: ["cost", "weekly"], trustNewSessions: false } });
   assert.equal((await settings("PUT", { statusLine: "cost" })).status, 400);
   await settings("PUT", { statusLine });
 
@@ -132,6 +132,20 @@ test("the machine's default mode is Normal, and every device reads the same one"
     "settings need a paired device",
   );
   await settings("PUT", { defaultMode: "plain" });
+});
+
+test("trusting new sessions is off until a device turns it on, for every device", async () => {
+  const read = async (response?: Response) => ((await (response ?? (await settings())).json()) as { settings: DaemonSettings }).settings;
+  assert.equal((await read()).trustNewSessions, false);
+  assert.equal((await read(await settings("PUT", { trustNewSessions: true }))).trustNewSessions, true);
+  try {
+    const saved = await read();
+    assert.equal(saved.trustNewSessions, true);
+    assert.equal(saved.defaultMode, "plain", "one field changes alone");
+    assert.equal((await settings("PUT", { trustNewSessions: "yes" })).status, 400);
+  } finally {
+    await settings("PUT", { trustNewSessions: false });
+  }
 });
 
 test("a new session that names no mode starts in the machine's default", async () => {
@@ -160,6 +174,12 @@ test("the default and the status line survive a restart of the daemon", () => {
     assert.deepEqual(new DaemonSettingsStore(path).get().statusLine, ["cost", "weekly"]);
     assert.equal(new DaemonSettingsStore(path).get().defaultMode, "full", "one field changes alone");
     assert.equal(new DaemonSettingsStore(path).update({ statusLine: "cost" }), null);
+    assert.equal(new DaemonSettingsStore(path).get().trustNewSessions, false);
+    new DaemonSettingsStore(path).update({ trustNewSessions: true });
+    assert.equal(new DaemonSettingsStore(path).get().trustNewSessions, true);
+    assert.equal(new DaemonSettingsStore(path).get().defaultMode, "full");
+    writeFileSync(path, JSON.stringify({ v: 1, defaultMode: "bare" }));
+    assert.equal(new DaemonSettingsStore(path).get().trustNewSessions, false, "a file saved before the setting reads untrusted");
     writeFileSync(path, "{not json");
     assert.equal(new DaemonSettingsStore(path).get().defaultMode, "plain");
   } finally {

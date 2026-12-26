@@ -269,6 +269,16 @@ struct MachineAPI {
         return body.settings
     }
 
+    func saveDaemonSettings(trustNewSessions: Bool) async throws -> DaemonSettings {
+        struct Body: Decodable { var settings: DaemonSettings }
+        var request = try authorized("settings", [])
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.httpBody = JSON.object(["trustNewSessions": .bool(trustNewSessions)]).encoded()
+        let body: Body = try await decode(request)
+        return body.settings
+    }
+
     func saveDaemonSettings(statusLine: [StatusLineItem]) async throws -> DaemonSettings {
         struct Body: Decodable { var settings: DaemonSettings }
         var request = try authorized("settings", [])

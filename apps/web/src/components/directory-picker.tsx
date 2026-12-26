@@ -27,14 +27,14 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
 }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Checked by default: a session without project extensions and settings is
-  // not what someone picking their own project directory expects.
-  const [trust, setTrust] = useState(true);
-  // Starts on the machine's default, set in Settings and shared by every
-  // device; a pick here is for this session alone.
+  // Both start on the machine's defaults, set in Settings and shared by every
+  // device; a pick here is for this session alone. Untrusted until the
+  // machine says otherwise: trust runs the project's own code.
+  const [trust, setTrust] = useState(false);
   const [mode, setMode] = useState<SessionMode>(FALLBACK_MODE);
-  // A ref: the answer is awaited by an effect that never sees a later render.
+  // Refs: the answer is awaited by an effect that never sees a later render.
   const picked = useRef(false);
+  const trustPicked = useRef(false);
   const [path, setPath] = useState<string | null>(null);
   const sort = useSettings().directorySort;
   // The server orders by recency; alphabetical is a re-sort here, so switching
@@ -74,7 +74,11 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
     let live = true;
     fetchDaemonSettings(baseUrl, token)
       // A pick made before the answer came is the one that counts.
-      .then((settings) => live && !picked.current && setMode(settings.defaultMode))
+      .then((settings) => {
+        if (!live) return;
+        if (!picked.current) setMode(settings.defaultMode);
+        if (!trustPicked.current) setTrust(settings.trustNewSessions ?? false);
+      })
       .catch(() => {});
     return () => {
       live = false;
@@ -96,7 +100,10 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
       {error ? <p className="error">{error}</p> : null}
 
       <label className="row inline">
-        <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
+        <input type="checkbox" checked={trust} onChange={(e) => {
+            trustPicked.current = true;
+            setTrust(e.target.checked);
+          }} />
         {/* Trust loads project-local extensions and settings, which is code
             execution the user has to be able to decline. */}
         <span>Trust this directory (loads project extensions and settings)</span>

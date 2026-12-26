@@ -194,6 +194,13 @@ final class SessionModeTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(DaemonSettings.self, from: Data(#"{"defaultMode":"sideways"}"#.utf8)))
     }
 
+    func testTrustingNewSessionsIsReadAndIsOffFromAnOlderDaemon() throws {
+        let on = try JSONDecoder().decode(DaemonSettings.self, from: Data(#"{"defaultMode":"plain","trustNewSessions":true}"#.utf8))
+        XCTAssertTrue(on.trustsNewSessions)
+        let old = try JSONDecoder().decode(DaemonSettings.self, from: Data(#"{"defaultMode":"plain"}"#.utf8))
+        XCTAssertFalse(old.trustsNewSessions)
+    }
+
     func testADraftSavedBeforeModesStillDecodes() throws {
         let old = #"{"cwd":"/x","trustProject":true}"#.data(using: .utf8)!
         let create = try JSONDecoder().decode(SessionCreate.self, from: old)

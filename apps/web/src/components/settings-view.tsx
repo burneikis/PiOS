@@ -244,11 +244,13 @@ function StatusLineItems({ machine }: { machine: Machine }) {
 }
 
 /**
- * The mode new sessions start in, kept on the machine so every device paired
- * with it starts the same way. Saved as soon as it is picked.
+ * How new sessions start, kept on the machine so every device paired with it
+ * starts the same way. Saved as soon as it is picked; the new-session picker
+ * still overrides either for one session.
  */
 function StartIn({ machine }: { machine: Machine }) {
   const [mode, setMode] = useState<SessionMode | null>(null);
+  const [trust, setTrust] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const base = httpBase(machine);
 
@@ -256,7 +258,12 @@ function StartIn({ machine }: { machine: Machine }) {
     if (!base) return;
     let live = true;
     fetchDaemonSettings(base, machine.deviceToken)
-      .then((settings) => live && setMode(settings.defaultMode))
+      .then((settings) => {
+        if (!live) return;
+        setMode(settings.defaultMode);
+        // Absent from a daemon older than the setting: untrusted, as it starts.
+        setTrust(settings.trustNewSessions ?? false);
+      })
       .catch(() => live && setError("Could not reach the machine."));
     return () => {
       live = false;
@@ -264,7 +271,7 @@ function StartIn({ machine }: { machine: Machine }) {
   }, [base, machine.deviceToken]);
 
   if (error && !mode) return <p className="muted">{error}</p>;
-  // The row it will become, with nothing picked yet, so nothing moves when
+  // The rows they will become, with nothing picked yet, so nothing moves when
   // the machine answers.
   if (!mode || !base) {
     return (
@@ -276,6 +283,7 @@ function StartIn({ machine }: { machine: Machine }) {
         <p className="muted mode-blurb">
           <SkeletonText width="80%" />
         </p>
+        <Toggle label={TRUST_LABEL} hint={TRUST_HINT} checked={false} disabled onChange={() => {}} />
       </>
     );
   }
@@ -292,6 +300,18 @@ function StartIn({ machine }: { machine: Machine }) {
       });
   };
 
+  const pickTrust = (next: boolean) => {
+    const before = trust;
+    setTrust(next);
+    setError(null);
+    saveDaemonSettings(base, machine.deviceToken, { trustNewSessions: next })
+      .then((settings) => setTrust(settings.trustNewSessions ?? next))
+      .catch(() => {
+        setTrust(before);
+        setError("Could not save. The machine kept the old setting.");
+      });
+  };
+
   return (
     <>
       <div className="settings-row stacked">
@@ -301,10 +321,20 @@ function StartIn({ machine }: { machine: Machine }) {
       <p className="muted mode-blurb">
         {modeBlurb(mode)}
       </p>
+      <Toggle
+        label={TRUST_LABEL}
+        hint={TRUST_HINT}
+        checked={trust ?? false}
+        disabled={trust === null}
+        onChange={pickTrust}
+      />
       {error ? <p className="muted">{error}</p> : null}
     </>
   );
 }
+
+const TRUST_LABEL = "Trust new sessions";
+const TRUST_HINT = "Trusted projects load their own extensions, settings and packages. Each new session can still change it.";
 
 /**
  * Plan limits for the account the machine runs pi under.

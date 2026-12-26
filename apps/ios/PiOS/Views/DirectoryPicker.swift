@@ -12,12 +12,14 @@ struct DirectoryPicker: View {
     /// Nil until the user walks somewhere; `start` applies until then.
     @State private var path: String? = nil
     @State private var error: String? = nil
+    /// Both start on the machine's defaults, set in Settings and shared by
+    /// every device; a pick here is for this session alone. Untrusted until
+    /// the machine says otherwise: trust runs the project's own code.
     @State private var trust = false
-    /// Starts on the machine's default, set in Settings and shared by every
-    /// device; a pick here is for this session alone.
     @State private var mode: SessionMode = .fallback
     /// A pick made before the machine answered is the one that counts.
     @State private var picked = false
+    @State private var trustPicked = false
     @AppStorage("pios.directorySort") private var directorySort = "recent"
 
     var body: some View {
@@ -28,7 +30,7 @@ struct DirectoryPicker: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                         .listRowBackground(Color.clear)
-                    Toggle("Trust this directory", isOn: $trust)
+                    Toggle("Trust this directory", isOn: Binding(get: { trust }, set: { trust = $0; trustPicked = true }))
                         .listRowBackground(Theme.panel)
                 } footer: {
                     Text("Trusted projects load their own extensions, settings and packages.")
@@ -83,8 +85,9 @@ struct DirectoryPicker: View {
         }
         .task(id: path) { await load() }
         .task {
-            guard let api = model.api, let settings = try? await api.daemonSettings(), !picked else { return }
-            mode = settings.defaultMode
+            guard let api = model.api, let settings = try? await api.daemonSettings() else { return }
+            if !picked { mode = settings.defaultMode }
+            if !trustPicked { trust = settings.trustsNewSessions }
         }
     }
 

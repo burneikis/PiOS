@@ -175,11 +175,13 @@ struct ConnectionDetails: View {
 }
 #endif
 
-/// The mode new sessions start in, kept on the machine so every device paired
-/// with it starts the same way. Saved as soon as it is picked.
+/// How new sessions start, kept on the machine so every device paired with
+/// it starts the same way. Saved as soon as it is picked; the new-session
+/// picker still overrides either for one session.
 struct StartInSection: View {
     @Environment(AppModel.self) private var model
     @State private var mode: SessionMode? = nil
+    @State private var trust: Bool? = nil
     @State private var error: String? = nil
 
     var body: some View {
@@ -190,16 +192,21 @@ struct StartInSection: View {
                     ModeRow(selection: Binding(get: { mode }, set: { save($0) }))
                 }
                 .padding(.vertical, 4)
+                Toggle("Trust new sessions", isOn: Binding(get: { trust ?? false }, set: { saveTrust($0) }))
+                    .disabled(trust == nil)
             } else if let error {
                 Text(error).foregroundStyle(Theme.muted)
             } else {
-                // The row it will become, greyed, so nothing moves when the
+                // The rows they will become, greyed, so nothing moves when the
                 // machine answers.
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Start in")
-                    ModeRow(selection: .constant(.fallback))
+                Group {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Start in")
+                        ModeRow(selection: .constant(.fallback))
+                    }
+                    .padding(.vertical, 4)
+                    Toggle("Trust new sessions", isOn: .constant(false))
                 }
-                .padding(.vertical, 4)
                 .redacted(reason: .placeholder)
                 .disabled(true)
             }
@@ -207,14 +214,16 @@ struct StartInSection: View {
             Text("New sessions")
         } footer: {
             if let mode {
-                Text("\(mode.blurb)\(error.map { " \($0)" } ?? "")")
+                Text("\(mode.blurb) Trusted projects load their own extensions, settings and packages.\(error.map { " \($0)" } ?? "")")
             }
         }
         .listRowBackground(Theme.panel)
         .task {
             guard let api = model.api else { return }
             do {
-                mode = try await api.daemonSettings().defaultMode
+                let settings = try await api.daemonSettings()
+                mode = settings.defaultMode
+                trust = settings.trustsNewSessions
             } catch {
                 self.error = "Could not reach the machine."
             }
@@ -231,6 +240,20 @@ struct StartInSection: View {
             } catch {
                 mode = before
                 self.error = "Could not save. The machine kept the old mode."
+            }
+        }
+    }
+
+    private func saveTrust(_ next: Bool) {
+        guard let api = model.api, let before = trust else { return }
+        trust = next
+        error = nil
+        Task {
+            do {
+                trust = try await api.saveDaemonSettings(trustNewSessions: next).trustNewSessions ?? next
+            } catch {
+                trust = before
+                self.error = "Could not save. The machine kept the old setting."
             }
         }
     }

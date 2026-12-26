@@ -125,6 +125,8 @@ export interface DaemonSettings {
   defaultMode: "full" | "plain" | "bare";
   /** What the status line under the composer shows, in its own order. */
   statusLine: StatusLineItem[];
+  /** Whether the new-session picker starts with "Trust this directory" on. */
+  trustNewSessions: boolean;
 }
 
 export interface UsageReport {

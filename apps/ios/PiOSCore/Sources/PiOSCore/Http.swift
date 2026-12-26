@@ -21,11 +21,17 @@ public struct DaemonSettings: Codable, Hashable, Sendable {
     /// What the status line at the composer shows. Absent from a daemon
     /// older than the status line, which then shows the default.
     public var statusLine: [String]?
+    /// Whether the new-session picker starts with trust on. Absent from a
+    /// daemon older than the setting, which starts untrusted.
+    public var trustNewSessions: Bool?
 
-    public init(defaultMode: SessionMode, statusLine: [String]? = nil) {
+    public init(defaultMode: SessionMode, statusLine: [String]? = nil, trustNewSessions: Bool? = nil) {
         self.defaultMode = defaultMode
         self.statusLine = statusLine
+        self.trustNewSessions = trustNewSessions
     }
+
+    public var trustsNewSessions: Bool { trustNewSessions ?? false }
 
     public var statusLineItems: [StatusLineItem] {
         statusLine.map(StatusLineItem.normalised) ?? StatusLineItem.defaults
