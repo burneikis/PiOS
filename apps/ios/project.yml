@@ -122,7 +122,26 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_IDENTITY: "-"
 
+  PiOSShots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PiOSShots]
+    dependencies:
+      - target: PiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.pios.shots
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
+  PiOSShots:
+    build:
+      targets:
+        PiOS: all
+        PiOSShots: [test]
+    test:
+      config: Debug
+      targets: [PiOSShots]
   PiOSMac:
     build:
       targets:
