@@ -1,7 +1,5 @@
 # todo
 
-- background jobs cant expand to read full command
-
 - vim editing in desktop/browser desktop pios
 - vim mode in the input box, as a toggleable setting
 - start a session in a new branch or worktree

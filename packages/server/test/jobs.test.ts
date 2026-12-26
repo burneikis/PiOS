@@ -191,6 +191,10 @@ test("the result message reads back as a result, command and tail included", () 
     tail: ["✗ one", "  boom"],
   });
   assert.equal(parseJobResult("hello"), null);
+
+  // A command over several lines comes back whole, not cut at its first.
+  const multi = { ...job, command: "for f in a b; do\n  echo $f\ndone" };
+  assert.equal(parseJobResult(resultMessage(multi, ["a", "b"]))?.command, multi.command);
 });
 
 let harness: Harness;

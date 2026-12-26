@@ -49,7 +49,15 @@ function RunningJobCard({ job }: { job: BackgroundJob }) {
     <div className="job-card">
       <div className="job-head">
         <span className="job-dot" aria-hidden="true" />
-        <span className="job-command line">{job.command}</span>
+        <button
+          type="button"
+          className="job-command line plain-button"
+          aria-expanded={open}
+          title={job.command}
+          onClick={() => setOpen(!open)}
+        >
+          {oneLine(job.command)}
+        </button>
         {confirming ? (
           <>
             <button type="button" className="ghost small" onClick={() => setConfirming(false)}>
@@ -75,6 +83,7 @@ function RunningJobCard({ job }: { job: BackgroundJob }) {
           </>
         )}
       </div>
+      {open ? <FullCommand command={job.command} /> : null}
       <button
         type="button"
         className="job-tail"
@@ -100,10 +109,11 @@ export function JobResultCard({ result }: { result: JobResult }) {
     <div className={`job-card result ${ok ? "ok" : "bad"}`}>
       <button type="button" className="job-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         {ok ? <CheckIcon className="job-icon" width={15} height={15} /> : <CloseIcon className="job-icon" width={15} height={15} />}
-        <span className="job-command line">{result.command}</span>
+        <span className="job-command line" title={result.command}>{oneLine(result.command)}</span>
         <span className="job-status">{statusText(result)}</span>
         <ChevronRightIcon className={`caret ${open ? "open" : ""}`} width={14} height={14} />
       </button>
+      {open ? <FullCommand command={result.command} /> : null}
       {preview.length ? (
         <div className="job-tail static">
           {preview.map((line, index) => (
@@ -113,6 +123,17 @@ export function JobResultCard({ result }: { result: JobResult }) {
       ) : null}
     </div>
   );
+}
+
+/** The command as typed, wrapped and selectable, for when the row cuts it. */
+function FullCommand({ command }: { command: string }) {
+  return <pre className="job-full-command">{command}</pre>;
+}
+
+/** A row shows one line; a command over several reads as its first, with a mark. */
+function oneLine(command: string): string {
+  const lines = command.split("\n");
+  return lines.length > 1 ? `${lines[0]} …` : command;
 }
 
 export function statusText(result: Pick<JobResult, "status" | "exitCode" | "duration">): string {
@@ -176,7 +197,7 @@ export function JobsChip({ sessionId }: { sessionId: string }) {
             <div key={job.jobId} className="jobs-row">
               {job.status === "running" ? <span className="job-dot" aria-hidden="true" /> : <JobMarkIcon job={job} />}
               <span className="jobs-row-text">
-                <span className="job-command line">{job.command}</span>
+                <span className="job-command line" title={job.command}>{oneLine(job.command)}</span>
                 <span className="muted line">
                   {job.status === "running" ? <Elapsed since={job.startedAt} prefix="running " /> : endedText(job)}
                 </span>

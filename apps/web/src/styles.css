@@ -2546,6 +2546,38 @@ button.job-head:hover {
   font-size: 13px;
 }
 
+/* The running card's command opens the card, but reads as its title. */
+.job-command.plain-button {
+  display: block;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+}
+
+.job-command.plain-button:hover {
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+}
+
+/* The whole command, wrapped, when a card is opened. */
+.job-full-command {
+  margin: 0;
+  padding: 6px 12px 7px;
+  border-top: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
+  user-select: text;
+}
+
 .job-meta,
 .job-status {
   flex: none;
