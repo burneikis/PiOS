@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { WIRE_VERSION, type ServerFrame } from "@pios/protocol";
@@ -392,7 +392,7 @@ test("a chat attachment goes to the temp folder, under its own name", async () =
   const res = await post();
   assert.equal(res.status, 200);
   const body = (await res.json()) as { path: string; relativePath: string };
-  assert.equal(dirname(dirname(body.path)), tmpdir());
+  assert.equal(dirname(dirname(body.path)), realpathSync(tmpdir()));
   assert.equal(basename(body.path), "escape.png");
   assert.equal(body.relativePath, body.path, "older apps put relativePath in the prompt");
   assert.equal(readFileSync(body.path, "utf8"), "image-bytes");
