@@ -9,13 +9,14 @@ PiOS has three parts:
 - The PWA, which the daemon serves through the relay and which you install to
   the home screen.
 
-Linux with systemd is the supported host. macOS and Windows are not done yet.
+The daemon runs on Linux with systemd and on macOS. Windows is not done yet.
 
 ## Requirements
 
 - Node 22.18 or newer, and pnpm. The daemon runs its TypeScript sources
   directly, which needs Node's built-in type stripping.
-- A C++ toolchain (`make`, `g++`, `python3`) for `pnpm install` to build
+- A C++ toolchain (`make`, `g++`, `python3`; on macOS,
+  `xcode-select --install`) for `pnpm install` to build
   `node-pty`, which the terminal runs on.
 - `pi` on `PATH`, logged in to at least one provider. The daemon starts
   `pi --mode rpc` for each session and uses your existing pi config,
@@ -31,7 +32,8 @@ pnpm install
 packages/server/packaging/install.sh
 ```
 
-Run interactively, the script asks which route to use: relay or tailscale.
+Run interactively, the script asks which route to use: relay, tailscale, or
+none, for a computer only its own apps talk to.
 For tailscale it fills in the machine's `*.ts.net` name and runs
 `tailscale serve --bg 4111`. To skip the prompt, set the URLs up front:
 
@@ -56,10 +58,11 @@ The script:
 
 - builds the PWA into `apps/web/dist`;
 - writes a `~/.local/bin/pios-server` shim with the current `node`, `pi`,
-  relay URL and public URL baked in, because `systemd --user` starts with a minimal `PATH`;
-- installs and starts `pios-server.service` as a user unit.
+  relay URL and public URL baked in, because background services start with a minimal `PATH`;
+- installs and starts the service: the user unit `pios-server.service` on
+  Linux, the LaunchAgent `dev.pios.server` on macOS.
 
-Enable lingering so sessions keep running after you log out (this needs sudo):
+On Linux, enable lingering so sessions keep running after you log out (this needs sudo):
 
 ```
 sudo loginctl enable-linger $USER
@@ -70,6 +73,33 @@ To pick up a code change, rebuild the app and restart the daemon:
 ```
 pnpm build:web && systemctl --user restart pios-server
 ```
+
+### On a Mac
+
+The same two commands install it. The daemon starts when you log in and
+restarts if it stops, whether or not an app is open.
+
+To use the Mac on its own, or beside an always-on machine, pick "Not at all"
+when asked how your phone should reach it. Then run `pios-server pair --local`
+and paste the link into the Mac app. An app paired with several machines
+switches between them in its machine menu; each machine keeps its own
+sessions.
+
+```
+launchctl kickstart -k gui/$(id -u)/dev.pios.server   # restart, after a code change
+launchctl bootout gui/$(id -u)/dev.pios.server        # stop until the next login
+tail -f ~/Library/Logs/PiOS/pios-server.log           # logs
+```
+
+To uninstall, stop it, then delete
+`~/Library/LaunchAgents/dev.pios.server.plist` and `~/.local/bin/pios-server`.
+
+- Sessions pause while the Mac sleeps.
+- Keep this checkout and your projects out of Desktop, Documents and
+  Downloads: macOS can block background services from reading them.
+- API keys exported in `.zshrc` do not reach the daemon. Log in with pi's
+  `/login` instead.
+- Run `install.sh` again after moving the checkout or switching Node versions.
 
 ## Set up the relay
 
@@ -109,8 +139,11 @@ returns to the pairing screen.
 
 ## Configuration
 
-All configuration is through environment variables. Put them in a drop-in such
-as `~/.config/systemd/user/pios-server.service.d/override.conf`:
+All configuration is through environment variables. On Linux, put them in a
+drop-in such as `~/.config/systemd/user/pios-server.service.d/override.conf`.
+On macOS, add them to `EnvironmentVariables` in the LaunchAgent's plist, then
+stop it and load it with `launchctl bootstrap gui/$(id -u) <plist>`; running
+`install.sh` again overwrites them.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -133,7 +166,8 @@ as `~/.config/systemd/user/pios-server.service.d/override.conf`:
 Logs:
 
 ```
-journalctl --user -u pios-server -f
+journalctl --user -u pios-server -f                   # Linux
+tail -f ~/Library/Logs/PiOS/pios-server.log           # macOS
 ```
 
 | Symptom | Likely cause |

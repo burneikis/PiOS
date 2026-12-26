@@ -114,17 +114,18 @@ the phone may ask it to do.
 
 ## Quick start
 
-Requirements: Linux with systemd, Node 22.18+, pnpm, `pi` on `PATH` and logged
-in, and either a Cloudflare account for the relay or Tailscale.
+Requirements: Linux with systemd or macOS, Node 22.18+, pnpm, and `pi` on
+`PATH` and logged in. To reach it from a phone, also a Cloudflare account for
+the relay, or Tailscale.
 
 ```sh
 pnpm install
 # 1. Relay route only: deploy the relay once, see packages/relay/README.md
-# 2. Install the daemon as a systemd user service; it asks relay or tailscale
+# 2. Install the daemon as a background service; it asks how to reach it
 packages/server/packaging/install.sh
 pios-server relay enroll     # relay route only
 # 3. Pair a phone: open the printed link in Safari, then Add to Home Screen
-pios-server pair
+pios-server pair             # or pair --local, for an app on this computer
 ```
 
 The full guide, with configuration, device management and troubleshooting, is
