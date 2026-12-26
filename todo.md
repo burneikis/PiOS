@@ -1,8 +1,5 @@
 # todo
 
-- edit steering/followups
-- macos native and/or desktop, expand the "..." menu rather than sub menu
-- rename sessions can be a click on the session name rather than a sub button
 - background jobs cant expand to read full command
 
 - vim editing in desktop/browser desktop pios
@@ -23,8 +20,32 @@
     while the tree is dirty, plus `git worktree prune` for folders gone
   - cost: the worktree shares git objects, but dependencies are installed
     again per worktree
-
-- context usage, statusbar, session cost metrics shown
+- several machines: see sessions on every paired machine, and let a Full
+  session list, read and start sessions on another one (MacBook or Linux box)
+  - the apps already hold a token for each paired machine, so one session
+    list across machines, each row marked with its machine, is app-only work
+  - for the agent, a machine pairs with another as if it were a device
+    (`pios-server peer add <pair link>`), keeps that token, and passes
+    `session_start`/`session_read`/`session_result` with a `machine` argument
+    on to the other daemon's `/agent/sessions` routes
+  - the answer coming back: the starting daemon keeps a socket open to the
+    other one and watches the child, then hands its answer to the parent as
+    it does for a local sub-session
+  - no relay change: a machine reaches another through that machine's own
+    relay (or Tailscale or LAN) as a phone does; a relay change is needed only
+    for machines to find each other without pairing
+  - bigger than it looks:
+    - the MacBook needs the macOS daemon first (path handling, a launchd
+      unit), listed under Unplanned in plan.md
+    - folders differ per machine: the same repo sits at another path, so the
+      other machine's folder is picked there, or found by its git remote
+    - the code has to be there: push a branch from one machine and fetch it
+      on the other, which fits worktrees above
+    - pi setup, models, logins and trust differ per machine
+    - a paired machine can run anything on the other, like an SSH key, so
+      peers are listed and revoked like devices
+  - moving a session between machines (copying pi's session file and
+    starting it in the other folder) comes after
 
 ## Milestone 9 (later, by use)
 
