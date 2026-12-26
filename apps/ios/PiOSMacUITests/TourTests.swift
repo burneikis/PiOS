@@ -100,9 +100,11 @@ final class TourTests: XCTestCase {
         let jobs = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "background job running")).firstMatch
         XCTAssertTrue(jobs.waitForExistence(timeout: 15), "no jobs glyph")
         shot("04-job-running")
-        // Its result comes back as a turn of its own; the rest waits for it.
-        waitForText("job done", timeout: 30)
-        sleep(2)
+        // The glyph goes when the job ends; its result comes back as a turn
+        // of its own, which the rest of the tour waits out.
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: jobs)
+        wait(for: [gone], timeout: 30)
+        sleep(3)
 
         // Tab completes the command the list is on.
         app.typeText("/thinki")
