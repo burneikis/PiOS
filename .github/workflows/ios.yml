@@ -15,7 +15,8 @@ permissions:
   contents: write
 
 # A newer push to the same branch makes an older run's answer moot. Master
-# keeps every run, so each merge publishes its build.
+# runs take turns so two never publish at once; of those waiting, GitHub keeps
+# only the newest, which is the one worth publishing.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
