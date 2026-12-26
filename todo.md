@@ -3,6 +3,7 @@
 - edit steering/followups
 - macos native and/or desktop, expand the "..." menu rather than sub menu
 - rename sessions can be a click on the session name rather than a sub button
+- background jobs cant expand to read full command
 
 - vim editing in desktop/browser desktop pios
 - vim mode in the input box, as a toggleable setting
