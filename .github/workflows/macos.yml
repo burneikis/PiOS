@@ -1,7 +1,7 @@
-# Tests the native Mac app against sandbox daemons, keeps the screenshots, and
-# builds an unsigned universal PiOS.app. The two run side by side: neither
-# needs the other, and one after the other they were the longest wait on
-# every push.
+# Tests the native Mac app against sandbox daemons, keeps the screenshots,
+# builds an unsigned universal PiOS.app, and installs the daemon for real. The
+# jobs run side by side: none needs another, and one after the other they were
+# the longest wait on every push.
 name: macos
 
 on:
@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - "apps/ios/**"
+      - "packages/server/packaging/**"
       - ".github/workflows/macos.yml"
 
 permissions:
@@ -81,3 +82,35 @@ jobs:
         with:
           name: mac-build-log
           path: apps/ios/build.log
+
+  daemon-install:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install, pair, reinstall over the running one, stop
+        run: |
+          service="gui/$(id -u)/dev.pios.server"
+          packages/server/packaging/install.sh </dev/null
+          plutil -lint ~/Library/LaunchAgents/dev.pios.server.plist
+          ~/.local/bin/pios-server pair --local | grep -F 'http://127.0.0.1:4111/#pt='
+          packages/server/packaging/install.sh </dev/null
+          launchctl print "$service" | grep 'state = running'
+          launchctl bootout "$service"
+          for _ in $(seq 30); do
+            curl -fs http://127.0.0.1:4111/health >/dev/null || exit 0
+            sleep 1
+          done
+          echo "the daemon outlived its service"; exit 1
+
+      - name: Daemon log
+        if: failure()
+        run: cat ~/Library/Logs/PiOS/pios-server.log

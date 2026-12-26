@@ -532,7 +532,7 @@ and the chat.
 9. Later, by use: see `todo.md`.
 
 ## Unplanned
-- macOS / Windows daemon (path-handling pass + launchd unit).
+- Windows daemon.
 
 ---
 
