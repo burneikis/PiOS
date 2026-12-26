@@ -149,8 +149,10 @@ struct JobResultCard: View {
     }
 }
 
-/// "1 job" in the chat's toolbar while any job of this session runs; opens
-/// the list of the session's jobs.
+/// Two gears in the chat's toolbar while any job of this session runs, with
+/// how many; opens the list of the session's jobs. A plain glyph like the
+/// branch, file and terminal beside it, since the bar draws them all in one
+/// glass pill and a pill of its own inside that reads as clutter.
 struct JobsChip: View {
     let sessionId: String
     @Environment(AppModel.self) private var model
@@ -160,17 +162,10 @@ struct JobsChip: View {
         let running = model.jobs.filter { $0.sessionId == sessionId && $0.isRunning }.count
         if running > 0 {
             Button { showing = true } label: {
-                HStack(spacing: 5) {
-                    JobDot()
-                    Text(running == 1 ? "1 job" : "\(running) jobs").font(.system(size: 12))
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
-                .background(Theme.raised, in: Capsule())
-                .overlay(Capsule().stroke(Theme.line))
+                Image(systemName: "gearshape.2")
+                    .overlay(alignment: .topTrailing) { CountBadge(count: running).offset(x: 7, y: -6) }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.text)
+            .help(running == 1 ? "1 background job running" : "\(running) background jobs running")
             .accessibilityLabel(running == 1 ? "1 background job running" : "\(running) background jobs running")
             .sheet(isPresented: $showing) {
                 NavigationStack { JobsSheet(sessionId: sessionId) }
@@ -265,4 +260,19 @@ func clock(_ ms: Double) -> String {
     let minutes = seconds / 60
     if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m" }
     return "\(minutes):\(String(format: "%02d", seconds % 60))"
+}
+
+/// How many, in a small amber disc on a toolbar glyph's corner.
+private struct CountBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(count > 9 ? "9+" : String(count))
+            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+            .foregroundStyle(Theme.bg)
+            .padding(.horizontal, 3.5)
+            .frame(minWidth: 14, minHeight: 14)
+            .background(Theme.warn, in: Capsule())
+            .accessibilityHidden(true)
+    }
 }
