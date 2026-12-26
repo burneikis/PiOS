@@ -75,7 +75,16 @@ scripts/mac-ui-test.sh                   # UI tests; screenshots in build/shots
 | Command period | stop the agent |
 
 It notifies from its open socket when a session finishes, fails or asks
-something, and keeps running for that with its window closed. Files and
+something, and keeps running for that with its window closed.
+
+The new session sheet's **Run on** row picks This Mac or a paired machine
+(one that doesn't answer is marked off). This Mac needs `pios-server`
+installed (`packages/server/packaging/install.sh` on the Mac writes it): the
+app starts it on `127.0.0.1:4111` through the login shell, pairs with it, and
+stops it on quit, so its sessions stop while the Mac sleeps. Log:
+`~/Library/Logs/PiOS/pios-server.log`. Starting a session on another machine
+switches the app to it. On an iPhone the row shows when two machines are
+paired. Files and
 images are attached by paste, by drop on the message field, or from the + menu. The build
 is ad hoc signed, so a downloaded copy needs Open Anyway in System Settings,
 Privacy & Security, the first time.

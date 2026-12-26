@@ -18,22 +18,10 @@
     while the tree is dirty, plus `git worktree prune` for folders gone
   - cost: the worktree shares git objects, but dependencies are installed
     again per worktree
-- local or remote: start a session on this computer (the MacBook, only on
-  some of the time) or on the always-on machine, without any multi-host work
-  - the apps already keep several paired machines with one active; the new
-    session sheet gets a "Run on" row (This Mac, the Linux box) beside the
-    mode row, with a machine that doesn't answer shown as off
-  - the desktop and Mac apps start a local pios-server on loopback when
-    "This Mac" is first picked, and pair with it themselves, so there is no
-    launchd unit or pairing link to set up; the daemon already runs on macOS
-    (the Mac UI tests use it)
-  - the session list shows the active machine's sessions, as now; one list
-    across both, each row marked, comes later
-  - local sessions stop when the laptop sleeps or the app's daemon quits;
-    that is the trade for not needing the Mac on
-  - later, if wanted: a Full session starting or reading sessions on the
-    other machine (pair machines like devices, pass the session tools on,
-    no relay change), and moving a session between machines
+- several machines, later if wanted: one session list across this computer
+  and the always-on machine, each row marked; a Full session starting or
+  reading sessions on the other machine (pair machines like devices, pass
+  the session tools on, no relay change); moving a session between machines
 
 ## Milestone 9 (later, by use)
 

@@ -3,7 +3,14 @@
 #
 # User scope, not system scope: the daemon runs the agent as you, with your
 # files and your credentials. Nothing here needs root.
+#
+# On macOS it only writes the shim: the PiOS app starts the daemon itself,
+# on loopback, when a session runs on This Mac, so there is no service, no
+# route for a phone, and nothing to pair.
 set -euo pipefail
+
+mac=0
+[[ "$(uname -s)" == "Darwin" ]] && mac=1
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 bin_dir="${HOME}/.local/bin"
@@ -20,7 +27,7 @@ if command -v pi >/dev/null; then
   tool_path="${tool_path}:$(dirname "$(command -v pi)")"
 fi
 
-mkdir -p "${bin_dir}" "${unit_dir}"
+mkdir -p "${bin_dir}"
 
 # The node is the tailnet's MagicDNS name; `tailscale serve` terminates https
 # for it with a cert tailscale issues, which is what iOS needs.
@@ -40,7 +47,7 @@ if [[ -n "${PIOS_RELAY_URL:-}" && -n "${PIOS_PUBLIC_URL:-}" ]]; then
 fi
 
 # Env vars skip the prompt so scripted installs stay non-interactive.
-if [[ -z "${PIOS_RELAY_URL:-}" && -z "${PIOS_PUBLIC_URL:-}" && -t 0 ]]; then
+if [[ "${mac}" == 0 && -z "${PIOS_RELAY_URL:-}" && -z "${PIOS_PUBLIC_URL:-}" && -t 0 ]]; then
   echo "How should your phone reach this machine?"
   echo "  1) Cloudflare relay   (works from any network, needs the Worker deployed)"
   echo "  2) Tailscale serve    (phone must be on your tailnet, no Cloudflare)"
@@ -81,12 +88,14 @@ fi
 # Baked into the shim so the daemon and the CLI (`pair`, `relay enroll`) agree
 # on the relay without a second place to configure it. The environment still
 # wins, so a one-off override needs no reinstall.
+# Not on a Mac: its daemon serves the Mac alone, and a baked relay would
+# outlive the app's unsetting it.
 relay_line=""
-if [[ -n "${PIOS_RELAY_URL:-}" ]]; then
+if [[ "${mac}" == 0 && -n "${PIOS_RELAY_URL:-}" ]]; then
   relay_line="export PIOS_RELAY_URL=\"\${PIOS_RELAY_URL:-${PIOS_RELAY_URL}}\""
 fi
 public_line=""
-if [[ -n "${PIOS_PUBLIC_URL:-}" ]]; then
+if [[ "${mac}" == 0 && -n "${PIOS_PUBLIC_URL:-}" ]]; then
   public_line="export PIOS_PUBLIC_URL=\"\${PIOS_PUBLIC_URL:-${PIOS_PUBLIC_URL}}\""
 fi
 
@@ -99,6 +108,14 @@ exec node "${repo_root}/packages/server/src/cli.ts" "\$@"
 EOF
 chmod +x "${bin_dir}/pios-server"
 
+if [[ "${mac}" == 1 ]]; then
+  echo
+  echo "Installed ${bin_dir}/pios-server."
+  echo "PiOS starts it on this Mac when a new session's Run on is This Mac."
+  exit 0
+fi
+
+mkdir -p "${unit_dir}"
 install -m 0644 "${repo_root}/packages/server/packaging/pios-server.service" \
   "${unit_dir}/pios-server.service"
 

@@ -19,6 +19,12 @@ What it adds to a browser tab:
   outside the app asks before it switches machines.
 - **Links leave the app**: anything off the machine's origin opens in the
   system browser.
+- **Run on**: the new session sheet picks this computer or the remote
+  machine the app last loaded. Picking the other one loads its app in the
+  window, with the sheet open there. When nothing answers on this computer,
+  the app starts `pios-server` itself through the login shell (log in the
+  app's logs folder), pairs with it, and stops it on quit; a daemon that was
+  already running, like a systemd unit, is used and left alone.
 
 ## Run it
 
@@ -28,10 +34,10 @@ pnpm build:web                     # the daemon serves apps/web/dist
 pnpm -F @pios/desktop start        # build main + preload, open the window
 ```
 
-It loads `http://127.0.0.1:$PIOS_PORT/` (default 4111). On the daemon's own
-machine the web app's pairing screen appears: run `pios-server pair --local`
-and paste the link there. When nothing answers on this computer on first
-run, the app asks for a link instead: run `pios-server pair` on the machine
+It loads `http://127.0.0.1:$PIOS_PORT/` (default 4111), starting
+`pios-server` there if it is installed and not running, and pairs with it
+itself. When there is no daemon to start on this computer on first run, the
+app asks for a link instead: run `pios-server pair` on the machine
 with the daemon and paste the relay or `*.ts.net` link it prints. To try it against the sandbox, start a sandbox daemon
 that serves the built app and point the window at it with
 `PIOS_PORT=4311`.
@@ -51,7 +57,8 @@ notifications.
 | Path | What |
 |---|---|
 | `src/main.ts` | The window, menu, links, notifications |
-| `src/preload.ts` | `window.piosDesktop`: `notify` and `onOpenSession`, nothing else |
+| `src/preload.ts` | `window.piosDesktop`: notifications, the Run on machines, this computer's pairing token |
 | `src/links.ts` | Reading addresses and `pios://` links (pure, tested) |
-| `src/settings.ts` | The machine address and window bounds on disk (pure, tested) |
+| `src/settings.ts` | The machine address, the remote one, and window bounds on disk (pure, tested) |
+| `src/local-server.ts` | Starting this computer's `pios-server` and minting its pairing link |
 | `pages/` | The two local pages: connect, and daemon not reachable |

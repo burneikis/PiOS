@@ -1,7 +1,8 @@
 /**
- * The only thing the page gets from the desktop app: a way to show a native
- * notification, and to hear which session a clicked one named. No Node, no
- * ipcRenderer, nothing else crosses.
+ * All the page gets from the desktop app: a native notification and which
+ * session a clicked one named; where a new session can run and a way to
+ * move there; and, on this computer's own daemon, a pairing token. No Node,
+ * no ipcRenderer, nothing else crosses.
  */
 import { contextBridge, ipcRenderer } from "electron";
 
@@ -19,5 +20,14 @@ contextBridge.exposeInMainWorld("piosDesktop", {
     return () => {
       ipcRenderer.removeListener("pios:open-session", listener);
     };
+  },
+  machines(): Promise<unknown> {
+    return ipcRenderer.invoke("pios:machines");
+  },
+  runOn(url: unknown) {
+    if (typeof url === "string") ipcRenderer.send("pios:run-on", url);
+  },
+  localPairingToken(): Promise<unknown> {
+    return ipcRenderer.invoke("pios:local-pairing");
   },
 });

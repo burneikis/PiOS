@@ -9,7 +9,9 @@ PiOS has three parts:
 - The PWA, which the daemon serves through the relay and which you install to
   the home screen.
 
-Linux with systemd is the supported host. macOS and Windows are not done yet.
+Linux with systemd is the supported host. On a Mac, the install only writes
+the `pios-server` command, and the PiOS app runs the daemon itself for
+sessions on This Mac (see below). Windows is not done yet.
 
 ## Requirements
 
@@ -76,6 +78,25 @@ pnpm build:web && systemctl --user restart pios-server
 Skip this for a tailscale-only install. Otherwise follow `packages/relay/README.md` once: deploy the Worker, set its enrollment
 secret, then enroll this machine with `pios-server relay enroll`. Only the
 machine holding the enrolled key can act as the daemon behind that relay.
+
+## Sessions on a Mac
+
+A Mac that is only on some of the time can still run sessions of its own,
+beside the always-on machine. On the Mac, in a pios checkout:
+
+```
+pnpm install
+packages/server/packaging/install.sh
+```
+
+This writes `~/.local/bin/pios-server` and nothing else. In the Mac app (or
+the desktop app), the new session sheet then has a **Run on** row: pick
+This Mac, and the app starts `pios-server` on `127.0.0.1:4111` through your
+login shell, pairs with it, and switches to it. Sessions there stop while the
+Mac sleeps, and the daemon stops when the app quits; one that was already
+running is left alone. Its log is in `~/Library/Logs/PiOS/pios-server.log`
+(the desktop app's, in its own logs folder). Picking the other machine
+switches back; the session list shows the machine the app is on.
 
 ## Pair a phone
 

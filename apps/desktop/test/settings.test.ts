@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultSettings, parseSettings, visibleBounds } from "../src/settings.ts";
+import { defaultSettings, machineChoices, parseSettings, visibleBounds } from "../src/settings.ts";
 
 const fallback = "http://127.0.0.1:4111/";
 
@@ -12,13 +12,26 @@ test("a missing or broken file gives the defaults", () => {
 
 test("saved settings read back", () => {
   const saved = {
-    v: 1,
-    machineUrl: "https://relay.example.dev/",
+    v: 2,
+    machineUrl: fallback,
     bounds: { x: 10, y: 20, width: 900, height: 700 },
     maximized: true,
     connected: true,
+    remoteUrl: "https://relay.example.dev/",
   };
   assert.deepEqual(parseSettings(JSON.stringify(saved), fallback), saved);
+});
+
+test("a version 1 file's machine off this computer becomes the remote one", () => {
+  const remote = { v: 1, machineUrl: "https://relay.example.dev/", bounds: null, maximized: false, connected: true };
+  assert.deepEqual(parseSettings(JSON.stringify(remote), fallback), { ...remote, v: 2, remoteUrl: "https://relay.example.dev/" });
+  const local = { v: 1, machineUrl: fallback, bounds: null, maximized: false, connected: true };
+  assert.equal(parseSettings(JSON.stringify(local), fallback).remoteUrl, null);
+});
+
+test("this computer is never the remote machine", () => {
+  const saved = { v: 2, machineUrl: fallback, bounds: null, maximized: false, connected: true, remoteUrl: "http://localhost:4111/" };
+  assert.equal(parseSettings(JSON.stringify(saved), fallback).remoteUrl, null);
 });
 
 test("a file from before the connected flag reads as never connected", () => {
@@ -38,4 +51,14 @@ test("a window left on a monitor that is gone opens at the default place", () =>
   assert.equal(visibleBounds({ x: 2500, y: 100, width: 1200, height: 800 }, screens), null);
   assert.equal(visibleBounds({ x: 100, y: 100, width: 50, height: 50 }, screens), null);
   assert.equal(visibleBounds(null, screens), null);
+});
+
+test("a session runs here, or on the remote machine once one has loaded", () => {
+  const none = defaultSettings(fallback);
+  assert.deepEqual(machineChoices(none, fallback, "darwin"), [{ url: fallback, name: "This Mac", local: true }]);
+  const remote = { ...none, remoteUrl: "https://relay.example.dev/" };
+  assert.deepEqual(machineChoices(remote, fallback, "linux"), [
+    { url: fallback, name: "This computer", local: true },
+    { url: "https://relay.example.dev/", name: "relay.example.dev", local: false },
+  ]);
 });

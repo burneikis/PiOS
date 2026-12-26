@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SessionSummary } from "@pios/protocol";
-import { desktopAlerts } from "../src/desktop.ts";
+import { desktopAlerts, machineLabel, readMachines } from "../src/desktop.ts";
 
 function session(id: string, status: SessionSummary["status"], awaitingInput = false): SessionSummary {
   return {
@@ -54,4 +54,25 @@ test("the session being watched in a focused window is never announced", () => {
   assert.deepEqual(desktopAlerts(before, [session("a", "idle")], { activeId: "a", focused: true }), []);
   // Open but the window is behind another one: the user is not watching.
   assert.equal(desktopAlerts(before, [session("a", "idle")], { activeId: "a", focused: false }).length, 1);
+});
+
+test("the desktop app's machines are read, not trusted", () => {
+  assert.deepEqual(readMachines(null), []);
+  assert.deepEqual(
+    readMachines([
+      { url: "http://127.0.0.1:4111/", name: "This Mac", local: true, current: true, up: true },
+      { url: "https://relay.example.dev/", name: "relay.example.dev", up: false },
+      { name: "no address" },
+    ]),
+    [
+      { url: "http://127.0.0.1:4111/", name: "This Mac", local: true, current: true, up: true },
+      { url: "https://relay.example.dev/", name: "relay.example.dev", local: false, current: false, up: false },
+    ],
+  );
+});
+
+test("a machine that doesn't answer is marked off", () => {
+  const remote = { url: "https://relay.example.dev/", name: "relay.example.dev", local: false, current: false, up: false };
+  assert.equal(machineLabel(remote), "relay.example.dev (off)");
+  assert.equal(machineLabel({ ...remote, up: true }), "relay.example.dev");
 });

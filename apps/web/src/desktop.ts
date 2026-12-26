@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SessionSummary } from "@pios/protocol";
 import { shortenPath } from "./format.ts";
 
@@ -13,6 +13,56 @@ export interface DesktopBridge {
   notify(title: string, body: string, sessionId: string): void;
   /** Called with the session a clicked notification names. Returns an unsubscribe. */
   onOpenSession(callback: (sessionId: string) => void): () => void;
+  // Optional: an app older than the daemon serving this page lacks them.
+  /** Where a new session can run, as `DesktopMachine`s. */
+  machines?(): Promise<unknown>;
+  /** Loads that machine's app in the window, with the new session sheet open. */
+  runOn?(url: string): void;
+  /** A pairing token, when this page is the app's own computer's daemon. */
+  localPairingToken?(): Promise<unknown>;
+}
+
+/** A place a session can run, as the desktop app lists them. */
+export interface DesktopMachine {
+  url: string;
+  name: string;
+  /** This computer, whose daemon the app starts when it isn't running. */
+  local: boolean;
+  /** The machine this page belongs to. */
+  current: boolean;
+  /** Answered just now; this computer always counts, since picking starts it. */
+  up: boolean;
+}
+
+/** The desktop app's list, checked: anything that doesn't read is left out. */
+export function readMachines(value: unknown): DesktopMachine[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const m = (item ?? {}) as Record<string, unknown>;
+    if (typeof m.url !== "string" || typeof m.name !== "string") return [];
+    return [{ url: m.url, name: m.name, local: m.local === true, current: m.current === true, up: m.up !== false }];
+  });
+}
+
+/** A machine that didn't answer says so, rather than failing after the pick. */
+export function machineLabel(machine: DesktopMachine): string {
+  return machine.up ? machine.name : `${machine.name} (off)`;
+}
+
+/** The desktop app's machines, once it answers; empty in a browser. */
+export function useDesktopMachines(): DesktopMachine[] {
+  const [machines, setMachines] = useState<DesktopMachine[]>([]);
+  useEffect(() => {
+    let live = true;
+    desktopBridge()
+      ?.machines?.()
+      .then((value) => live && setMachines(readMachines(value)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return machines;
 }
 
 declare global {

@@ -31,7 +31,7 @@ import { adoptSandboxMachine } from "./sandbox.ts";
 import { isEmptyDraft, loadDrafts, saveDrafts, type Draft } from "./drafts.ts";
 import { useUnreadMarks } from "./seen.ts";
 import { useAttentionReport } from "./attention.ts";
-import { useLaunchSession } from "./launch-session.ts";
+import { takeNewSessionRequest, useLaunchSession } from "./launch-session.ts";
 import { useDrawer } from "./drawer.ts";
 import { useKeepPushRegistered } from "./push.ts";
 import { useDesktopNotifications } from "./desktop.ts";
@@ -98,7 +98,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   // The directory the picker opens in; null closes it, empty lets the daemon
   // choose where to start.
-  const [pickerStart, setPickerStart] = useState<string | null>(null);
+  const [pickerStart, setPickerStart] = useState<string | null>(() => (takeNewSessionRequest() ? "" : null));
   const [drafts, setDrafts] = useState<Draft[]>(() => loadDrafts(machine.id));
   // Narrow viewports show the list over the chat rather than instead of it,
   // so the open session keeps its scroll position and its composer draft.

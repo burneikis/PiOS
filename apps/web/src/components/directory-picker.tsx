@@ -6,6 +6,7 @@ import { ChevronRightIcon, FolderIcon, FolderUpIcon } from "./icons.tsx";
 import { ModeRow } from "./mode-row.tsx";
 import { FALLBACK_MODE, fetchDaemonSettings, modeBlurb } from "../session-modes.ts";
 import { ListRowButton, ModalCard, PickerHeader, SkeletonText } from "./ui.tsx";
+import { desktopBridge, machineLabel, useDesktopMachines } from "../desktop.ts";
 
 interface Listing {
   root: string;
@@ -37,6 +38,9 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
   const picked = useRef(false);
   const [path, setPath] = useState<string | null>(null);
   const sort = useSettings().directorySort;
+  // In the desktop app: this computer, or the machine that stays on.
+  const machines = useDesktopMachines();
+  const here = machines.find((m) => m.current);
   // The server orders by recency; alphabetical is a re-sort here, so switching
   // the preference does not cost a round trip.
   const entries = useMemo(() => {
@@ -92,6 +96,29 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
           </button>
         }
       />
+      {machines.length > 1 ? (
+        <>
+          {/* Another machine's app keeps its own pairing and directories, so
+              picking it loads that app, with this sheet open there. */}
+          <div className="mode-row" role="radiogroup" aria-label="Run on">
+            {machines.map((m) => (
+              <button
+                key={m.url}
+                type="button"
+                role="radio"
+                aria-checked={m.current}
+                className={m.current ? "on" : undefined}
+                onClick={() => !m.current && desktopBridge()?.runOn?.(m.url)}
+              >
+                <span className="line">{machineLabel(m)}</span>
+              </button>
+            ))}
+          </div>
+          {here?.local ? (
+            <p className="muted mode-blurb">Runs on this computer, and stops while it sleeps or the app is closed.</p>
+          ) : null}
+        </>
+      ) : null}
       <p className="muted path">{path ?? <SkeletonText width="40%" />}</p>
       {error ? <p className="error">{error}</p> : null}
 

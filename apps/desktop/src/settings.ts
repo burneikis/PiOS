@@ -3,9 +3,9 @@
  * userData. Versioned like every persisted structure in PiOS; a file that
  * doesn't read is replaced by the defaults rather than stopping the app.
  */
-import { readDestination } from "./links.ts";
+import { isLoopback, readDestination } from "./links.ts";
 
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
 
 export interface Bounds {
   x: number;
@@ -22,10 +22,24 @@ export interface DesktopSettings {
   maximized: boolean;
   /** A machine's app has loaded in the window at least once. */
   connected: boolean;
+  /**
+   * The machine off this computer last loaded, so a session can be started
+   * there or here: the other half of the choice beside this computer.
+   */
+  remoteUrl: string | null;
 }
 
 export function defaultSettings(machineUrl: string): DesktopSettings {
-  return { v: SETTINGS_VERSION, machineUrl, bounds: null, maximized: false, connected: false };
+  return { v: SETTINGS_VERSION, machineUrl, bounds: null, maximized: false, connected: false, remoteUrl: null };
+}
+
+/** The machine a loaded URL makes the remote one, if it is off this computer. */
+export function remoteOf(machineUrl: string): string | null {
+  try {
+    return isLoopback(new URL(machineUrl).hostname) ? null : machineUrl;
+  } catch {
+    return null;
+  }
 }
 
 export function parseSettings(raw: string | null, fallbackUrl: string): DesktopSettings {
@@ -39,14 +53,18 @@ export function parseSettings(raw: string | null, fallbackUrl: string): DesktopS
   }
   if (!data || typeof data !== "object") return fallback;
   const value = data as Record<string, unknown>;
-  if (value.v !== SETTINGS_VERSION) return fallback;
+  // Version 1 had no remote machine; the one it loaded is it, if it is one.
+  if (value.v !== SETTINGS_VERSION && value.v !== 1) return fallback;
   const destination = typeof value.machineUrl === "string" ? readDestination(value.machineUrl) : null;
+  const machineUrl = destination?.machineUrl ?? fallbackUrl;
+  const remote = typeof value.remoteUrl === "string" ? readDestination(value.remoteUrl) : null;
   return {
     v: SETTINGS_VERSION,
-    machineUrl: destination?.machineUrl ?? fallbackUrl,
+    machineUrl,
     bounds: isBounds(value.bounds) ? value.bounds : null,
     maximized: value.maximized === true,
     connected: value.connected === true,
+    remoteUrl: value.v === 1 ? remoteOf(machineUrl) : (remote ? remoteOf(remote.machineUrl) : null),
   };
 }
 
@@ -70,4 +88,19 @@ export function visibleBounds(saved: Bounds | null, screens: readonly Bounds[]):
       saved.y + 40 <= s.y + s.height,
   );
   return onScreen ? saved : null;
+}
+
+export interface MachineChoice {
+  /** The machine's origin with a trailing slash. */
+  url: string;
+  name: string;
+  /** This computer, whose daemon the app starts when nothing answers. */
+  local: boolean;
+}
+
+/** Where a new session can run: this computer, and the remote machine if one has loaded. */
+export function machineChoices(settings: DesktopSettings, localUrl: string, platform: string): MachineChoice[] {
+  const here = { url: localUrl, name: platform === "darwin" ? "This Mac" : "This computer", local: true };
+  if (!settings.remoteUrl) return [here];
+  return [here, { url: settings.remoteUrl, name: new URL(settings.remoteUrl).host, local: false }];
 }

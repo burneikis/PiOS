@@ -65,6 +65,34 @@ export function PairingScreen({ notice, onPaired }: {
     if (fromHash) setToken(fromHash);
   }, []);
 
+  // The desktop app pairs with its own computer's daemon itself; anywhere
+  // else it has no token to give, and the form stays as it is.
+  useEffect(() => {
+    const bridge = desktopBridge();
+    if (!bridge?.localPairingToken) return;
+    let live = true;
+    void (async () => {
+      const given = await bridge.localPairingToken?.().catch(() => null);
+      if (!live || typeof given !== "string" || !given) return;
+      setBusy(true);
+      try {
+        const origin = window.location.origin;
+        const result = await pairWithMachine(origin, given, defaultLabel());
+        if (live) {
+          onPaired({ id: result.deviceId, label: window.location.hostname, deviceToken: result.deviceToken, url: origin });
+        }
+      } catch (cause) {
+        if (live) setError(messageOf(cause));
+      } finally {
+        if (live) setBusy(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // Once per screen: a failure leaves the form for the user.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Only a successful probe proves an address; the first candidate is shown
   // meanwhile so the field is never empty.
   useEffect(() => {

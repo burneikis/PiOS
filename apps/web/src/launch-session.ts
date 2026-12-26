@@ -29,6 +29,19 @@ function deepLinkedSession(): string | null {
 }
 
 /**
+ * Whether the launch asked for the new session sheet: the desktop app loads
+ * a machine that way when a session is to run there. Consumed once, like a
+ * notification's session.
+ */
+export function takeNewSessionRequest(): boolean {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("new")) return false;
+  url.searchParams.delete("new");
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return true;
+}
+
+/**
  * Decides which session a launch lands on and remembers it.
  *
  * Two things can name it: a notification deep link, or the session left open

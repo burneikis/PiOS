@@ -19,9 +19,12 @@ import {
   screen,
   session,
   shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from "electron";
 import {
+  DEFAULT_PORT,
   defaultMachineUrl,
   isExternalWebLink,
   linkInArgv,
@@ -29,7 +32,8 @@ import {
   sameOrigin,
   type Destination,
 } from "./links.ts";
-import { parseSettings, visibleBounds, type DesktopSettings } from "./settings.ts";
+import { LocalServer, NotInstalledError } from "./local-server.ts";
+import { machineChoices, parseSettings, remoteOf, visibleBounds, type DesktopSettings } from "./settings.ts";
 
 /** Local pages talk back to the app by navigating here; nothing else may. */
 const ACTION_SCHEME = "pios-desktop:";
@@ -38,6 +42,10 @@ const settingsPath = () => join(app.getPath("userData"), "settings.json");
 
 let settings: DesktopSettings;
 let win: BrowserWindow | null = null;
+
+/** This computer's daemon, which the app starts when nothing answers there. */
+const localUrl = defaultMachineUrl(process.env);
+let localServer: LocalServer;
 
 function loadSettings(): DesktopSettings {
   let raw: string | null = null;
@@ -69,9 +77,25 @@ function showPage(name: "connect" | "unreachable", query: Record<string, string>
   void win?.loadFile(join(PAGES, `${name}.html`), { query: { url: settings.machineUrl, ...query } });
 }
 
+/**
+ * Starts this computer's daemon when it is the one to load and nothing
+ * answers. False when there is none to start, so the window asks for a link
+ * as before.
+ */
+async function startLocal(): Promise<boolean> {
+  if (!sameOrigin(settings.machineUrl, localUrl)) return false;
+  try {
+    await localServer.ensureRunning();
+    return true;
+  } catch (error) {
+    if (!(error instanceof NotInstalledError)) console.error(error);
+    return false;
+  }
+}
+
 /** Loads the machine, or says why it can't, without ever leaving a blank window. */
 async function openMachine(target = settings.machineUrl): Promise<void> {
-  if (!(await reachable(settings.machineUrl))) {
+  if (!(await reachable(settings.machineUrl)) && !(await startLocal())) {
     // Before any machine has loaded, nothing answering here most likely means
     // the daemon runs elsewhere: ask for its link rather than report a fault.
     return settings.connected ? showPage("unreachable") : showPage("connect", { first: "1" });
@@ -98,6 +122,7 @@ async function goTo(destination: Destination, ask: boolean): Promise<void> {
     if (response !== 0) return;
   }
   settings.machineUrl = destination.machineUrl;
+  settings.remoteUrl = remoteOf(destination.machineUrl) ?? settings.remoteUrl;
   saveSettings();
   await openMachine(destination.load);
 }
@@ -216,6 +241,53 @@ function setUpNotifications(): void {
   });
 }
 
+/**
+ * Where a new session runs. The page asks for the choices, and picking the
+ * other machine loads its app in this window with the new session sheet
+ * open, since each machine's app keeps its own pairing.
+ */
+function setUpRunOn(): void {
+  const fromMachinePage = (event: IpcMainInvokeEvent | IpcMainEvent) =>
+    !!win && event.sender === win.webContents && sameOrigin(event.senderFrame?.url ?? "", settings.machineUrl);
+
+  ipcMain.handle("pios:machines", async (event) => {
+    if (!fromMachinePage(event)) return [];
+    const choices = machineChoices(settings, localUrl, process.platform);
+    return Promise.all(
+      choices.map(async (choice) => ({
+        ...choice,
+        current: sameOrigin(choice.url, settings.machineUrl),
+        // This computer is never off: picking it starts it.
+        up: choice.local || (await reachable(choice.url)),
+      })),
+    );
+  });
+
+  ipcMain.on("pios:run-on", (event, url: unknown) => {
+    if (!fromMachinePage(event) || typeof url !== "string") return;
+    const choice = machineChoices(settings, localUrl, process.platform).find((c) => c.url === url);
+    if (!choice || sameOrigin(choice.url, settings.machineUrl)) return;
+    settings.machineUrl = choice.url;
+    saveSettings();
+    void openMachine(`${choice.url}?new=1`);
+  });
+
+  // This computer's app pairs itself: the token comes from the CLI on this
+  // machine, as `pios-server pair --local` would print it for the user.
+  ipcMain.handle("pios:local-pairing", async (event) => {
+    if (!fromMachinePage(event) || !sameOrigin(settings.machineUrl, localUrl)) return null;
+    try {
+      const link = await localServer.pairingLink();
+      const destination = readDestination(link);
+      if (!destination || !sameOrigin(destination.machineUrl, localUrl)) return null;
+      return new URLSearchParams(new URL(link).hash.slice(1)).get("pt");
+    } catch (error) {
+      console.error(error);
+      return null;
+    }
+  });
+}
+
 function buildMenu(): void {
   const mac = process.platform === "darwin";
   const machine: MenuItemConstructorOptions[] = [
@@ -269,8 +341,14 @@ if (!app.requestSingleInstanceLock()) {
   app.setAsDefaultProtocolClient("pios");
   app.whenReady().then(() => {
     settings = loadSettings();
+    localServer = new LocalServer(
+      Number(new URL(localUrl).port) || DEFAULT_PORT,
+      join(app.getPath("logs"), "pios-server.log"),
+      () => reachable(localUrl),
+    );
     setUpPermissions();
     setUpNotifications();
+    setUpRunOn();
     buildMenu();
     createWindow();
     if (pendingLink) openLink(pendingLink);
@@ -280,4 +358,6 @@ if (!app.requestSingleInstanceLock()) {
   // One window is the app: closing it quits, on the Mac too, so a notification
   // never promises a window that isn't there.
   app.on("window-all-closed", () => app.quit());
+  // Sessions on this computer stop with the app, if the app started their daemon.
+  app.on("will-quit", () => localServer?.stop());
 }
