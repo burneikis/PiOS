@@ -100,10 +100,14 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
       {error ? <p className="error">{error}</p> : null}
 
       <label className="row inline">
-        <input type="checkbox" checked={trust} onChange={(e) => {
+        <input
+          type="checkbox"
+          checked={trust}
+          onChange={(e) => {
             trustPicked.current = true;
             setTrust(e.target.checked);
-          }} />
+          }}
+        />
         {/* Trust loads project-local extensions and settings, which is code
             execution the user has to be able to decline. */}
         <span>Trust this directory (loads project extensions and settings)</span>
