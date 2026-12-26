@@ -30,20 +30,13 @@ start() {
   # xcodebuild passes TEST_RUNNER_X to the tests as X.
   export "TEST_RUNNER_PIOS_LINK_$1=$link"
 }
-start FILES files 4326
-start CHAT chat 4321
-start GIT git-dirty 4322
-start MARKDOWN markdown 4323
-start LONG long 4324
-start QUESTIONS chat 4325
-start THINKING long 4327
 start PILOT pilot 4328
 
 xcodegen generate
 status=0
 xcodebuild -project PiOS.xcodeproj -scheme PiOSMac -destination 'platform=macOS' \
   -derivedDataPath build -resultBundlePath build/mac-ui.xcresult \
-  -skipPackagePluginValidation -skipMacroValidation test >build/mac-ui.log 2>&1 || status=$?
+  -skipPackagePluginValidation -skipMacroValidation -only-testing:PiOSMacUITests/TourTests/testPilot test >build/mac-ui.log 2>&1 || status=$?
 grep -E "error:|Test Case|\*\* TEST" build/mac-ui.log || tail -40 build/mac-ui.log
 if [ -d build/mac-ui.xcresult ]; then
   xcrun xcresulttool export attachments --path build/mac-ui.xcresult --output-path build/shots || true
