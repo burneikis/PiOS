@@ -48,8 +48,8 @@ export interface ListOptions {
   query?: string;
   limit?: number;
   offset?: number;
-  /** A session to leave out, as if it were not on disk. */
-  exclude?: string;
+  /** Sessions to leave out, as if they were not on disk. */
+  exclude?: (id: string) => boolean;
 }
 
 export interface ListPage {
@@ -137,7 +137,7 @@ export class SessionIndex {
       if (!filtered && kept.length >= needed && latest < kthActive(kept, needed)) break;
       const record = await this.record(candidate);
       if (!record) continue;
-      if (record.id === options.exclude) {
+      if (options.exclude?.(record.id)) {
         excluded++;
         continue;
       }

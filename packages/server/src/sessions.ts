@@ -26,8 +26,8 @@ export interface ListQuery {
   query?: string;
   limit?: number;
   offset?: number;
-  /** The pilot chat, which has its own way in and is not one of the list's. */
-  exclude?: string;
+  /** The pilot chat's, which has its own way in and is not one of the list's. */
+  exclude?: (sessionId: string) => boolean;
 }
 
 export async function listSessions(
@@ -38,7 +38,7 @@ export async function listSessions(
 ): Promise<SessionPage> {
   const page = await index.list(query);
   const live = new Map(
-    registry.list().filter((info) => info.id !== query.exclude).map((info) => [info.id, info]),
+    registry.list().filter((info) => !query.exclude?.(info.id)).map((info) => [info.id, info]),
   );
 
   const rows = page.sessions.map((record) => {
@@ -72,17 +72,21 @@ function matchesQuery(info: SessionInfo, query: ListQuery): boolean {
   return `${info.cwd} ${info.name ?? ""} ${info.preview ?? ""}`.toLowerCase().includes(needle);
 }
 
-/** One session, live or cold, for a reply about a single id. */
+/**
+ * One session, live or cold, for a reply about a single id. `fileId` is for
+ * one whose latest file is under another.
+ */
 export function summaryFor(
   index: SessionIndex,
   registry: SessionRegistry,
   isTrusted: TrustLookup,
   sessionId: string,
+  fileId = sessionId,
 ): SessionSummary | undefined {
   const info = registry.get(sessionId)?.info;
-  const record = index.recordFor(sessionId);
+  const record = index.recordFor(fileId);
   if (info) return liveSummary(info, record);
-  return record ? coldSummary(record, isTrusted) : undefined;
+  return record ? { ...coldSummary(record, isTrusted), sessionId } : undefined;
 }
 
 export function liveSummary(info: SessionInfo, record?: SessionRecord): SessionSummary {

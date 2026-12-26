@@ -13,6 +13,7 @@ import {
   isDaemonReport,
   WIRE_VERSION,
   type ClientFrame,
+  type SessionEntry,
   type ServerFrame,
   type SessionMode,
 } from "@pios/protocol";
@@ -25,6 +26,7 @@ import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
 import { modeArgs, type LaunchMode, type SessionModes } from "./session-modes.ts";
 import type { JobHost } from "./jobs.ts";
+import type { PilotHost } from "./pilot.ts";
 import type { SubSessionHost } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 
@@ -56,7 +58,14 @@ export interface ConnectionDeps {
   /** What a session's pi is started with, from the mode it is kept in. */
   launchExtras: (sessionId: string) => { extraArgs: string[]; extraEnv: Record<string, string> };
   /** The machine's pilot chat, when this daemon has one. */
-  pilot?: { id: string; cwd: string; start: () => Promise<PiSession>; alert: () => { text: string; at: number } | undefined };
+  pilot?: {
+    host: PilotHost;
+    start: () => Promise<PiSession>;
+    /** For a message of the user's, which after a quiet spell starts pilot over. */
+    startForUser: () => Promise<PiSession>;
+    transcript: () => Promise<{ entries: SessionEntry[]; leafId: string | null } | null>;
+    alert: () => { text: string; at: number } | undefined;
+  };
   /** Sessions a device just reported having on screen. */
   onSeen?: (sessionIds: readonly string[]) => void;
   /** Sessions other sessions started, when this daemon runs them. */
@@ -162,7 +171,7 @@ export class Connection {
       // for on every handshake; this is only what is running right now.
       sessions: this.deps.registry
         .list()
-        .filter((info) => info.id !== this.deps.pilot?.id)
+        .filter((info) => info.id !== this.deps.pilot?.host.id)
         .map((info) => liveSummary(info)),
     });
     this.sendPilot();
@@ -321,7 +330,7 @@ export class Connection {
       query: frame.query,
       limit: frame.limit,
       offset: frame.offset,
-      exclude: this.deps.pilot?.id,
+      exclude: (id) => this.deps.pilot?.host.owns(id) ?? false,
     });
     this.send({
       v: WIRE_VERSION,
@@ -351,7 +360,7 @@ export class Connection {
     // `create` for a draft: the catalogue only exists behind an agent, and
     // the session is started under the id the draft composed against, so
     // the first prompt lands on it rather than on a second session.
-    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create);
+    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create, true);
     if (!session) return;
     const listing = await session.listModels({ all: frame.all });
     this.send({
@@ -539,7 +548,7 @@ export class Connection {
   }
 
   private async prompt(frame: FrameOf<"prompt">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create);
+    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create, true);
     if (!session) return;
     if (!this.deps.ledger.claim(frame.commandId)) return this.ack(frame.commandId, true);
     const result = await session.prompt(frame.text, {
@@ -585,7 +594,7 @@ export class Connection {
   private async rewind(frame: FrameOf<"rewind">): Promise<void> {
     // The branch would be a second pilot, and the sessions the first one
     // started would still report to it.
-    if (frame.sessionId === this.deps.pilot?.id) {
+    if (frame.sessionId === this.deps.pilot?.host.id) {
       return this.fail(frame.commandId, "bad_request", "The pilot chat can't be rewound.");
     }
     const session = await this.requireLive(frame.sessionId, frame.commandId);
@@ -761,17 +770,18 @@ export class Connection {
     sessionId: string,
     commandId: string,
     create?: { cwd: string; name?: string; trustProject?: boolean; model?: string; mode?: SessionMode },
+    fromUser = false,
   ): Promise<PiSession | undefined> {
-    const live = this.deps.registry.get(sessionId);
-    if (live) return live;
-    if (sessionId === this.deps.pilot?.id) {
+    if (sessionId === this.deps.pilot?.host.id) {
       try {
-        return await this.deps.pilot.start();
+        return await (fromUser ? this.deps.pilot.startForUser() : this.deps.pilot.start());
       } catch (error) {
         this.fail(commandId, "internal", errorMessage(error));
         return undefined;
       }
     }
+    const live = this.deps.registry.get(sessionId);
+    if (live) return live;
 
     const record = await this.deps.index.find(sessionId);
     const cwd = record?.cwd || create?.cwd;
@@ -820,8 +830,9 @@ export class Connection {
     query: { since?: string; limit?: number; before?: number },
   ): Promise<EntriesWindow> {
     const live = this.deps.registry.get(sessionId);
-    const file = live?.info.sessionFile ?? (await this.deps.index.find(sessionId))?.path;
-    const transcript = file ? readTranscript(file) : null;
+    const pilot = this.deps.pilot?.host.id === sessionId ? this.deps.pilot : undefined;
+    const file = pilot ? undefined : live?.info.sessionFile ?? (await this.deps.index.find(sessionId))?.path;
+    const transcript = pilot ? await pilot.transcript() : file ? readTranscript(file) : null;
     if (transcript) {
       // Before slicing, so the frame budget counts what is actually sent.
       const entries = this.deps.images?.externalize(transcript.entries) ?? transcript.entries;
@@ -873,8 +884,11 @@ export class Connection {
   sendPilot(): void {
     const pilot = this.deps.pilot;
     if (!this.device || !pilot) return;
-    const summary = summaryFor(this.deps.index, this.deps.registry, () => false, pilot.id);
-    this.send({ v: WIRE_VERSION, type: "pilot", sessionId: pilot.id, cwd: pilot.cwd, summary, alert: pilot.alert() });
+    const { id, cwd, fileIds } = pilot.host;
+    // The newest with a file: one just begun has none until its first answer.
+    const fileId = fileIds.findLast((file) => this.deps.index.recordFor(file));
+    const summary = summaryFor(this.deps.index, this.deps.registry, () => false, id, fileId);
+    this.send({ v: WIRE_VERSION, type: "pilot", sessionId: id, cwd, summary, alert: pilot.alert() });
   }
 
   /** Which sessions other sessions started, and what each is doing. */

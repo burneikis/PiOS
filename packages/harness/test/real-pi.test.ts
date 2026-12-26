@@ -6,15 +6,16 @@
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeAnswers, questionsOf } from "@pios/protocol";
 import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
 import { BARE_FLAGS, modeArgs } from "../../server/src/session-modes.ts";
-import { PILOT_TOOLS } from "../../server/src/pilot.ts";
+import { pilotArgs, PILOT_TOOLS } from "../../server/src/pilot.ts";
 
 const PI = fileURLToPath(new URL("../../../node_modules/.bin/pi", import.meta.url));
 const HARNESS = fileURLToPath(new URL("../index.ts", import.meta.url));
@@ -26,6 +27,8 @@ let port = 0;
 const offered: string[][] = [];
 /** The system prompt of each request, where pi puts AGENTS.md. */
 const systems: string[] = [];
+/** Each request whole. */
+const bodies: string[] = [];
 
 function waitFor(session: SubprocessSession, match: (e: BufferedEvent) => boolean, ms = 60_000) {
   return new Promise<BufferedEvent>((resolve, reject) => {
@@ -50,6 +53,7 @@ before(async () => {
         tools?: { function: { name: string } }[];
         messages: { role: string; content?: unknown }[];
       };
+      bodies.push(body);
       const tools = (request.tools ?? []).map((t) => t.function.name);
       offered.push(tools);
       systems.push(JSON.stringify(request.messages.filter((m) => m.role === "system" || m.role === "developer")));
@@ -167,6 +171,39 @@ test("Pilot: pi offers its tools alone, runs on a provider from an extension, an
     assert.deepEqual([...offered.at(-1)!].sort(), [...PILOT_TOOLS].sort());
     assert.match(systems.at(-1)!, /You are pilot/);
     assert.doesNotMatch(systems.at(-1)!, /French/);
+  } finally {
+    await session.dispose();
+  }
+});
+
+test("Pilot starting over: a new file under its own id, on the same model, told what came before", { skip: !hasPi }, async () => {
+  const session = await start(modeArgs("pilot", HARNESS), { PIOS_PILOT: "1", PIOS_JOBS_URL: "http://127.0.0.1:9", PIOS_JOBS_TOKEN: "t" });
+  try {
+    const answer = async (text: string) => {
+      const asked = waitFor(session, (e) => e.event.type === "extension_ui_request");
+      const settled = waitFor(session, (e) => e.event.type === "agent_event" && e.event.event.type === "agent_settled");
+      await session.prompt(text);
+      const { event } = await asked;
+      if (event.type === "extension_ui_request") {
+        session.answerDialog({ type: "extension_ui_response", id: event.request.id, value: encodeAnswers([{ picks: ["red"] }, null]) });
+      }
+      await settled;
+    };
+    await answer("the walrus is called Bertie");
+    const before = await session.getEntries();
+    const { model, sessionFile } = session.info;
+    const fileId = randomUUID();
+    assert.equal(await session.startOver({ fileId, extraArgs: pilotArgs(HARNESS, "It was about a walrus.") }), true);
+    assert.equal(session.info.leafId, before.leafId);
+    await answer("and now?");
+    assert.match(systems.at(-1)!, /You are pilot[^]*It was about a walrus\./);
+    assert.ok(!bodies.at(-1)!.includes("Bertie"), "the model starts with an empty context");
+    assert.deepEqual(session.info.model, model);
+    assert.notEqual(session.info.sessionFile, sessionFile);
+    const header = JSON.parse(readFileSync(session.info.sessionFile!, "utf8").split("\n")[0]!) as { id: string };
+    assert.equal(header.id, fileId);
+    const after = await session.getEntries();
+    assert.deepEqual(after.entries.slice(0, before.entries.length), before.entries);
   } finally {
     await session.dispose();
   }

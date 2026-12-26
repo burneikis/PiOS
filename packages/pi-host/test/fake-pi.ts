@@ -64,6 +64,12 @@ function addEntry(message: unknown): Entry {
   return entry;
 }
 
+/** Like pi, on disk only once there is a conversation to keep. */
+function addModelEntry(entry: Record<string, unknown> & { type: string }): void {
+  entries.push({ id: `${sessionId.slice(0, 4)}-${++counter}`, parentId: leafId(), timestamp: new Date().toISOString(), ...entry });
+  if (entries.some((e) => e.type === "message")) persist();
+}
+
 /** Uncompressible, so the base64 is as heavy as a real screenshot's. */
 function noisyPngBase64(width: number, height: number, seed: number): string {
   const chunk = (type: string, data: Buffer) => {
@@ -295,6 +301,10 @@ async function runTurn(text: string) {
       text: `Started session ${session.handle} ("${session.name}") in ${session.cwd}.`,
       details: { sessionId: session.sessionId, handle: session.handle, name: session.name },
     }));
+  }
+  if (text.startsWith("PILOT_RECALL ")) {
+    const query = text.slice("PILOT_RECALL ".length);
+    await daemonTool("chat_history", { query }, "history", { query }, (body) => ({ text: body.text, details: {} }));
   }
   if (text.startsWith("PILOT_ANSWER ")) {
     const [session, ...rest] = text.slice("PILOT_ANSWER ".length).split(":").map((part) => part.trim());
@@ -630,11 +640,16 @@ const catalogue = [
   { id: "deep-1", name: "Deep 1", provider: "acme" },
   { id: "other-1", name: "Other 1", provider: "other" },
 ];
-let model = catalogue[0];
+const asked = arg("--model");
+let model = asked ? catalogue.find((m) => `${m.provider}/${m.id}` === asked) : catalogue[0];
+if (!model) {
+  console.error(`Model "${asked}" not found`);
+  process.exit(1);
+}
 // Only the "deep" model reasons, so tests can watch the level get clamped.
 const levelsFor = (id: string | undefined) =>
   id === "deep-1" ? ["off", "low", "medium", "high"] : ["off"];
-let thinkingLevel = "off";
+let thinkingLevel = arg("--thinking") ?? "off";
 let sessionName = entries.findLast((entry) => entry.type === "session_info")?.name as string | undefined;
 let autoCompaction = true;
 
@@ -768,6 +783,7 @@ function handle(command: Record<string, any>) {
       );
       if (!found) return respond({ success: false, error: "Unknown model" });
       model = found;
+      addModelEntry({ type: "model_change", provider: found.provider, modelId: found.id });
       if (!levelsFor(model?.id).includes(thinkingLevel)) thinkingLevel = "off";
       return respond({ success: true, data: found });
     }
@@ -780,6 +796,7 @@ function handle(command: Record<string, any>) {
         return respond({ success: false, error: "Unsupported thinking level" });
       }
       thinkingLevel = command.level;
+      addModelEntry({ type: "thinking_level_change", thinkingLevel });
       return respond({ success: true });
     }
 
