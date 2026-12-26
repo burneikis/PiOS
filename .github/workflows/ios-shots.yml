@@ -1,0 +1,33 @@
+# Scratch: pictures of the iPhone app in pilot, for review. Never merged.
+name: ios-shots
+on:
+  push:
+    branches: [pilot-m10-shots]
+permissions:
+  contents: read
+concurrency:
+  group: ios-shots
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: brew install xcodegen
+      - name: Shots
+        run: apps/ios/scripts/ios-shots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-shots
+          path: |
+            apps/ios/build/shots
+            apps/ios/build/*.log
