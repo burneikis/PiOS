@@ -98,6 +98,45 @@ running is left alone. Its log is in `~/Library/Logs/PiOS/pios-server.log`
 (the desktop app's, in its own logs folder). Picking the other machine
 switches back; the session list shows the machine the app is on.
 
+### How it sits beside the relay
+
+The Mac's daemon never touches the relay or the tailnet. The app talks to it
+on loopback, and to the always-on machine by whatever address that machine
+was paired at:
+
+```
+  Mac (on some of the time)                Linux box (always on)
+ +----------------------------+          +-------------------------+
+ | PiOS app                   |          | pios-server :4111       |
+ |   Run on: This Mac --------+--+       |   (systemd unit)        |
+ |   Run on: Linux box ----+  |  |       +------------^------------+
+ |                         |  |  |                    | loopback
+ | pios-server :4111  <----+--+--+       +------------+------------+
+ |  127.0.0.1 only,        |  | started  | relay connector, or     |
+ |  no relay, no tailnet   |  | by the   | tailscale serve         |
+ +-------------------------+--+ app      +------------^------------+
+                           |                          |
+                           +--- https / wss ----------+
+                                 Cloudflare relay, or
+                                 https://<box>.<tailnet>.ts.net
+```
+
+- **This Mac**: `http://127.0.0.1:4111`, plain HTTP on loopback. The app
+  starts the daemon with `PIOS_RELAY_URL` and `PIOS_PUBLIC_URL` unset and
+  `PIOS_BIND=127.0.0.1`, so it never dials a relay (where it would compete
+  with the Linux box's enrollment) and nothing off the Mac can reach it.
+  Its sessions show only in the app on that Mac: a phone can't reach them.
+- **The Linux box**: the URL from its pairing link, unchanged. The app keeps
+  one origin per machine and opens its socket and HTTP routes there; it has
+  no idea which route is behind it. A relay origin and a `*.ts.net` origin
+  are handled the same way.
+- **Switching**: each machine has its own device token from its own
+  pairing. Run on switches which one the app's single connection uses.
+
+So a Linux box reached over Tailscale works as the remote, as long as the Mac
+is on the tailnet with Tailscale running. When it isn't, the box doesn't
+answer and the sheet marks it off.
+
 ## Pair a phone
 
 ```
