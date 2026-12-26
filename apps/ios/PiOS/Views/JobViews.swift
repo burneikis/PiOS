@@ -32,12 +32,20 @@ struct RunningJobCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 JobDot()
-                Text(job.command)
-                    .font(Theme.mono(13))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 4)
+                // The command opens the card too, where it shows whole.
+                Button {
+                    withAnimation(.snappy(duration: 0.18)) { open.toggle() }
+                } label: {
+                    Text(oneLine(job.command))
+                        .font(Theme.mono(13))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(open ? "Hides the full command" : "Shows the full command")
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text("in background · \(clock(context.date.timeIntervalSince1970 * 1000 - job.startedAt))")
                         .font(.system(size: 12).monospacedDigit())
@@ -52,6 +60,8 @@ struct RunningJobCard: View {
             .padding(.leading, 12)
             .padding(.trailing, 6)
             .frame(minHeight: 40)
+
+            if open { FullCommand(command: job.command) }
 
             Button {
                 withAnimation(.snappy(duration: 0.18)) { open.toggle() }
@@ -107,7 +117,7 @@ struct JobResultCard: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(ok ? Theme.ok : Theme.error)
                         .frame(width: 16)
-                    Text(result.command)
+                    Text(oneLine(result.command))
                         .font(Theme.mono(13))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
@@ -127,6 +137,7 @@ struct JobResultCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            if open { FullCommand(command: result.command) }
             if !preview.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(preview.enumerated()), id: \.offset) { _, line in
@@ -195,7 +206,9 @@ struct JobsSheet: View {
                                 .foregroundStyle(job.status == .done ? Theme.ok : Theme.error)
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(job.command).font(Theme.mono(13)).foregroundStyle(Theme.text).lineLimit(1)
+                            // The whole command here: the sheet has the room.
+                            Text(job.command).font(Theme.mono(13)).foregroundStyle(Theme.text).lineLimit(6)
+                                .textSelection(.enabled)
                             TimelineView(.periodic(from: .now, by: 1)) { context in
                                 Text(meta(job, now: context.date.timeIntervalSince1970 * 1000))
                                     .font(.system(size: 12).monospacedDigit())
@@ -260,6 +273,29 @@ func clock(_ ms: Double) -> String {
     let minutes = seconds / 60
     if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m" }
     return "\(minutes):\(String(format: "%02d", seconds % 60))"
+}
+
+/// The command as typed, wrapped and selectable, for when the row cuts it.
+private struct FullCommand: View {
+    let command: String
+
+    var body: some View {
+        Text(command)
+            .font(Theme.mono(12))
+            .foregroundStyle(Theme.text)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .overlay(alignment: .top) { Divider().overlay(Theme.line) }
+    }
+}
+
+/// A row shows one line; a command over several reads as its first, with a mark.
+private func oneLine(_ command: String) -> String {
+    let lines = command.components(separatedBy: "\n")
+    return lines.count > 1 ? lines[0] + " …" : command
 }
 
 /// How many, in a small amber disc on a toolbar glyph's corner.

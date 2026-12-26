@@ -74,9 +74,20 @@ public struct JobResult: Hashable, Sendable {
         self.status = status
         exitCode = attrs["exit"].flatMap(Int.init)
         duration = attrs["duration"] ?? ""
-        command = headline.range(of: ": ").map { String(headline[$0.upperBound...]) } ?? headline
-        if let start = body.firstIndex(where: { $0.hasPrefix("Last ") && $0.hasSuffix(" lines:") }) {
-            tail = Array(body[body.index(after: start)...])
+        // A command can run over several lines (a heredoc, a loop): it ends
+        // where the daemon's "Full log:" line starts. Only the output's header
+        // or the end follows that line, which tells it from the same words in
+        // the command.
+        let isTailHeader = { (line: String) -> Bool in
+            line.range(of: #"^Last [0-9]+ lines:$"#, options: .regularExpression) != nil
+        }
+        let first = headline.range(of: ": ").map { String(headline[$0.upperBound...]) } ?? headline
+        let logLine = body.indices.first { index in
+            body[index].hasPrefix("Full log: ") && (index == body.count - 1 || isTailHeader(body[index + 1]))
+        }
+        command = ([first] + body[1 ..< max(logLine ?? 1, 1)]).joined(separator: "\n")
+        if let start = body.indices.first(where: { $0 > (logLine ?? -1) && isTailHeader(body[$0]) }) {
+            tail = Array(body[(start + 1)...])
         } else {
             tail = []
         }
