@@ -248,4 +248,22 @@ final class ClientTests: XCTestCase {
         await settle()
         XCTAssertEqual(pool.made.count, 2, "a long background replaces the socket")
     }
+
+    func testASocketNotUpYetIsNoNewsJustAfterALaunchOrAReturn() async {
+        let (client, pool, scheduler) = await make()
+        XCTAssertTrue(client.supervisor.state.settling)
+        scheduler.advance(2_000)
+        XCTAssertFalse(client.supervisor.state.settling, "still connecting by now, so say so")
+
+        pool.last.acceptHello()
+        client.appState.set(.background)
+        scheduler.advance(60_000)
+        XCTAssertTrue(client.supervisor.state.settling, "a drop nobody saw is not shown on the way back")
+        client.appState.set(.active)
+        await settle()
+        XCTAssertEqual(client.supervisor.state.transport, .connecting)
+        XCTAssertTrue(client.supervisor.state.settling)
+        pool.last.acceptHello()
+        XCTAssertFalse(client.supervisor.state.settling, "a drop from here on is news at once")
+    }
 }

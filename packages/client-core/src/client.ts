@@ -78,6 +78,10 @@ export interface SessionCreate {
 const ENTRY_PAGE = 200;
 const SESSIONS_KEY = "pios.sessions";
 const SESSIONS_VERSION = 1;
+const STATS_KEY = "pios.stats";
+const STATS_VERSION = 1;
+/** How many sessions' stats are kept for the next launch: the few it may open on. */
+const STATS_KEPT = 10;
 
 export interface PiosClientOptions extends Omit<SupervisorOptions, "scheduler"> {
   storage?: StorageAdapter;
@@ -106,7 +110,7 @@ export class PiosClient {
   /** Interactive shells on the machine, over the same socket. */
   readonly terminals: TerminalChannel;
   readonly jobs: JobStore;
-  readonly subSessions = new SubSessionStore();
+  readonly subSessions: SubSessionStore;
   readonly pilot: PilotStore;
 
   private readonly scheduler: Scheduler;
@@ -138,7 +142,7 @@ export class PiosClient {
   /** Slash commands by session, from the last `listCommands`. Never persisted. */
   private readonly commands = new Map<string, CommandOption[]>();
   private readonly commandHandlers = new Listeners<[sessionId: string, commands: CommandOption[]]>();
-  /** Session accounting by session, from the last `requestStats`. */
+  /** Session accounting by session, from the last `requestStats`, oldest first. */
   private readonly stats = new Map<string, SessionStats>();
   /** Sessions whose stats were asked for, re-asked on reconnect. */
   private readonly statsWanted = new Set<string>();
@@ -166,6 +170,10 @@ export class PiosClient {
     );
     this.sessions = new SessionStore(storage);
     this.pilot = new PilotStore(storage);
+    this.subSessions = new SubSessionStore(storage);
+    for (const [id, stats] of readVersioned<[string, SessionStats][]>(storage, STATS_KEY, STATS_VERSION, [])) {
+      this.stats.set(id, stats);
+    }
     this.outbox = new ThreadOutbox({
       storage,
       scheduler: this.scheduler,
@@ -184,6 +192,7 @@ export class PiosClient {
   }
 
   start(credentials: Credentials): void {
+    this.supervisor.settle();
     this.supervisor.setCredentials(credentials);
     this.supervisor.start();
   }
@@ -623,6 +632,13 @@ export class PiosClient {
     );
   }
 
+  /** Kept across launches too, so the line over the composer is there from the start. */
+  private keepStats(sessionId: string, stats: SessionStats): void {
+    this.stats.delete(sessionId);
+    this.stats.set(sessionId, stats);
+    writeVersioned(this.storage, STATS_KEY, STATS_VERSION, [...this.stats].slice(-STATS_KEPT));
+  }
+
   private persistSessions(): void {
     writeVersioned(
       this.storage,
@@ -689,7 +705,7 @@ export class PiosClient {
         this.commandHandlers.emit(frame.sessionId, frame.commands);
         break;
       case "session_stats":
-        this.stats.set(frame.sessionId, frame.stats);
+        this.keepStats(frame.sessionId, frame.stats);
         this.statsHandlers.emit(frame.sessionId, frame.stats);
         break;
       case "models": {

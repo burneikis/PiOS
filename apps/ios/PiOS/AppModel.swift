@@ -126,6 +126,7 @@ final class AppModel {
         connection = client.supervisor.state
         outbox = client.outbox.entries
         pilot = client.pilot.pilot
+        subSessions = client.subSessions.all
         for id in drafts.keys { dropIfEmpty(id) }
 
         subscriptions.append(client.supervisor.stateChanged.add { [weak self] state in self?.onConnection(state) })
@@ -172,7 +173,7 @@ final class AppModel {
         showPairing = false
         // Pilot is the machine's, and so is what this device remembers of it.
         pilotOpen = nil
-        client.pilot.forget()
+        client.forgetMachine()
         loadMachineState()
         connectActiveMachine()
     }
@@ -401,7 +402,7 @@ final class AppModel {
         sessionOpen = nil
         pilotOpen = nil
         path = []
-        client.pilot.forget()
+        client.forgetMachine()
         loadMachineState()
     }
 

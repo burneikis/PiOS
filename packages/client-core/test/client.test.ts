@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WIRE_VERSION } from "@pios/protocol";
+import { ServerFrameSchema, WIRE_VERSION } from "@pios/protocol";
 import { PiosClient } from "../src/client.ts";
 import { FakeScheduler, flush } from "../src/scheduler.ts";
 import { MemoryStorage } from "../src/storage.ts";
+import { SETTLE_MS } from "../src/supervisor.ts";
 import { TransportFactoryStub, summary, entry } from "./fake-transport.ts";
 
 /** Skips the backoff wait when the test is not about timing. */
@@ -636,4 +637,37 @@ test("dequeue asks for the queue back and hands over steers first", async () => 
     followUp: ["then run the tests"],
   });
   assert.deepEqual(got, [["s1", "use sqlite", "then run the tests"]]);
+});
+
+test("the next launch opens on the cards and the cost the last one showed", async () => {
+  const { transports, storage } = setup();
+  await flush();
+  transports.last.acceptHello();
+  const sub = { sessionId: "c", parentId: "p", handle: "s1", name: "cache", cwd: "/w", status: "running", waiting: true, startedAt: 5 };
+  transports.last.emit(ServerFrameSchema.parse({ v: WIRE_VERSION, type: "sub_sessions", sessions: [sub] }));
+  transports.last.emit(ServerFrameSchema.parse({ v: WIRE_VERSION, type: "session_stats", sessionId: "p", stats: { cost: 0.5 } }));
+
+  const relaunched = setup(storage).client;
+  assert.equal(relaunched.subSessions.childrenOf("p").length, 1);
+  assert.equal(relaunched.subSessions.get("c")?.waiting, true);
+  assert.equal(relaunched.getStats("p")?.cost, 0.5);
+});
+
+test("a socket not up yet is no news just after a launch or a return, and is later", async () => {
+  const { scheduler, transports, client } = setup();
+  const settling = () => client.supervisor.getState().settling;
+  assert.equal(settling(), true);
+  await scheduler.advance(SETTLE_MS);
+  assert.equal(settling(), false, "still connecting by now, so say so");
+
+  transports.last.acceptHello();
+  client.appState.set("background");
+  await scheduler.advance(60_000);
+  assert.equal(settling(), true, "a drop nobody saw is not shown on the way back");
+  client.appState.set("active");
+  await flush();
+  assert.equal(client.supervisor.getState().transport, "connecting");
+  assert.equal(settling(), true);
+  transports.last.acceptHello();
+  assert.equal(settling(), false, "a drop from here on is news at once");
 });

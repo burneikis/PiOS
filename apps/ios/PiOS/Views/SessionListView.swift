@@ -375,6 +375,7 @@ struct ConnectionBanner: View {
     }
 
     private func describe(_ state: SupervisorState) -> (text: String, tone: StatusTone)? {
+        if state.settling, state.transport == .connecting || state.transport == .waiting { return nil }
         switch state.transport {
         case .connected: return state.sync == .error ? ("Connected, but out of sync.", .warn) : nil
         case .offline: return ("Offline. Prompts wait in the outbox.", .warn)
