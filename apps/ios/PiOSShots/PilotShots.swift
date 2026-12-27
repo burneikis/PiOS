@@ -28,7 +28,7 @@ final class PilotShots: XCTestCase {
         field.typeText(text)
         sleep(1)
         if text == "LIST_SESSIONS" { shot("12-typing") }
-        app.buttons.matching(NSPredicate(format: "label IN {'Arrow Up', 'arrow.up', 'Up', 'Send'}")).allElementsBoundByIndex.last?.tap()
+        app.buttons.matching(NSPredicate(format: "label IN {'Arrow Up', 'arrow.up', 'Up'}")).allElementsBoundByIndex.last?.tap()
         sleep(1)
         app.swipeDown()
         sleep(1)
