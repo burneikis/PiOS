@@ -2361,7 +2361,8 @@ button.scroll-bottom {
   align-items: flex-end;
 }
 
-.chat.composing .composer:not(.wrapped) .attachments {
+.chat.composing .composer:not(.wrapped) .attachments,
+.chat.composing .composer:not(.wrapped) .reply-bar {
   flex: 0 0 100%;
 }
 

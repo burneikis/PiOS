@@ -69,6 +69,10 @@ describe("replies in the web app", () => {
     await swipe(90);
     await until(() => has(".reply-bar"), "the reply bar");
     assert.equal(await browser.eval("document.activeElement.tagName"), "TEXTAREA");
+    const over = await browser.eval<boolean>(
+      `document.querySelector(".reply-bar").getBoundingClientRect().bottom <= document.querySelector("textarea").getBoundingClientRect().top`,
+    );
+    assert.ok(over, "over the field, not beside it");
     await browser.tap('button[aria-label="cancel reply"]');
     await until(async () => !(await has(".reply-bar")), "the bar to go");
   });
