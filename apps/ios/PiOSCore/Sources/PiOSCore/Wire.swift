@@ -276,7 +276,11 @@ public enum ClientCommand: Sendable {
     /// Hangs up the shell for every device.
     case terminalClose(terminalId: String)
     case jobStop(jobId: String)
-    case todosChange(TodoChange)
+    /// Without a project it is pilot's list.
+    case todosChange(TodoChange, projectId: String? = nil)
+    /// Under an id this app picked, which its chat goes by too.
+    case projectCreate(projectId: String, name: String, cwd: String?, trust: Bool)
+    case projectUpdate(projectId: String, name: String?, archived: Bool?)
 
     /// The full frame, envelope included.
     public func frame(commandId: String) -> JSON {
@@ -363,8 +367,17 @@ public enum ClientCommand: Sendable {
             return ["type": "terminal_close", "terminalId": .string(id)]
         case let .jobStop(id):
             return ["type": "job_stop", "jobId": .string(id)]
-        case let .todosChange(change):
-            return ["type": "todos_change", "change": change.json]
+        case let .todosChange(change, projectId):
+            return .compact(["type": "todos_change", "change": change.json, "projectId": projectId.map(JSON.string)])
+        case let .projectCreate(id, name, cwd, trust):
+            return .compact([
+                "type": "project_create", "projectId": .string(id), "name": .string(name), "cwd": cwd.map(JSON.string),
+                "trustProject": cwd == nil ? nil : .bool(trust),
+            ])
+        case let .projectUpdate(id, name, archived):
+            return .compact([
+                "type": "project_update", "projectId": .string(id), "name": name.map(JSON.string), "archived": archived.map(JSON.bool),
+            ])
         }
     }
 }
@@ -420,6 +433,8 @@ public struct ServerFrame: Sendable {
         case pilot(Pilot)
         /// The user's todo list, after `welcome` and on any change.
         case todos([Todo])
+        /// The machine's projects, after `welcome` and on any change.
+        case projects([PilotProject])
         /// Terminal frames and anything newer than this build.
         case unhandled(String)
     }
@@ -545,6 +560,8 @@ public struct ServerFrame: Sendable {
         case "pilot":
             guard let pilot = Pilot(json: json) else { throw ParseError.malformed }
             body = .pilot(pilot)
+        case "projects":
+            body = .projects(json["projects"]?.array?.compactMap(PilotProject.init(json:)) ?? [])
         case "todos":
             body = .todos(json["todos"]?.array?.compactMap(Todo.init(json:)) ?? [])
         default:

@@ -49,6 +49,9 @@ struct RootView: View {
         )) { start in
             NavigationStack { DirectoryPicker(start: start.path.isEmpty ? nil : start.path) }
         }
+        .sheet(isPresented: $model.showNewProject) {
+            NavigationStack { NewProjectView() }
+        }
         .sheet(item: $model.sharedFile) { file in
             ShareSheet(items: [file.url]).ignoresSafeArea()
         }
@@ -175,6 +178,12 @@ struct PilotTabView<Tab: View>: View {
                 // Blank, so it reads as the dot the switch has.
                 .badge(model.pilotHasNews ? Text(" ") : nil)
                 .tag(PilotTab.chat)
+            if model.projects != nil {
+                tab(.projects)
+                    .tabItem { Label("Projects", systemImage: "folder") }
+                    .badge(model.projectsHaveNews ? Text(" ") : nil)
+                    .tag(PilotTab.projects)
+            }
             tab(.tasks)
                 .tabItem { Label("Tasks", systemImage: "checklist") }
                 .badge(model.tasks.needsYou.count)

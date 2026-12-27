@@ -104,11 +104,11 @@ final class PilotModeTests: XCTestCase {
     }
 
     func testASessionIsLeftToPilotUntilPilotHasHadItsAnswer() {
-        XCTAssertTrue(pilotSpeaks(for: "c", pilotId: "p", subs: [sub("running")], now: 0))
+        XCTAssertTrue(pilotSpeaks(for: "c", chatIds: ["p"], subs: [sub("running")], now: 0))
         let done = sub("done", endedAt: 10_000)
-        XCTAssertTrue(pilotSpeaks(for: "c", pilotId: "p", subs: [done], now: 11_000))
-        XCTAssertFalse(pilotSpeaks(for: "c", pilotId: "p", subs: [done], now: 60_000), "a later turn is the user's own")
-        XCTAssertFalse(pilotSpeaks(for: "c", pilotId: "other", subs: [sub("running")], now: 0))
+        XCTAssertTrue(pilotSpeaks(for: "c", chatIds: ["p"], subs: [done], now: 11_000))
+        XCTAssertFalse(pilotSpeaks(for: "c", chatIds: ["p"], subs: [done], now: 60_000), "a later turn is the user's own")
+        XCTAssertFalse(pilotSpeaks(for: "c", chatIds: ["other"], subs: [sub("running")], now: 0))
 
         var alerts = SessionAlerts()
         _ = alerts.update([session("c", "running")], watching: nil)
@@ -242,19 +242,22 @@ final class PilotTabsTests: XCTestCase {
             row("broke", #""status":"failed","waiting":false,"busy":false,"startedAt":2,"endedAt":\#(now - 20)"#),
             row("old", #""status":"done","waiting":false,"startedAt":1,"endedAt":\#(now - 8 * day)"#),
             row("again", #""status":"done","waiting":false,"busy":true,"startedAt":5,"endedAt":6,"activity":"bash pnpm test""#),
+            row("beds", #""status":"running","waiting":false,"busy":true,"startedAt":4,"branch":"beds","activity":"edit a.txt""#, parent: "garden"),
+            row("elsewhere", #""status":"running","waiting":false,"busy":true,"startedAt":4"#, parent: "another"),
             row("asks", #""status":"running","waiting":true,"busy":true,"startedAt":9,"dialog":{"type":"extension_ui_request","id":"q","method":"confirm","title":"Go on?"}"#),
             row("stuck", #""status":"done","waiting":false,"busy":false,"startedAt":8,"endedAt":9"#),
             row("deep", #""status":"running","waiting":true,"startedAt":9"#, parent: "stuck"),
         ].joined(separator: ","))
-        let tasks = PilotTasks(list, pilotId: "pilot", now: now)
+        let tasks = PilotTasks(list, chatIds: ["pilot", "garden"], now: now)
         XCTAssertEqual(tasks.needsYou.map(\.id), ["asks", "stuck"])
         XCTAssertEqual(tasks.needsYou.map(\.detail), ["asks: Go on?", "deep asks a question"])
         XCTAssertEqual(tasks.needsYou[1].about(folder: "api"), "api · 1 more session · deep asks a question")
-        XCTAssertEqual(tasks.working.map(\.detail), ["bash pnpm test"])
+        XCTAssertEqual(tasks.working.map(\.detail), ["bash pnpm test", "edit a.txt"])
+        XCTAssertEqual(tasks.working[1].about(folder: "Garden"), "Garden · beds · edit a.txt")
         XCTAssertEqual(tasks.finished.map(\.id), ["fresh", "broke"])
         XCTAssertEqual(tasks.finished[0].about(folder: "scratch folder"), "scratch folder · todo 2 · All done.")
         XCTAssertEqual(tasks.finished.map(\.failed), [false, true])
-        XCTAssertTrue(PilotTasks(list, pilotId: nil, now: now).isEmpty)
+        XCTAssertTrue(PilotTasks(list, chatIds: [], now: now).isEmpty)
     }
 
     @MainActor
@@ -292,5 +295,75 @@ final class PilotTabsTests: XCTestCase {
         XCTAssertEqual(shown(["todos": [["number": 1, "text": "a", "done": true]]])?.first?.done, true)
         XCTAssertNil(shown([:]))
         XCTAssertNil(shown(["todos": [["text": "no number"]]]))
+    }
+}
+
+@MainActor
+final class ProjectTests: XCTestCase {
+    /// As the daemon sends them.
+    private let frame = #"""
+    {"v":2,"type":"projects","projects":[{"projectId":"g","name":"Garden","cwd":"/g","createdAt":3,"todos":[{"number":1,"text":"water it","done":false}],"summary":{"sessionId":"g","name":"Garden","cwd":"/g","status":"running","awaitingInput":false,"trusted":false,"leafId":"e1","lastSeq":3,"updatedAt":4,"thinkingLevels":["off"]},"alert":{"text":"beds finished.","at":5}},{"projectId":"s","name":"Old","cwd":"/s","createdAt":1,"archived":true,"todos":[]}]}
+    """#
+
+    private func store(_ storage: MemoryStorage, send: @escaping (ClientCommand) -> Bool = { _ in true }) throws -> ProjectStore {
+        let store = ProjectStore(storage: storage, send: send)
+        store.onFrame(try ServerFrame(text: frame))
+        return store
+    }
+
+    func testProjectsAreKnownFromTheirFrameAndOnTheNextLaunch() throws {
+        let storage = MemoryStorage()
+        XCTAssertNil(ProjectStore(storage: storage) { _ in true }.all, "a daemon that keeps none never says so")
+        let projects = try store(storage)
+        XCTAssertEqual(projects.all?.map(\.archived), [false, true])
+        XCTAssertEqual(projects.project("g")?.session.status, .running)
+        XCTAssertEqual(projects.project("g")?.session.trusted, true)
+        XCTAssertEqual(projects.project("s")?.session.name, "Old", "its chat has a name before its first message")
+
+        let relaunched = ProjectStore(storage: storage) { _ in true }
+        XCTAssertEqual(relaunched.project("g")?.todos.map(\.text), ["water it"])
+        XCTAssertEqual(relaunched.project("g")?.session.status, .cold)
+        XCTAssertEqual(relaunched.project("g")?.live, false)
+        XCTAssertEqual(relaunched.project("s")?.session.name, "Old")
+    }
+
+    func testAChangeStaysWithItsProjectAndTheDaemonHasTheLastWord() throws {
+        var sent: [JSON] = []
+        var online = true
+        let projects = try store(MemoryStorage()) { command in
+            if online { sent.append(command.frame(commandId: "c")) }
+            return online
+        }
+        XCTAssertTrue(projects.change(.add("weed"), in: "g"))
+        XCTAssertTrue(projects.setArchived("g", true))
+        XCTAssertTrue(projects.create("new", name: "Book", cwd: "/b", trust: true))
+        XCTAssertEqual(projects.all?.map(\.todos.count), [2, 0])
+        XCTAssertEqual(projects.project("g")?.archived, true)
+        XCTAssertEqual(sent, [
+            ["v": 2, "commandId": "c", "type": "todos_change", "projectId": "g", "change": ["add": ["weed"]]],
+            ["v": 2, "commandId": "c", "type": "project_update", "projectId": "g", "archived": true],
+            ["v": 2, "commandId": "c", "type": "project_create", "projectId": "new", "name": "Book", "cwd": "/b", "trustProject": true],
+        ])
+        projects.onFrame(try ServerFrame(text: frame))
+        XCTAssertEqual(projects.project("g")?.archived, false, "refused")
+        online = false
+        XCTAssertFalse(projects.setArchived("g", true))
+        XCTAssertEqual(projects.project("g")?.archived, false, "what could not be sent did not happen")
+    }
+
+    func testAProjectsNewsComesInItsNameAndOnlyOnce() throws {
+        var project = try XCTUnwrap(try store(MemoryStorage()).project("g"))
+        var alerts = PilotAlerts()
+        XCTAssertNil(alerts.update(project, watching: nil), "there before the app was")
+        project.alert = Pilot.Alert(text: "store is asking you: Which?", at: 6)
+        XCTAssertEqual(alerts.update(project, watching: nil), SessionAlert(sessionId: "g", title: "Garden", body: "store is asking you: Which?"))
+        XCTAssertNil(alerts.update(project, watching: nil))
+    }
+
+    func testWhatPilotPassesOnReadsAsItsWords() {
+        let text = "<pios-pilot-message from=\"pilot\">\nwater it\n\n<b>today</b>\n</pios-pilot-message>"
+        XCTAssertEqual(pilotMessage(text), "water it\n\n<b>today</b>")
+        XCTAssertTrue(isDaemonReport(text))
+        XCTAssertNil(pilotMessage("water it"))
     }
 }

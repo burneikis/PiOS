@@ -167,7 +167,7 @@ struct ComposerView: View {
     /// Pilot sits in no project, so it takes no shell commands and has no
     /// files to name.
     private var isPilot: Bool { model.isPilot(sessionId) }
-    private var placeholder: String { isPilot ? "Message pilot" : "Message pi" }
+    private var placeholder: String { "Message \(isPilot ? "pilot" : model.pilotProject(sessionId)?.name ?? "pi")" }
     private var isShell: Bool { !isPilot && text.hasPrefix("!") }
 
     #if os(iOS)

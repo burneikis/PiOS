@@ -1,8 +1,8 @@
 import Foundation
 
 /// Sub-sessions: sessions an agent in a Full session starts to work beside
-/// it, one level deep. Pilot starts sessions the same way; those are
-/// top-level ones and may start sub-sessions. Matches
+/// it, one level deep. Pilot and a project's chat start sessions the same way;
+/// those are tasks, top-level ones that may start sub-sessions. Matches
 /// `protocol/src/sub-sessions.ts`.
 public enum SubSessionStatus: String, Hashable, Sendable, Codable {
     case running, done, failed, stopped, interrupted
@@ -23,14 +23,16 @@ public struct SubSession: Hashable, Sendable, Codable, Identifiable {
     /// What it is doing now, as "edit GitTabs.swift", while it runs.
     public var activity: String?
     public var cwd: String?
-    /// The question it is stopped on. Only for sessions pilot started, whose
-    /// questions pilot shows.
+    /// The question it is stopped on. Only for tasks, whose questions their
+    /// chat shows.
     public var dialog: ExtensionUiRequest?
-    /// At work now, on a later message too. Only for sessions pilot started,
-    /// as are the ones below.
+    /// At work now, on a later message too. Only for tasks, as are the ones
+    /// below.
     public var busy: Bool?
     /// In a folder made for it alone, as the work was for no project.
     public var scratch: Bool?
+    /// The branch it is on, when it was started in a git worktree.
+    public var branch: String?
     /// The todo it was started for.
     public var todo: Int?
     /// The first line of its last answer.
@@ -56,6 +58,7 @@ public struct SubSession: Hashable, Sendable, Codable, Identifiable {
         dialog = json["dialog"].flatMap(ExtensionUiRequest.init(json:))
         busy = json["busy"]?.bool
         scratch = json["scratch"]?.bool
+        branch = json["branch"]?.string
         todo = json["todo"]?.int
         outcome = json["outcome"]?.string
     }

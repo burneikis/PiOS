@@ -20,7 +20,7 @@ struct TranscriptItem: View, Equatable {
     let from: String?
     /// The pause before this row, where it says something.
     let gap: String?
-    /// Pilot's one chat is never branched into another.
+    /// Pilot's one chat, or a project's, is never branched into another.
     let canRewind: Bool
     @Environment(AppModel.self) private var model
 
@@ -130,22 +130,22 @@ struct MessageView: View {
             } else if let answer = SubSessionResult(text: message.text) {
                 SessionResultCard(result: answer, parentId: sessionId, cwd: cwd)
             } else if let question = SessionQuestion(text: message.text) {
-                SessionQuestionCard(question: question, pilotId: sessionId)
-            } else if let from {
+                SessionQuestionCard(question: question, chatId: sessionId)
+            } else {
+                let passedOn = pilotMessage(message.text)
+                let sender = passedOn == nil ? from : "pilot"
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text("from \(from)").font(.system(size: 12)).foregroundStyle(Theme.muted)
-                    UserBubble(text: message.text, images: message.images)
+                    if let sender { Text("from \(sender)").font(.system(size: 12)).foregroundStyle(Theme.muted) }
+                    UserBubble(text: passedOn ?? message.text, images: message.images)
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
-            } else {
-                UserBubble(text: message.text, images: message.images)
             }
         case .assistant:
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(AssistantSegment.of(message.content, tools: tools)) { segment in
                     switch segment {
                     case let .part(_, part):
-                        AssistantPart(part: part, tools: tools, cwd: cwd, blocked: blocked)
+                        AssistantPart(part: part, tools: tools, cwd: cwd, blocked: blocked, sessionId: sessionId)
                     case let .sessions(_, run):
                         SessionStartGroup(tools: run, cwd: cwd, parentId: sessionId)
                     }
@@ -179,6 +179,7 @@ struct AssistantPart: View {
     let tools: [String: ToolExecution]
     let cwd: String?
     let blocked: Bool
+    let sessionId: String?
 
     var body: some View {
         switch part {
@@ -195,7 +196,9 @@ struct AssistantPart: View {
             } else if tool.toolName == "sessions_list", let sessions = tool.listedSessions {
                 SessionListCard(sessions: sessions)
             } else if tool.toolName == "todos", let todos = tool.shownTodos {
-                TodosCard(todos: todos)
+                TodosCard(todos: todos, chatId: sessionId)
+            } else if let project = tool.messagedProject {
+                PassedOnCard(projectId: project.id, name: project.name)
             } else {
                 ToolCardView(tool: tool, cwd: cwd, blocked: blocked)
             }

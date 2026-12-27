@@ -97,6 +97,7 @@ public final class PiosClient {
     /// The machine's pilot chat, when it has one.
     public let pilot: PilotStore
     public private(set) var todos: TodoStore!
+    public private(set) var projects: ProjectStore!
     public let notices = Listeners<ClientNotice>()
     /// Models, commands or stats changed for a session.
     public let metadataChanged = Listeners<String>()
@@ -158,6 +159,9 @@ public final class PiosClient {
         }
         todos = TodoStore(storage: storage) { [weak supervisor] change in
             supervisor?.send(ClientCommand.todosChange(change).frame(commandId: makeId())) ?? false
+        }
+        projects = ProjectStore(storage: storage) { [weak supervisor] command in
+            supervisor?.send(command.frame(commandId: makeId())) ?? false
         }
 
         supervisor.stateChanged.add { [weak self] state in self?.onSupervisorState(state) }
@@ -416,6 +420,7 @@ public final class PiosClient {
         pilot.forget()
         subSessions.forget()
         todos.forget()
+        projects.forget()
         stats = [:]
         keptStats = []
         writeVersioned(storage, Self.statsKey, version: Self.statsVersion, keptStats)
@@ -431,6 +436,7 @@ public final class PiosClient {
         if subSessions.onFrame(frame) { return }
         if todos.onFrame(frame) { return }
         pilot.onFrame(frame)
+        projects.onFrame(frame)
         switch frame.body {
         case let .ack(commandId, _):
             outbox.acknowledge(commandId)
@@ -458,6 +464,8 @@ public final class PiosClient {
             }
         case let .pilot(pilot):
             sessions.setDaemonStatus(pilot.sessionId, pilot.session.status)
+        case let .projects(list):
+            for project in list { sessions.setDaemonStatus(project.projectId, project.session.status) }
         case let .sessionState(summary):
             sessions.setDaemonStatus(summary.sessionId, summary.status)
         case let .welcome(_, _, summaries):

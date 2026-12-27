@@ -59,10 +59,10 @@ struct SessionCommands: Commands {
     }
 
     /// As the sidebar shows them: drafts, what needs you, then the rest; in
-    /// pilot its chat, then the sessions it watches.
+    /// pilot its chat, the projects, then the sessions it watches.
     private var order: [String] {
         if let pilot = model.pilot, model.mode == .pilot {
-            return [pilot.sessionId] + model.pilotGroups.all.map(\.sessionId)
+            return [pilot.sessionId] + model.activeProjects.map(\.projectId) + model.pilotGroups.all.map(\.sessionId)
         }
         let sessions = model.sessionList
         return model.drafts.keys.sorted(by: >)
@@ -72,8 +72,8 @@ struct SessionCommands: Commands {
     private func step(_ by: Int) {
         let ids = order
         guard !ids.isEmpty else { return }
-        guard let selection = model.selection, let at = ids.firstIndex(of: selection) else { return model.open(ids[0]) }
+        guard let selection = model.selection, let at = ids.firstIndex(of: selection) else { return model.jump(to: ids[0]) }
         let next = at + by
-        if ids.indices.contains(next) { model.open(ids[next]) }
+        if ids.indices.contains(next) { model.jump(to: ids[next]) }
     }
 }

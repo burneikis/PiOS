@@ -44,37 +44,44 @@ final class AppModel {
     private(set) var pilot: Pilot?
     /// The user's todo list on the machine.
     private(set) var todos: [Todo] = []
+    /// The machine's projects; nil when it keeps none.
+    private(set) var projects: [PilotProject]?
+    /// A project asked for, whose chat opens once the machine has it.
+    private var awaitedProject: String?
     /// Sessions or Pilot, as last chosen on this machine.
     private(set) var wantedMode: AppMode = .sessions
     /// Pilot's own screen, under any session opened from it.
     private(set) var pilotTab: PilotTab = .chat
-    /// The session open in Sessions, and the one opened over pilot's tab.
+    /// The session open in Sessions, and what was opened over pilot's tab,
+    /// one on another: a project, a task of it, a session under that.
     /// Apart, so switching back finds the first where it was.
     private var sessionOpen: String?
-    private(set) var pilotOpen: String?
+    private(set) var pilotStack: [String] = []
     /// What became of questions pilot's chat showed, by request id. In
     /// memory: after a relaunch such a card only says it is settled.
     private(set) var settledQuestions: [String: String] = [:]
-    /// The session on screen; none while that is Tasks or Todos.
+    /// The session on screen; none while that is one of the tabs without a chat.
     var selection: String? {
         guard mode == .pilot else { return sessionOpen }
-        return pilotOpen ?? (pilotTab == .chat ? pilot?.sessionId : nil)
+        return pilotStack.last ?? (pilotTab == .chat ? pilot?.sessionId : nil)
     }
     /// Screens pushed over the open chat. One typed path for the whole
     /// stack: mixing item-bound and value-bound destinations leaves SwiftUI
     /// popping the wrong screen. Belongs to the selection, so it resets
     /// with it.
     var path: [ChatRoute] = []
-    /// What the navigation stack holds over its root: a session opened from
-    /// pilot is a screen of its own, and its own screens lie over that.
+    /// What the navigation stack holds over its root: sessions opened from
+    /// pilot are screens of their own, and the last one's screens lie over that.
     var stack: [ChatRoute] {
         get {
-            guard overPilot, let pilotOpen else { return path }
-            return [ChatRoute.session(pilotOpen)] + path
+            overPilot ? pilotStack.map(ChatRoute.session) + path : path
         }
         set {
             guard overPilot else { return path = newValue }
-            if newValue.isEmpty { closePilotSession() } else { path = Array(newValue.dropFirst()) }
+            var sessions: [String] = []
+            for case let .session(id) in newValue { sessions.append(id) }
+            if sessions != pilotStack { setPilotStack(sessions) }
+            path = Array(newValue.dropFirst(sessions.count))
         }
     }
     /// The session list over the chat, on a narrow screen.
@@ -82,6 +89,8 @@ final class AppModel {
     /// The docked list beside the chat, on a wide one.
     var sidebarVisible = true
     var showSettings = false
+    /// Naming a new project and saying where it lives.
+    var showNewProject = false
     /// Where the directory picker starts; non-nil shows it.
     var pickerStart: String?
     /// Questions put off on this device. Putting one off answers nothing:
@@ -135,6 +144,7 @@ final class AppModel {
         pilot = client.pilot.pilot
         subSessions = client.subSessions.all
         todos = client.todos.all
+        projects = client.projects.all
         for id in drafts.keys { dropIfEmpty(id) }
 
         subscriptions.append(client.supervisor.stateChanged.add { [weak self] state in self?.onConnection(state) })
@@ -146,6 +156,7 @@ final class AppModel {
         subscriptions.append(client.jobs.changed.add { [weak self] jobs in self?.jobs = jobs })
         subscriptions.append(client.subSessions.changed.add { [weak self] list in self?.subSessions = list })
         subscriptions.append(client.todos.changed.add { [weak self] list in self?.todos = list })
+        subscriptions.append(client.projects.changed.add { [weak self] list in self?.onProjects(list) })
         subscriptions.append(client.pilot.changed.add { [weak self] pilot in self?.onPilot(pilot) })
 
         monitor.pathUpdateHandler = { [weak self] path in
@@ -181,7 +192,7 @@ final class AppModel {
         pairingNotice = nil
         showPairing = false
         // Pilot is the machine's, and so is what this device remembers of it.
-        pilotOpen = nil
+        pilotStack = []
         pilotTab = .chat
         client.forgetMachine()
         loadMachineState()
@@ -230,10 +241,10 @@ final class AppModel {
 
     // MARK: Sessions
 
-    /// Newest user activity first. Pilot's chat is not one of them, though
-    /// having it open puts it among the connection's.
+    /// Newest user activity first. The chats that steer are not among them,
+    /// though having one open puts it among the connection's.
     var sessionList: [SessionSummary] {
-        connection.sessions.filter { !isPilot($0.sessionId) }.sorted { $0.sortKey > $1.sortKey }
+        connection.sessions.filter { !steers($0.sessionId) }.sorted { $0.sortKey > $1.sortKey }
     }
 
     /// A session's name as the list shows it, when the list has it.
@@ -248,7 +259,7 @@ final class AppModel {
     }
 
     func summary(_ sessionId: String) -> SessionSummary? {
-        isPilot(sessionId) ? pilot?.session : connection.sessions.first { $0.sessionId == sessionId }
+        isPilot(sessionId) ? pilot?.session : pilotProject(sessionId)?.session ?? connection.sessions.first { $0.sessionId == sessionId }
     }
 
     func revision(_ sessionId: String) -> Int { revisions[sessionId] ?? 0 }
@@ -282,8 +293,8 @@ final class AppModel {
         if path.last == .terminal { path.removeLast() }
     }
 
-    /// Opens a session where the user is: from the list, or over pilot's
-    /// chat. On a phone that also puts the list away.
+    /// Opens a session where the user is: from the list, or over what pilot
+    /// shows. On a phone that also puts the list away.
     func open(_ sessionId: String?) {
         if isPilot(sessionId) {
             show(.pilot)
@@ -291,12 +302,42 @@ final class AppModel {
             drawerOpen = false
             return
         }
+        if let sessionId, mode == .pilot {
+            // One already under this is gone back to, not opened again on top.
+            let at = pilotStack.firstIndex(of: sessionId)
+            setPilotStack(at.map { Array(pilotStack[...$0]) } ?? pilotStack + [sessionId])
+            return
+        }
+        if let project = pilotProject(sessionId) { return open(project: project.projectId) }
         let before = openChats
         if sessionId != selection {
             path = []
             if let previous = selection { dropIfEmpty(previous) }
         }
-        if mode == .pilot { pilotOpen = sessionId } else { sessionOpen = sessionId }
+        sessionOpen = sessionId
+        landed(from: before)
+    }
+
+    /// From the list beside or under the chat, which goes straight there.
+    func jump(to sessionId: String) {
+        guard mode == .pilot, !isPilot(sessionId) else { return open(sessionId) }
+        if let project = pilotProject(sessionId) { return open(project: project.projectId) }
+        setPilotStack([sessionId])
+    }
+
+    func open(project id: String) {
+        show(.pilot)
+        show(tab: .projects)
+        setPilotStack([id])
+    }
+
+    /// Puts these over pilot's tab.
+    private func setPilotStack(_ next: [String]) {
+        let before = openChats
+        let left = selection
+        path = []
+        pilotStack = next
+        if let left, left != selection { dropIfEmpty(left) }
         landed(from: before)
     }
 
@@ -308,30 +349,27 @@ final class AppModel {
         wantedMode = next
         writeVersioned(storage, modeKey, version: 1, next)
         path = []
-        pilotOpen = nil
+        pilotStack = []
         landed(from: before)
         drawerOpen = next == .sessions
     }
 
     /// One of pilot's tabs, over which nothing is open yet.
     func show(tab: PilotTab) {
-        guard mode == .pilot, tab != pilotTab || pilotOpen != nil else { return }
+        guard mode == .pilot, tab != pilotTab || !pilotStack.isEmpty else { return }
         let before = openChats
-        let closed = pilotOpen
+        let closed = pilotStack.last
         path = []
-        pilotOpen = nil
+        pilotStack = []
         pilotTab = tab
         if let closed { dropIfEmpty(closed) }
         landed(from: before)
     }
 
-    /// Back from a session opened from one of pilot's tabs.
-    func closePilotSession() { show(tab: pilotTab) }
-
-    /// The chats in the navigation stack. Pilot's stays under a session
-    /// opened from it and beside its other tabs, and up to date.
+    /// The chats in the navigation stack. Pilot's stays under what
+    /// is opened from it and beside its other tabs, and up to date.
     private var openChats: [String] {
-        (mode == .pilot ? [pilot?.sessionId, pilotOpen] : [sessionOpen]).compactMap { $0 }
+        mode == .pilot ? [pilot?.sessionId].compactMap { $0 } + pilotStack : [sessionOpen].compactMap { $0 }
     }
 
     private func landed(from before: [String]) {
@@ -346,12 +384,33 @@ final class AppModel {
     // MARK: Todos
 
     /// Not queued for later: a tick made offline could undo what someone else
-    /// did to the list meanwhile.
+    /// did to the list meanwhile. Without a project it is pilot's list.
     @discardableResult
-    func change(_ todos: TodoChange) -> Bool {
-        let sent = client.todos.change(todos)
+    func change(_ todos: TodoChange, in projectId: String? = nil) -> Bool {
+        let sent = projectId.map { client.projects.change(todos, in: $0) } ?? client.todos.change(todos)
         if !sent { toast = "Not connected. Your todos were not changed." }
         return sent
+    }
+
+    // MARK: Projects
+
+    /// Without a folder the machine makes a new one.
+    func createProject(name: String, cwd: String?, trust: Bool) {
+        let id = client.newSessionId()
+        guard client.projects.create(id, name: name, cwd: cwd, trust: trust) else {
+            toast = "Not connected. The project was not made."
+            return
+        }
+        awaitedProject = id
+    }
+
+    /// Put away or taken back up. Its folder and its chat stay either way.
+    func archive(project id: String, _ archived: Bool) {
+        guard client.projects.setArchived(id, archived) else {
+            toast = "Not connected. The project was not changed."
+            return
+        }
+        if archived { show(tab: .projects) }
     }
 
     // MARK: Questions
@@ -424,9 +483,10 @@ final class AppModel {
     }
 
     private func leaveMachine() {
-        for id in [sessionOpen, pilotOpen].compactMap({ $0 }) { dropIfEmpty(id) }
+        for id in [sessionOpen, pilotStack.last].compactMap({ $0 }) { dropIfEmpty(id) }
         sessionOpen = nil
-        pilotOpen = nil
+        pilotStack = []
+        awaitedProject = nil
         pilotTab = .chat
         path = []
         client.forgetMachine()
@@ -619,6 +679,17 @@ final class AppModel {
         if onPilotChat { markSeen(session) } else { seedSeen([session]) }
     }
 
+    private func onProjects(_ next: [PilotProject]?) {
+        projects = next
+        for project in next ?? [] where project.session.updatedAt > 0 {
+            if project.projectId == selection { markSeen(project.session) } else { seedSeen([project.session]) }
+        }
+        if let awaitedProject, pilotProject(awaitedProject) != nil {
+            self.awaitedProject = nil
+            open(project: awaitedProject)
+        }
+    }
+
     /// A refused socket alone does not prove revocation; an authenticated
     /// HTTP route answering 401 does.
     private func checkRevoked() async {
@@ -632,7 +703,8 @@ final class AppModel {
         case let .commandError(message):
             toast = message
         case let .rewound(branch, _):
-            open(branch)
+            // In place of the session it was cut from.
+            if overPilot { setPilotStack(pilotStack.dropLast() + [branch]) } else { open(branch) }
             client.refreshSessions()
         case let .exported(sessionId, path):
             toast = "Exported to \(collapseHome(path))"
