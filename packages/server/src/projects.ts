@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { slug } from "./pilot.ts";
 import { writePrivateJson } from "./private-file.ts";
 import { ProjectNotes } from "./project-notes.ts";
@@ -91,6 +91,23 @@ export class ProjectStore {
         ? `There is no project "${tidy(name)}". Projects: ${active.map((project) => project.name).join(", ")}.`
         : `There is no project "${tidy(name)}", or any other yet.`,
     };
+  }
+
+  /**
+   * The project work in a folder is for: the one the folder is, or the one
+   * around it, but not from inside another repository. Several can share a
+   * folder, and then only their names tell them apart.
+   */
+  at(folder: string): Project | { error: string } | undefined {
+    const active = this.projects.filter((project) => !project.archivedAt);
+    for (let path = resolve(folder); ; path = dirname(path)) {
+      const found = active.filter((project) => project.cwd === path);
+      if (found.length > 1) {
+        return { error: `${found.map((project) => `"${project.name}"`).join(" and ")} are both projects in ${path}. Say which it is for.` };
+      }
+      if (found.length) return found[0];
+      if (path === dirname(path) || existsSync(join(path, ".git"))) return undefined;
+    }
   }
 
   /** `made` says whether the folder is new, and so empty. */

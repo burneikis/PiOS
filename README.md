@@ -78,9 +78,10 @@ catches up when it comes back.
   own. Make one in the Projects tab, or ask pilot to, in a folder you have or
   a new one under `~/pios-projects` (`PIOS_PROJECTS_DIR` moves that). Its chat
   works as pilot's does, for that project alone: it and its tasks see nothing
-  of your other projects. Pilot can start a task in a project or pass a
-  message on to its chat, and sees how the tasks there stand but not what is
-  in them. A task can work in another folder, or on a branch in a git
+  of your other projects. What pilot starts in a project's folder is that
+  project's task, and its answer goes to the project's chat. Pilot can also
+  pass a message on to that chat, and sees how the tasks there stand but not
+  what is in them. A task can work in another folder, or on a branch in a git
   worktree, which pios keeps under `~/.pios/worktrees` and uses again.
   Its chat and tasks can keep short notes for each other, in `notes.md` under
   `~/.pios/projects/<id>`.

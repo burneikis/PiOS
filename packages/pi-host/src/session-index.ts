@@ -26,7 +26,8 @@ export interface SessionRecord {
   cwd: string;
   name?: string;
   createdAt: number;
-  modifiedAt: number;
+  /** Last message of anyone's. A rename or a model switch writes to the file too, and is none. */
+  saidAt: number;
   /** First user message, for a list row readable without opening it. */
   preview: string;
   /** Absent for a session too large to count without reading all of it. */
@@ -69,7 +70,7 @@ export interface SessionIndexOptions {
 
 const DEFAULT_LIMIT = 50;
 /** Bumped whenever `SessionRecord` changes shape; a mismatch drops the seed. */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 /**
  * A session file grows without bound, but everything the list shows lives in
  * its opening entries, so the skim stops here rather than at end of file.
@@ -343,7 +344,7 @@ async function skim(candidate: Candidate): Promise<SessionRecord | null> {
     // A rename can land anywhere, and the head is only read so far.
     name: tail.name ?? name,
     createdAt,
-    modifiedAt: candidate.mtimeMs,
+    saidAt: tail.saidAt ?? createdAt,
     preview,
     messageCount: complete ? messages : undefined,
     activeAt: tail.activeAt ?? createdAt,
@@ -353,13 +354,14 @@ async function skim(candidate: Candidate): Promise<SessionRecord | null> {
 }
 
 /**
- * The latest user action and name, read backwards from the end of the file.
+ * The latest message, user action and name, read backwards from the end of the file.
  *
- * Both live near the end of a session that is in use, and nowhere near the
+ * They live near the end of a session that is in use, and nowhere near the
  * head the list skim reads, so this reads the other end instead.
  */
-async function skimTail(candidate: Candidate): Promise<{ activeAt?: number; name?: string }> {
+async function skimTail(candidate: Candidate): Promise<{ activeAt?: number; saidAt?: number; name?: string }> {
   let activeAt: number | undefined;
+  let saidAt: number | undefined;
   let name: string | undefined;
   let oldest: number | undefined;
   // A rename usually comes a few turns before the last prompt, so the scan
@@ -372,6 +374,7 @@ async function skimTail(candidate: Candidate): Promise<{ activeAt?: number; name
         const at = entryTimestamp(entry);
         if (at !== undefined) oldest = at;
         if (name === undefined && typeof entry.name === "string" && isNaming(entry.type)) name = entry.name;
+        if (saidAt === undefined && isMessage(entry)) saidAt = at ?? oldest;
         if (activeAt === undefined && isUserAction(entry)) activeAt = at ?? oldest;
         if (activeAt !== undefined) beyond++;
         return name !== undefined ? activeAt !== undefined : beyond > NAME_LOOKBACK;
@@ -381,7 +384,11 @@ async function skimTail(candidate: Candidate): Promise<{ activeAt?: number; name
   } catch {
     return {};
   }
-  return { activeAt: activeAt ?? oldest, name };
+  return { activeAt: activeAt ?? oldest, saidAt: saidAt ?? oldest, name };
+}
+
+function isMessage(entry: Record<string, unknown>): boolean {
+  return entry.type === "message" || entry.type === "custom_message";
 }
 
 function isUserAction(entry: Record<string, unknown>): boolean {

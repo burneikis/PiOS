@@ -94,6 +94,20 @@ final class PilotModeTests: XCTestCase {
         XCTAssertTrue(pilot("running", awaiting: true).hasNews(unseen: false), "a question is news at once")
     }
 
+    func testAChatIsNewsOnceSomethingIsSaidInItAndNotBefore() {
+        func chat(_ at: Double) -> SessionSummary { Pilot(sessionId: "p", cwd: "/", summary: session("p", "idle", at: at)).session }
+        var marks = ReadMarks()
+        XCTAssertFalse(marks.isUnseen(chat(7)), "not met yet")
+        XCTAssertTrue(marks.meet([chat(0)]))
+        XCTAssertFalse(marks.isUnseen(chat(0)))
+        XCTAssertTrue(marks.isUnseen(chat(7)), "its first answer, though it was never opened")
+        XCTAssertFalse(marks.meet([chat(7)]), "only opening it reads it")
+        XCTAssertTrue(marks.read(chat(7)))
+        XCTAssertFalse(marks.isUnseen(chat(7)))
+        XCTAssertFalse(marks.read(chat(0)), "a daemon just started may not know its time yet")
+        XCTAssertFalse(marks.isUnseen(chat(7)))
+    }
+
     func testAPauseIsMarkedOnlyWhenItSaysSomething() {
         let at = 1_000_000.0
         XCTAssertNil(gapText(from: at, to: at + 4 * 60_000))

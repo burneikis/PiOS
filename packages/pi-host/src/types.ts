@@ -117,6 +117,9 @@ export interface SessionInfo {
   leafId: string | null;
   /** Live cursor: the newest buffered event, including in-flight partials. */
   lastSeq: number;
+  /** When the daemon first had a process for it. */
+  startedAt: number;
+  /** When a turn or shell command last began or ended in it, 0 before any. */
   updatedAt: number;
   /** First user message, absent until one is seen. */
   preview?: string;

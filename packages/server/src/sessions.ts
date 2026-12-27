@@ -101,10 +101,10 @@ export function liveSummary(info: SessionInfo, record?: SessionRecord): SessionS
     trusted: info.trusted,
     leafId: info.leafId,
     lastSeq: info.lastSeq,
-    updatedAt: Math.max(info.updatedAt, record?.modifiedAt ?? 0),
+    updatedAt: Math.max(info.updatedAt, record?.saidAt ?? 0),
     // A woken session has done nothing new until it is prompted, so waking
     // one must not move it up the list.
-    activeAt: Math.max(info.userActiveAt ?? 0, record?.activeAt ?? 0) || undefined,
+    activeAt: Math.max(info.userActiveAt ?? 0, record?.activeAt ?? 0) || info.startedAt,
     preview: info.preview ?? record?.preview,
     messageCount: record?.messageCount,
     model: info.model,
@@ -126,7 +126,7 @@ function coldSummary(record: SessionRecord, isTrusted: TrustLookup): SessionSumm
     // A cold session's cursor lives in its file; `get_entries` reads it there.
     leafId: null,
     lastSeq: 0,
-    updatedAt: record.modifiedAt,
+    updatedAt: record.saidAt,
     activeAt: record.activeAt,
     preview: record.preview || undefined,
     messageCount: record.messageCount,
