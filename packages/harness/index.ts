@@ -75,8 +75,9 @@ export const BACKGROUND_JOB_DESCRIPTION =
 export const sessionStartParameters = Type.Object({
   prompt: Type.String({
     description:
-      "Everything the session needs to do the work on its own: the goal, the files and decisions that matter, " +
-      "what to leave alone and what to report back. It starts with none of your context.",
+      "The task, as the user would type it: the goal, and what was decided here that matters. A few sentences are " +
+      "usually enough. The session sees none of this conversation, but it has the project's files, AGENTS.md and " +
+      "instructions of its own, so leave those out.",
   }),
   name: Type.Optional(Type.String({ description: "A short name for the session list, such as \"ios git folders\"." })),
   cwd: Type.Optional(Type.String({ description: "Directory to work in, relative to yours. Defaults to yours." })),

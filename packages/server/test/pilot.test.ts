@@ -209,6 +209,8 @@ test("a session pilot starts is a session of its own, and its answer comes back 
   const answer = await until(async () => (await texts(pilotId, "user")).map(parseSessionResult).find((r) => r?.name === "flaky test"));
   assert.equal(answer.status, "done");
   assert.equal(answer.answer, "echo: fix the flaky test");
+  const report = (await texts(pilotId, "user")).find((text) => parseSessionResult(text)?.name === "flaky test")!;
+  assert.match(report, /sees this answer as a card in the chat, so don't repeat it/);
 
   const child = subSessions().find((s) => s.name === "flaky test")!;
   assert.equal(child.parentId, pilotId);
@@ -229,6 +231,8 @@ test("a session pilot starts is a session of its own, and its answer comes back 
   assert.equal((await route("start", { sessionId: child.sessionId, prompt: "help" })).status, 200);
   // Pilot has had its answer, so a later turn speaks for itself.
   await until(() => pushes.some((p) => p.url.includes(child.sessionId)));
+  const nested = await until(async () => (await texts(child.sessionId, "user")).find((text) => parseSessionResult(text)?.name === "help"));
+  assert.ok(!nested.includes("as a card"), "an ordinary session's answer is its own to word");
 });
 
 test("pilot starts sessions only in folders pios knows", async () => {

@@ -212,6 +212,7 @@ export class SubSessionHost {
       interrupted: "was stopped because pios restarted; start it again if you still need it",
     };
     const clipped = clip(answer);
+    const more = `Read the whole session with session_read ${record.handle} if you need more than its answer.`;
     return sessionResultMessage({
       handle: record.handle,
       name: record.name,
@@ -219,7 +220,9 @@ export class SubSessionHost {
       duration,
       answer: clipped,
       headline: `${this.isPilots(record) ? "Session" : "Sub-session"} ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.`,
-      footer: `Read the whole session with session_read ${record.handle} if you need more than its answer.`,
+      footer: this.isPilots(record)
+        ? `The user sees this answer as a card in the chat, so don't repeat it: say in a sentence what it means for them. ${more}`
+        : more,
     });
   }
 
