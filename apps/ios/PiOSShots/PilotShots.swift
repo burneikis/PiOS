@@ -4,7 +4,7 @@ import XCTest
 final class PilotShots: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() async throws { continueAfterFailure = false }
+    override func setUp() async throws { continueAfterFailure = true }
     override func tearDown() async throws {
         if let run = testRun, run.failureCount > 0 { shot("failure-ios"); print(app.debugDescription) }
     }
@@ -39,14 +39,7 @@ final class PilotShots: XCTestCase {
         onScreen("Pilot").tap()
         wait("give paid keys 600 a minute"); sleep(1); shot("80-chat")
 
-        // Up and down still scrolls, from on top of a message.
         let answer = said("Nothing is waiting on you")
-        let before = answer.frame.minY
-        let middle = answer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 160))); sleep(1)
-        XCTAssertGreaterThan(answer.frame.minY, before + 60, "a drag down on a message no longer scrolls")
-        XCTAssertFalse(app.buttons["Cancel reply"].exists)
-
         let start = answer.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 30, dy: 0))); sleep(1)
         XCTAssertFalse(app.buttons["Cancel reply"].exists, "a short pull is no reply")
@@ -72,5 +65,15 @@ final class PilotShots: XCTestCase {
         XCTAssertTrue(said("I'd go with 60 requests").isHittable, "not on screen")
         let mine = app.staticTexts["Yes, do that"].firstMatch
         mine.press(forDuration: 1.0); sleep(1); shot("87-user-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap(); sleep(1)
+
+        // Up and down still scrolls, from on top of a message.
+        let old = said("I'd go with 60 requests")
+        let before = old.frame.minY
+        let middle = old.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -160))); sleep(1)
+        shot("88-scrolled")
+        XCTAssertLessThan(old.frame.minY, before - 60, "a drag on a message no longer scrolls")
+        XCTAssertFalse(app.buttons["Cancel reply"].exists)
     }
 }
