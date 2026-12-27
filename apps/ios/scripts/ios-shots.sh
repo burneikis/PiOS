@@ -3,6 +3,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(cd ../.. && pwd)
 mkdir -p build
+xcodegen generate
+udid=$(xcrun simctl list devices available -j | python3 -c '
+import json,sys
+d=json.load(sys.stdin)["devices"]
+c=[x for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")]
+pro=[x for x in c if x["name"].endswith("Pro")]
+print((pro or c)[-1]["udid"])')
+(xcrun simctl boot "$udid" || true)
+opts=(-project PiOS.xcodeproj -scheme PiOSShots -destination "id=$udid" -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation)
+xcodebuild "${opts[@]}" build-for-testing >build/ios-build.log 2>&1 || { tail -40 build/ios-build.log; exit 1; }
+xcrun simctl bootstatus "$udid" -b >/dev/null
 work=$(mktemp -d "$HOME/.pios-shots.XXXXXX")
 (cd "$root" && TMPDIR="$work" PIOS_SANDBOX_PORT=4330 exec node_modules/.bin/tsx packages/sandbox/src/cli.ts --scenario pilot --no-web) >build/sandbox.log 2>&1 &
 link=""
@@ -10,26 +21,12 @@ for _ in $(seq 60); do
   link=$(sed -n 's/^ *native *//p' build/sandbox.log); [ -n "$link" ] && break; sleep 1
 done
 export TEST_RUNNER_PIOS_LINK="$link"
-xcodegen generate
-xcrun simctl list devices available | tee build/devices.log
-udid=$(xcrun simctl list devices available -j | python3 -c '
-import json,sys
-d=json.load(sys.stdin)["devices"]
-c=[x for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")]
-pro=[x for x in c if x["name"].endswith("Pro")]
-print((pro or c)[-1]["udid"])')
+date +%s >build/video-start.log
+xcrun simctl io "$udid" recordVideo --codec h264 --force build/reopen.mp4 >build/video.log 2>&1 &
+video=$!
 status=0
-xcrun simctl boot "$udid" || true
-xcrun simctl bootstatus "$udid" -b
-(while true; do
-  pgrep -f "PiOSShots-Runner" >/dev/null && break; sleep 1
-done
-date +%s.%N >build/video-start.log
-exec xcrun simctl io "$udid" recordVideo --codec h264 --force build/reopen.mp4 >build/video.log 2>&1) &
-xcodebuild -project PiOS.xcodeproj -scheme PiOSShots -destination "id=$udid" \
-  -derivedDataPath build -resultBundlePath build/shots.xcresult \
-  -skipPackagePluginValidation -skipMacroValidation test >build/ios-ui.log 2>&1 || status=$?
-pkill -INT -f "simctl io" || true; sleep 5
+xcodebuild "${opts[@]}" -resultBundlePath build/shots.xcresult test-without-building >build/ios-ui.log 2>&1 || status=$?
+kill -INT $video; wait $video || true
 grep -E "error:|Test Case|\*\* TEST" build/ios-ui.log || tail -40 build/ios-ui.log
 xcrun xcresulttool export attachments --path build/shots.xcresult --output-path build/shots || true
 python3 - <<'PY' || true
