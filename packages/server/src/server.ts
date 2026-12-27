@@ -766,7 +766,11 @@ export class PiosServer {
     await this.registry.disposeAll();
     for (const client of this.wss.clients) client.terminate();
     await new Promise<void>((resolve) => this.wss.close(() => resolve()));
-    await new Promise<void>((resolve) => this.http.close(() => resolve()));
+    await new Promise<void>((resolve) => {
+      this.http.close(() => resolve());
+      // A download nobody reads on would otherwise hold it open for good.
+      this.http.closeAllConnections();
+    });
   }
 }
 
