@@ -126,7 +126,7 @@ private struct NewTodoRow: View {
     var body: some View {
         HStack(spacing: 12) {
             TodoBox(todo: nil) {}
-            TextField("Add a todo", text: $text)
+            TextField("Add a todo", text: $text, prompt: Text("Add a todo"))
                 .textFieldStyle(.plain)
                 .labelsHidden()
                 .font(.system(size: 15))

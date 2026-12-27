@@ -102,7 +102,7 @@ struct NewProjectView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $name)
+                TextField("Name", text: $name, prompt: Text("Name"))
                     .textFieldStyle(.plain)
                     .labelsHidden()
                     .focused($naming)
