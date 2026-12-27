@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
-import { listedSessions } from "@pios/protocol";
+import { listedSessions, shownTodos } from "@pios/protocol";
 import { PILOT_TOOLS } from "../../server/src/pilot.ts";
 import piosHarness, {
   describeListing,
@@ -83,9 +83,26 @@ test("pilot reads the list as text, and the apps find the rows in the call's det
   assert.deepEqual(calls, [
     { path: "list", sessionId: "pilot-id", folder: undefined },
     { path: "list", sessionId: "pilot-id", folder: undefined },
-    { path: "start", sessionId: "pilot-id", prompt: "go", name: undefined, cwd: "pios" },
+    { path: "start", sessionId: "pilot-id", prompt: "go", name: undefined, cwd: "pios", todo: undefined },
     { path: "answer", sessionId: "pilot-id", target: "s1", answers: ["Yes"] },
   ]);
+});
+
+test("pilot reads every todo, and the apps show the ones it changed, or all when asked", async () => {
+  const todos = [{ number: 1, text: "pick a date", done: true }, { number: 2, text: "tidy branches", done: false }];
+  const calls: Record<string, unknown>[] = [];
+  const client = { call: async (path: string, body: Record<string, unknown>) => (calls.push({ path, ...body }), { todos, changed: body.update ? [todos[0]] : [] }) };
+  const tools = new Map<string, Tool>();
+  registerPilotTools({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "pilot-id" } };
+  const run = (params: unknown) => tools.get("todos")!.execute("t", params, undefined, undefined, ctx);
+
+  const read = await run({});
+  assert.equal(read.content[0]!.text, "1. [x] pick a date\n2. [ ] tidy branches");
+  assert.equal(shownTodos(read), null, "no card for a look of its own");
+  assert.deepEqual(shownTodos(await run({ show: true })), todos);
+  assert.deepEqual(shownTodos(await run({ update: [{ number: 1, done: true }] })), [todos[0]]);
+  assert.deepEqual(calls.at(-1), { path: "todos", sessionId: "pilot-id", update: [{ number: 1, done: true }] });
 });
 
 const view: SubSessionView = { handle: "s1", sessionId: "c1-full-id", name: "ios port", cwd: "/p", status: "running", activity: "edit GitTabs.swift", startedAt: Date.now() - 3_000 };

@@ -36,6 +36,7 @@ import { matchAnswers } from "./pilot-answers.ts";
 import { UnreadSessions } from "./unread.ts";
 import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
 import { SubSessionHost, SubSessionLimitError, type SubSessionRecord } from "./sub-sessions.ts";
+import { TodoStore } from "./todos.ts";
 import { DaemonSettingsStore } from "./daemon-settings.ts";
 import { ClaudeUsage } from "./usage.ts";
 import {
@@ -82,6 +83,8 @@ export class PiosServer {
   readonly subSessions: SubSessionHost;
   /** Null without the harness, which is where pilot's tools live. */
   readonly pilot: PilotHost | null;
+  /** Kept for pilot, so there is none without it. */
+  readonly todos: TodoStore | undefined;
   private readonly unread: UnreadSessions;
   /** Pilot's pi on its way up, and a start over that everything else waits for. */
   private pilotStarting: Promise<PiSession> | null = null;
@@ -107,7 +110,6 @@ export class PiosServer {
         sessionDir: this.config.sessionDir,
         cacheFile: join(this.config.dataDir, "session-index.json"),
       });
-    this.trust = new TrustStore(this.config.agentDir);
     this.modes = new SessionModes(join(this.config.dataDir, "session-modes.json"));
     this.jobs = new JobHost({
       dir: join(this.config.dataDir, "jobs"),
@@ -120,6 +122,14 @@ export class PiosServer {
       this.config.harnessPath && this.config.sessionHostMode === "subprocess"
         ? new PilotHost(join(this.config.dataDir, "pilot.json"), this.config.pilotDir)
         : null;
+    this.trust = new TrustStore(this.config.agentDir, this.pilot?.scratchDir);
+    this.todos = this.pilot
+      ? new TodoStore(join(this.config.dataDir, "todos.json"), {
+          onChange: () => {
+            for (const connection of this.connections) connection.sendTodos();
+          },
+        })
+      : undefined;
     this.unread = new UnreadSessions(join(this.config.dataDir, "unread.json"));
     this.subSessions = new SubSessionHost({
       pilotId: this.pilot?.id,
@@ -130,6 +140,7 @@ export class PiosServer {
       onAnswer: (record, answer) => void this.deliverAnswer(record, answer),
       onQuestion: (record, request) => void this.deliverQuestion(record, request),
       dialog: (sessionId) => this.registry.get(sessionId)?.pendingDialogs[0],
+      busy: (sessionId) => this.registry.get(sessionId)?.info.status === "running",
     });
     this.settings = new DaemonSettingsStore(join(this.config.dataDir, "settings.json"));
     // A change on disk invalidates what was skimmed for it and nudges every
@@ -206,6 +217,7 @@ export class PiosServer {
           listForPilot: (query) => this.listForPilot(query),
           answerSession: (sessionId, answers) => this.answerSession(sessionId, answers),
           subSessions: this.subSessions,
+          todos: this.todos,
         },
         req,
         res,
@@ -244,6 +256,7 @@ export class PiosServer {
         sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
         onSeen: (sessionIds) => this.unread.read(sessionIds),
         subSessions: this.subSessions,
+        todos: this.todos,
         settings: this.settings,
         harnessPath: this.config.harnessPath,
         announceSessions: () => this.announceSessions(),
@@ -363,16 +376,19 @@ export class PiosServer {
   /**
    * Starts a session for another session's agent, in the parent's project
    * unless it names another folder, and sends it its first prompt. Pilot has
-   * no project of its own, so it names a folder every time.
+   * no project of its own: work it names no folder for gets an empty one.
    */
   async startSubSession(
     parentId: string,
-    request: { prompt: string; name?: string; cwd?: string },
+    request: { prompt: string; name?: string; cwd?: string; todo?: number },
   ): Promise<SubSessionRecord> {
-    const cwd = await this.startFolder(parentId, request.cwd);
     const name = request.name?.trim() || request.prompt.trim().split("\n")[0]!.slice(0, 48);
+    const todo = parentId === this.pilot?.id ? request.todo : undefined;
+    if (todo !== undefined && !this.todos?.get(todo)) throw new SubSessionLimitError(`There is no todo ${todo}.`);
+    const scratch = parentId === this.pilot?.id && !request.cwd;
+    const cwd = scratch ? this.pilot!.makeScratch(name) : await this.startFolder(parentId, request.cwd);
     const id = randomUUID();
-    const record = this.subSessions.register({ id, parentId, name, cwd });
+    const record = this.subSessions.register({ id, parentId, name, cwd, ...(scratch ? { scratch } : {}), ...(todo ? { todo } : {}) });
     try {
       const session = await this.registry.create({
         id,
@@ -384,6 +400,7 @@ export class PiosServer {
       this.announceSessions();
       const result = await session.prompt(request.prompt);
       if (!result.accepted) throw new Error(result.error ?? "the first prompt was refused");
+      if (todo) this.todos?.link(todo, id);
       return record;
     } catch (error) {
       this.subSessions.forget(id);

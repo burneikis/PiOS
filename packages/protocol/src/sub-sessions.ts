@@ -33,6 +33,14 @@ export interface SubSession {
   cwd?: string;
   /** The question it is stopped on. Only for sessions pilot started, whose questions pilot shows. */
   dialog?: ExtensionUiRequest;
+  /** It works right now, in its first turn or a later one. */
+  busy?: boolean;
+  /** Its folder is one pios made for it, since it belongs to no project. */
+  scratch?: boolean;
+  /** The todo pilot started it for. */
+  todo?: number;
+  /** The start of its last answer, once it has one. Only for sessions pilot started. */
+  outcome?: string;
 }
 
 /** Wraps the message a parent gets when one of its sub-sessions answers. */

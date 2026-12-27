@@ -15,5 +15,6 @@ export * from "./image-size.ts";
 export * from "./jobs.ts";
 export * from "./sub-sessions.ts";
 export * from "./pilot.ts";
+export * from "./todos.ts";
 export * from "./status-line.ts";
 export * from "./reports.ts";

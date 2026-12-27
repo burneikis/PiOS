@@ -12,3 +12,5 @@ export * from "./terminal.ts";
 export * from "./jobs.ts";
 export * from "./sub-sessions.ts";
 export * from "./pilot.ts";
+export * from "./tasks.ts";
+export * from "./todos.ts";

@@ -27,6 +27,7 @@ import {
   MAX_QUESTIONS,
   type AskQuestion,
   type ListedSession,
+  type Todo,
 } from "@pios/protocol";
 import { Type } from "typebox";
 
@@ -113,17 +114,19 @@ export const SESSION_READ_DESCRIPTION =
   "names: what was asked, what it answered, and which tools it called, without their output.";
 
 export const pilotStartParameters = Type.Object({
-  folder: Type.String({
+  folder: Type.Optional(Type.String({
     description: "The project folder to work in, as the user named it, such as \"pios\", or its path. pios must already have " +
-      "sessions in it; if the name fits none or several, the error says which folders there are.",
-  }),
+      "sessions in it; if the name fits none or several, the error says which folders there are. Leave it out only for " +
+      "work that belongs to no project: that gets an empty folder of its own.",
+  })),
   prompt: sessionStartParameters.properties.prompt,
   name: sessionStartParameters.properties.name,
+  todo: Type.Optional(Type.Number({ description: "The number of the user's todo this works on, if it is one." })),
 });
 
 export const PILOT_START_DESCRIPTION =
-  "Start a pios session in one of the user's project folders and get its id at once. It works on its own; the " +
-  "user can open and message it. Do not poll: when its first turn ends, its last answer reaches you as a " +
+  "Start a pios session and get its id at once. It works on its own, and can start more sessions under it; the " +
+  "user sees it in the Tasks tab, and can open and message it. Do not poll: when its first turn ends, its last answer reaches you as a " +
   "message, and so does any question it asks the user. Two sessions editing the same files will clash, so " +
   "split work in one folder by file.";
 
@@ -151,6 +154,21 @@ export const sessionAnswerParameters = Type.Object({
     description: "One answer per question, in the order asked: an option's text, or the user's own words. Empty to skip one.",
   }),
 });
+
+export const todosParameters = Type.Object({
+  add: Type.Optional(Type.Array(Type.String())),
+  update: Type.Optional(
+    Type.Array(Type.Object({ number: Type.Number(), done: Type.Optional(Type.Boolean()), text: Type.Optional(Type.String()) })),
+  ),
+  remove: Type.Optional(Type.Array(Type.Number())),
+  show: Type.Optional(
+    Type.Boolean({ description: "Also show the user the list, as a card, so your reply needn't repeat it. Only when they ask to see it." }),
+  ),
+});
+
+export const TODOS_DESCRIPTION =
+  "The user's own todo list, which they also edit in the Todos tab. Returns it, after making any changes you give. " +
+  "Change only what the user asks you to: to work on a todo is not to finish it.";
 
 export const chatHistoryParameters = Type.Object({
   query: Type.Optional(Type.String({ description: "Only messages with all of these words in them. A few distinctive ones find the most." })),
@@ -342,7 +360,7 @@ export interface SubSessionView {
 }
 
 export interface SessionsClient {
-  call<T>(path: "start" | "result" | "read" | "list" | "answer" | "history", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
+  call<T>(path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
 }
 
 /** The daemon's sub-session routes, when this pi was started by the daemon. */
@@ -462,7 +480,7 @@ export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): 
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const { session } = await sessions.call<{ session: SubSessionView }>(
         "start",
-        { sessionId: ctx.sessionManager.getSessionId(), prompt: params.prompt, name: params.name, cwd: params.folder },
+        { sessionId: ctx.sessionManager.getSessionId(), prompt: params.prompt, name: params.name, cwd: params.folder, todo: params.todo },
         signal,
       );
       const text =
@@ -489,6 +507,22 @@ export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): 
         signal,
       );
       return { content: [{ type: "text", text }], details: {} };
+    },
+  });
+
+  pi.registerTool({
+    name: "todos",
+    label: "Todos",
+    description: TODOS_DESCRIPTION,
+    parameters: todosParameters,
+    async execute(_toolCallId, { show, ...change }, signal, _onUpdate, ctx) {
+      const { todos, changed } = await sessions.call<{ todos: Todo[]; changed: Todo[] }>(
+        "todos",
+        { sessionId: ctx.sessionManager.getSessionId(), ...change },
+        signal,
+      );
+      const card = show ? todos : changed;
+      return { content: [{ type: "text", text: describeTodos(todos) }], details: card.length ? { todos: card } : {} };
     },
   });
 
@@ -542,6 +576,12 @@ export function describeListing(listing: SessionListing, now = Date.now()): stri
   if (!lines.length) lines.push("No sessions.");
   if (listing.folders.length) lines.push(`Folders you can start a session in: ${listing.folders.slice(0, 40).map(tilde).join(", ")}`);
   return lines.join("\n");
+}
+
+/** The todo list as the model reads it. */
+export function describeTodos(todos: readonly Todo[]): string {
+  if (!todos.length) return "The todo list is empty.";
+  return todos.map((todo) => `${todo.number}. [${todo.done ? "x" : " "}] ${todo.text}`).join("\n");
 }
 
 function tilde(path: string): string {
