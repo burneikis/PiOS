@@ -122,10 +122,9 @@ async function texts(sessionId: string, role: string): Promise<string[]> {
   });
 }
 
-async function project(name: string): Promise<string> {
+async function project(name: string, sessionId = nextSessionId()): Promise<string> {
   const cwd = join(harness.dir, "code", name);
   mkdirSync(cwd, { recursive: true });
-  const sessionId = nextSessionId();
   await client.waitForCommand(prompt(sessionId, `hello ${name}`, { cwd }));
   await until(async () => (await texts(sessionId, "assistant")).length);
   return sessionId;
@@ -272,6 +271,33 @@ test("a question from its session reaches pilot, notifies once, and an answer in
   const result = await until(async () => (await texts(pilotId, "user")).map(parseSessionResult).find((r) => r?.name === "cache store"));
   assert.match(result.answer, /SQLite/);
   assert.equal(subSessions().find((s) => s.sessionId === child.sessionId)?.dialog, undefined);
+});
+
+test("a session the web app started goes by the start of its id, which is not hex", async () => {
+  const id = await project("web made", "my51lnde-cjhfdr20");
+  const read = async (target: string) => {
+    const res = await route("read", { sessionId: pilotId, target });
+    return { status: res.status, ...((await res.json()) as { session?: { id: string }; message?: string }) };
+  };
+  for (const target of ["my51lnde", "MY51", "my51lnde-cj", id]) assert.equal((await read(target)).session?.id, "my51lnde", target);
+  assert.equal((await read("my5")).status, 404, "too short to mean one");
+
+  prompt(id, "ASK_QUESTIONS 1");
+  await until(() => harness.server.registry.get(id)?.pendingDialogs.length);
+  assert.equal((await route("answer", { sessionId: pilotId, target: "my51lnde", answers: ["redis"] })).status, 200);
+  await until(() => !harness.server.registry.get(id)?.pendingDialogs.length);
+
+  await project("web made too", "my51lndf-0a1b2c3d");
+  const two = await read("my51lnd");
+  assert.equal(two.status, 404);
+  assert.match(two.message!, /2 sessions start with my51lnd/);
+  assert.equal((await read("my51lnde")).session?.id, "my51lnde", "more of the id settles it");
+
+  const named = await project("namesake");
+  await client.waitForCommand(client.send({ type: "set_session_name", sessionId: named, name: "my51lnde" }));
+  const either = await read("my51lnde");
+  assert.equal(either.status, 404);
+  assert.match(either.message!, /start of one session's id and the name of another/);
 });
 
 test("work for no project gets a folder of its own, which is nobody's project", async () => {

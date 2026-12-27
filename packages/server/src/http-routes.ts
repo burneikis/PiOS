@@ -970,13 +970,14 @@ async function matchSession(
   const direct = await one(exact);
   if (direct) return direct;
   const all = (await allSessions(ctx)).filter((s) => visible(s.id, s.cwd));
-  if (/^[0-9a-f-]{4,}$/i.test(target)) {
-    const prefixed = all.filter((s) => s.id.toLowerCase().startsWith(target.toLowerCase()));
-    if (prefixed.length === 1) return (await one(prefixed[0]!.id)) ?? { error: `no session ${target}` };
-    if (prefixed.length > 1) return { error: `${prefixed.length} sessions start with ${target}; give more of the id` };
-  }
-  const named = all.filter((s) => s.name?.toLowerCase() === target.toLowerCase());
-  if (named.length === 1) return (await one(named[0]!.id)) ?? { error: `no session ${target}` };
+  const wanted = target.toLowerCase();
+  // Not only hex: the apps make ids of their own for the sessions they start.
+  const prefixed = wanted.length >= 4 ? all.filter((s) => s.id.toLowerCase().startsWith(wanted)) : [];
+  if (prefixed.length > 1) return { error: `${prefixed.length} sessions start with ${target}; give more of the id` };
+  const named = all.filter((s) => s.name?.toLowerCase() === wanted);
+  const fits = new Set([...prefixed, ...named].map((s) => s.id));
+  if (fits.size === 1) return (await one([...fits][0]!)) ?? { error: `no session ${target}` };
+  if (prefixed.length) return { error: `"${target}" is the start of one session's id and the name of another; give more of the id` };
   if (named.length > 1) return { error: `${named.length} sessions are named "${target}"; give the start of its id instead` };
   return { error: `no session matches "${target}"` };
 }
