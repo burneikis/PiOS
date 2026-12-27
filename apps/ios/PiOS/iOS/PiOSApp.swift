@@ -173,7 +173,7 @@ struct MachineBar: View {
         // The title slot, not a leading item: the bar shrinks its
         // title to fit, but moves an item that does not fit into an
         // overflow menu.
-        HStack(spacing: 8) {
+        MachineBarLayout(spacing: 8) {
             Button { model.showSettings = true } label: {
                 HStack(spacing: 8) {
                     Circle().fill(model.connection.transport.color).frame(width: 9, height: 9)
@@ -187,12 +187,46 @@ struct MachineBar: View {
             }
             .glassButton()
             if model.pilot != nil {
-                Spacer(minLength: 0)
                 ModeSwitch()
             }
         }
         // Asks for more than any bar has, so the bar gives it all
         // the room it has and the button sits at the leading edge.
         .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The machine's button at the leading edge and the switch at the trailing
+/// one, as tall as the button: a segmented control in a bar is taller than a
+/// glass button if left to itself. Taking the button's measured height keeps the
+/// two equal whatever the system makes of either.
+private struct MachineBarLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = measure(width: proposal.width, subviews)
+        let ideal = sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(sizes.count - 1, 0))
+        return CGSize(width: proposal.width ?? ideal, height: sizes.first?.height ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = measure(width: bounds.width, subviews)
+        for (index, (subview, size)) in zip(subviews, sizes).enumerated() {
+            subview.place(
+                at: CGPoint(x: index == 0 ? bounds.minX : bounds.maxX, y: bounds.midY),
+                anchor: index == 0 ? .leading : .trailing,
+                proposal: ProposedViewSize(size)
+            )
+        }
+    }
+
+    /// The switch keeps its width; the button's name gives way.
+    private func measure(width: CGFloat?, _ subviews: Subviews) -> [CGSize] {
+        guard let button = subviews.first else { return [] }
+        guard subviews.count > 1 else { return [button.sizeThatFits(ProposedViewSize(width: width, height: nil))] }
+        let height = button.sizeThatFits(.unspecified).height
+        let mode = subviews[1].sizeThatFits(ProposedViewSize(width: nil, height: height))
+        let room = width.map { max($0 - mode.width - spacing, 0) }
+        return [button.sizeThatFits(ProposedViewSize(width: room, height: nil)), CGSize(width: mode.width, height: height)]
     }
 }

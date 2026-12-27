@@ -40,13 +40,20 @@ struct ModeSwitch: View {
 
     var body: some View {
         let news = model.mode == .sessions && model.pilotHasNews
-        Picker("Mode", selection: Binding(get: { model.mode }, set: { model.show($0) })) {
-            Text("Sessions").tag(AppMode.sessions)
-            Text("Pilot").tag(AppMode.pilot)
+        let selection = Binding(get: { model.mode }, set: { model.show($0) })
+        Group {
+            #if os(iOS)
+            BarSegments(options: [(.sessions, "Sessions"), (.pilot, "Pilot")], selection: selection)
+            #else
+            Picker("Mode", selection: selection) {
+                Text("Sessions").tag(AppMode.sessions)
+                Text("Pilot").tag(AppMode.pilot)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize(horizontal: !wide, vertical: true)
+            #endif
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize(horizontal: !wide, vertical: true)
         // A segment takes a word or a picture, not both, so the dot lies on its corner.
         .overlay(alignment: .topTrailing) {
             if news { NewsDot().padding(4).allowsHitTesting(false).accessibilityHidden(true) }

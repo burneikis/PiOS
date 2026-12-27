@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodeAnswers, listedSessions, parseSessionQuestion, parseSessionResult, type ServerFrame } from "@pios/protocol";
@@ -27,7 +27,14 @@ async function until<T>(check: () => T | Promise<T>, ms = 15_000): Promise<NonNu
 test("pilot keeps one id for the life of the machine", () => {
   const path = join(mkdtempSync(join(tmpdir(), "pios-pilot-")), "pilot.json");
   const first = new PilotHost(path, "/home/me");
-  assert.equal(new PilotHost(path, "/home/me").id, first.id);
+  first.begin("where it was");
+  const again = new PilotHost(path, "/home/me");
+  assert.equal(again.id, first.id);
+  assert.equal(again.current.handover, "where it was");
+  assert.ok(again.owns(first.id) && again.owns(again.current.id) && !again.owns("another"));
+
+  writeFileSync(path, JSON.stringify({ v: 1, sessionId: "from-before" }));
+  assert.deepEqual(new PilotHost(path, "/home/me").fileIds, ["from-before"], "a chat from before it ran over several");
 });
 
 test("pilot's pi is offered its own tools and nothing that edits or runs", () => {

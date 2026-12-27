@@ -3,8 +3,16 @@ import { createServer, type Server } from "node:http";
 import { mkdirSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { WebSocketServer } from "ws";
-import { SessionIndex, SessionRegistry, type PiSession, type SessionHost } from "@pios/pi-host";
-import { encodeAnswers, questionsOf, sessionQuestionMessage, type ExtensionUiRequest } from "@pios/protocol";
+import {
+  joinTranscript,
+  readTranscript,
+  SessionIndex,
+  SessionRegistry,
+  type FileTranscript,
+  type PiSession,
+  type SessionHost,
+} from "@pios/pi-host";
+import { encodeAnswers, questionsOf, sessionQuestionMessage, type ExtensionUiRequest, type SessionEntry } from "@pios/protocol";
 import { AuthStore } from "./auth.ts";
 import { CommandLedger } from "./dedupe.ts";
 import { Connection } from "./connection.ts";
@@ -22,7 +30,8 @@ import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
 import { modeArgs, SessionModes, type LaunchMode } from "./session-modes.ts";
-import { knownFolders, listForPilot, PilotHost, questionText, resolveFolder, type SessionListing } from "./pilot.ts";
+import { knownFolders, listForPilot, pilotArgs, PilotHost, questionText, resolveFolder, type SessionListing } from "./pilot.ts";
+import { chatLines, handover, historyPage, type HistoryQuery } from "./pilot-history.ts";
 import { matchAnswers } from "./pilot-answers.ts";
 import { UnreadSessions } from "./unread.ts";
 import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
@@ -74,6 +83,9 @@ export class PiosServer {
   /** Null without the harness, which is where pilot's tools live. */
   readonly pilot: PilotHost | null;
   private readonly unread: UnreadSessions;
+  /** Pilot's pi on its way up, and a start over that everything else waits for. */
+  private pilotStarting: Promise<PiSession> | null = null;
+  private pilotFreshening: Promise<void> | null = null;
   private pilotAlert: { text: string; at: number } | undefined;
   private readonly settings: DaemonSettingsStore;
   private readonly watcher: SessionStoreWatcher;
@@ -151,6 +163,7 @@ export class PiosServer {
     this.externalTurns = new ExternalTurnNotifier({
       index: this.index,
       isLive: (sessionId) => {
+        if (this.pilot?.owns(sessionId)) return true;
         const status = this.registry.get(sessionId)?.info.status;
         return status !== undefined && status !== "cold";
       },
@@ -188,7 +201,8 @@ export class PiosServer {
           jobs: this.jobs,
           settings: this.settings,
           startSubSession: (parentId, request) => this.startSubSession(parentId, request),
-          pilotId: this.pilot?.id,
+          pilot: this.pilot ?? undefined,
+          pilotHistory: (query) => this.pilotHistory(query),
           listForPilot: (query) => this.listForPilot(query),
           answerSession: (sessionId, answers) => this.answerSession(sessionId, answers),
           subSessions: this.subSessions,
@@ -217,7 +231,15 @@ export class PiosServer {
         trust: this.trust,
         modes: this.modes,
         jobs: this.jobs,
-        pilot: this.pilot ? { id: this.pilot.id, cwd: this.pilot.cwd, start: () => this.startPilot(this.pilot!), alert: () => this.pilotAlert } : undefined,
+        pilot: this.pilot
+          ? {
+              host: this.pilot,
+              start: () => this.startPilot(this.pilot!),
+              startForUser: () => this.startPilotForUser(this.pilot!),
+              transcript: () => this.pilotTranscript(this.pilot!),
+              alert: () => this.pilotAlert,
+            }
+          : undefined,
         launchExtras: (sessionId) => this.launchExtras(sessionId),
         sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
         onSeen: (sessionIds) => this.unread.read(sessionIds),
@@ -315,7 +337,11 @@ export class PiosServer {
    */
   launchExtras(sessionId: string): { extraArgs: string[]; extraEnv: Record<string, string> } {
     const mode: LaunchMode = sessionId === this.pilot?.id ? "pilot" : this.modes.get(sessionId);
-    return { extraArgs: modeArgs(mode, this.config.harnessPath), extraEnv: this.sessionEnv(mode, sessionId) };
+    const extraArgs =
+      mode === "pilot" && this.config.harnessPath
+        ? pilotArgs(this.config.harnessPath, this.pilot!.current.handover)
+        : modeArgs(mode, this.config.harnessPath);
+    return { extraArgs, extraEnv: this.sessionEnv(mode, sessionId) };
   }
 
   /**
@@ -367,7 +393,7 @@ export class PiosServer {
 
   private async startFolder(parentId: string, asked: string | undefined): Promise<string> {
     if (parentId === this.pilot?.id) {
-      const found = resolveFolder(asked ?? "", await knownFolders(this.index, this.registry, parentId));
+      const found = resolveFolder(asked ?? "", await knownFolders(this.index, this.registry, this.pilot));
       if ("error" in found) throw new SubSessionLimitError(found.error);
       return found.cwd;
     }
@@ -383,11 +409,11 @@ export class PiosServer {
     const { index, registry, subSessions, unread } = this;
     let folder: string | undefined;
     if (query.folder) {
-      const found = resolveFolder(query.folder, await knownFolders(index, registry, this.pilot.id));
+      const found = resolveFolder(query.folder, await knownFolders(index, registry, this.pilot));
       if ("error" in found) return found;
       folder = found.cwd;
     }
-    return await listForPilot({ index, registry, subSessions, unread, pilotId: this.pilot.id }, { folder });
+    return await listForPilot({ index, registry, subSessions, unread, pilot: this.pilot }, { folder });
   }
 
   /**
@@ -503,9 +529,9 @@ export class PiosServer {
 
   /** The session's pi, started from its file if it is not running. */
   private async liveSession(sessionId: string): Promise<PiSession | undefined> {
+    if (sessionId === this.pilot?.id) return await this.startPilot(this.pilot);
     const live = this.registry.get(sessionId);
     if (live) return live;
-    if (sessionId === this.pilot?.id) return await this.startPilot(this.pilot);
     const record = await this.index.find(sessionId);
     if (!record?.cwd) return undefined;
     const session = await this.registry.create({
@@ -520,16 +546,92 @@ export class PiosServer {
     return session;
   }
 
+  /** Pilot's pi, started from its latest file if it is not running. */
   private async startPilot(pilot: PilotHost): Promise<PiSession> {
+    await this.pilotFreshening;
+    return (
+      this.registry.get(pilot.id) ??
+      (await (this.pilotStarting ??= this.launchPilot(pilot).finally(() => {
+        this.pilotStarting = null;
+      })))
+    );
+  }
+
+  private async launchPilot(pilot: PilotHost): Promise<PiSession> {
+    const { earlier, current } = await this.pilotFiles(pilot);
     return await this.registry.create({
       id: pilot.id,
+      fileId: pilot.current.id,
       cwd: pilot.cwd,
       name: PILOT_NAME,
       // It belongs to no project, so it loads no project's code.
       trustProject: false,
-      resumeFrom: (await this.index.find(pilot.id))?.path,
+      resumeFrom: current,
+      earlierFiles: earlier,
+      ...(current ? {} : lastModel(joinTranscript(earlier, null).entries)),
       ...this.launchExtras(pilot.id),
     });
+  }
+
+  private async startPilotForUser(pilot: PilotHost): Promise<PiSession> {
+    this.pilotFreshening ??= this.freshenPilot(pilot)
+      .catch((error: unknown) => console.warn("[pios] pilot goes on in the session it had", error))
+      .finally(() => {
+        this.pilotFreshening = null;
+      });
+    return await this.startPilot(pilot);
+  }
+
+  /**
+   * Moves pilot on to an empty context when the chat has been quiet for long
+   * enough. Never while it is at work or has a question open: that would lose
+   * what it is in the middle of.
+   */
+  private async freshenPilot(pilot: PilotHost): Promise<void> {
+    await this.pilotStarting?.catch(() => {});
+    const live = this.registry.get(pilot.id);
+    if (live && (live.pendingDialogs.length || !["idle", "cold"].includes(live.info.status))) return;
+    const { earlier, current } = await this.pilotFiles(pilot);
+    const latest = current ? readTranscript(current) : null;
+    const lastAt = latest ? chatLines(latest.entries).at(-1)?.at : undefined;
+    if (lastAt === undefined || Date.now() - lastAt < this.config.pilotFreshMs) return;
+
+    const open = this.subSessions
+      .list()
+      .filter((sub) => sub.parentId === pilot.id && sub.status === "running")
+      .map((sub) => ({ handle: sub.handle, name: sub.name, cwd: sub.cwd ?? "", waiting: sub.waiting ?? false }));
+    const { id } = pilot.begin(handover(chatLines(joinTranscript(earlier, latest).entries), open));
+    if (!live) return;
+    if (!(await this.registry.startOver(pilot.id, { fileId: id, extraArgs: this.launchExtras(pilot.id).extraArgs }))) pilot.undo();
+  }
+
+  /** Where the chat is on disk: the file pilot is in, and the ones before it. */
+  private async pilotFiles(pilot: PilotHost): Promise<{ earlier: string[]; current?: string }> {
+    const live = this.registry.get(pilot.id)?.info;
+    if (live) return { earlier: live.earlierFiles ?? [], current: live.sessionFile };
+    const { fileIds } = pilot;
+    if (fileIds.some((id) => !this.index.recordFor(id))) await this.index.warm();
+    const paths = fileIds.map((id) => this.index.recordFor(id)?.path);
+    return { earlier: paths.slice(0, -1).filter((path) => path !== undefined), current: paths.at(-1) };
+  }
+
+  /** The whole chat, or null when nothing of it is on disk or in a process. */
+  private async pilotTranscript(pilot: PilotHost): Promise<Pick<FileTranscript, "entries" | "leafId"> | null> {
+    const { earlier, current } = await this.pilotFiles(pilot);
+    const latest = current ? readTranscript(current) : null;
+    const live = this.registry.get(pilot.id);
+    // pi writes a file with its first answer; until then only pi has the rest.
+    if (!latest && live?.info.status === "running") {
+      const page = await live.getEntries().catch(() => null);
+      if (page) return page;
+    }
+    return latest || earlier.length ? joinTranscript(earlier, latest) : null;
+  }
+
+  /** What `chat_history` shows pilot of its own chat. */
+  private async pilotHistory(query: HistoryQuery): Promise<string> {
+    const transcript = this.pilot ? await this.pilotTranscript(this.pilot) : null;
+    return historyPage(chatLines(transcript?.entries ?? []), query);
   }
 
   /**
@@ -569,4 +671,16 @@ export class PiosServer {
     await new Promise<void>((resolve) => this.wss.close(() => resolve()));
     await new Promise<void>((resolve) => this.http.close(() => resolve()));
   }
+}
+
+/** The model a chat was last on, for the next file of it to start with. */
+function lastModel(entries: readonly SessionEntry[]): { model?: string; thinkingLevel?: string } {
+  let model: string | undefined;
+  let thinkingLevel: string | undefined;
+  for (const entry of entries as readonly Record<string, any>[]) {
+    if (entry.type === "model_change") model = `${entry.provider}/${entry.modelId}`;
+    else if (entry.message?.role === "assistant" && entry.message.model) model = `${entry.message.provider}/${entry.message.model}`;
+    else if (entry.type === "thinking_level_change") thinkingLevel = entry.thinkingLevel;
+  }
+  return { model, thinkingLevel };
 }

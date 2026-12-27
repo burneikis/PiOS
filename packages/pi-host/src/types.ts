@@ -111,6 +111,8 @@ export interface SessionInfo {
   /** Blocked on an extension dialog: running, but waiting on a human. */
   awaitingInput: boolean;
   sessionFile?: string;
+  /** The files the conversation ran in before `sessionFile`, oldest first. */
+  earlierFiles?: string[];
   /** Durable cursor: the last entry pi persisted. */
   leafId: string | null;
   /** Live cursor: the newest buffered event, including in-flight partials. */
@@ -134,6 +136,13 @@ export interface SessionInfo {
 export interface QueuedMessages {
   steering: string[];
   followUp: string[];
+}
+
+export interface StartOverOptions {
+  /** pi's id for the new file. */
+  fileId: string;
+  /** Replaces the session's own arguments. */
+  extraArgs?: string[];
 }
 
 export interface PiSession {
@@ -209,6 +218,13 @@ export interface PiSession {
    */
   reload(): Promise<void>;
 
+  /**
+   * Goes on in a new session file, so the agent starts with an empty context.
+   * The id, the model, the subscribers and the transcript clients read all
+   * carry on. False, and nothing changed, while the agent is busy.
+   */
+  startOver?(next: StartOverOptions): Promise<boolean>;
+
   /** pi's `/export` to HTML. Resolves to the absolute path written. */
   exportHtml(outputPath?: string): Promise<string>;
 
@@ -233,8 +249,16 @@ export interface CreateSessionOptions {
    */
   trustProject?: boolean;
   model?: string;
+  thinkingLevel?: string;
   /** Resume an existing session file instead of starting a new one. */
   resumeFrom?: string;
+  /** pi's own id for the file, when the session's name for clients is another. */
+  fileId?: string;
+  /**
+   * Files the conversation ran in before this one, oldest first. Clients read
+   * them as one transcript; the agent sees only its own.
+   */
+  earlierFiles?: string[];
   /**
    * Arguments for this session's pi alone, after the host's own. Kept for
    * the session's life, so a restart or a wake starts the same pi.
