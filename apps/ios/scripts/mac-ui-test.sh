@@ -37,7 +37,7 @@ xcodegen generate
 status=0
 xcodebuild -project PiOS.xcodeproj -scheme PiOSMac -destination 'platform=macOS' \
   -derivedDataPath build -resultBundlePath build/mac-ui.xcresult \
-  -skipPackagePluginValidation -skipMacroValidation -only-testing:PiOSMacUITests/TourTests/testPilot test >build/mac-ui.log 2>&1 || status=$?
+  -skipPackagePluginValidation -skipMacroValidation -only-testing:PiOSMacUITests/TourTests/testProjects test >build/mac-ui.log 2>&1 || status=$?
 grep -E "error:|Test Case|\*\* TEST" build/mac-ui.log || tail -40 build/mac-ui.log
 if [ -d build/mac-ui.xcresult ]; then
   xcrun xcresulttool export attachments --path build/mac-ui.xcresult --output-path build/shots || true
