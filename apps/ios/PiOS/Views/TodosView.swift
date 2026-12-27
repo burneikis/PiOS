@@ -73,6 +73,8 @@ private struct TodoRow: View {
                 }
                 TodoSession(todo: todo)
             }
+            // The rule between rows starts at the last text in them otherwise: the number.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 4)
             TodoNumber(todo: todo)
         }
