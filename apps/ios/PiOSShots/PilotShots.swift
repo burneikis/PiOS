@@ -57,7 +57,7 @@ final class PilotShots: XCTestCase {
         sleep(1)
         pilot.tap()
         wait("Pilot starts sessions")
-        for text in ["LIST_SESSIONS", "PILOT_START pios: cache store: hello", "What about the other one? It should keep to the same plan as before.", "LIST_SESSIONS", "Thanks, that is all"] { send(text); sleep(3) }
+        for text in ["LIST_SESSIONS", "PILOT_START pios: cache store: hello", "What about the other one? It should keep to the same plan as before.", "LIST_SESSIONS", "Thanks, one more", "PILOT_START pios: picker: ASK_QUESTIONS 1"] { send(text); sleep(3) }
         sleep(2)
         mark("A sessions"); onScreen("Sessions").tap(); sleep(2)
         mark("A pilot"); onScreen("Pilot").tap(); sleep(4)
