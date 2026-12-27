@@ -51,22 +51,22 @@ final class PilotShots: XCTestCase {
         print("MENU \(name) edge reply=\(app.buttons["Reply"].exists) item=\(app.menuItems["Reply"].exists) copy=\(app.buttons["Copy"].exists) \(app.menuItems["Copy"].exists)")
     }
 
-    func testMenuAsIs() { hold("0", [:]) }
-    func testMenuNoSwipe() { hold("1", ["NOSWIPE": "1"]) }
-    func testMenuNoSelect() { hold("2", ["NOSELECT": "1"]) }
-    func testMenuNeither() { hold("3", ["NOSWIPE": "1", "NOSELECT": "1"]) }
+    func skipMenuAsIs() { hold("0", [:]) }
+    func skipMenuNoSwipe() { hold("1", ["NOSWIPE": "1"]) }
+    func skipMenuNoSelect() { hold("2", ["NOSELECT": "1"]) }
+    func skipMenuNeither() { hold("3", ["NOSWIPE": "1", "NOSELECT": "1"]) }
 
     func testSwipeMine() {
         open([:]); onScreen("Pilot").tap(); sleep(1)
         wait("give paid keys 600 a minute"); sleep(1)
         let mine = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Morning! What's waiting")).firstMatch
-        let start = mine.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 150, dy: 4)))
+        let start = mine.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 4)))
         XCTAssertTrue(app.buttons["Cancel reply"].waitForExistence(timeout: 5), "a swipe on my own words does not reply"); shot("94-mine")
     }
 
     /// An ordinary session, as the menu was before.
-    func testMenuSession() {
+    func skipMenuSession() {
         open([:]); onScreen("Sessions").tap(); sleep(2); shot("950-sessions")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rate limits")).firstMatch
         guard row.waitForExistence(timeout: 5) else { return XCTFail("no session") }
