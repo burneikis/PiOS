@@ -11,6 +11,19 @@ import {
 import { TodoChangeSchema, TodoSchema } from "./todos.ts";
 
 /**
+ * The last thing a chat had worth a notification, worded as the daemon pushed
+ * it, for apps that notify from their open socket. A client announces it once,
+ * when `at` is newer than any it has seen.
+ */
+export const ChatAlertSchema = z.object({
+  text: z.string(),
+  at: z.number(),
+  /** The push's collapse key: only a notification with the same one is replaced. Absent from an older daemon. */
+  tag: z.string().optional(),
+});
+export type ChatAlert = z.infer<typeof ChatAlertSchema>;
+
+/**
  * PiOS wire protocol: the client-to-daemon envelope carried over one
  * WebSocket that multiplexes every session.
  *
@@ -678,12 +691,7 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
     cwd: z.string(),
     /** Absent until its first message. */
     summary: SessionSummarySchema.optional(),
-    /**
-     * The last thing worth a notification, worded as the daemon pushed it, for
-     * apps that notify from their open socket. A client announces it once,
-     * when `at` is newer than any it has seen.
-     */
-    alert: z.object({ text: z.string(), at: z.number() }).optional(),
+    alert: ChatAlertSchema.optional(),
   }),
   /**
    * Every project on the machine, in the order they were made. Sent after
@@ -704,7 +712,7 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
         /** Its chat, once that has had a message. */
         summary: SessionSummarySchema.optional(),
         /** As pilot's. */
-        alert: z.object({ text: z.string(), at: z.number() }).optional(),
+        alert: ChatAlertSchema.optional(),
       }),
     ),
   }),

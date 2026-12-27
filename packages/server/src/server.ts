@@ -344,7 +344,7 @@ export class PiosServer {
   private async sendPush(notification: Notification): Promise<void> {
     const runner = this.runner(notification.sessionId);
     if (runner) {
-      runner.alert = { text: notification.message.body, at: Date.now() };
+      runner.alert = { text: notification.message.body, at: Date.now(), tag: notification.message.tag };
       this.announceChat(runner.chat);
     }
     try {
@@ -683,10 +683,15 @@ export class PiosServer {
     if (attempt === 1) {
       void this.sendPush({
         sessionId: chat.id,
-        message: pushFor(
-          { id: chat.id, name: chat.name, cwd: chat.cwd },
-          { text: `${record.name} is asking you: ${questionText(request)}`, fallback: "Needs input" },
-        ),
+        message: {
+          ...pushFor(
+            { id: chat.id, name: chat.name, cwd: chat.cwd },
+            { text: `${record.name} is asking you: ${questionText(request)}`, fallback: "Needs input" },
+          ),
+          // Its own, not the chat's: it neither replaces what the chat said,
+          // which would make no sound, nor is replaced while unanswered.
+          tag: `question:${record.id}:${request.id}`,
+        },
         skipDeviceIds: new Set([...this.watchers(chat.id), ...this.watchers(record.id)]),
       });
     }

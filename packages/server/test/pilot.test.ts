@@ -273,6 +273,28 @@ test("a question from its session reaches pilot, notifies once, and an answer in
   assert.equal(subSessions().find((s) => s.sessionId === child.sessionId)?.dialog, undefined);
 });
 
+test("a question's notification is its own, so nothing said later takes its place", async () => {
+  pushes.length = 0;
+  for (const name of ["first ask", "second ask"]) {
+    await route("start", { sessionId: pilotId, prompt: "ASK_QUESTIONS 1", name, cwd: "pios" });
+    await until(() => pushes.some((p) => p.body.startsWith(`${name} is asking you`)));
+  }
+  await route("start", { sessionId: pilotId, prompt: "carry on", name: "other work", cwd: "pios" });
+  await until(() => pushes.some((p) => /other work finished/.test(p.body)));
+
+  const asked = pushes.filter((p) => /is asking you/.test(p.body));
+  const said = pushes.filter((p) => !asked.includes(p));
+  assert.equal(new Set(asked.map((p) => p.tag)).size, 2, "each question has a tag of its own");
+  assert.ok(said.every((p) => p.tag === `session:${pilotId}`), "what pilot says still replaces what it said");
+  assert.ok(pushes.every((p) => p.url === `/?session=${pilotId}`), "all of them open pilot's chat");
+  const alerts = client.received.flatMap((f) => (f.type === "pilot" && f.alert ? [f.alert.tag] : []));
+  assert.ok(asked.every((p) => alerts.includes(p.tag)), "apps that notify from their socket can tell them apart too");
+
+  for (const child of subSessions().filter((s) => s.dialog && / ask$/.test(s.name))) {
+    client.send({ type: "extension_ui_response", sessionId: child.sessionId, requestId: child.dialog!.id, cancelled: true });
+  }
+});
+
 test("a session the web app started goes by the start of its id, which is not hex", async () => {
   const id = await project("web made", "my51lnde-cjhfdr20");
   const read = async (target: string) => {

@@ -3,6 +3,11 @@ public struct SessionAlert: Equatable, Sendable {
     public var sessionId: String
     public var title: String
     public var body: String
+    /// What it replaces an earlier notification by. A session's own, unless
+    /// the daemon says otherwise: a question stays up beside later news.
+    public var tag: String?
+
+    public var id: String { tag ?? sessionId }
 }
 
 /// The notifications a change in the session list is worth, as

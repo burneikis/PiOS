@@ -351,6 +351,24 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(projects.project("g")?.archived, false, "what could not be sent did not happen")
     }
 
+    func testAQuestionIsNotReplacedByLaterNewsOfItsChat() throws {
+        var alerts = PilotAlerts()
+        func news(_ at: Double, tag: String?) throws -> SessionAlert? {
+            var alert: [String: JSON] = ["text": "news", "at": .number(at)]
+            if let tag { alert["tag"] = .string(tag) }
+            let pilot = try XCTUnwrap(Pilot(json: ["sessionId": "p", "cwd": "/", "alert": .object(alert)]))
+            return alerts.update(pilot, watching: nil)
+        }
+        XCTAssertNil(try news(1, tag: nil), "there before the app was")
+        var shown: [SessionAlert] = []
+        for (at, tag) in [(2.0, "session:p"), (3.0, "question:a:q1"), (4.0, "question:b:q1"), (5.0, "session:p")] {
+            shown.append(try XCTUnwrap(try news(at, tag: tag)))
+        }
+        XCTAssertEqual(shown.map(\.id), ["session:p", "question:a:q1", "question:b:q1", "session:p"])
+        XCTAssertEqual(Set(shown.map(\.sessionId)), ["p"], "a click opens the chat, whatever the notification's id")
+        XCTAssertEqual(try news(6, tag: nil)?.id, "p", "an older daemon")
+    }
+
     func testAProjectsNewsComesInItsNameAndOnlyOnce() throws {
         var project = try XCTUnwrap(try store(MemoryStorage()).project("g"))
         var alerts = PilotAlerts()

@@ -1,5 +1,5 @@
 import { joinTranscript, readTranscript, type FileTranscript, type PiSession, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
-import { replyMessage, type SessionEntry } from "@pios/protocol";
+import { replyMessage, type ChatAlert, type SessionEntry } from "@pios/protocol";
 import { chatLines, handover, historyPage, stamp, type HistoryQuery } from "./pilot-history.ts";
 import type { SteeringChat } from "./steering-chat.ts";
 import type { SubSessionHost } from "./sub-sessions.ts";
@@ -17,7 +17,7 @@ export interface ChatRunnerDeps {
 export class ChatRunner {
   readonly chat: SteeringChat;
   /** The last thing worth a notification, for apps that notify from their open socket. */
-  alert: { text: string; at: number } | undefined;
+  alert: ChatAlert | undefined;
   private readonly deps: ChatRunnerDeps;
   /** The pi on its way up, and a start over that everything else waits for. */
   private starting: Promise<PiSession> | null = null;

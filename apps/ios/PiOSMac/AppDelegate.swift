@@ -85,9 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.body = alert.body
         content.sound = .default
         content.userInfo = ["sessionId": alert.sessionId]
-        // Its own id per session: a later state replaces the earlier one.
+        // A later one with the same id replaces the earlier one.
         UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: alert.sessionId, content: content, trigger: nil)
+            UNNotificationRequest(identifier: alert.id, content: content, trigger: nil)
         )
     }
 

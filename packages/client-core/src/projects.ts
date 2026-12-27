@@ -1,4 +1,4 @@
-import type { Project as ProjectRow, ServerFrame, SessionSummary, Todo, TodoChange } from "@pios/protocol";
+import type { ChatAlert, Project as ProjectRow, ServerFrame, SessionSummary, Todo, TodoChange } from "@pios/protocol";
 import { chatSummary } from "./pilot.ts";
 import { Listeners } from "./listeners.ts";
 import { readVersioned, writeVersioned, type StorageAdapter } from "./storage.ts";
@@ -15,7 +15,7 @@ export interface Project {
   todos: readonly Todo[];
   /** Its chat's state, worded like any session's. */
   session: SessionSummary;
-  alert?: { text: string; at: number };
+  alert?: ChatAlert;
   /** False while all there is of it is what the last run remembered. */
   live: boolean;
 }

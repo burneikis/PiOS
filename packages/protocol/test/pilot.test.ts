@@ -68,10 +68,11 @@ test("frames recorded from the daemon parse: a task pilot started for a todo, an
 
 test("frames recorded from the daemon parse: projects, and a task in a worktree of one", () => {
   const frame = ServerFrameSchema.parse(
-    JSON.parse(`{"v":${WIRE_VERSION},"type":"projects","projects":[{"projectId":"p2","name":"Garden","cwd":"/home/me/pios-projects/garden","createdAt":3,"todos":[{"number":1,"text":"water it","done":false}],"summary":{"sessionId":"p2","name":"Garden","cwd":"/home/me/pios-projects/garden","status":"running","awaitingInput":false,"trusted":false,"leafId":"e1","lastSeq":3,"updatedAt":4,"thinkingLevels":["off"]},"alert":{"text":"beds finished.","at":5}},{"projectId":"p3","name":"Old","cwd":"/srv/old","createdAt":1,"archived":true,"todos":[]}]}`),
+    JSON.parse(`{"v":${WIRE_VERSION},"type":"projects","projects":[{"projectId":"p2","name":"Garden","cwd":"/home/me/pios-projects/garden","createdAt":3,"todos":[{"number":1,"text":"water it","done":false}],"summary":{"sessionId":"p2","name":"Garden","cwd":"/home/me/pios-projects/garden","status":"running","awaitingInput":false,"trusted":false,"leafId":"e1","lastSeq":3,"updatedAt":4,"thinkingLevels":["off"]},"alert":{"text":"beds is asking you: Which?","at":5,"tag":"question:c1:q1"}},{"projectId":"p3","name":"Old","cwd":"/srv/old","createdAt":1,"archived":true,"todos":[]}]}`),
   );
   assert.ok(frame.type === "projects");
   assert.equal(frame.projects[0]!.todos[0]!.text, "water it");
+  assert.equal(frame.projects[0]!.alert?.tag, "question:c1:q1");
   assert.ok(frame.projects[1]!.archived && frame.projects[1]!.summary === undefined, "no chat until its first message");
 
   const tasks = ServerFrameSchema.parse(

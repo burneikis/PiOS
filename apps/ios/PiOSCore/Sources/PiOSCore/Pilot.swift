@@ -75,15 +75,18 @@ public struct Pilot: Equatable, Sendable {
     public struct Alert: Hashable, Sendable, Codable {
         public var text: String
         public var at: Double
+        /// What the daemon's own push of it is replaced by. An older daemon sends none.
+        public var tag: String?
 
-        init(text: String, at: Double) {
+        init(text: String, at: Double, tag: String? = nil) {
             self.text = text
             self.at = at
+            self.tag = tag
         }
 
         init?(json: JSON?) {
             guard let text = json?["text"]?.string, let at = json?["at"]?.double else { return nil }
-            self.init(text: text, at: at)
+            self.init(text: text, at: at, tag: json?["tag"]?.string)
         }
     }
 
@@ -264,7 +267,7 @@ public struct PilotAlerts {
         chatId = id
         announced = max(known ?? 0, at)
         guard let known, at > known, let alert, watching != id else { return nil }
-        return SessionAlert(sessionId: id, title: title, body: alert.text)
+        return SessionAlert(sessionId: id, title: title, body: alert.text, tag: alert.tag)
     }
 }
 

@@ -1,4 +1,4 @@
-import type { ServerFrame, SessionSummary } from "@pios/protocol";
+import type { ChatAlert, ServerFrame, SessionSummary } from "@pios/protocol";
 import { Listeners } from "./listeners.ts";
 import { readVersioned, writeVersioned, type StorageAdapter } from "./storage.ts";
 
@@ -8,7 +8,7 @@ export interface Pilot {
   /** The chat's state, worded like any session's. */
   session: SessionSummary;
   /** The last thing worth a notification, on the daemon's clock. */
-  alert?: { text: string; at: number };
+  alert?: ChatAlert;
   /** False while all there is of it is what the last run remembered. */
   live: boolean;
 }
