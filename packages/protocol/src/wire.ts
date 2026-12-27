@@ -305,6 +305,8 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     name: z.string(),
     /** An existing folder. Absent, the project gets a new one, named after it. */
     cwd: z.string().optional(),
+    /** Whether the folder may load its own extensions and settings, as for a new session in it. */
+    trustProject: z.boolean().optional(),
   }),
   /** Renames a project, or puts it away or back. Its folder is never touched. */
   Envelope({

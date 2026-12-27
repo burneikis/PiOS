@@ -46,11 +46,7 @@ export class PilotStore {
           cwd: saved.cwd,
           // Its model with it, so the composer reads the same from the start.
           // Not what it was doing, which nobody knows yet.
-          session: summaryOf(
-            saved.sessionId,
-            saved.cwd,
-            saved.summary && { ...saved.summary, status: "cold", awaitingInput: false },
-          ),
+          session: summaryOf(saved, saved.summary && { ...saved.summary, status: "cold", awaitingInput: false }),
           live: false,
         }
       : null;
@@ -78,14 +74,14 @@ export class PilotStore {
         this.set({
           sessionId: frame.sessionId,
           cwd: frame.cwd,
-          session: summaryOf(frame.sessionId, frame.cwd, frame.summary),
+          session: summaryOf(frame, frame.summary),
           alert: frame.alert,
           live: true,
         });
         return;
       case "session_state":
         if (!this.pilot || frame.sessionId !== this.pilot.sessionId) return;
-        this.set({ ...this.pilot, session: summaryOf(this.pilot.sessionId, this.pilot.cwd, frame.summary) });
+        this.set({ ...this.pilot, session: summaryOf(this.pilot, frame.summary) });
         return;
       default:
         return;
@@ -106,13 +102,20 @@ export class PilotStore {
   }
 }
 
-/** Pilot loads no project's files, so whether its folder is trusted is no question to put to anyone. */
-function summaryOf(sessionId: string, cwd: string, summary?: SessionSummary): SessionSummary {
-  if (summary) return { ...summary, name: "pilot", trusted: true };
+function summaryOf({ sessionId, cwd }: { sessionId: string; cwd: string }, summary?: SessionSummary): SessionSummary {
+  return chatSummary({ projectId: sessionId, name: "pilot", cwd }, summary);
+}
+
+/**
+ * How a chat that steers stands, by its own name. It loads no project's
+ * files, so whether its folder is trusted is no question to put to anyone.
+ */
+export function chatSummary(chat: { projectId: string; name: string; cwd: string }, summary?: SessionSummary): SessionSummary {
+  if (summary) return { ...summary, name: chat.name, trusted: true };
   return {
-    sessionId,
-    name: "pilot",
-    cwd,
+    sessionId: chat.projectId,
+    name: chat.name,
+    cwd: chat.cwd,
     status: "cold",
     awaitingInput: false,
     trusted: true,

@@ -518,6 +518,10 @@ button.link {
   margin: 0;
 }
 
+.picker.new-project {
+  height: auto;
+}
+
 .picker.save-file .row {
   justify-content: flex-end;
 }
@@ -2923,6 +2927,7 @@ button.questions-chip {
   border: 0;
   border-radius: 0;
   background: none;
+  justify-content: flex-start;
   text-align: left;
   font-weight: 400;
 }
@@ -3258,6 +3263,17 @@ button.questions-chip {
   padding: 0;
 }
 
+.sub-row > .sub-dot,
+.sub-row > .job-dot,
+.sub-row > .news-dot {
+  flex: none;
+}
+
+/* Not a way in, only a way back. */
+.sub-row.archived:hover {
+  background: none;
+}
+
 /* Pilot's tabs. One bar, placed by the grid: under the sidebar's column on a
    wide window, under whatever tab is on screen on a phone. */
 .workspace.piloting {
@@ -3273,7 +3289,8 @@ button.questions-chip {
   grid-column: 1;
   grid-row: 2;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   padding: 4px 4px max(4px, var(--safe-bottom)) calc(4px + var(--safe-left));
   border-top: 1px solid var(--line);
   border-right: 1px solid var(--line);
@@ -3349,7 +3366,7 @@ button.questions-chip {
   }
 }
 
-/* Tasks and Todos. */
+/* Projects, Tasks and Todos. */
 .pilot-column {
   max-width: 46rem;
   margin: 0 auto;

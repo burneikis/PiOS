@@ -1,11 +1,14 @@
 import { TODO_CHARS, type SubSession, type Todo, type TodoChange } from "@pios/protocol";
-import { useRef, useState, type RefObject } from "react";
-import { useClient, useSubSessions, useTodos } from "../client-provider.tsx";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useClient, useProjects, useSubSessions, useTodos } from "../client-provider.tsx";
+import { useFileAccess } from "../files.ts";
 import { useSessionLinks } from "../open-session.tsx";
-import { CheckIcon, PilotIcon, PlusIcon, TodoIcon, TrashIcon } from "./icons.tsx";
+import { CheckIcon, PlusIcon, TodoIcon, TrashIcon } from "./icons.tsx";
 
-/** The user's list, which pilot reads and works from too. */
-export function TodosView({ todos, onChange }: {
+/** One of the user's lists: pilot's, or a project's, whose chat reads and works from it too. */
+export function TodoList({ title, icon, todos, onChange }: {
+  title: string;
+  icon: ReactNode;
   todos: readonly Todo[];
   /** False when it could not be sent, so what was typed stays. */
   onChange: (change: TodoChange) => boolean;
@@ -18,10 +21,10 @@ export function TodosView({ todos, onChange }: {
     newTodo.current?.focus();
   };
   return (
-    <section className="sub-card todo-card">
+    <section className="sub-card todo-card" aria-label={`${title} todos`}>
       <h2 className="sub-card-head">
-        <PilotIcon width={14} height={14} />
-        Main chat
+        {icon}
+        {title}
         <button type="button" className="ghost icon sm" aria-label="add a todo" onClick={add}>
           <PlusIcon />
         </button>
@@ -166,10 +169,14 @@ function doingOf(session: SubSession) {
   return { text: "finished", tone: "muted", dot: null };
 }
 
-/** The todos pilot read out or changed, tickable while they still say the same. */
+/** The todos a chat read out or changed, tickable while they still say the same. */
 export function TodosCard({ todos }: { todos: Todo[] }) {
   const client = useClient();
-  const now = useTodos();
+  const chatId = useFileAccess()?.sessionId;
+  const project = useProjects()?.find((p) => p.projectId === chatId);
+  const main = useTodos();
+  const now = project?.todos ?? main;
+  const change = (next: TodoChange) => (project ? client.projects.changeTodos(project.projectId, next) : client.todos.change(next));
   return (
     <div className="sub-card todo-card">
       <div className="sub-card-head muted">
@@ -178,7 +185,7 @@ export function TodosCard({ todos }: { todos: Todo[] }) {
       </div>
       {todos.map((todo) => {
         const live = now.find((t) => t.number === todo.number && t.text === todo.text);
-        return <TodoRow key={todo.number} todo={live ?? todo} onChange={live ? (change) => client.todos.change(change) : undefined} />;
+        return <TodoRow key={todo.number} todo={live ?? todo} onChange={live ? change : undefined} />;
       })}
     </div>
   );

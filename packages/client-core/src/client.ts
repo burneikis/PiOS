@@ -21,6 +21,7 @@ import { JobStore } from "./jobs.ts";
 import { SubSessionStore } from "./sub-sessions.ts";
 import { TodoStore } from "./todos.ts";
 import { PilotStore } from "./pilot.ts";
+import { ProjectStore } from "./projects.ts";
 import { systemScheduler, type Scheduler } from "./scheduler.ts";
 import {
   MemoryStorage,
@@ -114,6 +115,7 @@ export class PiosClient {
   readonly subSessions: SubSessionStore;
   readonly pilot: PilotStore;
   readonly todos: TodoStore;
+  readonly projects: ProjectStore;
 
   private readonly scheduler: Scheduler;
   private readonly storage: StorageAdapter;
@@ -174,6 +176,7 @@ export class PiosClient {
     this.pilot = new PilotStore(storage);
     this.subSessions = new SubSessionStore(storage);
     this.todos = new TodoStore(storage, (change) => this.send({ type: "todos_change", change }));
+    this.projects = new ProjectStore(storage, (command) => this.send(command), this.generateId);
     for (const [id, stats] of readVersioned<[string, SessionStats][]>(storage, STATS_KEY, STATS_VERSION, [])) {
       this.stats.set(id, stats);
     }
@@ -657,6 +660,7 @@ export class PiosClient {
     if (this.subSessions.onFrame(frame)) return;
     if (this.todos.onFrame(frame)) return;
     this.pilot.onFrame(frame);
+    this.projects.onFrame(frame);
     switch (frame.type) {
       case "ack":
         this.outbox.acknowledge(frame.commandId);
@@ -687,6 +691,9 @@ export class PiosClient {
         break;
       case "pilot":
         if (frame.summary) this.trackStatus([frame.summary]);
+        break;
+      case "projects":
+        this.trackStatus(frame.projects.flatMap((project) => project.summary ?? []));
         break;
       case "session_state":
         this.trackStatus([frame.summary]);

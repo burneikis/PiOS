@@ -4,6 +4,7 @@ import {
   webSocketTransport,
   type OutboxEntry,
   type Pilot,
+  type Project,
   type SessionView,
   type SupervisorState,
 } from "@pios/client-core";
@@ -129,6 +130,17 @@ export function usePilot(): Pilot | null {
     return client.pilot.subscribe(setPilot);
   }, [client]);
   return pilot;
+}
+
+/** The machine's projects, archived ones too, or null when it keeps none. */
+export function useProjects(): readonly Project[] | null {
+  const client = useClient();
+  const [projects, setProjects] = useState<readonly Project[] | null>(() => client.projects.all());
+  useEffect(() => {
+    setProjects(client.projects.all());
+    return client.projects.subscribe(setProjects);
+  }, [client]);
+  return projects;
 }
 
 function useOutbox(): OutboxEntry[] {

@@ -4,7 +4,7 @@ import { useClient, useSubSessions } from "../client-provider.tsx";
 import { useFileAccess } from "../files.ts";
 import { basename } from "../format.ts";
 import { useSessionLinks } from "../open-session.tsx";
-import { CheckIcon, ChevronRightIcon, ListIcon } from "./icons.tsx";
+import { CheckIcon, ChevronRightIcon, FolderIcon, ListIcon } from "./icons.tsx";
 import { QuestionCard } from "./question-card.tsx";
 
 /** Pilot's cards: the list it looked up, and a question one of its sessions asked. */
@@ -44,7 +44,7 @@ export function SessionListCard({ sessions }: { sessions: ListedSession[] }) {
                 <span className="sub-icon">{markOf(state)}</span>
                 <span className="sub-text">
                   <span className="line">{s.name}</span>
-                  <span className="muted line">{`${basename(s.cwd)}${detailOf(s)}`}</span>
+                  <span className="muted line">{`${s.project ?? basename(s.cwd)}${detailOf(s)}`}</span>
                 </span>
                 <span className={`sub-meta${state === "needs_you" ? " asking" : ""}`}>{metaOf(s)}</span>
                 <ChevronRightIcon className="caret" width={14} height={14} />
@@ -53,6 +53,32 @@ export function SessionListCard({ sessions }: { sessions: ListedSession[] }) {
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/** Which project a `project_message` call wrote to, once it has. */
+export function projectOf(result: unknown): { projectId: string; name: string } | null {
+  const details = (result as { details?: { projectId?: unknown; name?: unknown } } | undefined)?.details;
+  if (typeof details?.projectId !== "string" || typeof details.name !== "string") return null;
+  return { projectId: details.projectId, name: details.name };
+}
+
+/** Something pilot passed on to a project's chat, and the way there. */
+export function PassedOnCard({ projectId, name }: { projectId: string; name: string }) {
+  const links = useSessionLinks();
+  return (
+    <div className="sub-card">
+      <button type="button" className="sub-row" onClick={() => links.open(projectId)}>
+        <span className="sub-icon">
+          <FolderIcon width={15} height={15} />
+        </span>
+        <span className="sub-text">
+          <span className="line">{name}</span>
+          <span className="muted line">Passed on to its chat</span>
+        </span>
+        <ChevronRightIcon className="caret" width={14} height={14} />
+      </button>
     </div>
   );
 }

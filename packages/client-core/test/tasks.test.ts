@@ -25,13 +25,14 @@ test("a task stands as its session and the ones under it do", () => {
       sub("deep", { parentId: "stuck", status: "running", waiting: true, busy: true }),
       sub("asks", { status: "running", waiting: true, busy: true, startedAt: now - 1, dialog: { type: "extension_ui_request", id: "q", method: "confirm", title: "Go on?" } }),
       sub("someone else's", { parentId: "other", status: "running" }),
+      sub("a project's", { parentId: "garden", status: "running", busy: true, startedAt: now - 3 * DAY }),
     ],
-    "pilot",
+    ["pilot", "garden"],
     now,
   );
   const names = (list: typeof tasks.working) => list.map((t) => [t.session.name, t.under, t.detail]);
   assert.deepEqual(names(tasks.needsYou), [["stuck", 1, "deep asks a question"], ["asks", 0, "asks: Go on?"]]);
-  assert.deepEqual(names(tasks.working), [["runs", 0, "bash pnpm test"], ["again", 0, undefined], ["handed on", 1, "edit a.ts"]]);
+  assert.deepEqual(names(tasks.working), [["runs", 0, "bash pnpm test"], ["again", 0, undefined], ["handed on", 1, "edit a.ts"], ["a project's", 0, undefined]]);
   assert.deepEqual(names(tasks.finished), [["fresh", 0, "All done."], ["broke", 0, "stopped on an error"]]);
   assert.deepEqual(tasks.finished.map((t) => t.failed), [false, true]);
 });

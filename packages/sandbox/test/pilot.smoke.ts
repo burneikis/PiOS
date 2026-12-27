@@ -113,6 +113,49 @@ describe("pilot in the web app", () => {
     await until(shows("folder default finished"), "pilot's chat");
   });
 
+  it("makes a project, whose chat starts its own tasks", async () => {
+    assert.ok(await tab("Projects"));
+    assert.ok(await browser.tapText("New project"));
+    await browser.waitFor(".new-project", 5_000);
+    assert.ok(await browser.type('input[aria-label="project name"]', "Garden"));
+    await browser.eval(`document.querySelector(".new-project").requestSubmit()`);
+    await until(shows("This chat runs Garden"), "its chat, once the machine has it");
+    await say("PILOT_START -: beds: dig the beds");
+    await until(shows("beds finished"), "its task to report to it");
+    assert.ok(await browser.tap(".sub-result .job-head"));
+    await until(shows("echo: dig the beds"), "the task's session");
+    assert.ok(await browser.tap('button[aria-label="back to pilot"]'));
+    await until(shows("beds finished"), "the project's chat again, not the tab under it");
+    assert.ok(await browser.tap('button[aria-label="back to pilot"]'));
+    await until(shows("garden"), "the projects");
+    assert.ok(await tab("Tasks"));
+    await until(shows("Garden · echo: dig the beds"), "the task, by its project");
+  });
+
+  it("keeps a project's todos apart, and passes messages on from pilot", async () => {
+    assert.ok(await tab("Todos"));
+    const garden = 'section[aria-label="Garden todos"]';
+    assert.ok(await browser.type(`${garden} input`, "water it"));
+    await browser.eval(`document.querySelector('${garden} .todo-row input').form.requestSubmit()`);
+    await until(async () => (await browser.text(garden)).includes("water it"), "its todo");
+    assert.ok(!(await browser.text('section[aria-label="Main chat todos"]')).includes("water it"));
+    assert.ok(await tab("Chat"));
+    await say("PILOT_TELL Garden: water the roses");
+    await until(shows("Passed on to its chat"), "the card");
+    assert.ok(await browser.eval(`(() => { const row = [...document.querySelectorAll(".sub-row")].find((r) => r.textContent.includes("Passed on")); row?.click(); return !!row; })()`));
+    await until(async () => (await browser.text(".from-parent")).includes("water the roses"), "the message, from pilot");
+  });
+
+  it("puts a project away, and back", async () => {
+    assert.ok(await browser.tap('button[aria-label="session menu"]'));
+    assert.ok(await browser.tapText("Archive"));
+    await until(async () => (await browser.text('section[aria-label="Archived"]')).includes("Garden"), "it to be put away");
+    assert.ok(await browser.tapText("Restore"));
+    await until(async () => (await browser.text('section[aria-label="Projects"]')).includes("Garden"), "it to come back");
+    assert.ok(await tab("Chat"));
+    await until(shows("folder default finished"), "pilot's chat");
+  });
+
   it("brings its list in with a swipe from the left edge", async () => {
     const listed = () => browser.eval<boolean>(`document.querySelector(".sidebar").getBoundingClientRect().left === 0`);
     assert.equal(await listed(), false);

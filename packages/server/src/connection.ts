@@ -265,10 +265,12 @@ export class Connection {
         return this.fail(frame.commandId, "bad_request", result.error);
       }
       case "project_create": {
-        const { projectId: id, name, cwd } = frame;
+        const { projectId: id, name, cwd, trustProject } = frame;
         if (this.deps.chats?.projects.get(id)) return this.ack(frame.commandId, true);
         const result = (await this.deps.chats?.createProject({ id, name, cwd })) ?? NO_PROJECTS;
-        return "error" in result ? this.fail(frame.commandId, "bad_request", result.error) : this.ack(frame.commandId);
+        if ("error" in result) return this.fail(frame.commandId, "bad_request", result.error);
+        if (cwd && trustProject) this.deps.trust.set(result.project.cwd, true);
+        return this.ack(frame.commandId);
       }
       case "project_update": {
         const { projectId, name, archived } = frame;
@@ -449,7 +451,10 @@ export class Connection {
   /** Its chat goes by the project's name, so a chat already running is told of a new one. */
   private async updateProject(commandId: string, projectId: string, change: { name?: string; archived?: boolean }): Promise<void> {
     const result = this.deps.chats?.projects.update(projectId, change) ?? NO_PROJECTS;
-    if ("error" in result) return this.fail(commandId, "bad_request", result.error);
+    if ("error" in result) {
+      this.sendProjects();
+      return this.fail(commandId, "bad_request", result.error);
+    }
     if (change.name !== undefined) await this.deps.registry.get(projectId)?.setName(result.project.name).catch(() => {});
     this.ack(commandId);
   }

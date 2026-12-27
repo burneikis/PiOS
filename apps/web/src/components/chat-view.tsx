@@ -30,10 +30,13 @@ import { useGitStatus } from "../git.ts";
 import { FileView } from "./file-view.tsx";
 import { recallOpenFile, rememberOpenFile } from "../file-edit.ts";
 import {
+  ArchiveIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   FileIcon,
+  FolderIcon,
   PauseIcon,
+  PencilIcon,
   PilotIcon,
   TerminalIcon,
   WarningIcon,
@@ -101,6 +104,7 @@ export function ChatView({
   onBack,
   nativeCommands,
   pilotTop,
+  project,
   overPilot,
 }: {
   sessionId: string;
@@ -120,13 +124,16 @@ export function ChatView({
    * Pilot sits in no project, so the git, file and shell controls go with it.
    */
   pilotTop?: ReactNode;
-  /** Opened from pilot, so back leads to its chat, on a wide window too. */
+  /** Set when this is a project's chat, which steers as pilot does, but in a folder of its own. */
+  project?: { name: string; onArchive: () => void };
+  /** Opened from pilot, so back leads to where it was opened, on a wide window too. */
   overPilot?: boolean;
 }) {
   const client = useClient();
   const view = useSessionView(sessionId);
   const settings = useSettings();
   const isPilot = pilotTop !== undefined;
+  const steers = isPilot || project !== undefined;
   const pane = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const transcript = useStickToBottom(view, sessionId);
@@ -398,6 +405,12 @@ export function ChatView({
       ? [{ label: "Terminal", icon: <TerminalIcon />, onSelect: () => setSubview("terminal") }]
       : []),
   ];
+  const projectItems: MenuItem[] = project
+    ? [
+        { label: "Rename", icon: <PencilIcon />, onSelect: () => setNaming(true) },
+        { label: "Archive", detail: "its folder stays", icon: <ArchiveIcon />, onSelect: project.onArchive },
+      ]
+    : [];
 
   if (subview === "git" && baseUrl) {
     return <GitView git={git} onClose={() => setSubview(null)} />;
@@ -512,8 +525,13 @@ export function ChatView({
           </button>
         ) : null}
         <span className="narrow-only">
-          <Menu label="session menu" items={menuItems} disabled={composing} />
+          <Menu label="session menu" items={[...menuItems, ...projectItems]} disabled={composing} />
         </span>
+        {projectItems.length ? (
+          <span className="wide-only">
+            <Menu label="project menu" items={projectItems} />
+          </span>
+        ) : null}
         </>
         )}
       </header>
@@ -539,10 +557,10 @@ export function ChatView({
           </button>
         ) : null}
         <ParentBanner sessionId={sessionId} />
-        {isPilot && view && view.items.length === 0 && !view.hasOlder ? <PilotIntro /> : null}
+        {steers && view && view.items.length === 0 && !view.hasOlder ? <SteeringIntro project={project?.name} /> : null}
         {view?.items.map((item, index) => {
           if (item.kind === "message") {
-            const gap = isPilot ? gapText(stampOf(view.items[index - 1]), stampOf(item)) : null;
+            const gap = steers ? gapText(stampOf(view.items[index - 1]), stampOf(item)) : null;
             const bubble = (
               <MessageBubble
                 from={item.key === firstPromptKey ? parentLabel : undefined}
@@ -553,7 +571,7 @@ export function ChatView({
                 cwd={session?.cwd}
                 blocked={view.dialogs.length > 0}
                 entryId={item.entryId}
-                onRewind={isPilot ? undefined : rewind}
+                onRewind={steers ? undefined : rewind}
               />
             );
             if (!gap) return bubble;
@@ -745,10 +763,10 @@ export function ChatView({
             ...nativeCommands,
             ...(isPilot ? sessionCommands.filter((c) => !PROJECT_COMMANDS.has(c.name)) : sessionCommands),
           ]}
-          recipient={isPilot ? "pilot" : undefined}
+          recipient={isPilot ? "pilot" : project?.name}
           onSend={send}
           onBash={
-            isPilot
+            steers
               ? undefined
               : (command, excludeFromContext) => client.runBash(sessionId, command, excludeFromContext)
           }
@@ -779,8 +797,20 @@ function stampOf(item: ViewItem | undefined): number | undefined {
   return "timestamp" in item.message ? (item.message.timestamp ?? undefined) : undefined;
 }
 
-/** An empty pilot chat says what it is for, in the three things it answers. */
-function PilotIntro() {
+/** An empty chat that steers says what it is for, in the things it answers. */
+function SteeringIntro({ project }: { project?: string }) {
+  if (project !== undefined) {
+    return (
+      <div className="pilot-intro">
+        <FolderIcon width={26} height={26} />
+        <p>{`This chat runs ${project}: it starts its tasks, works through its todos and tells you what came of them.`}</p>
+        <ul className="muted">
+          <li>“Start on todo 1 in a worktree.”</li>
+          <li>“What’s left to do here?”</li>
+        </ul>
+      </div>
+    );
+  }
   return (
     <div className="pilot-intro">
       <PilotIcon width={26} height={26} />

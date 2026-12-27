@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import type { PilotTab } from "../pilot-mode.ts";
-import { ChatIcon, TasksIcon, TodoIcon } from "./icons.tsx";
+import { ChatIcon, FolderIcon, TasksIcon, TodoIcon } from "./icons.tsx";
 
-/** Pilot's three screens: along the bottom of a phone, and of the sidebar on a wide window. */
-export function PilotTabs({ tab, news, needsYou, onChange }: {
+/** Pilot's own screens: along the bottom of a phone, and of the sidebar on a wide window. */
+export function PilotTabs({ tab, news, projects, needsYou, onChange }: {
   tab: PilotTab;
   /** Pilot said something that has not been seen. */
   news: boolean;
+  /** Whether a project's chat did, or null on a machine that keeps no projects. */
+  projects: { news: boolean } | null;
   /** How many tasks wait on the user. */
   needsYou: number;
   onChange: (tab: PilotTab) => void;
@@ -20,9 +22,11 @@ export function PilotTabs({ tab, news, needsYou, onChange }: {
       {label}
     </button>
   );
+  const dot = <span className="news-dot" role="img" aria-label="has news" />;
   return (
     <nav className="pilot-tabs" aria-label="Pilot tabs">
-      {button("chat", "Chat", <ChatIcon />, news ? <span className="news-dot" role="img" aria-label="has news" /> : null)}
+      {button("chat", "Chat", <ChatIcon />, news ? dot : null)}
+      {projects ? button("projects", "Projects", <FolderIcon />, projects.news ? dot : null) : null}
       {button("tasks", "Tasks", <TasksIcon />, needsYou ? (
         <span className="tab-count" aria-label={`${needsYou} waiting on you`}>{needsYou}</span>
       ) : null)}
@@ -31,7 +35,7 @@ export function PilotTabs({ tab, news, needsYou, onChange }: {
   );
 }
 
-/** The frame Tasks and Todos share, with the chat's own header over it. */
+/** The frame Projects, Tasks and Todos share, with the chat's own header over it. */
 export function PilotPane({ top, title, detail, notice, onDismissNotice, hint, children }: {
   /** The machine and the switch, which a phone has no sidebar for. */
   top: ReactNode;

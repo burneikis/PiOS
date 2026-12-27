@@ -1,6 +1,7 @@
 import {
   messageText,
   parseJobResult,
+  parsePilotMessage,
   parseSessionQuestion,
   parseSessionResult,
   listedSessions,
@@ -19,7 +20,7 @@ import { PartImage } from "./image-view.tsx";
 import { Markdown } from "./markdown.tsx";
 import { ToolCard } from "./tool-card.tsx";
 import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
-import { SessionListCard, SessionQuestionCard } from "./pilot-cards.tsx";
+import { PassedOnCard, projectOf, SessionListCard, SessionQuestionCard } from "./pilot-cards.tsx";
 import { TodosCard } from "./todos-view.tsx";
 import { SessionResultCard, SessionStartGroup } from "./sub-session-cards.tsx";
 
@@ -101,18 +102,21 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
     // And, in pilot, a question one of its sessions asked.
     const question = parseSessionQuestion(text);
     if (question) return <SessionQuestionCard question={question} />;
+    // What the user told pilot, in a project's chat.
+    const passedOn = parsePilotMessage(text);
     const bubble = (
       <div className={`bubble user${rewind ? " pressable" : ""}`} {...press}>
         {userImages(message).map((image, index) => (
           <PartImage key={index} alt="attachment" image={image} />
         ))}
-        {text}
+        {passedOn ?? text}
       </div>
     );
-    if (!from) return bubble;
+    const sender = passedOn === null ? from : "pilot";
+    if (!sender) return bubble;
     return (
       <div className="from-parent">
-        <span className="muted">from {from}</span>
+        <span className="muted">from {sender}</span>
         {bubble}
       </div>
     );
@@ -155,6 +159,10 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
         if (tool.toolName === "sessions_list") {
           const listed = listedSessions(tool.result);
           if (listed) return <SessionListCard key={part.id} sessions={listed} />;
+        }
+        if (tool.toolName === "project_message") {
+          const project = projectOf(tool.result);
+          if (project) return <PassedOnCard key={part.id} {...project} />;
         }
         if (tool.toolName === "todos") {
           const todos = shownTodos(tool.result);

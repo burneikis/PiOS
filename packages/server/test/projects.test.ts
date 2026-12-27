@@ -166,8 +166,9 @@ test("a project is made once under the id the app picked, in a new folder or an 
 
   shop = nextSessionId();
   const cwd = repo(join(harness.dir, "code", "shop"));
-  await client.waitForCommand(client.send({ type: "project_create", projectId: shop, name: "Shop", cwd }));
+  await client.waitForCommand(client.send({ type: "project_create", projectId: shop, name: "Shop", cwd, trustProject: true }));
   assert.equal(projects()[1]!.cwd, cwd);
+  assert.deepEqual(projects().map((p) => harness.server["trust"].isTrusted(p.cwd)), [true, true], "a new folder has nothing to ask about");
 
   const refused = await client.waitForCommand(client.send({ type: "project_create", projectId: nextSessionId(), name: "garden" }));
   assert.ok(refused.type === "error" && /already a project/.test(refused.message));
@@ -220,6 +221,7 @@ test("a task can work in another folder, or on a branch in a worktree", async ()
   const cart = await finished("cart");
   assert.equal(cart.branch, "cart");
   assert.equal(cart.cwd, join(harness.dir, "data", "worktrees", "shop-cart"));
+  assert.ok(harness.server["trust"].isTrusted(cart.cwd!), "as the folder it was made from");
   assert.ok(existsSync(join(cart.cwd!, "app", "main.txt")));
   const { body } = await route("list", { sessionId: pilotId });
   assert.ok(!body.folders.includes(cart.cwd), "a worktree is no folder to name");

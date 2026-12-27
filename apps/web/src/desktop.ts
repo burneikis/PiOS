@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Pilot } from "@pios/client-core";
+import type { Pilot, Project } from "@pios/client-core";
 import type { SessionSummary, SubSession } from "@pios/protocol";
 import { shortenPath } from "./format.ts";
 
@@ -45,7 +45,7 @@ export function desktopAlerts(
   before: ReadonlyMap<string, Seen>,
   sessions: readonly SessionSummary[],
   watching: { activeId: string | null; focused: boolean },
-  /** Sessions pilot speaks for: it says itself what came of them. */
+  /** Sessions a chat speaks for: it says itself what came of them. */
   spokenFor: (sessionId: string) => boolean = () => false,
 ): Alert[] {
   const alerts: Alert[] = [];
@@ -74,24 +74,24 @@ function titleOf(session: SessionSummary): string {
 /** The daemon's two reports of one ending can arrive either way round. */
 const JUST_ENDED_MS = 5_000;
 
-/** Whether pilot started this session and still owes the user word of it. */
+/** Whether pilot or a project's chat started this session and still owes the user word of it. */
 export function pilotSpeaksFor(
   sessionId: string,
-  pilotId: string | undefined,
+  chatIds: readonly string[],
   subs: readonly SubSession[],
   now = Date.now(),
 ): boolean {
   const sub = subs.find((s) => s.sessionId === sessionId);
-  if (!sub || !pilotId || sub.parentId !== pilotId) return false;
+  if (!sub || !chatIds.includes(sub.parentId)) return false;
   return sub.status === "running" || now - (sub.endedAt ?? 0) < JUST_ENDED_MS;
 }
 
 /**
- * What pilot has to announce, given when its last announced alert was. The
+ * What pilot or a project's chat has to announce, given when its last announced alert was. The
  * daemon words it, so a push and this say the same thing. What was there on
  * arrival is old: only what comes after it is announced.
  */
-export function pilotAlert(pilot: Pilot, last: number | null): { text?: string; at: number | null } {
+export function pilotAlert(pilot: Pick<Pilot, "alert" | "live">, last: number | null): { text?: string; at: number | null } {
   if (!pilot.live) return { at: last };
   const at = Math.max(last ?? 0, pilot.alert?.at ?? 0);
   return { text: last !== null && at > last ? pilot.alert!.text : undefined, at };
@@ -105,6 +105,7 @@ export function pilotAlert(pilot: Pilot, last: number | null): { text?: string; 
 export function useDesktopNotifications(
   sessions: readonly SessionSummary[],
   pilot: Pilot | null,
+  projects: readonly Project[],
   subs: readonly SubSession[],
   activeId: string | null,
   onOpen: (sessionId: string) => void,
@@ -119,7 +120,7 @@ export function useDesktopNotifications(
     if (bridge) {
       const focused = document.visibilityState === "visible" && document.hasFocus();
       for (const alert of desktopAlerts(last.current, sessions, { activeId, focused }, (id) =>
-        pilotSpeaksFor(id, pilot?.sessionId, subs),
+        pilotSpeaksFor(id, [...(pilot ? [pilot.sessionId] : []), ...projects.map((p) => p.projectId)], subs),
       )) {
         bridge.notify(alert.title, alert.body, alert.sessionId);
       }
@@ -129,14 +130,16 @@ export function useDesktopNotifications(
     for (const [id, seen] of next) last.current.set(id, seen);
   }, [sessions, activeId]);
 
-  const announced = useRef<number | null>(null);
+  const announced = useRef(new Map<string, number | null>());
   useEffect(() => {
-    if (!pilot) return;
-    const { text, at } = pilotAlert(pilot, announced.current);
-    announced.current = at;
     const focused = document.visibilityState === "visible" && document.hasFocus();
-    if (text && !(focused && activeId === pilot.sessionId)) desktopBridge()?.notify("pilot", text, pilot.sessionId);
-  }, [pilot, activeId]);
+    const chats = [...(pilot ? [{ ...pilot, name: "pilot" }] : []), ...projects.map((p) => ({ ...p, sessionId: p.projectId }))];
+    for (const chat of chats) {
+      const { text, at } = pilotAlert(chat, announced.current.get(chat.sessionId) ?? null);
+      announced.current.set(chat.sessionId, at);
+      if (text && !(focused && activeId === chat.sessionId)) desktopBridge()?.notify(chat.name, text, chat.sessionId);
+    }
+  }, [pilot, projects, activeId]);
 
   useEffect(() => desktopBridge()?.onOpenSession((id) => open.current(id)), []);
 }
