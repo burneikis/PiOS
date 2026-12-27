@@ -47,30 +47,25 @@ final class PilotShots: XCTestCase {
 
     private func mark(_ what: String) { print("MARK \(Date().timeIntervalSince1970) \(what)") }
 
-    func testReopen() throws {
+    func testExport() throws {
         app = XCUIApplication()
-        let storage = "flick-\(UUID().uuidString)"
-        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": storage]
+        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "exp-\(UUID().uuidString)"]
         app.launch()
         let pilot = app.buttons["Pilot"].firstMatch
         XCTAssertTrue(pilot.waitForExistence(timeout: 40), "no switch")
         sleep(1)
         pilot.tap()
         wait("Pilot starts sessions")
-        for text in ["LIST_SESSIONS", "PILOT_START pios: cache store: hello", "What about the other one? It should keep to the same plan as before.", "LIST_SESSIONS", "Thanks, one more", "PILOT_START pios: picker: ASK_QUESTIONS 1"] { send(text); sleep(3) }
-        sleep(2)
-        mark("A sessions"); onScreen("Sessions").tap(); sleep(2)
-        mark("A pilot"); onScreen("Pilot").tap(); sleep(4)
-        mark("B sessions"); onScreen("Sessions").tap(); sleep(16)
-        mark("B pilot asleep"); onScreen("Pilot").tap(); sleep(5)
-        mark("C home"); XCUIDevice.shared.press(.home); sleep(18)
-        mark("C activate"); app.activate(); sleep(6)
-        mark("D terminate"); app.terminate(); sleep(14)
-        app.launchEnvironment = ["PIOS_STORAGE": storage]
-        mark("D launch"); app.launch(); sleep(7)
-        shot("30-after")
-        mark("E session"); app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "done ·")).firstMatch.tap(); sleep(3)
-        mark("E back"); app.navigationBars.buttons.allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.width > 0 }!.tap(); sleep(4)
+        send("Thanks, one more"); sleep(4)
+        for (index, pause) in [0, 20].enumerated() {
+            sleep(UInt32(pause))
+            mark("export \(index)"); send("/export")
+            for n in 0..<4 { shot("4\(index)\(n)-export"); usleep(900_000) }
+            let close = app.buttons["Close"].firstMatch
+            if close.exists { close.tap() } else { app.swipeDown() }
+            sleep(6)
+            shot("4\(index)9-after")
+        }
         mark("end")
     }
 }
