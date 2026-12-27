@@ -229,7 +229,7 @@ final class TourTests: XCTestCase {
         button("tidy up").click()
         waitForText("started this session", timeout: 10)
         app.windows.toolbars.buttons["Back"].firstMatch.click()
-        waitForText("Finished this week", timeout: 10)
+        XCTAssertTrue(button("todo 2 · asks: Which store").waitForExistence(timeout: 10), "back does not lead to Tasks")
 
         segment("Sessions").click()
         let tagged = app.outlines.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from pilot")).firstMatch
