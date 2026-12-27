@@ -1,0 +1,38 @@
+# Scratch: pictures of the iPhone app, replying in pilot, for review. Never merged.
+name: ios-shots
+on:
+  push:
+    branches: [pilot-reply-shots]
+permissions:
+  contents: write
+concurrency:
+  group: ios-shots-reply
+  cancel-in-progress: true
+jobs:
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: brew install xcodegen
+      - name: Shots
+        timeout-minutes: 25
+        run: apps/ios/scripts/ios-shots.sh
+      - name: Keep
+        if: always()
+        run: |
+          mkdir -p out
+          cp apps/ios/build/shots/*.png apps/ios/build/*.mp4 out || true
+          for f in apps/ios/build/*.log; do tail -c 60000 "$f" > "out/$(basename "$f").txt"; done
+          git add -f out
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iphone shots"
+          git push -qf origin HEAD:refs/heads/pilot-reply-shots
