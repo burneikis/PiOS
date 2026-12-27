@@ -1,4 +1,4 @@
-import type { ImageContent, ModelOption, StreamingBehavior } from "@pios/protocol";
+import type { ImageContent, ModelOption, ReplyTarget, StreamingBehavior } from "@pios/protocol";
 import type { SessionCreate } from "@pios/client-core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useClient } from "../client-provider.tsx";
@@ -13,6 +13,7 @@ import { PlusIcon, SendIcon, StopIcon } from "./icons.tsx";
 import { nativeCommandFor, openSelect, type NativeCommand } from "./native-commands.ts";
 import { ModelDialog } from "./model-dialog.tsx";
 import { ModelPicker } from "./model-picker.tsx";
+import { ReplyBar, type SteeringTurns } from "./replies.tsx";
 import { ThinkingPicker } from "./thinking-picker.tsx";
 
 /** A non-image file, copied into the project as soon as it is picked. */
@@ -47,6 +48,7 @@ export function Composer({
   onInserted,
   nativeCommands = [],
   recipient = "pi",
+  replyingTo,
   onSend,
   onBash,
   onInterrupt,
@@ -75,6 +77,8 @@ export function Composer({
   nativeCommands?: NativeCommand[];
   /** Who the empty field says it writes to. */
   recipient?: string;
+  /** The message this one answers, in a chat that steers. */
+  replyingTo?: { to: ReplyTarget; chat: SteeringTurns; onCancel: () => void };
   onSend: (text: string, images: ImageContent[], behavior?: StreamingBehavior) => void;
   /** A `!` line: one shell command in the session cwd, not a prompt. */
   onBash?: (command: string, excludeFromContext: boolean) => void;
@@ -276,6 +280,8 @@ export function Composer({
 
       <CommandMenu entries={matches} active={highlighted} onPick={choose} />
 
+      {replyingTo ? <ReplyBar {...replyingTo} /> : null}
+
       {images.length > 0 ? (
         <div className="attachments">
           {images.map((image, index) => (
@@ -363,6 +369,10 @@ export function Composer({
               choose(matches[highlighted]!);
               return;
             }
+          }
+          if (e.key === "Escape" && replyingTo) {
+            e.preventDefault();
+            replyingTo.onCancel();
           }
         }}
       />

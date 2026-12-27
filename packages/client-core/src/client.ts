@@ -5,6 +5,7 @@ import {
   type ImageContent,
   type CommandOption,
   type ModelOption,
+  type ReplyTarget,
   type SessionStats,
   type ServerFrame,
   type SessionMode,
@@ -219,6 +220,7 @@ export class PiosClient {
     sessionId: string;
     text: string;
     images?: ImageContent[];
+    replyTo?: ReplyTarget;
     streamingBehavior?: StreamingBehavior;
     /**
      * Starts the session, for the first prompt of a draft. The session takes
@@ -232,6 +234,7 @@ export class PiosClient {
       sessionId: args.sessionId,
       text: args.text,
       images: args.images ?? [],
+      replyTo: args.replyTo,
       streamingBehavior: args.streamingBehavior,
       create: args.create,
     });

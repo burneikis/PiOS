@@ -1193,6 +1193,192 @@ button.scroll-bottom {
   opacity: 0.7;
 }
 
+/* In a chat that steers the agent is someone to talk to, so its words get a
+   surface too, on the other side. */
+.steering-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bubble.agent {
+  max-width: min(85%, 40rem);
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 14px;
+}
+
+.bubble.agent.typing {
+  display: flex;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 15px 14px;
+}
+
+.typing > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: typing 1.2s ease-in-out infinite;
+}
+
+.typing > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.message-row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  /* Sideways is the reply's; up and down stays the transcript's. */
+  touch-action: pan-y;
+}
+
+.message-row.user {
+  flex-direction: row-reverse;
+}
+
+.message-row.agent > :not(.bubble, button) {
+  flex: 1;
+  min-width: 0;
+  max-width: 46rem;
+  margin: 0;
+}
+
+.message-row > .bubble.user {
+  align-self: auto;
+}
+
+.reply-button {
+  opacity: 0;
+}
+
+.message-row:hover > .reply-button,
+.reply-button:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  /* A swipe does it there. The button stays for a screen reader, out of the row. */
+  .reply-button.icon {
+    position: absolute;
+    left: 0;
+    width: 28px;
+    height: 28px;
+    min-height: 0;
+    pointer-events: none;
+    background: none;
+  }
+
+  .message-row:hover > .reply-button {
+    opacity: 0;
+  }
+
+  .message-row > :not(.reply-button) {
+    transition: transform 180ms ease;
+  }
+
+  .message-row.swiping > :not(.reply-button) {
+    transform: translateX(var(--swipe, 0));
+    transition: none;
+  }
+
+  .message-row.swiping > .reply-button {
+    opacity: 0.5;
+  }
+
+  .message-row.swiping.armed > .reply-button {
+    color: var(--text);
+    opacity: 1;
+  }
+}
+
+/* The message a quote led to, lit for a moment so the eye finds it. */
+.message-row.found > :not(.reply-button) {
+  animation: found 1.6s ease-out;
+}
+
+@keyframes found {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--focus);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.reply-quote {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0 2px 10px;
+  border: 0;
+  border-left: 2px solid var(--muted);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.reply-quote:hover {
+  background: none;
+  border-left-color: var(--text);
+}
+
+.bubble > .reply-quote {
+  margin-bottom: 8px;
+}
+
+.reply-from {
+  font-weight: 600;
+}
+
+.reply-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  white-space: normal;
+}
+
+.reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0 4px 8px;
+}
+
+.reply-bar .reply-text {
+  -webkit-line-clamp: 1;
+}
+
 .bubble.pending {
   opacity: 0.6;
 }
@@ -2175,7 +2361,8 @@ button.scroll-bottom {
   align-items: flex-end;
 }
 
-.chat.composing .composer:not(.wrapped) .attachments {
+.chat.composing .composer:not(.wrapped) .attachments,
+.chat.composing .composer:not(.wrapped) .reply-bar {
   flex: 0 0 100%;
 }
 

@@ -172,6 +172,15 @@ export function useStickToBottom<T>(marker: T, scope: string) {
     }, GLIDE_MS);
   }, [el, pin]);
 
+  /** Puts one of the transcript's lines mid-screen, and leaves the reader there. */
+  const reveal = useCallback((node: Element) => {
+    stuck.current = false;
+    gliding.current = false;
+    setAtBottom(false);
+    node.scrollIntoView({ block: "center" });
+    capture();
+  }, [capture]);
+
   // Before the marker's effect, so the first content of a new transcript is
   // already pinned rather than held at the last one's place.
   useLayoutEffect(() => {
@@ -269,5 +278,5 @@ export function useStickToBottom<T>(marker: T, scope: string) {
     if (stuck.current) pin();
   }, [pin]);
 
-  return { ref: setEl, onScroll, settle, atBottom, scrollToBottom };
+  return { ref: setEl, onScroll, settle, atBottom, scrollToBottom, reveal };
 }

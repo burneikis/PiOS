@@ -120,6 +120,12 @@ final class AppModel {
     @ObservationIgnored private let monitor = NWPathMonitor()
     @ObservationIgnored private var activityTask: Task<Void, Never>?
     @ObservationIgnored private var composerTexts: [String: String]
+    /// What the message being written in a chat replies to, kept with its text.
+    private(set) var replies: [String: ReplyTarget]
+    /// The message a tapped quote leads to, until its chat has scrolled there.
+    var seekingEntry: EntryPlace?
+    /// The message a quote led to, for as long as it is lit.
+    var foundEntry: EntryPlace?
     @ObservationIgnored private var scenePhase: ScenePhase = .active
 
     static let clientVersion: String = {
@@ -139,6 +145,7 @@ final class AppModel {
         machines = readVersioned(storage, MachineStore.key, version: MachineStore.version, fallback: MachineStore())
         drafts = readVersioned(storage, "pios.drafts", version: 1, fallback: [String: Draft]())
         composerTexts = readVersioned(storage, "pios.composer", version: 1, fallback: [String: String]())
+        replies = readVersioned(storage, "pios.replies", version: 1, fallback: [String: ReplyTarget]())
         connection = client.supervisor.state
         outbox = client.outbox.entries
         pilot = client.pilot.pilot
@@ -570,10 +577,26 @@ final class AppModel {
         writeVersioned(storage, "pios.composer", version: 1, composerTexts)
     }
 
+    func setReply(_ sessionId: String, _ target: ReplyTarget?) {
+        guard replies[sessionId] != target else { return }
+        replies[sessionId] = target
+        writeVersioned(storage, "pios.replies", version: 1, replies)
+    }
+
+    /// Bumped to put the cursor in a chat's composer.
+    var composerFocus: [String: Int] = [:]
+
+    /// The next message sent in the chat answers this one.
+    func startReply(to target: ReplyTarget, in sessionId: String) {
+        setReply(sessionId, target)
+        composerFocus[sessionId, default: 0] += 1
+    }
+
     func send(sessionId: String, text: String, images: [ImageContent], behavior: StreamingBehavior?) {
         // The draft stays until the daemon lists the session: subscribing
         // before the outbox has delivered the creating prompt would fail.
-        client.prompt(sessionId: sessionId, text: text, images: images, streamingBehavior: behavior, create: create(for: sessionId))
+        client.prompt(sessionId: sessionId, text: text, images: images, replyTo: replies[sessionId], streamingBehavior: behavior, create: create(for: sessionId))
+        setReply(sessionId, nil)
     }
 
     func cwd(_ sessionId: String) -> String? {
@@ -712,7 +735,8 @@ final class AppModel {
         case let .dequeued(sessionId, texts) where !texts.isEmpty:
             // In front of whatever is typed, to edit and send again.
             let typed = composerText(sessionId)
-            let taken = texts.joined(separator: "\n\n")
+            let taken = texts.map(typedText).joined(separator: "\n\n")
+            if let reply = texts.compactMap(MessageReply.init(text:)).last { setReply(sessionId, reply.to) }
             setComposerText(sessionId, typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? taken : taken + "\n\n" + typed)
             composerRefills[sessionId, default: 0] += 1
         case .dequeued:

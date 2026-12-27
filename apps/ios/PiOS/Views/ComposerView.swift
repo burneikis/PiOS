@@ -81,6 +81,9 @@ struct ComposerView: View {
         VStack(spacing: 6) {
             suggestions
             VStack(alignment: .leading, spacing: 4) {
+                if let agent = model.agentName(sessionId), let to = model.replies[sessionId] {
+                    ReplyBar(quote: QuotedMessage(to: to, agent: agent, sessionId: sessionId)) { model.setReply(sessionId, nil) }
+                }
                 if !images.isEmpty || !files.isEmpty { attachments }
                 layout {
                     // Attaching is part of writing, so it stays while typing.
@@ -88,6 +91,7 @@ struct ComposerView: View {
                     #if os(macOS)
                     ComposerField(
                         placeholder: placeholder, text: $text, monospaced: isShell,
+                        focusRequest: model.composerFocus[sessionId] ?? 0,
                         onSubmit: { submitFromKeyboard() },
                         onKey: { handleKey($0) },
                         onImages: { data in images += data.compactMap { encodeForPrompt($0) } },

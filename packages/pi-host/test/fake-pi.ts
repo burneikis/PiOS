@@ -10,6 +10,7 @@
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
+import { typedText } from "@pios/protocol";
 import { JsonlFramer, encodeJsonl } from "@pios/protocol/jsonl";
 import { runFakeBash } from "./fake-bash.ts";
 import { readStubSession, writeStubSession, type StubEntry } from "./fake-session-file.ts";
@@ -222,6 +223,8 @@ async function runTurn(text: string) {
   write({ type: "turn_start" });
   write({ type: "message_start", message: user });
   write({ type: "message_end", message: user });
+  // A reply is acted on by its own words, not by what it quotes.
+  text = typedText(text);
 
   if (text.includes("SHOW_STATUS")) {
     // Extensions share pi's stdout and ring the terminal bell without a
@@ -338,7 +341,8 @@ async function runTurn(text: string) {
   }
   if (text.startsWith("PILOT_RECALL ")) {
     const query = text.slice("PILOT_RECALL ".length);
-    await daemonTool("chat_history", { query }, "history", { query }, (body) => ({ text: body.text, details: {} }));
+    const params = /^#\d+$/.test(query) ? { around: Number(query.slice(1)), limit: 3 } : { query };
+    await daemonTool("chat_history", params, "history", params, (body) => ({ text: body.text, details: {} }));
   }
   if (text.startsWith("PILOT_ANSWER ")) {
     const [session, ...rest] = text.slice("PILOT_ANSWER ".length).split(":").map((part) => part.trim());

@@ -29,6 +29,8 @@ export interface Scenario {
   name: string;
   description: string;
   sessions: SessionSpec[];
+  /** What was said in pilot's chat, a day apart: one list for each pi session behind it, oldest first. */
+  pilot?: EntrySeed[][];
   /** Session the app opens on, when the client has no opinion of its own. */
   active?: string;
   /**

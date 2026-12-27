@@ -223,6 +223,7 @@ export const TODOS_DESCRIPTION =
 export const chatHistoryParameters = Type.Object({
   query: Type.Optional(Type.String({ description: "Only messages with all of these words in them. A few distinctive ones find the most." })),
   before: Type.Optional(Type.Number({ description: "Only messages numbered below this, to page back." })),
+  around: Type.Optional(Type.Number({ description: "The message with this number and those either side of it, as for one the user replies to." })),
   limit: Type.Optional(Type.Number({ description: "How many messages, newest last. Defaults to 20, at most 50. Fewer show more of each." })),
 });
 

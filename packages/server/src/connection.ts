@@ -597,8 +597,10 @@ export class Connection {
   private async prompt(frame: FrameOf<"prompt">): Promise<void> {
     const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create, true);
     if (!session) return;
+    const text = frame.replyTo ? await this.deps.chats?.runner(frame.sessionId)?.reply(frame.replyTo, frame.text) : frame.text;
+    if (text == null) return this.fail(frame.commandId, "bad_request", "The message this replies to is not in this chat.");
     if (!this.deps.ledger.claim(frame.commandId)) return this.ack(frame.commandId, true);
-    const result = await session.prompt(frame.text, {
+    const result = await session.prompt(text, {
       images: frame.images,
       streamingBehavior: frame.streamingBehavior,
     });

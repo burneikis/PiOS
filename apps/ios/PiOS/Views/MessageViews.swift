@@ -20,17 +20,19 @@ struct TranscriptItem: View, Equatable {
     let from: String?
     /// The pause before this row, where it says something.
     let gap: String?
-    /// Pilot's one chat, or a project's, is never branched into another.
-    let canRewind: Bool
+    /// Who the agent goes by in pilot's one chat, or a project's. Those show
+    /// what was said and not the work behind it, their messages can be replied
+    /// to, and they are never branched into another.
+    let agent: String?
     @Environment(AppModel.self) private var model
 
     init(
-        item: ViewItem, view: SessionView, sessionId: String, cwd: String?, from: String? = nil, gap: String? = nil, canRewind: Bool = true
+        item: ViewItem, view: SessionView, sessionId: String, cwd: String?, from: String? = nil, gap: String? = nil, agent: String? = nil
     ) {
         self.item = item
         self.from = from
         self.gap = gap
-        self.canRewind = canRewind
+        self.agent = agent
         tools = rowTools(item, view.tools)
         blocked = !view.dialogs.isEmpty
         // Only a queued prompt shows what the turn is doing.
@@ -42,7 +44,7 @@ struct TranscriptItem: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.item == b.item && a.tools == b.tools && a.blocked == b.blocked && a.running == b.running
             && a.sessionId == b.sessionId && a.cwd == b.cwd && a.from == b.from && a.gap == b.gap
-            && a.canRewind == b.canRewind
+            && a.agent == b.agent
     }
 
     var body: some View {
@@ -60,30 +62,44 @@ struct TranscriptItem: View, Equatable {
     private var row: some View {
         switch item {
         case let .message(_, message, entryId, failedAttempts):
-            if message.role == .assistant {
-                // A context menu would claim the long press that starts a
-                // text selection; `/copy` covers copying the whole reply.
-                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, sessionId: sessionId)
+            if agent != nil {
+                ReplyRow(target: ReplyTarget(message, entryId: entryId), sessionId: sessionId) {
+                    messageRow(message, entryId: entryId, failedAttempts: failedAttempts)
+                }
             } else {
-                MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, from: from, sessionId: sessionId)
-                    .contextMenu { menu(message: message, entryId: entryId) }
+                messageRow(message, entryId: entryId, failedAttempts: failedAttempts)
             }
         case let .compaction(_, tokens):
             TextDivider(text: tokens.map { "Context compacted from \(compactNumber($0)) tokens" } ?? "Context compacted")
         case let .streaming(partial):
-            StreamingView(partial: partial, tools: tools, cwd: cwd, blocked: blocked)
+            StreamingView(partial: partial, tools: tools, cwd: cwd, blocked: blocked, steers: agent != nil)
         case let .pending(entry):
-            PendingView(entry: entry, running: running)
+            PendingView(entry: entry, running: running, agent: agent)
+        }
+    }
+
+    @ViewBuilder
+    private func messageRow(_ message: AgentMessage, entryId: String?, failedAttempts: Int) -> some View {
+        if message.role == .assistant {
+            // A context menu would claim the long press that starts a
+            // text selection; `/copy` covers copying the whole reply.
+            MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, sessionId: sessionId, agent: agent)
+        } else {
+            MessageView(message: message, tools: tools, cwd: cwd, failedAttempts: failedAttempts, blocked: blocked, from: from, sessionId: sessionId, agent: agent)
+                .contextMenu { menu(message: message, entryId: entryId) }
         }
     }
 
     @ViewBuilder
     private func menu(message: AgentMessage, entryId: String?) -> some View {
-        let text = message.role == .bashExecution ? (message.output ?? "") : message.text
+        let text = message.role == .bashExecution ? (message.output ?? "") : typedText(message.text)
+        if agent != nil, let target = ReplyTarget(message, entryId: entryId) {
+            Button { model.startReply(to: target, in: sessionId) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+        }
         if !text.isEmpty {
             Button { Clipboard.copy(text) } label: { Label("Copy", systemImage: "doc.on.doc") }
         }
-        if canRewind, message.role == .user, let entryId {
+        if agent == nil, message.role == .user, let entryId {
             // Branches into a new session; this one is never rewritten.
             Button { model.client.rewind(sessionId, entryId: entryId) } label: {
                 Label("Rewind to here", systemImage: "arrow.uturn.backward")
@@ -120,6 +136,12 @@ struct MessageView: View {
     var from: String? = nil
     /// The chat this is in, for the sub-sessions its cards name by handle.
     var sessionId: String? = nil
+    /// Who the agent goes by, in a chat that steers.
+    var agent: String? = nil
+
+    private var parts: [ContentPart] {
+        agent == nil ? message.content : message.content.filter { $0.showsInSteeringChat(tools) }
+    }
 
     var body: some View {
         switch message.role {
@@ -134,18 +156,26 @@ struct MessageView: View {
             } else {
                 let passedOn = pilotMessage(message.text)
                 let sender = passedOn == nil ? from : "pilot"
+                let reply = agent == nil ? nil : MessageReply(text: message.text)
                 VStack(alignment: .trailing, spacing: 4) {
                     if let sender { Text("from \(sender)").font(.system(size: 12)).foregroundStyle(Theme.muted) }
-                    UserBubble(text: passedOn ?? message.text, images: message.images)
+                    UserBubble(
+                        text: passedOn ?? reply?.text ?? message.text, images: message.images,
+                        quote: quote(reply?.to, agent: agent, sessionId: sessionId), steers: agent != nil
+                    )
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         case .assistant:
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(AssistantSegment.of(message.content, tools: tools)) { segment in
+                ForEach(AssistantSegment.of(parts, tools: tools)) { segment in
                     switch segment {
                     case let .part(_, part):
-                        AssistantPart(part: part, tools: tools, cwd: cwd, blocked: blocked, sessionId: sessionId)
+                        if agent != nil, case let .text(text) = part {
+                            AgentBubble(text: text)
+                        } else {
+                            AssistantPart(part: part, tools: tools, cwd: cwd, blocked: blocked, sessionId: sessionId)
+                        }
                     case let .sessions(_, run):
                         SessionStartGroup(tools: run, cwd: cwd, parentId: sessionId)
                     }
@@ -172,6 +202,11 @@ struct MessageView: View {
             EmptyView()
         }
     }
+}
+
+private func quote(_ to: ReplyTarget?, agent: String?, sessionId: String?) -> QuotedMessage? {
+    guard let to, let agent, let sessionId else { return nil }
+    return QuotedMessage(to: to, agent: agent, sessionId: sessionId)
 }
 
 struct AssistantPart: View {
@@ -211,11 +246,17 @@ struct StreamingView: View {
     let tools: [String: ToolExecution]
     let cwd: String?
     let blocked: Bool
+    /// A chat that steers, which shows the words of the answer alone.
+    var steers = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(partial.content.enumerated()), id: \.offset) { _, part in
                 switch part {
+                case let .text(text, _) where steers:
+                    if !text.allSatisfy(\.isWhitespace) { AgentBubble(text: text) }
+                case _ where steers:
+                    EmptyView()
                 case let .text(text, _):
                     MarkdownText(text: text)
                 case let .thinking(text, _):
@@ -241,6 +282,10 @@ struct UserBubble: View {
     var images: [ImageContent] = []
     /// Edge drawn round the bubble: a failed prompt is outlined in red.
     var outline: Color?
+    /// The message this one replies to.
+    var quote: QuotedMessage?
+    /// In a chat that steers, where there is a way to reply beside it.
+    var steers = false
 
     var body: some View {
         HStack {
@@ -249,20 +294,26 @@ struct UserBubble: View {
                 ForEach(Array(images.enumerated()), id: \.offset) { _, image in
                     ImageContentView(image: image, maxHeight: 220)
                 }
-                if !text.isEmpty {
-                    Text(text)
-                        .font(Theme.body)
-                        .lineSpacing(Theme.bodySpacing)
-                        .foregroundStyle(Theme.text)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.raised))
-                        .overlay {
-                            if let outline {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(outline)
-                            }
+                if !text.isEmpty || quote != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let quote { ReplyQuote(quote: quote) }
+                        if !text.isEmpty {
+                            Text(text)
+                                .font(Theme.body)
+                                .lineSpacing(Theme.bodySpacing)
+                                .foregroundStyle(Theme.text)
+                                .textSelection(.enabled)
                         }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.raised))
+                    .overlay {
+                        if let outline {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(outline)
+                        }
+                    }
+                    .modifier(HoverReply(edge: .leading, reserved: steers))
                 }
             }
         }
@@ -323,13 +374,17 @@ struct TextDivider: View {
 struct PendingView: View {
     let entry: OutboxEntry
     let running: Bool
+    var agent: String?
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let failed = entry.status == .failed
         VStack(alignment: .trailing, spacing: 6) {
-            UserBubble(text: entry.text, images: entry.images, outline: failed ? Theme.error : nil)
-                .opacity(failed ? 1 : 0.6)
+            UserBubble(
+                text: entry.text, images: entry.images, outline: failed ? Theme.error : nil,
+                quote: quote(entry.replyTo, agent: agent, sessionId: entry.sessionId), steers: agent != nil
+            )
+            .opacity(failed ? 1 : 0.6)
             Text(statusText)
                 .font(.system(size: 13))
                 .foregroundStyle(failed ? Theme.error : Theme.muted)

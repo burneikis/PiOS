@@ -70,7 +70,10 @@ catches up when it comes back.
   list, which pilot can read, start on and tick off. It has no other tools,
   so it never edits or runs anything itself. After half an hour of quiet your next message starts it
   over with an empty context. You still see one chat, and it can search and
-  read back all of it.
+  read back all of it. The chat shows what was said, not the thinking or the
+  look-ups behind it. Reply to any message in it, however old: swipe it to the
+  right on a phone, or use the arrow beside it on a computer. Pilot is told
+  which message you mean and can read what was said around it.
 - **Projects:** a folder with a name, and with a chat, tasks and todos of its
   own. Make one in the Projects tab, or ask pilot to, in a folder you have or
   a new one under `~/pios-projects` (`PIOS_PROJECTS_DIR` moves that). Its chat

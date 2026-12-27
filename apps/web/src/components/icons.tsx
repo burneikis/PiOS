@@ -34,6 +34,15 @@ export function CopyIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function ReplyIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M10 6 4.5 11.5 10 17" />
+      <path d="M4.5 11.5H14a5.5 5.5 0 0 1 5.5 5.5v1.5" />
+    </Svg>
+  );
+}
+
 export function CheckIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Svg {...props}>

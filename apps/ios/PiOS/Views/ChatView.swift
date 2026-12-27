@@ -40,7 +40,10 @@ struct ChatView: View {
     private var project: PilotProject? { model.pilotProject(sessionId) }
 
     var body: some View {
-        let view = model.view(sessionId)
+        let agent = model.agentName(sessionId)
+        let steers = agent != nil
+        // Without the turns a chat that steers would show nothing of.
+        let view = steers ? model.view(sessionId).conversation : model.view(sessionId)
         let summary = model.summary(sessionId)
         let cwd = model.cwd(sessionId)
         let isDraft = model.draft(sessionId) != nil && summary == nil
@@ -52,11 +55,10 @@ struct ChatView: View {
         let parent = model.parentLabel(sessionId)
         let firstPrompt = parent == nil || view.hasOlder ? nil : view.items.first(where: isUserMessage)?.id
         let from = { (item: ViewItem) in item.id == firstPrompt ? parent : nil }
-        let steers = model.steers(sessionId)
         let gaps = steers ? pauses(view.items) : [:]
         let row = { (item: ViewItem) in
             TranscriptItem(
-                item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item), gap: gaps[item.id], canRewind: !steers
+                item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item), gap: gaps[item.id], agent: agent
             )
         }
 
@@ -127,7 +129,9 @@ struct ChatView: View {
                 .fillsScrollView()
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tail.top = $0; transcriptTop = $0 }
+            .onChange(of: model.seekingEntry) { seek(in: view, proxy: proxy) }
             .onChange(of: view.items.first?.id) { _, first in
+                if model.seekingEntry?.sessionId == sessionId { return seek(in: view, proxy: proxy) }
                 guard let anchor = olderAnchor, first != anchor else { return }
                 olderAnchor = nil
                 proxy.scrollTo(anchor, anchor: .top)
@@ -218,6 +222,9 @@ struct ChatView: View {
         .onDisappear {
             dismissKeyboard()
         }
+        #if os(iOS)
+        .onChange(of: model.composerFocus[sessionId]) { composing = true }
+        #endif
         .onChange(of: view.running) { _, running in
             if !running, !isDraft { model.client.requestStats(sessionId) }
         }
@@ -246,6 +253,31 @@ struct ChatView: View {
         let natural = tailStart(items.count)
         guard let tailHead = place.tailHead, let held = items.firstIndex(where: { $0.id == tailHead }) else { return natural }
         return min(held, natural)
+    }
+
+    /// Scrolls to the message a quote leads to, loading the pages up to it
+    /// first, one at a time, as a scroll up to it would.
+    private func seek(in view: SessionView, proxy: ScrollViewProxy) {
+        guard let place = model.seekingEntry, place.sessionId == sessionId else { return }
+        let id = "e:\(place.entryId)"
+        guard view.items.contains(where: { $0.id == id }) else {
+            if !model.client.loadOlderEntries(sessionId) { model.seekingEntry = nil }
+            return
+        }
+        model.seekingEntry = nil
+        olderAnchor = nil
+        TranscriptReader.toggle(tail) { proxy.scrollTo(id, anchor: .center) }
+        Task {
+            // Rows far up are only estimated until they are near, so where
+            // it lands is put right once they have been laid out.
+            for wait in [80, 160] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                proxy.scrollTo(id, anchor: .center)
+            }
+            model.foundEntry = place
+            try? await Task.sleep(for: .milliseconds(1400))
+            if model.foundEntry == place { model.foundEntry = nil }
+        }
     }
 
     private var covered: Bool {

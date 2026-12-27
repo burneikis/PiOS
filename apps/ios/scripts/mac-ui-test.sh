@@ -39,6 +39,7 @@ start QUESTIONS chat 4325
 start THINKING long 4327
 start PILOT pilot 4328
 start PROJECTS pilot 4329
+start REPLIES pilot-chat 4330
 
 xcodegen generate
 status=0

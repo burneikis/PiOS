@@ -868,7 +868,7 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
     }
     if (url.pathname === "/agent/sessions/history") {
       const number = (key: string) => (typeof body?.[key] === "number" ? (body[key] as number) : undefined);
-      return json(res, 200, { text: await runner.history({ query: text("query"), before: number("before"), limit: number("limit") }) });
+      return json(res, 200, { text: await runner.history({ query: text("query"), before: number("before"), around: number("around"), limit: number("limit") }) });
     }
     if (url.pathname === "/agent/sessions/list") {
       const listing = await ctx.chats.list(chat, { folder: text("folder") || undefined });

@@ -1,4 +1,4 @@
-import { messageText, parsePilotMessage, parseSessionQuestion, parseSessionResult, type SessionEntry } from "@pios/protocol";
+import { messageText, parseReply, parseSessionQuestion, parseSessionResult, spoken, type SessionEntry, type Speaker } from "@pios/protocol";
 
 /**
  * A steering chat as text for its own agent.
@@ -11,37 +11,44 @@ import { messageText, parsePilotMessage, parseSessionQuestion, parseSessionResul
 export interface ChatLine {
   /** Its place in the whole chat, from 1. */
   n: number;
+  entryId: string;
   at?: number;
-  who: "User" | "You" | "Session" | "Pilot";
+  from: Speaker;
   text: string;
+  /** The number of the message it replies to. */
+  replyTo?: number;
   /** For a session's report, what happened in our words alone. */
   brief?: string;
 }
 
+/** Each speaker as the agent reads it, being the one who is "You". */
+const WHO: Record<Speaker, string> = { user: "User", agent: "You", session: "Session", pilot: "Pilot" };
+
 /** Every message with words in it, a session's reports included. */
 export function chatLines(entries: readonly SessionEntry[]): ChatLine[] {
   const lines: ChatLine[] = [];
-  for (const { message, timestamp } of entries) {
-    if (message?.role !== "user" && message?.role !== "assistant") continue;
-    let text = messageText(message).trim();
-    if (!text) continue;
-    let who: ChatLine["who"] = message.role === "user" ? "User" : "You";
-    let brief: string | undefined;
-    if (who === "User") {
-      const result = parseSessionResult(text);
-      const question = parseSessionQuestion(text);
-      const passedOn = parsePilotMessage(text);
-      if (passedOn !== null) [who, text] = ["Pilot", passedOn];
-      if (result) text = `${result.handle} "${result.name}" ${result.status}: ${result.answer}`;
-      else if (question) text = `${question.handle} "${question.name}" asked: ${question.text}`;
-      if (result || question) {
-        who = "Session";
-        brief = result ? `${result.handle} "${result.name}" ${result.status}` : `${question!.handle} "${question!.name}" asked the user something`;
-      }
-    }
-    lines.push({ n: lines.length + 1, at: timeOf(message.timestamp ?? timestamp), who, text, brief });
+  for (const { id, message, timestamp } of entries) {
+    const said = message && spoken(message);
+    if (!said) continue;
+    const raw = messageText(message);
+    lines.push({
+      n: lines.length + 1,
+      entryId: id,
+      at: timeOf(("timestamp" in message ? message.timestamp : undefined) ?? timestamp),
+      from: said.from,
+      text: said.text,
+      replyTo: said.from === "user" ? parseReply(raw)?.to.number : undefined,
+      brief: said.from === "session" ? briefOf(raw) : undefined,
+    });
   }
   return lines;
+}
+
+function briefOf(text: string): string {
+  const result = parseSessionResult(text);
+  if (result) return `${result.handle} "${result.name}" ${result.status}`;
+  const question = parseSessionQuestion(text)!;
+  return `${question.handle} "${question.name}" asked the user something`;
 }
 
 function timeOf(value: string | number | undefined): number | undefined {
@@ -54,6 +61,8 @@ export interface HistoryQuery {
   query?: string;
   /** Only messages numbered below this one. */
   before?: number;
+  /** The message to show with those either side of it. */
+  around?: number;
   limit?: number;
 }
 
@@ -62,23 +71,29 @@ const MAX_LIMIT = 50;
 /** Shared by the messages on a page, so asking for fewer shows more of each. */
 const PAGE_CHARS = 12_000;
 
-export function historyPage(lines: readonly ChatLine[], { query, before, limit }: HistoryQuery): string {
+export function historyPage(lines: readonly ChatLine[], { query, before, around, limit }: HistoryQuery): string {
   const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const found = lines.filter(
     (line) => (before === undefined || line.n < before) && words.every((word) => line.text.toLowerCase().includes(word)),
   );
   if (!found.length) return words.length ? "No message has all those words." : "There is nothing earlier.";
-  const page = found.slice(-Math.min(Math.max(Math.round(limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT));
+  const size = Math.min(Math.max(Math.round(limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
+  const at = around === undefined ? -1 : found.findIndex((line) => line.n >= around);
+  const latest = Math.max(found.length - size, 0);
+  const start = at < 0 ? latest : Math.min(Math.max(at - Math.floor(size / 2), 0), latest);
+  const page = found.slice(start, start + size);
   const each = Math.floor(PAGE_CHARS / page.length);
   const text = page.map((line) => format(line, each, words[0]));
-  const more = found.length - page.length;
-  if (more > 0) text.push(`(${more} more before these: before=${page[0]!.n})`);
+  const after = found.length - start - page.length;
+  if (start > 0) text.push(`(${start} more before these: before=${page[0]!.n})`);
+  if (after > 0) text.push(`(${after} more after these: around=${found[start + page.length]!.n})`);
   return text.join("\n\n");
 }
 
 function format(line: ChatLine, chars: number, around?: string): string {
   const when = line.at === undefined ? "" : ` ${stamp(line.at)}`;
-  return `#${line.n}${when} ${line.who}: ${clip(line.text, chars, around)}`;
+  const reply = line.replyTo === undefined ? "" : `, replying to #${line.replyTo}`;
+  return `#${line.n}${when} ${WHO[line.from]}${reply}: ${clip(line.text, chars, around)}`;
 }
 
 /** The machine's own clock, which is the user's more often than UTC is. */
@@ -113,7 +128,7 @@ export interface OpenSession {
  * in the system prompt, so nothing a session wrote is in it.
  */
 export function handover(lines: readonly ChatLine[], open: readonly OpenSession[]): string {
-  const asked = lines.findLastIndex((line) => line.who === "User" || line.who === "Pilot");
+  const asked = lines.findLastIndex((line) => line.from === "user" || line.from === "pilot");
   const last = lines.slice(Math.max(asked, lines.length - LAST_LINES, 0));
   if (asked >= 0 && !last.includes(lines[asked]!)) last.unshift(lines[asked]!);
   const each = Math.floor(LAST_CHARS / Math.max(last.length, 1));

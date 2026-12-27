@@ -43,6 +43,9 @@ extension AppModel {
     /// Pilot's chat or a project's, which start sessions and do no work themselves.
     func steers(_ sessionId: String?) -> Bool { isPilot(sessionId) || pilotProject(sessionId) != nil }
 
+    /// Who the agent of a chat that steers goes by, or nil in any other session.
+    func agentName(_ sessionId: String?) -> String? { isPilot(sessionId) ? "pilot" : pilotProject(sessionId)?.name }
+
     func hasNews(_ project: PilotProject) -> Bool {
         project.projectId != selection && project.hasNews(unseen: isUnseen(project.session))
     }

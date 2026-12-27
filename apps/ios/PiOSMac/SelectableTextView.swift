@@ -23,10 +23,12 @@ struct SelectableText: NSViewRepresentable {
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.textStorage?.setAttributedString(text)
+        view.onReply = context.environment.replyAction
         return view
     }
 
     func updateNSView(_ view: DecoratedTextView, context: Context) {
+        view.onReply = context.environment.replyAction
         // Reassigning identical text would drop a selection mid-stream.
         guard let storage = view.textStorage, !storage.isEqual(to: text) else { return }
         storage.setAttributedString(text)
@@ -40,7 +42,9 @@ struct SelectableText: NSViewRepresentable {
         let proposed = proposal.width ?? .infinity
         let width = proposed.isFinite ? proposed : CGFloat.greatestFiniteMagnitude
         let fitted = context.coordinator.size(of: text, width: width)
-        return CGSize(width: proposed.isFinite ? proposed : ceil(fitted.width), height: ceil(fitted.height))
+        // A point over, or the rounding can wrap the last word.
+        let hugged = min(ceil(fitted.width) + 1, width)
+        return CGSize(width: proposed.isFinite && !context.environment.hugsText ? proposed : hugged, height: ceil(fitted.height))
     }
 
     func makeCoordinator() -> TextMeasure { TextMeasure() }
@@ -49,6 +53,8 @@ struct SelectableText: NSViewRepresentable {
 /// A text view on TextKit 1 with block decorations and a copy button on
 /// every code block.
 final class DecoratedTextView: NSTextView {
+    /// Replies to the message this is, in a chat where that can be done.
+    var onReply: (() -> Void)?
     private var copyButtons: [CopyButton] = []
     /// A text view built on a container does not own the storage behind it.
     private var ownedStorage: NSTextStorage?
@@ -64,6 +70,18 @@ final class DecoratedTextView: NSTextView {
         view.ownedStorage = storage
         return view
     }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard onReply != nil else { return super.menu(for: event) }
+        let menu = super.menu(for: event)?.copy() as? NSMenu ?? NSMenu()
+        let item = NSMenuItem(title: "Reply", action: #selector(replyFromMenu), keyEquivalent: "")
+        item.target = self
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
+        return menu
+    }
+
+    @objc private func replyFromMenu() { onReply?() }
 
     override func layout() {
         super.layout()

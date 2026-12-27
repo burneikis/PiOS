@@ -10,6 +10,7 @@ import SwiftUI
 /// paragraph's inline markup is left to `AttributedString`.
 struct MarkdownText: View {
     let text: String
+    @Environment(\.hugsText) private var hugs
 
     var body: some View {
         let segments = markdownSegments(markdownBlocks(text))
@@ -23,7 +24,7 @@ struct MarkdownText: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: hugs ? nil : .infinity, alignment: .leading)
     }
 }
 

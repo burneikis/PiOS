@@ -85,10 +85,10 @@ struct QueueView: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(steering.enumerated()), id: \.offset) { _, text in
-                    Label(text, systemImage: "arrow.turn.down.right").lineLimit(1)
+                    Label(typedText(text), systemImage: "arrow.turn.down.right").lineLimit(1)
                 }
                 ForEach(Array(followUp.enumerated()), id: \.offset) { _, text in
-                    Label(text, systemImage: "text.append").lineLimit(1)
+                    Label(typedText(text), systemImage: "text.append").lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
