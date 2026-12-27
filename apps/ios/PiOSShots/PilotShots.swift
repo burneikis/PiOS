@@ -47,25 +47,45 @@ final class PilotShots: XCTestCase {
 
     private func mark(_ what: String) { print("MARK \(Date().timeIntervalSince1970) \(what)") }
 
-    func testExport() throws {
+    private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap(); sleep(1) }
+
+    func testTabs() throws {
         app = XCUIApplication()
-        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "exp-\(UUID().uuidString)"]
+        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "tabs-\(UUID().uuidString)"]
         app.launch()
         let pilot = app.buttons["Pilot"].firstMatch
         XCTAssertTrue(pilot.waitForExistence(timeout: 40), "no switch")
         sleep(1)
         pilot.tap()
-        wait("Pilot starts sessions")
-        send("Thanks, one more"); sleep(4)
-        for (index, pause) in [0, 20].enumerated() {
-            sleep(UInt32(pause))
-            mark("export \(index)"); send("/export")
-            for n in 0..<4 { shot("4\(index)\(n)-export"); usleep(900_000) }
-            let close = app.buttons["Close"].firstMatch
-            if close.exists { close.tap() } else { app.swipeDown() }
-            sleep(6)
-            shot("4\(index)9-after")
-        }
+        wait("Pilot starts sessions"); shot("50-chat-empty")
+        tab("Tasks"); shot("51-tasks-empty")
+        tab("Todos"); shot("52-todos-empty")
+        let field = app.textFields["new-todo"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Pick a date for the 0.9 release\n"); usleep(600_000)
+        app.typeText("Remember the mode row per folder when I come back to it\n"); usleep(600_000)
+        app.typeText("Look into relay reconnects\n"); usleep(600_000)
+        shot("53-todos-writing")
+        app.typeText("\n"); sleep(1)
+        app.buttons["Todo 1, Pick a date for the 0.9 release"].firstMatch.tap(); sleep(1)
+        shot("54-todos")
+        tab("Chat")
+        send("PILOT_START pios #2: mode row: SLOW_WORK 40")
+        send("PILOT_START -: release notes: draft them")
+        send("PILOT_START api: rate limits: ASK_QUESTIONS 1")
+        send("PILOT_TODOS"); sleep(2); shot("55-chat-todos")
+        mark("tabs"); tab("Tasks"); shot("56-tasks")
+        tab("Todos"); shot("57-todos-doing")
+        mark("open"); tab("Tasks")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rate limits")).firstMatch.tap(); sleep(2)
+        shot("58-task-session")
+        mark("back"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); shot("59-back")
+        tab("Chat"); shot("60-chat")
+        mark("sessions"); app.buttons["Sessions"].firstMatch.tap(); sleep(1); shot("61-sessions")
+        mark("pilot"); onScreen("Pilot").tap(); sleep(1); shot("62-pilot-again")
+        tab("Todos")
+        app.staticTexts["3"].firstMatch.swipeLeft(); sleep(1); shot("63-swipe")
         mark("end")
     }
 }
