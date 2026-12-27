@@ -5,6 +5,7 @@ import { PiosClient } from "../src/client.ts";
 import { FakeScheduler, flush } from "../src/scheduler.ts";
 import { MemoryStorage } from "../src/storage.ts";
 import { SETTLE_MS } from "../src/supervisor.ts";
+import { sessionView } from "../src/view.ts";
 import { TransportFactoryStub, summary, entry } from "./fake-transport.ts";
 
 /** Skips the backoff wait when the test is not about timing. */
@@ -714,4 +715,18 @@ test("a wake replayed to a new subscription does not start another", async () =>
   transports.last.emit({ v: WIRE_VERSION, type: "subscribed", sessionId: "s1", commandId: asked()[0]!.commandId, seq: 1, gap: false });
   transports.last.emit(recovered);
   assert.equal(asked().length, 2, "one that comes later is news");
+});
+
+test("a chat reads as empty only once its entries are in", async () => {
+  const { transports, client } = setup();
+  await flush();
+  transports.last.acceptHello([summary({ sessionId: "s1" })]);
+  client.watch("s1");
+  assert.equal(sessionView(client.sessions, [], "s1").empty, false, "not known yet");
+  const answer = (ids: string[]) =>
+    transports.last.emit({ v: WIRE_VERSION, type: "entries", sessionId: "s1", entries: ids.map((id) => entry(id)), leafId: ids.at(-1) ?? null, reset: false, offset: 0, total: ids.length });
+  answer([]);
+  assert.equal(sessionView(client.sessions, [], "s1").empty, true);
+  answer(["e1"]);
+  assert.equal(sessionView(client.sessions, [], "s1").empty, false);
 });

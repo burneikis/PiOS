@@ -65,7 +65,7 @@ struct ChatView: View {
                 let split = tailSplit(view.items)
                 VStack(alignment: .leading, spacing: Theme.turnGap) {
                     ParentBanner(sessionId: sessionId)
-                    if steers, view.items.isEmpty, !view.running, model.connection.sync != .syncing {
+                    if steers, view.empty, !view.running {
                         SteeringIntro(project: project?.name)
                     }
                     if view.hasOlder || split > 0 {

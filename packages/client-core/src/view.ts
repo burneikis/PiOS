@@ -43,6 +43,8 @@ export interface SessionView {
   bash: BashRun | null;
   /** History continues above the first item held here. */
   hasOlder: boolean;
+  /** Nothing was said here, rather than nothing having come in yet. */
+  empty: boolean;
   status: TranscriptStatus;
 }
 
@@ -143,6 +145,7 @@ export function sessionView(
     notices: store.openNotices(sessionId),
     bash: store.bash(sessionId),
     hasOlder: store.hasOlder(sessionId),
+    empty: store.isLoaded(sessionId) && items.length === 0 && !store.hasOlder(sessionId),
     status: transcript.status,
   };
 }

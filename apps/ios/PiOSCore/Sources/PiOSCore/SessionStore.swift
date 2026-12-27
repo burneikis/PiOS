@@ -54,6 +54,8 @@ public final class SessionStore {
     /// Held entries that are only on screen until the whole transcript is in.
     private var stale: Set<String> = []
     private var assemblers: [String: TranscriptAssembler] = [:]
+    /// Sessions whose entries have come in, since a transcript with none is empty only then.
+    private var loaded: Set<String> = []
     /// Last status the daemon reported. Live state, never persisted.
     private var daemonStatus: [String: SessionSummary.Status] = [:]
     private var interrupting: Set<String> = []
@@ -84,6 +86,7 @@ public final class SessionStore {
     public func cursor(_ sessionId: String) -> String? { stale.contains(sessionId) ? nil : cache(sessionId).cursor }
     public func lastSeq(_ sessionId: String) -> Int { cache(sessionId).lastSeq }
     public func firstHeldIndex(_ sessionId: String) -> Int { cache(sessionId).offset }
+    public func isLoaded(_ sessionId: String) -> Bool { loaded.contains(sessionId) }
     public func hasOlder(_ sessionId: String) -> Bool { cache(sessionId).offset > 0 }
 
     /// Prepends a page of history, fetched when someone scrolls up for it.
@@ -101,6 +104,7 @@ public final class SessionStore {
     public func applyEntries(_ sessionId: String, entries: [SessionEntry], leafId: String?, reset: Bool, offset: Int, total: Int) {
         var cache = cache(sessionId)
         let reset = stale.remove(sessionId) != nil || reset
+        loaded.insert(sessionId)
         cache.total = max(total, cache.total)
         if reset || cache.entries.isEmpty { cache.offset = offset }
         if reset {

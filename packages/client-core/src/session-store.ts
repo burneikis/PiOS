@@ -66,6 +66,8 @@ export class SessionStore {
   /** Held entries that are only on screen until the whole transcript is in. */
   private readonly stale = new Set<string>();
   private readonly assemblers = new Map<string, TranscriptAssembler>();
+  /** Sessions whose entries have come in, since a transcript with none is empty only then. */
+  private readonly loaded = new Set<string>();
   /** Last status the daemon reported. Never persisted: it is live state. */
   private readonly daemonStatus = new Map<string, string>();
   /** Interrupt sent, agent not yet observed stopping. */
@@ -133,6 +135,10 @@ export class SessionStore {
     return this.get(sessionId).offset;
   }
 
+  isLoaded(sessionId: string): boolean {
+    return this.loaded.has(sessionId);
+  }
+
   /** True when the transcript continues above what is held here. */
   hasOlder(sessionId: string): boolean {
     return this.get(sessionId).offset > 0;
@@ -178,6 +184,7 @@ export class SessionStore {
   ): ApplyResult {
     const cache = this.get(sessionId);
     if (this.stale.delete(sessionId)) reset = true;
+    this.loaded.add(sessionId);
     if (page) {
       cache.total = Math.max(page.total, cache.total);
       // A tail page starts partway in; a delta does not move where the held
