@@ -1,0 +1,93 @@
+Command line invocation:
+    /Applications/Xcode_27.1.app/Contents/Developer/usr/bin/xcodebuild -project PiOS.xcodeproj -scheme PiOSShots -destination id=F852F897-E237-4900-A00E-504F5C61EED1 -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation -resultBundlePath build/shots.xcresult test-without-building
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  PiOSCore: /Users/runner/work/PiOS/PiOS/apps/ios/PiOSCore
+  h: https://github.com/rarestype/h @ 1.0.1
+  swift-argument-parser: https://github.com/apple/swift-argument-parser @ 1.8.2
+  SwiftTerm: https://github.com/migueldeicaza/SwiftTerm @ 1.99.3
+  swift-png: https://github.com/tayloraswift/swift-png @ 4.5.3
+
+Writing result bundle at path:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+2026-12-27 11:50:02.833 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 11:50:28.491111+0000 PiOSShots-Runner[20791:61455] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+objc[20791]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.plzAzs/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x109b08310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.plzAzs/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x109b3c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+Test Suite 'All tests' started at 2026-12-27 11:50:51.188.
+Test Suite 'PiOSShots.xctest' started at 2026-12-27 11:50:51.193.
+Test Suite 'PilotShots' started at 2026-12-27 11:50:51.193.
+Test Case '-[PiOSShots.PilotShots testSwipeMine]' started.
+    t =     0.04s Start Test at 2026-12-27 11:50:51.236
+    t =     0.15s Set Up
+    t =     0.18s Open dev.pios.app
+    t =     0.18s     Launch dev.pios.app
+2026-12-27 11:50:53.237 xcodebuild[18997:56804] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-27 11:50:53.237 xcodebuild[18997:56804] [MT] IDELaunchParametersSnapshot: no debugger version
+2026-12-27 11:50:53.537 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+    t =     6.45s         Setting up automation session
+    t =    14.66s         Wait for dev.pios.app to idle
+    t =    17.86s Waiting 40.0s for "Pilot" Button to exist
+    t =    18.87s     Checking `Expect predicate `existsNoRetry == 1` for object "Pilot" Button`
+    t =    18.87s         Checking existence of `"Pilot" Button`
+    t =    21.79s         Capturing element debug description
+    t =    21.89s     Checking `Expect predicate `existsNoRetry == 1` for object "Pilot" Button`
+    t =    21.89s         Checking existence of `"Pilot" Button`
+    t =    22.76s         Capturing element debug description
+    t =    22.90s     Checking `Expect predicate `existsNoRetry == 1` for object "Pilot" Button`
+    t =    22.90s         Checking existence of `"Pilot" Button`
+    t =    24.32s Get all elements bound by index for: Elements matching predicate 'label BEGINSWITH "Pilot"'
+    t =    24.42s Find the Button (Element at index 0)
+    t =    24.50s Find the "Pilot" Button
+    t =    24.55s Tap "Pilot" Button
+    t =    24.55s     Wait for dev.pios.app to idle
+    t =    24.56s     Find the "Pilot" Button
+    t =    24.66s     Check for interrupting elements affecting "Pilot" Button
+    t =    24.81s     Synthesize event
+    t =    25.31s     Wait for dev.pios.app to idle
+    t =    27.73s Waiting 30.0s for Any (First Match) to exist
+    t =    28.79s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    28.79s         Checking existence of `Any (First Match)`
+    t =    32.06s Press StaticText (First Match)[0.55, 0.50] for 0.1 seconds, then drag to StaticText (First Match)[0.55, 0.50] -> (140.0, 4.0) with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    32.06s     Wait for dev.pios.app to idle
+    t =    32.06s     Find the StaticText (First Match)
+    t =    32.51s     Check for interrupting elements affecting "Morning! What's waiting on me?" StaticText
+    t =    32.82s     Synthesize event
+    t =    32.82s         Find the "Morning! What's waiting on me?" StaticText
+    t =    33.20s         Find the "Morning! What's waiting on me?" StaticText
+    t =    33.57s         Find the "Morning! What's waiting on me?" StaticText
+    t =    33.94s         Find the "Morning! What's waiting on me?" StaticText
+    t =    34.30s         Find the "Morning! What's waiting on me?" StaticText
+    t =    35.21s     Wait for dev.pios.app to idle
+    t =    37.69s Waiting 5.0s for "Cancel reply" Button to exist
+    t =    38.70s     Checking `Expect predicate `existsNoRetry == 1` for object "Cancel reply" Button`
+    t =    38.70s         Checking existence of `"Cancel reply" Button`
+    t =    40.70s Added attachment named '94-mine'
+    t =    40.71s Tear Down
+Test Case '-[PiOSShots.PilotShots testSwipeMine]' passed (42.454 seconds).
+Test Suite 'PilotShots' passed at 2026-12-27 11:51:33.691.
+	 Executed 1 test, with 0 failures (0 unexpected) in 42.454 (42.498) seconds
+Test Suite 'PiOSShots.xctest' passed at 2026-12-27 11:51:33.693.
+	 Executed 1 test, with 0 failures (0 unexpected) in 42.454 (42.501) seconds
+Test Suite 'All tests' passed at 2026-12-27 11:51:33.694.
+	 Executed 1 test, with 0 failures (0 unexpected) in 42.454 (42.505) seconds
+2026-12-27 11:51:34.417 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 11:51:34.419 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 11:51:34.436 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 11:51:34.938 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 11:51:35.016 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 11:51:35.056 xcodebuild[18997:56804] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 11:51:35.425 xcodebuild[18997:56804] [MT] IDETestOperationsObserverDebug: 94.638 elapsed -- Testing started completed.
+2026-12-27 11:51:35.426 xcodebuild[18997:56804] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-27 11:51:35.426 xcodebuild[18997:56804] [MT] IDETestOperationsObserverDebug: 94.638 sec, +94.638 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
