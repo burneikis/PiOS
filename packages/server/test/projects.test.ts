@@ -305,6 +305,32 @@ test("each project has its own todos", async () => {
   assert.ok(missing.type === "error" && /no such project/.test(missing.message));
 });
 
+test("a project's sessions share its notes, and none writes over what it has not read", async () => {
+  const notes = (sessionId: string, write?: string) => route("notes", { sessionId, write });
+  const beds = task("beds")!.sessionId;
+  assert.match((await notes(garden, "roses by the wall")).body.message, /Read the notes before/);
+  assert.equal((await notes(garden)).body.notes, "");
+  assert.equal((await notes(beds)).body.notes, "");
+  assert.equal((await notes(garden, "roses by the wall")).status, 200);
+  assert.match((await notes(garden, "again")).body.message, /Read the notes before/, "its own last write counts for nothing");
+  assert.match((await notes(beds, "herbs")).body.message, /changed since you read them/);
+  assert.equal((await notes(beds)).body.notes, "roses by the wall");
+
+  // At once, they take turns: the reads both get it whole, and one write wins.
+  const [mine, theirs] = await Promise.all([notes(garden), notes(beds)]);
+  assert.deepEqual([mine.body.notes, theirs.body.notes], ["roses by the wall", "roses by the wall"]);
+  const written = await Promise.all([notes(garden, "a".repeat(9_000)), notes(beds, "b".repeat(9_000)), notes(shop)]);
+  assert.deepEqual(written.map((r) => r.status), [200, 409, 200]);
+  assert.equal(written[2].body.notes, "", "another project's are its own");
+  assert.equal((await notes(beds)).body.notes, "a".repeat(9_000));
+  assert.match((await notes(beds, "c".repeat(30_000))).body.message, /Shorten them/);
+
+  for (const id of [pilotId, task("pilots own")!.sessionId]) assert.equal((await notes(id)).status, 403);
+  assert.equal(harness.server.launchExtras(beds).extraEnv.PIOS_PROJECT_NOTES, "1");
+  assert.equal(harness.server.launchExtras(task("helper")!.sessionId).extraEnv.PIOS_PROJECT_NOTES, "1", "what a task started has them too");
+  assert.equal(harness.server.launchExtras(task("pilots own")!.sessionId).extraEnv.PIOS_PROJECT_NOTES, undefined);
+});
+
 test("a rename reaches the chat that is running, and archiving leaves the folder", async () => {
   await client.waitForCommand(client.send({ type: "project_update", projectId: garden, name: "Allotment" }));
   await until(() => projects()[0]!.summary?.name === "Allotment");

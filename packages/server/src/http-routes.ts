@@ -78,6 +78,7 @@ const API_PATHS = new Set([
   "/agent/sessions/answer",
   "/agent/sessions/history",
   "/agent/sessions/todos",
+  "/agent/sessions/notes",
   "/jobs/status",
   "/jobs/stop",
 ]);
@@ -833,6 +834,14 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
       session: { id: shortId(match.id), handle: host.find(sessionId, match.id)?.handle, name: match.name, cwd: match.cwd },
       text: transcriptText(entries, last),
     });
+  }
+
+  if (url.pathname === "/agent/sessions/notes") {
+    const notes = ctx.chats?.notes(sessionId);
+    if (!notes) return json(res, 403, { error: "forbidden", message: "this session is part of no project" });
+    if (typeof body?.write !== "string") return json(res, 200, { notes: await notes.read(sessionId) });
+    const result = await notes.write(sessionId, body.write);
+    return json(res, "error" in result ? 409 : 200, "error" in result ? { error: "refused", message: result.error } : result);
   }
 
   if (["projects", "message"].some((path) => url.pathname === `/agent/sessions/${path}`)) {

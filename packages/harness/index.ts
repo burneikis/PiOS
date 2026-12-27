@@ -230,6 +230,14 @@ export const CHAT_HISTORY_DESCRIPTION =
   "Read back in this chat, past what you can see of it: numbered, dated messages from the user, from you and from " +
   "the sessions you started. Use it when the user means something you can't see, before you ask them.";
 
+export const projectNotesParameters = Type.Object({
+  write: Type.Optional(Type.String({ description: "The notes as they should be from now on, whole. Leave out to read them." })),
+});
+
+export const PROJECT_NOTES_DESCRIPTION =
+  "Notes that this project's sessions share, for what a later one would need and couldn't find in the folder. " +
+  "Reads them, or replaces them. Read them before each write.";
+
 export const SESSION_ANSWER_DESCRIPTION =
   "Answer the question a session is stopped on, with what the user told you to answer. Only when they have: " +
   "never choose for them.";
@@ -245,6 +253,7 @@ export default function piosHarness(pi: ExtensionAPI): void {
     if (jobs) registerJobTools(pi, jobs);
     // One level only: a session another session started gets no way to start its own.
     if (sessions && process.env.PIOS_SUB_SESSION !== "1") registerSessionTools(pi, sessions);
+    if (sessions && process.env.PIOS_PROJECT_NOTES === "1") registerNotesTool(pi, sessions);
   }
 
   pi.registerTool({
@@ -415,7 +424,7 @@ export interface SubSessionView {
 
 export interface SessionsClient {
   call<T>(
-    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message",
+    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message" | "notes",
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T>;
@@ -545,8 +554,29 @@ export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): 
   });
 }
 
+/** For a project's chat, its tasks, and what those start. */
+export function registerNotesTool(pi: ExtensionAPI, sessions: SessionsClient): void {
+  pi.registerTool({
+    name: "project_notes",
+    label: "Project notes",
+    description: PROJECT_NOTES_DESCRIPTION,
+    parameters: projectNotesParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const sessionId = ctx.sessionManager.getSessionId();
+      if (params.write !== undefined) {
+        await sessions.call("notes", { sessionId, write: params.write }, signal);
+        return { content: [{ type: "text", text: "Saved." }], details: {} };
+      }
+      const { notes } = await sessions.call<{ notes: string }>("notes", { sessionId }, signal);
+      return { content: [{ type: "text", text: notes || "(nothing written yet)" }], details: {} };
+    },
+  });
+}
+
 /** What pilot and a project's chat share. Only the folders each may name differ. */
 function registerChatTools(pi: ExtensionAPI, sessions: SessionsClient, project: boolean): void {
+  if (project) registerNotesTool(pi, sessions);
+
   pi.registerTool({
     name: "sessions_list",
     label: "List sessions",

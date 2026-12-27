@@ -24,6 +24,7 @@ import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
 import { modeArgs, SessionModes, type LaunchMode } from "./session-modes.ts";
 import { knownFolders, listForChat, pilotArgs, PilotHost, questionText, resolveFolder, type SessionListing } from "./pilot.ts";
+import type { ProjectNotes } from "./project-notes.ts";
 import { Project, ProjectStore } from "./projects.ts";
 import { Scope, type Sight } from "./scope.ts";
 import { ChatRunner } from "./steering.ts";
@@ -372,7 +373,8 @@ export class PiosServer {
    * Where the harness in a session's pi reaches this daemon's routes for
    * jobs and sub-sessions. A sub-session is told it is one, so it gets no
    * tools to start sessions of its own; a chat that steers is told which kind
-   * it is, so it gets the tools for that.
+   * it is, so it gets the tools for that. A project's tasks, and what they
+   * start, get its notes.
    */
   private sessionEnv(mode: LaunchMode, sessionId?: string): Record<string, string> {
     if (mode === "plain" || mode === "bare" || !this.config.harnessPath) return {};
@@ -381,7 +383,10 @@ export class PiosServer {
     const env: Record<string, string> = { PIOS_JOBS_URL: `http://${host}:${this.port}`, PIOS_JOBS_TOKEN: this.jobs.token };
     if (mode === "pilot") env.PIOS_PILOT = "1";
     else if (mode === "project") env.PIOS_PROJECT = "1";
-    else if (sessionId && this.subSessions.isNested(sessionId)) env.PIOS_SUB_SESSION = "1";
+    else if (sessionId) {
+      if (this.subSessions.isNested(sessionId)) env.PIOS_SUB_SESSION = "1";
+      if (this.scope?.chatOf(sessionId) instanceof Project) env.PIOS_PROJECT_NOTES = "1";
+    }
     return env;
   }
 
@@ -524,6 +529,10 @@ export class PiosServer {
       list: (chat, query) => this.listForChat(scope, chat, query),
       sight: (askerId, target) => scope.sight(askerId, target),
       projectOf: (sessionId) => projectName(scope.chatOf(sessionId)),
+      notes: (sessionId) => {
+        const chat = scope.chatOf(sessionId);
+        return chat instanceof Project ? chat.notes : undefined;
+      },
       createProject: async ({ name, folder }) => {
         const found = folder ? await this.projectFolder(folder) : undefined;
         if (found && "error" in found) return found;
@@ -785,6 +794,8 @@ export interface AgentChats {
   sight(askerId: string, target: { id: string; cwd: string }): Sight;
   /** The name of the project a session is part of. */
   projectOf(sessionId: string): string | undefined;
+  /** The notes of that project. */
+  notes(sessionId: string): ProjectNotes | undefined;
   createProject(request: { name: string; folder?: string }): Promise<{ project: Project } | { error: string }>;
   passOn(project: Project, text: string): Promise<{ ok: true } | { error: string }>;
 }

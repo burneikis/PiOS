@@ -79,6 +79,8 @@ catches up when it comes back.
   message on to its chat, and sees how the tasks there stand but not what is
   in them. A task can work in another folder, or on a branch in a git
   worktree, which pios keeps under `~/.pios/worktrees` and uses again.
+  Its chat and tasks can keep short notes for each other, in `notes.md` under
+  `~/.pios/projects/<id>`.
   Archiving a project hides it and leaves its folder alone.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,

@@ -8,6 +8,7 @@ import piosHarness, {
   describeListing,
   describeProjects,
   describeSession,
+  registerNotesTool,
   registerPilotTools,
   registerSessionTools,
   sessionsClient,
@@ -93,7 +94,33 @@ test("pilot reads the list as text, and the apps find the rows in the call's det
 test("a project's chat is offered pilot's tools but for the projects, and starts in its own folder", () => {
   const names = toolNames({ PIOS_JOBS_URL: "http://127.0.0.1:1", PIOS_JOBS_TOKEN: "t", PIOS_PROJECT: "1" });
   assert.deepEqual([...names].sort(), [...PROJECT_TOOLS].sort());
-  assert.ok(!names.includes("projects") && !names.includes("project_message"));
+  assert.ok(!names.includes("projects") && !names.includes("project_message") && names.includes("project_notes"));
+});
+
+test("a project's tasks are offered its notes, and read and write them whole", async () => {
+  const env = { PIOS_JOBS_URL: "http://127.0.0.1:1", PIOS_JOBS_TOKEN: "t" };
+  assert.ok(toolNames({ ...env, PIOS_PROJECT_NOTES: "1" }).includes("project_notes"));
+  assert.ok(toolNames({ ...env, PIOS_PROJECT_NOTES: "1", PIOS_SUB_SESSION: "1" }).includes("project_notes"));
+  assert.ok(!toolNames(env).includes("project_notes"));
+
+  const calls: Record<string, unknown>[] = [];
+  let kept = "";
+  const client = {
+    call: async (path: string, body: Record<string, unknown>) => {
+      calls.push({ path, ...body });
+      if (typeof body.write === "string") kept = body.write;
+      return { notes: kept };
+    },
+  };
+  const tools = new Map<string, Tool>();
+  registerNotesTool({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "beds-id" } };
+  const run = async (params: unknown) => (await tools.get("project_notes")!.execute("t", params, undefined, undefined, ctx)).content[0]!.text;
+  assert.equal(await run({}), "(nothing written yet)");
+  assert.equal(await run({ write: "roses" }), "Saved.");
+  assert.equal(await run({}), "roses");
+  assert.equal(await run({ write: "" }), "Saved.", "empty is a way to clear them");
+  assert.deepEqual(calls[1], { path: "notes", sessionId: "beds-id", write: "roses" });
 });
 
 test("pilot reads how the projects stand, and hears whose chat a task for one answers to", async () => {
