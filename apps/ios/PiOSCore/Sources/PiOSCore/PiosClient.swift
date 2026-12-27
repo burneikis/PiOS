@@ -26,8 +26,10 @@ public final class AppStatePolicy {
         appState = next
         if next == .background {
             backgroundedAt = scheduler.now()
+            supervisor.unwatched()
             return
         }
+        if previous == .background { supervisor.settle() }
         guard next == .active, previous != .active else { return }
         let away = backgroundedAt.map { scheduler.now() - $0 } ?? 0
         backgroundedAt = nil
@@ -80,6 +82,8 @@ public final class PiosClient {
     static let entryPage = 200
     private static let sessionsKey = "pios.sessions"
     private static let sessionsVersion = 1
+    private static let statsKey = "pios.stats"
+    private static let statsVersion = 1
 
     public let supervisor: ConnectionSupervisor
     public let sessions: SessionStore
@@ -89,7 +93,7 @@ public final class PiosClient {
     public private(set) var terminals: TerminalChannel!
     public private(set) var jobs: JobStore!
     /// Which sessions other sessions started, and what each is doing.
-    public let subSessions = SubSessionStore()
+    public let subSessions: SubSessionStore
     /// The machine's pilot chat, when it has one.
     public let pilot: PilotStore
     public let notices = Listeners<ClientNotice>()
@@ -110,6 +114,8 @@ public final class PiosClient {
     private var commandsWanted: Set<String> = []
     private var commands: [String: [CommandOption]] = [:]
     private var stats: [String: SessionStats] = [:]
+    /// The few the next launch may open on, oldest first.
+    private var keptStats: [KeptStats] = []
     private var statsWanted: Set<String> = []
     private var rewoundText: [String: String] = [:]
     private var lastTransport: TransportHealth = .idle
@@ -134,6 +140,9 @@ public final class PiosClient {
         )
         sessions = SessionStore(storage: storage)
         pilot = PilotStore(storage: storage)
+        subSessions = SubSessionStore(storage: storage)
+        keptStats = readVersioned(storage, Self.statsKey, version: Self.statsVersion, fallback: [KeptStats]())
+        stats = Dictionary(keptStats.map { ($0.sessionId, $0.stats) }) { $1 }
         outbox = ThreadOutbox(storage: storage, scheduler: scheduler) { [weak supervisor] entry in
             supervisor?.send(entry.command.frame(commandId: entry.commandId)) ?? false
         }
@@ -152,6 +161,7 @@ public final class PiosClient {
     }
 
     public func start(_ credentials: Credentials) {
+        supervisor.settle()
         supervisor.setCredentials(credentials)
         supervisor.start()
     }
@@ -383,6 +393,29 @@ public final class PiosClient {
         if subscribed.contains(sessionId) { fetchEntries(sessionId, cursor: sessions.cursor(sessionId)) }
     }
 
+    private struct KeptStats: Codable {
+        var sessionId: String
+        var stats: SessionStats
+    }
+
+    /// Kept across launches too, so the line over the composer is there from
+    /// the start.
+    private func keep(_ value: SessionStats, of sessionId: String) {
+        stats[sessionId] = value
+        keptStats.removeAll { $0.sessionId == sessionId }
+        keptStats = (keptStats + [KeptStats(sessionId: sessionId, stats: value)]).suffix(10)
+        writeVersioned(storage, Self.statsKey, version: Self.statsVersion, keptStats)
+    }
+
+    /// Another machine has none of these sessions.
+    public func forgetMachine() {
+        pilot.forget()
+        subSessions.forget()
+        stats = [:]
+        keptStats = []
+        writeVersioned(storage, Self.statsKey, version: Self.statsVersion, keptStats)
+    }
+
     private func persistSessions() {
         writeVersioned(storage, Self.sessionsKey, version: Self.sessionsVersion, supervisor.state.sessions)
     }
@@ -434,7 +467,7 @@ public final class PiosClient {
             commands[sessionId] = list
             metadataChanged.emit(sessionId)
         case let .sessionStats(sessionId, value):
-            stats[sessionId] = value
+            keep(value, of: sessionId)
             metadataChanged.emit(sessionId)
         case let .models(sessionId, list, all):
             models[sessionId] = ModelListing(models: list, all: all)

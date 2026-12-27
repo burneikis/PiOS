@@ -39,6 +39,11 @@ export interface SupervisorState {
   sessionsTotal: number;
   hasMoreSessions: boolean;
   attempts: number;
+  /**
+   * The app has only just come to the screen, so a socket that is not up yet
+   * is no news. The UI keeps quiet about it rather than flash a banner.
+   */
+  settling: boolean;
 }
 
 export interface SupervisorOptions {
@@ -52,6 +57,7 @@ export interface SupervisorOptions {
 }
 
 export const STABLE_AFTER_MS = 30_000;
+export const SETTLE_MS = 2_000;
 
 export interface Credentials {
   url: string;
@@ -79,6 +85,7 @@ export class ConnectionSupervisor {
   private transport: Transport | null = null;
   private retryTimer: TimerHandle | null = null;
   private stableTimer: TimerHandle | null = null;
+  private settleTimer: TimerHandle | null = null;
   private online = true;
   private started = false;
   /** Guards against an in-flight attempt being duplicated by a wakeup. */
@@ -92,6 +99,7 @@ export class ConnectionSupervisor {
     sessionsTotal: 0,
     hasMoreSessions: false,
     attempts: 0,
+    settling: false,
   };
 
   constructor(options: SupervisorOptions) {
@@ -143,8 +151,28 @@ export class ConnectionSupervisor {
     this.connect();
   }
 
+  /** On the way off the screen. Holds until `settle`: nobody sees what happens meanwhile. */
+  unwatched(): void {
+    this.endSettling();
+    this.patch({ settling: true });
+  }
+
+  /** On the way back. */
+  settle(): void {
+    this.endSettling();
+    this.patch({ settling: true });
+    this.settleTimer = this.scheduler.setTimeout(() => this.endSettling(), SETTLE_MS);
+  }
+
+  private endSettling(): void {
+    if (this.settleTimer !== null) this.scheduler.clearTimeout(this.settleTimer);
+    this.settleTimer = null;
+    if (this.state.settling) this.patch({ settling: false });
+  }
+
   stop(): void {
     this.started = false;
+    this.endSettling();
     this.clearTimers();
     this.dropTransport();
     this.patch({ transport: "idle", sync: "idle" });
@@ -252,6 +280,8 @@ export class ConnectionSupervisor {
         attempts: this.backoff.attempts,
         blockedReason: undefined,
       });
+      // From here on a drop is news, unless the app is still off the screen.
+      if (this.settleTimer !== null) this.endSettling();
       // The ladder resets only after the connection proves it can hold, not
       // the instant it opens: a socket that dies after two seconds every time
       // must not reset the ladder on every attempt.

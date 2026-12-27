@@ -25,7 +25,8 @@ export function Banners({ state, view, session, waiting, onTrust, onStop, onDism
 }) {
   const banners = [] as { key: string; tone: string; text: string; action?: () => void; actionLabel?: string }[];
 
-  if (state.transport !== "connected") {
+  const settling = state.settling && (state.transport === "connecting" || state.transport === "waiting");
+  if (state.transport !== "connected" && !settling) {
     banners.push({
       key: "transport",
       tone: state.transport === "blocked" ? "error" : "warn",

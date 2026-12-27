@@ -13,6 +13,12 @@ export interface Pilot {
   live: boolean;
 }
 
+interface Saved {
+  sessionId: string;
+  cwd: string;
+  summary?: SessionSummary;
+}
+
 const KEY = "pios.pilot";
 const VERSION = 1;
 
@@ -25,14 +31,29 @@ const VERSION = 1;
  */
 export class PilotStore {
   private pilot: Pilot | null;
+  private saved: string;
   private confirmed = true;
   private readonly storage: StorageAdapter;
   private readonly handlers = new Listeners<[Pilot | null]>();
 
   constructor(storage: StorageAdapter) {
     this.storage = storage;
-    const saved = readVersioned<{ sessionId: string; cwd: string } | null>(storage, KEY, VERSION, null);
-    this.pilot = saved ? { ...saved, session: summaryOf(saved.sessionId, saved.cwd), live: false } : null;
+    const saved = readVersioned<Saved | null>(storage, KEY, VERSION, null);
+    this.saved = JSON.stringify(saved);
+    this.pilot = saved
+      ? {
+          sessionId: saved.sessionId,
+          cwd: saved.cwd,
+          // Its model with it, so the composer reads the same from the start.
+          // Not what it was doing, which nobody knows yet.
+          session: summaryOf(
+            saved.sessionId,
+            saved.cwd,
+            saved.summary && { ...saved.summary, status: "cold", awaitingInput: false },
+          ),
+          live: false,
+        }
+      : null;
   }
 
   get(): Pilot | null {
@@ -72,9 +93,14 @@ export class PilotStore {
   }
 
   private set(next: Pilot | null): void {
-    if (next?.sessionId !== this.pilot?.sessionId || next?.cwd !== this.pilot?.cwd) {
-      writeVersioned(this.storage, KEY, VERSION, next && { sessionId: next.sessionId, cwd: next.cwd });
-    }
+    const saved: Saved | null = next && {
+      sessionId: next.sessionId,
+      cwd: next.cwd,
+      summary: next.session,
+    };
+    const text = JSON.stringify(saved);
+    if (text !== this.saved) writeVersioned(this.storage, KEY, VERSION, saved);
+    this.saved = text;
     this.pilot = next;
     this.handlers.emit(next);
   }
