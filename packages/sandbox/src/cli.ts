@@ -41,6 +41,7 @@ switch (command) {
 async function up(): Promise<void> {
   const sandbox = await startSandbox({ scenario: flag("scenario", "chat"), port: API_PORT });
   const vite = has("no-web") ? null : startWeb(sandbox.baseUrl, "inherit");
+  if (process.env.PIOS_SHOT_STALE) await startedOverUnsaid(sandbox);
 
   report(sandbox, appUrl(sandbox));
 
@@ -113,4 +114,23 @@ function report(sandbox: Sandbox, url: string): void {
   console.log(`\n  open       ${url}`);
   // The iOS app pairs from a link rather than taking a device token.
   console.log(`  native     ${sandbox.baseUrl}/#pt=${sandbox.server.auth.createPairing().token}\n`);
+}
+
+/** Pilot with a chat behind it, started over with nothing said since, asleep. */
+async function startedOverUnsaid(sandbox: Sandbox): Promise<void> {
+  const server = sandbox.server as any;
+  const id = server.pilot.id;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  server.config.pilotFreshMs = Number.MAX_SAFE_INTEGER;
+  const live = await server.runner(id).startForUser();
+  for (let i = 1; i <= 9; i++) {
+    await live.prompt(`Message ${i}: what did I ask you about the header switch, and what came of it?`, { images: [], streamingBehavior: "followUp" });
+    do await wait(150); while (live.info.status !== "idle");
+  }
+  server.config.pilotFreshMs = 0;
+  await wait(20);
+  await server.runner(id).startForUser();
+  server.config.pilotFreshMs = Number.MAX_SAFE_INTEGER;
+  await live.sleep();
+  console.log("started over", server.pilot.fileIds.length);
 }

@@ -49,6 +49,23 @@ final class PilotShots: XCTestCase {
 
     private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap(); sleep(1) }
 
+    func testFlicker() throws {
+        app = XCUIApplication()
+        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK_STALE"] ?? "", "PIOS_STORAGE": "flick-\(UUID().uuidString)"]
+        app.launch()
+        let pilot = app.buttons["Pilot"].firstMatch
+        XCTAssertTrue(pilot.waitForExistence(timeout: 40), "no switch")
+        sleep(2)
+        let spot = pilot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let sessions = app.buttons["Sessions"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for round in 1 ... 4 {
+            mark("pilot \(round)"); spot.tap(); sleep(4)
+            mark("sessions \(round)"); sessions.tap(); sleep(2)
+        }
+        app.terminate(); sleep(1); mark("relaunch"); app.launch(); sleep(8)
+        mark("flicker-end"); shot("40-steady")
+    }
+
     func testTabs() throws {
         app = XCUIApplication()
         app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "tabs-\(UUID().uuidString)"]

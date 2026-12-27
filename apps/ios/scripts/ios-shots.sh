@@ -16,6 +16,12 @@ xcodebuild "${opts[@]}" build-for-testing >build/ios-build.log 2>&1 || { tail -4
 xcrun simctl bootstatus "$udid" -b >/dev/null
 work=$(mktemp -d "$HOME/.pios-shots.XXXXXX")
 (cd "$root" && TMPDIR="$work" PIOS_SANDBOX_PORT=4330 exec node_modules/.bin/tsx packages/sandbox/src/cli.ts --scenario pilot --no-web) >build/sandbox.log 2>&1 &
+(cd "$root" && TMPDIR="$work" PIOS_SHOT_STALE=1 PIOS_SANDBOX_PORT=4331 exec node_modules/.bin/tsx packages/sandbox/src/cli.ts --scenario pilot --no-web) >build/sandbox2.log 2>&1 &
+stale=""
+for _ in $(seq 60); do
+  stale=$(sed -n 's/^ *native *//p' build/sandbox2.log); [ -n "$stale" ] && break; sleep 1
+done
+export TEST_RUNNER_PIOS_LINK_STALE="$stale"
 link=""
 for _ in $(seq 60); do
   link=$(sed -n 's/^ *native *//p' build/sandbox.log); [ -n "$link" ] && break; sleep 1
@@ -25,7 +31,7 @@ date +%s >build/video-start.log
 xcrun simctl io "$udid" recordVideo --codec h264 --force build/reopen.mp4 >build/video.log 2>&1 &
 video=$!
 status=0
-xcodebuild "${opts[@]}" -resultBundlePath build/shots.xcresult test-without-building >build/ios-ui.log 2>&1 || status=$?
+xcodebuild "${opts[@]}" -resultBundlePath build/shots.xcresult ${ONLY:+-only-testing:PiOSShots/PilotShots/$ONLY} test-without-building >build/ios-ui.log 2>&1 || status=$?
 kill -INT $video; wait $video || true
 grep -E "error:|Test Case|\*\* TEST" build/ios-ui.log || tail -40 build/ios-ui.log
 xcrun xcresulttool export attachments --path build/shots.xcresult --output-path build/shots || true
