@@ -10,7 +10,7 @@ struct SwipeToReply: ViewModifier {
     private static let fires: CGFloat = 56
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
+        if #available(iOS 18.0, *), ProcessInfo.processInfo.environment["NOSWIPE"] == nil {
             content
                 .offset(x: pulled)
                 .overlay(alignment: .leading) {

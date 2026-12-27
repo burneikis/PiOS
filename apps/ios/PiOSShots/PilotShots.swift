@@ -30,6 +30,53 @@ final class PilotShots: XCTestCase {
         app.textViews.matching(NSPredicate(format: "value CONTAINS %@", text)).firstMatch
     }
 
+    private func open(_ extra: [String: String]) {
+        app = XCUIApplication()
+        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "m-\(UUID().uuidString)"].merging(extra) { $1 }
+        app.launch()
+        XCTAssertTrue(app.buttons["Pilot"].firstMatch.waitForExistence(timeout: 40), "no switch")
+        sleep(1)
+    }
+
+    private func hold(_ name: String, _ extra: [String: String]) {
+        open(extra)
+        onScreen("Pilot").tap()
+        wait("give paid keys 600 a minute"); sleep(1)
+        let mine = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Morning! What's waiting")).firstMatch
+        print("MINE \(name) \(mine.exists) \(mine.frame)")
+        mine.press(forDuration: 1.3); sleep(1); shot("9\(name)1-text")
+        print("MENU \(name) text reply=\(app.buttons["Reply"].exists) item=\(app.menuItems["Reply"].exists) copy=\(app.buttons["Copy"].exists) \(app.menuItems["Copy"].exists)")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.32)).tap(); sleep(1)
+        mine.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -7, dy: 10)).press(forDuration: 1.3); sleep(1); shot("9\(name)2-edge")
+        print("MENU \(name) edge reply=\(app.buttons["Reply"].exists) item=\(app.menuItems["Reply"].exists) copy=\(app.buttons["Copy"].exists) \(app.menuItems["Copy"].exists)")
+    }
+
+    func testMenuAsIs() { hold("0", [:]) }
+    func testMenuNoSwipe() { hold("1", ["NOSWIPE": "1"]) }
+    func testMenuNoSelect() { hold("2", ["NOSELECT": "1"]) }
+    func testMenuNeither() { hold("3", ["NOSWIPE": "1", "NOSELECT": "1"]) }
+
+    func testSwipeMine() {
+        open([:]); onScreen("Pilot").tap()
+        wait("give paid keys 600 a minute"); sleep(1)
+        let mine = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Morning! What's waiting")).firstMatch
+        let start = mine.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 150, dy: 4)))
+        XCTAssertTrue(app.buttons["Cancel reply"].waitForExistence(timeout: 5), "a swipe on my own words does not reply"); shot("94-mine")
+    }
+
+    /// An ordinary session, as the menu was before.
+    func testMenuSession() {
+        open([:]); sleep(2); shot("950-sessions")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rate limits")).firstMatch
+        guard row.waitForExistence(timeout: 5) else { print(app.debugDescription); return XCTFail("no session") }
+        row.tap(); sleep(3); shot("951-session")
+        for text in app.staticTexts.allElementsBoundByIndex.prefix(40) { print("TEXT \(text.label.prefix(60)) \(text.frame)") }
+        let mine = app.staticTexts.allElementsBoundByIndex.first { $0.frame.minX > 60 && $0.frame.maxX > 360 && $0.frame.minY > 120 && $0.isHittable }
+        mine?.press(forDuration: 1.3); sleep(1); shot("952-menu")
+        print("MENU session copy=\(app.buttons["Copy"].exists) rewind=\(app.buttons["Rewind to here"].exists)")
+    }
+
     func testReplies() throws {
         app = XCUIApplication()
         app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "reply-\(UUID().uuidString)"]

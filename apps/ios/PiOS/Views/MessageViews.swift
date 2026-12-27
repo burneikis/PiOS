@@ -302,7 +302,7 @@ struct UserBubble: View {
                                 .font(Theme.body)
                                 .lineSpacing(Theme.bodySpacing)
                                 .foregroundStyle(Theme.text)
-                                .textSelection(.enabled)
+                                .modifier(MaybeSelect())
                         }
                     }
                     .padding(.horizontal, 14)
@@ -522,4 +522,10 @@ func lastLines(_ text: String, _ count: Int) -> String {
     let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
     guard lines.count > count else { return text }
     return "... \(lines.count - count) earlier lines\n" + lines.suffix(count).joined(separator: "\n")
+}
+
+struct MaybeSelect: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.environment["NOSELECT"] == nil { content.textSelection(.enabled) } else { content }
+    }
 }
