@@ -39,6 +39,10 @@ export interface SubSessionRecord {
   delivered: boolean;
   /** Its last answer when its first turn ended, cut to what the parent gets. */
   answer?: string;
+  /** Started by pilot in a folder of its own, for no project. */
+  scratch?: boolean;
+  /** The todo pilot started it for. */
+  todo?: number;
 }
 
 export interface SubSessionHostOptions {
@@ -54,6 +58,8 @@ export interface SubSessionHostOptions {
   onQuestion?: (record: SubSessionRecord, request: ExtensionUiRequest) => void;
   /** The question a session is stopped on, if it is. */
   dialog?: (sessionId: string) => ExtensionUiRequest | undefined;
+  /** Whether a session is in a turn now. */
+  busy?: (sessionId: string) => boolean;
   now?: () => number;
 }
 
@@ -122,7 +128,7 @@ export class SubSessionHost {
   }
 
   /** A sub-session about to start; its first prompt follows. */
-  register(record: { id: string; parentId: string; name: string; cwd: string }): SubSessionRecord {
+  register(record: Pick<SubSessionRecord, "id" | "parentId" | "name" | "cwd" | "scratch" | "todo">): SubSessionRecord {
     if (this.isNested(record.parentId)) {
       throw new SubSessionLimitError("A sub-session can't start sessions of its own.");
     }
@@ -169,7 +175,10 @@ export class SubSessionHost {
   /** The sub-sessions the apps should show, running ones first. */
   list(): SubSession[] {
     return [...this.records.values()].map((record) => {
-      const dialog = record.status === "running" ? this.options.dialog?.(record.id) : undefined;
+      const task = this.isPilots(record);
+      // One of pilot's goes on being its task after its first answer.
+      const dialog = task || record.status === "running" ? this.options.dialog?.(record.id) : undefined;
+      const busy = record.status === "running" || (this.options.busy?.(record.id) ?? false);
       return {
         sessionId: record.id,
         parentId: record.parentId,
@@ -179,9 +188,13 @@ export class SubSessionHost {
         waiting: dialog !== undefined,
         startedAt: record.startedAt,
         endedAt: record.endedAt,
-        activity: record.status === "running" ? this.watches.get(record.id)?.activity : undefined,
+        activity: busy ? this.watches.get(record.id)?.activity : undefined,
         cwd: record.cwd,
-        dialog: this.isPilots(record) ? dialog : undefined,
+        dialog: task ? dialog : undefined,
+        busy,
+        scratch: record.scratch,
+        todo: record.todo,
+        outcome: task && !busy ? firstLine(record.answer) : undefined,
       };
     });
   }
@@ -212,6 +225,8 @@ export class SubSessionHost {
       interrupted: "was stopped because pios restarted; start it again if you still need it",
     };
     const clipped = clip(answer);
+    const todo = record.todo ? ` It was started for todo ${record.todo}: tick that off once the user is happy with it.` : "";
+    const more = `Read the whole session with session_read ${record.handle} if you need more than its answer.`;
     return sessionResultMessage({
       handle: record.handle,
       name: record.name,
@@ -219,7 +234,9 @@ export class SubSessionHost {
       duration,
       answer: clipped,
       headline: `${this.isPilots(record) ? "Session" : "Sub-session"} ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.`,
-      footer: `Read the whole session with session_read ${record.handle} if you need more than its answer.`,
+      footer: this.isPilots(record)
+        ? `The user sees this answer as a card in the chat, so don't repeat it: say in a sentence what it means for them.${todo} ${more}`
+        : more,
     });
   }
 
@@ -235,6 +252,7 @@ export class SubSessionHost {
     }
     if (buffered.event.type === "status") {
       const { status } = buffered.event;
+      if (this.isPilots(record)) this.options.onChange?.();
       // The turn died with its process, and no `agent_settled` will come.
       if (status === "crashed" || status === "starting") this.finish(record, watch, "failed");
       // A stopped turn can go idle without settling. When it does settle, that
@@ -270,16 +288,21 @@ export class SubSessionHost {
     }
   }
 
-  /** The first turn ended, whichever way: once only, and only if it began. */
+  /**
+   * A turn ended, whichever way: once only, and only if it began. The parent
+   * hears of the first; a later one only changes how pilot's task stands.
+   */
   private finish(record: SubSessionRecord, watch: Watch, status: SubSessionStatus): void {
-    if (!watch.started || record.status !== "running") return;
+    const first = record.status === "running";
+    if (!watch.started || (!first && !this.isPilots(record))) return;
+    watch.started = false;
     record.status = status;
     record.endedAt = this.now();
     record.answer = clip(watch.lastText);
     watch.activity = undefined;
     this.save();
     this.options.onChange?.();
-    this.options.onAnswer?.(record, watch.lastText);
+    if (first) this.options.onAnswer?.(record, watch.lastText);
   }
 
   /** One more than the highest the parent has had, so a handle is never reused. */
@@ -325,6 +348,13 @@ export class SubSessionHost {
       // Missing or unreadable: nothing is owed.
     }
   }
+}
+
+const OUTCOME_CHARS = 200;
+
+function firstLine(answer: string | undefined): string | undefined {
+  const line = answer?.split("\n").find((l) => l.trim())?.trim();
+  return line && line.length > OUTCOME_CHARS ? `${line.slice(0, OUTCOME_CHARS - 1)}…` : line;
 }
 
 function clip(answer: string): string {

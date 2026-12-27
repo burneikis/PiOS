@@ -96,6 +96,7 @@ public final class PiosClient {
     public let subSessions: SubSessionStore
     /// The machine's pilot chat, when it has one.
     public let pilot: PilotStore
+    public private(set) var todos: TodoStore!
     public let notices = Listeners<ClientNotice>()
     /// Models, commands or stats changed for a session.
     public let metadataChanged = Listeners<String>()
@@ -154,6 +155,9 @@ public final class PiosClient {
         let makeId = generateId
         jobs = JobStore { [weak supervisor] jobId in
             supervisor?.send(ClientCommand.jobStop(jobId: jobId).frame(commandId: makeId())) ?? false
+        }
+        todos = TodoStore(storage: storage) { [weak supervisor] change in
+            supervisor?.send(ClientCommand.todosChange(change).frame(commandId: makeId())) ?? false
         }
 
         supervisor.stateChanged.add { [weak self] state in self?.onSupervisorState(state) }
@@ -411,6 +415,7 @@ public final class PiosClient {
     public func forgetMachine() {
         pilot.forget()
         subSessions.forget()
+        todos.forget()
         stats = [:]
         keptStats = []
         writeVersioned(storage, Self.statsKey, version: Self.statsVersion, keptStats)
@@ -424,6 +429,7 @@ public final class PiosClient {
         if terminals.onFrame(frame) { return }
         if jobs.onFrame(frame) { return }
         if subSessions.onFrame(frame) { return }
+        if todos.onFrame(frame) { return }
         pilot.onFrame(frame)
         switch frame.body {
         case let .ack(commandId, _):
@@ -505,7 +511,7 @@ public final class PiosClient {
             if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.clear(sessionId) }
             if subscribed.contains(sessionId) { resync(sessionId) }
             if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
-        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs, .subSessions:
+        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs, .subSessions, .todos:
             break
         }
     }

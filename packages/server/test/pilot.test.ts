@@ -209,6 +209,8 @@ test("a session pilot starts is a session of its own, and its answer comes back 
   const answer = await until(async () => (await texts(pilotId, "user")).map(parseSessionResult).find((r) => r?.name === "flaky test"));
   assert.equal(answer.status, "done");
   assert.equal(answer.answer, "echo: fix the flaky test");
+  const report = (await texts(pilotId, "user")).find((text) => parseSessionResult(text)?.name === "flaky test")!;
+  assert.match(report, /sees this answer as a card in the chat, so don't repeat it/);
 
   const child = subSessions().find((s) => s.name === "flaky test")!;
   assert.equal(child.parentId, pilotId);
@@ -229,6 +231,8 @@ test("a session pilot starts is a session of its own, and its answer comes back 
   assert.equal((await route("start", { sessionId: child.sessionId, prompt: "help" })).status, 200);
   // Pilot has had its answer, so a later turn speaks for itself.
   await until(() => pushes.some((p) => p.url.includes(child.sessionId)));
+  const nested = await until(async () => (await texts(child.sessionId, "user")).find((text) => parseSessionResult(text)?.name === "help"));
+  assert.ok(!nested.includes("as a card"), "an ordinary session's answer is its own to word");
 });
 
 test("pilot starts sessions only in folders pios knows", async () => {
@@ -236,7 +240,6 @@ test("pilot starts sessions only in folders pios knows", async () => {
   const res = await route("start", { sessionId: pilotId, prompt: "hi", cwd: "stranger" });
   assert.equal(res.status, 429);
   assert.match(((await res.json()) as { message: string }).message, /No folder pios knows is called "stranger"/);
-  assert.equal((await route("start", { sessionId: pilotId, prompt: "hi" })).status, 429, "nor in none at all");
 });
 
 test("a question from its session reaches pilot, notifies once, and an answer in the pilot chat reaches the session", async () => {
@@ -269,6 +272,47 @@ test("a question from its session reaches pilot, notifies once, and an answer in
   const result = await until(async () => (await texts(pilotId, "user")).map(parseSessionResult).find((r) => r?.name === "cache store"));
   assert.match(result.answer, /SQLite/);
   assert.equal(subSessions().find((s) => s.sessionId === child.sessionId)?.dialog, undefined);
+});
+
+test("work for no project gets a folder of its own, which is nobody's project", async () => {
+  await route("start", { sessionId: pilotId, prompt: "draft them", name: "Release notes: 0.9" });
+  const task = await until(() => subSessions().find((s) => s.name === "Release notes: 0.9" && s.status === "done"));
+  assert.ok(task.scratch && !task.busy);
+  assert.match(task.cwd!, /\/data\/tasks\/release-notes-0-9-\w{6}$/);
+  assert.equal(task.outcome, "echo: draft them");
+  const { folders } = (await (await route("list", { sessionId: pilotId })).json()) as { folders: string[] };
+  assert.ok(!folders.includes(task.cwd!));
+
+  // Written to later, it is at work again, and has a later answer.
+  prompt(task.sessionId, "SLOW_WORK shorter");
+  await until(() => subSessions().find((s) => s.sessionId === task.sessionId)?.busy);
+  await until(() => subSessions().find((s) => s.sessionId === task.sessionId)?.outcome === "echo: SLOW_WORK shorter");
+  const heard = (await texts(pilotId, "user")).filter((text) => parseSessionResult(text)?.handle === task.handle);
+  assert.equal(heard.length, 1, "pilot is told of the first answer only");
+});
+
+test("todos: the user and pilot edit one list, and a task started for one is linked to it", async () => {
+  const todos = () => client.received.findLast((f): f is Extract<ServerFrame, { type: "todos" }> => f.type === "todos")?.todos ?? [];
+  await client.waitForCommand(client.send({ type: "todos_change", change: { add: ["tidy  branches", "draft notes", " "] } }));
+  assert.deepEqual(todos().map((t) => [t.number, t.text]), [[1, "tidy branches"], [2, "draft notes"]]);
+
+  assert.equal((await route("start", { sessionId: pilotId, prompt: "go", todo: 7 })).status, 429);
+  await client.waitForCommand(prompt(pilotId, "PILOT_START - #2: notes: write them"));
+  const report = await until(async () => (await texts(pilotId, "user")).find((text) => parseSessionResult(text)?.name === "notes"));
+  assert.match(report, /started for todo 2: tick that off once the user is happy/);
+  const task = subSessions().find((s) => s.name === "notes")!;
+  assert.equal(task.todo, 2);
+  assert.equal(todos()[1]!.sessionId, task.sessionId);
+
+  const other = await hello(harness);
+  await client.waitForCommand(prompt(pilotId, 'PILOT_TODOS {"update":[{"number":2,"done":true}]}'));
+  await until(() => todos()[1]!.done);
+  await other.waitFor((f) => f.type === "todos" && f.todos[1]?.done === true);
+  other.close();
+
+  const refused = await client.waitForCommand(client.send({ type: "todos_change", change: { remove: [9] } }));
+  assert.ok(refused.type === "error" && /no todo 9/.test(refused.message));
+  assert.equal((await route("todos", { sessionId: await project("prying") })).status, 403, "for pilot alone");
 });
 
 test("told what to say, pilot answers for the user, but not a permission", async () => {

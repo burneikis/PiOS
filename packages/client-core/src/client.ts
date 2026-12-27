@@ -19,6 +19,7 @@ import { SessionStore } from "./session-store.ts";
 import { TerminalChannel } from "./terminal.ts";
 import { JobStore } from "./jobs.ts";
 import { SubSessionStore } from "./sub-sessions.ts";
+import { TodoStore } from "./todos.ts";
 import { PilotStore } from "./pilot.ts";
 import { systemScheduler, type Scheduler } from "./scheduler.ts";
 import {
@@ -112,6 +113,7 @@ export class PiosClient {
   readonly jobs: JobStore;
   readonly subSessions: SubSessionStore;
   readonly pilot: PilotStore;
+  readonly todos: TodoStore;
 
   private readonly scheduler: Scheduler;
   private readonly storage: StorageAdapter;
@@ -171,6 +173,7 @@ export class PiosClient {
     this.sessions = new SessionStore(storage);
     this.pilot = new PilotStore(storage);
     this.subSessions = new SubSessionStore(storage);
+    this.todos = new TodoStore(storage, (change) => this.send({ type: "todos_change", change }));
     for (const [id, stats] of readVersioned<[string, SessionStats][]>(storage, STATS_KEY, STATS_VERSION, [])) {
       this.stats.set(id, stats);
     }
@@ -652,6 +655,7 @@ export class PiosClient {
     if (this.terminals.onFrame(frame)) return;
     if (this.jobs.onFrame(frame)) return;
     if (this.subSessions.onFrame(frame)) return;
+    if (this.todos.onFrame(frame)) return;
     this.pilot.onFrame(frame);
     switch (frame.type) {
       case "ack":

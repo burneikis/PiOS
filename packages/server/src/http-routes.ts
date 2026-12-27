@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve as resolvePath, sep } from "node:path";
 import { readTranscript, sessionDirName, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
-import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
+import { FILE_SIZE_HEADER, TodoChangeSchema, WIRE_VERSION } from "@pios/protocol";
 import { AuthStore, bearerToken } from "./auth.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
@@ -19,6 +19,7 @@ import { SERVER_VERSION, type ServerConfig } from "./config.ts";
 import type { ClaudeUsage } from "./usage.ts";
 import { JobLimitError, type JobHost } from "./jobs.ts";
 import { SubSessionLimitError, transcriptText, type SubSessionHost, type SubSessionRecord } from "./sub-sessions.ts";
+import type { TodoStore } from "./todos.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 import type { PilotHost, SessionListing } from "./pilot.ts";
 import type { HistoryQuery } from "./pilot-history.ts";
@@ -78,6 +79,7 @@ const API_PATHS = new Set([
   "/agent/sessions/list",
   "/agent/sessions/answer",
   "/agent/sessions/history",
+  "/agent/sessions/todos",
   "/jobs/status",
   "/jobs/stop",
 ]);
@@ -93,7 +95,9 @@ export interface RouteContext {
   usage: ClaudeUsage;
   jobs?: JobHost;
   /** Starts a session for another session's agent. */
-  startSubSession?: (parentId: string, request: { prompt: string; name?: string; cwd?: string }) => Promise<SubSessionRecord>;
+  startSubSession?: (parentId: string, request: { prompt: string; name?: string; cwd?: string; todo?: number }) => Promise<SubSessionRecord>;
+  /** The user's todo list, kept for pilot. */
+  todos?: TodoStore;
   subSessions?: SubSessionHost;
   /** The one session that may list and answer the others. */
   pilot?: PilotHost;
@@ -792,7 +796,12 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
     const prompt = text("prompt");
     if (!prompt) return json(res, 400, { error: "bad_request", message: "prompt is required" });
     try {
-      const record = await ctx.startSubSession(sessionId, { prompt, name: text("name") || undefined, cwd: text("cwd") || undefined });
+      const record = await ctx.startSubSession(sessionId, {
+        prompt,
+        name: text("name") || undefined,
+        cwd: text("cwd") || undefined,
+        todo: typeof body?.todo === "number" ? body.todo : undefined,
+      });
       return json(res, 200, { session: subSessionView(host, record.id) });
     } catch (error) {
       if (error instanceof SubSessionLimitError) return json(res, 429, { error: "refused", message: error.message });
@@ -829,9 +838,17 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
     });
   }
 
-  if (["list", "answer", "history"].some((path) => url.pathname === `/agent/sessions/${path}`)) {
+  if (["list", "answer", "history", "todos"].some((path) => url.pathname === `/agent/sessions/${path}`)) {
     if (!ctx.pilot || sessionId !== ctx.pilot.id || !ctx.listForPilot || !ctx.answerSession || !ctx.pilotHistory) {
       return json(res, 403, { error: "forbidden", message: "only pilot can do that" });
+    }
+    if (url.pathname === "/agent/sessions/todos") {
+      const change = TodoChangeSchema.safeParse(body);
+      if (!change.success || !ctx.todos) return json(res, 400, { error: "bad_request", message: "that is not a change to the todos" });
+      const { add, update, remove } = change.data;
+      const result = add?.length || update?.length || remove?.length ? ctx.todos.apply(change.data) : { changed: [] };
+      if ("error" in result) return json(res, 404, { error: "unknown_todo", message: result.error });
+      return json(res, 200, { todos: ctx.todos.list(), changed: result.changed });
     }
     if (url.pathname === "/agent/sessions/history") {
       const number = (key: string) => (typeof body?.[key] === "number" ? (body[key] as number) : undefined);

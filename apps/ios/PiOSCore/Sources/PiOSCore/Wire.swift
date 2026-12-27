@@ -276,6 +276,7 @@ public enum ClientCommand: Sendable {
     /// Hangs up the shell for every device.
     case terminalClose(terminalId: String)
     case jobStop(jobId: String)
+    case todosChange(TodoChange)
 
     /// The full frame, envelope included.
     public func frame(commandId: String) -> JSON {
@@ -362,6 +363,8 @@ public enum ClientCommand: Sendable {
             return ["type": "terminal_close", "terminalId": .string(id)]
         case let .jobStop(id):
             return ["type": "job_stop", "jobId": .string(id)]
+        case let .todosChange(change):
+            return ["type": "todos_change", "change": change.json]
         }
     }
 }
@@ -415,6 +418,8 @@ public struct ServerFrame: Sendable {
         case subSessions([SubSession])
         /// The machine's pilot chat, after `welcome` and on any change.
         case pilot(Pilot)
+        /// The user's todo list, after `welcome` and on any change.
+        case todos([Todo])
         /// Terminal frames and anything newer than this build.
         case unhandled(String)
     }
@@ -540,6 +545,8 @@ public struct ServerFrame: Sendable {
         case "pilot":
             guard let pilot = Pilot(json: json) else { throw ParseError.malformed }
             body = .pilot(pilot)
+        case "todos":
+            body = .todos(json["todos"]?.array?.compactMap(Todo.init(json:)) ?? [])
         default:
             body = .unhandled(type)
         }

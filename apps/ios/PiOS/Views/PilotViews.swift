@@ -84,6 +84,7 @@ struct FromPilotTag: View {
 /// Beside the pilot chat, or swiped in over it on a phone: the chat itself, then the
 /// sessions that want something, run, or finished unread.
 struct PilotSidebar: View {
+    let docked: Bool
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -96,6 +97,9 @@ struct PilotSidebar: View {
                 .themedList()
                 .inlineTitle()
                 .toolbar { ToolbarItem(placement: .principal) { MachineBar() } }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if docked { PilotTabBar().padding(.bottom, 4).background(Theme.bg.ignoresSafeArea()) }
+                }
         }
         #endif
     }
@@ -127,7 +131,7 @@ struct PilotSidebar: View {
             ForEach(sessions) { session in
                 SidebarRow(id: session.sessionId) {
                     row(
-                        model.label(session.sessionId) ?? "", detail: "\(folderName(session.cwd)) · \(doing(session))",
+                        model.label(session.sessionId) ?? "", detail: "\(model.subSession(session.sessionId)?.folder ?? folderName(session.cwd)) · \(doing(session))",
                         tagged: model.startedByPilot(session.sessionId), mark: mark
                     )
                 }
@@ -154,6 +158,55 @@ struct PilotSidebar: View {
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
         .contentShape(Rectangle())
+    }
+}
+
+/// Pilot's tabs at the foot of the sidebar, where there is one beside the chat.
+struct PilotTabBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider().overlay(Theme.line)
+            HStack(spacing: 0) {
+                tab(.chat, "Chat", "bubble.left") {
+                    if model.pilotHasNews { NewsDot().accessibilityLabel("Has news") }
+                }
+                tab(.tasks, "Tasks", "checklist") {
+                    let waiting = model.tasks.needsYou.count
+                    if waiting > 0 {
+                        Text("\(waiting)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(Theme.link, in: Capsule())
+                            .accessibilityLabel("\(waiting) waiting on you")
+                    }
+                }
+                tab(.todos, "Todos", "checkmark.square") { EmptyView() }
+            }
+            .padding(4)
+        }
+    }
+
+    private func tab<Mark: View>(_ tab: PilotTab, _ title: String, _ icon: String, @ViewBuilder mark: () -> Mark) -> some View {
+        let current = model.pilotTab == tab
+        return Button { model.show(tab: tab) } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 16))
+                    .frame(height: 20)
+                    .overlay(alignment: .topTrailing) { mark().fixedSize().offset(x: 11, y: -4) }
+                Text(title).font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(current ? Theme.text : Theme.muted)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .accessibilityIdentifier("pilot-tab-\(title.lowercased())")
     }
 }
 

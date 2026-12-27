@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SessionSummary } from "@pios/protocol";
+import { pilotTasks } from "@pios/client-core";
+import type { SessionSummary, TodoChange } from "@pios/protocol";
 import {
   ClientProvider,
   useClient,
@@ -7,6 +8,7 @@ import {
   usePilot,
   useSubSessions,
   useSupervisorState,
+  useTodos,
 } from "./client-provider.tsx";
 import {
   activeMachine,
@@ -27,7 +29,10 @@ import type { NativeCommand } from "./components/native-commands.ts";
 import { SessionList } from "./components/session-list.tsx";
 import { ModeSwitch } from "./components/mode-switch.tsx";
 import { PilotSidebar } from "./components/pilot-sidebar.tsx";
-import { pilotGroups, pilotHasNews, useAppMode, type AppMode } from "./pilot-mode.ts";
+import { PilotPane, PilotTabs } from "./components/pilot-tabs.tsx";
+import { TasksView } from "./components/tasks-view.tsx";
+import { TodosView } from "./components/todos-view.tsx";
+import { pilotGroups, pilotHasNews, useAppMode, type AppMode, type PilotTab } from "./pilot-mode.ts";
 import { SessionLinksContext, type SessionLinks } from "./open-session.tsx";
 import { shortenPath } from "./format.ts";
 import { SettingsView } from "./components/settings-view.tsx";
@@ -111,8 +116,12 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   // Narrow viewports show the list over the chat rather than instead of it,
   // so the open session keeps its scroll position and its composer draft.
   const [drawerOpen, setDrawerOpen, leaveChat] = useDrawer(Boolean(piloting ? pilotOpen : activeId));
-  // In pilot, what lies under an open session is the pilot chat, not a list.
-  const shownId = piloting ? (pilotOpen && !drawerOpen ? pilotOpen : pilot!.sessionId) : activeId;
+  // In pilot, what lies under an open session is the tab it was opened from, not a list.
+  const [pilotTab, setPilotTab] = useState<PilotTab>("chat");
+  const pilotHome = pilotTab === "chat" ? pilot?.sessionId ?? null : null;
+  const shownId = piloting ? (pilotOpen && !drawerOpen ? pilotOpen : pilotHome) : activeId;
+  /** Tasks or Todos, when one of those is on screen instead of a chat. */
+  const pane = piloting && !shownId && pilotTab !== "chat" ? pilotTab : null;
   const onPilotChat = piloting && shownId === pilot!.sessionId;
   const listOver = piloting ? pilotList && onPilotChat : drawerOpen;
 
@@ -130,6 +139,15 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
     () => pilotGroups(sessions, (s) => s.sessionId !== shownId && isUnseen(seen, s.sessionId, s.updatedAt)),
     [sessions, seen, shownId],
   );
+
+  const subs = useSubSessions();
+  const tasks = useMemo(() => pilotTasks(subs, pilot?.sessionId), [subs, pilot?.sessionId]);
+  const todos = useTodos();
+  const changeTodos = (change: TodoChange) => {
+    const sent = client.todos.change(change);
+    setNotice(sent ? null : "Not connected: your todos were not changed.");
+    return sent;
+  };
 
   // The directory the picker opens in; null closes it, empty lets the daemon
   // choose where to start.
@@ -152,13 +170,19 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   };
   const openPilot = () => {
     setMode("pilot");
+    showTab("chat");
+  };
+  const showTab = (tab: PilotTab) => {
+    setPilotTab(tab);
     setPilotOpen(null);
+    setPilotList(false);
   };
   const switchMode = (next: AppMode) => {
     setPilotList(false);
     if (next === mode) return;
-    if (next === "pilot") return openPilot();
-    setMode("sessions");
+    setPilotOpen(null);
+    setMode(next);
+    if (next === "pilot") return;
     // A phone lands on the list, which is what the switch names.
     setDrawerOpen(true);
   };
@@ -275,7 +299,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   useAttentionReport(client, shownId, state.transport);
   useKeepPushRegistered(base, machine.deviceToken);
-  useDesktopNotifications(sessions, pilot, useSubSessions(), shownId, openSession);
+  useDesktopNotifications(sessions, pilot, subs, shownId, openSession);
 
   // A rejected session command has no other place to appear: it is not queued
   // and it does not make the transcript stale.
@@ -334,7 +358,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   return (
     <SessionLinksContext.Provider value={sessionLinks}>
-    <div className={`workspace ${shownId ? "chatting" : ""} ${listOver ? "drawer" : ""}`}>
+    <div className={`workspace ${shownId || pane ? "chatting" : ""} ${piloting ? "piloting" : ""} ${listOver ? "drawer" : ""}`}>
       <aside className="sidebar">
         {/* Machine and link state are one subject, so they are one control;
             it opens the same screen the gear does. */}
@@ -353,7 +377,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
           )}
         </header>
 
-        {notice ? (
+        {notice && !pane ? (
           <p className="banner error" onClick={() => setNotice(null)}>
             {notice}
           </p>
@@ -364,7 +388,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
             groups={groups}
             news={news}
             pilotId={pilot!.sessionId}
-            openId={shownId!}
+            openId={shownId}
             onOpen={openSession}
           />
         ) : (
@@ -403,7 +427,33 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         />
       ) : null}
 
-      {shownId ? (
+      {pane === "tasks" ? (
+        <PilotPane
+          top={<>{machineButton}{modeSwitch}</>}
+          title="Tasks"
+          detail="what pilot started for you"
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
+          hint={
+            tasks.needsYou.length + tasks.working.length + tasks.finished.length
+              ? "Each task has a session of its own that does the work and can start more under it. Open one to see it."
+              : "No tasks yet. Ask pilot to do something, and it shows up here."
+          }
+        >
+          <TasksView tasks={tasks} onOpen={openSession} />
+        </PilotPane>
+      ) : pane === "todos" ? (
+        <PilotPane
+          top={<>{machineButton}{modeSwitch}</>}
+          title="Todos"
+          detail="for you and pilot"
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
+          hint="Name a todo in the chat, like “todo 2”, and pilot can read it, start on it and tick it off."
+        >
+          <TodosView todos={todos} onChange={changeTodos} />
+        </PilotPane>
+      ) : shownId ? (
         <ChatView
           sessionId={shownId}
           pilotTop={
@@ -436,6 +486,14 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
           />
         </section>
       )}
+      {piloting ? (
+        <PilotTabs
+          tab={pilotTab}
+          news={news}
+          needsYou={tasks.needsYou.length}
+          onChange={showTab}
+        />
+      ) : null}
     </div>
     </SessionLinksContext.Provider>
   );

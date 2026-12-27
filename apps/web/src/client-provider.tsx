@@ -9,7 +9,7 @@ import {
 } from "@pios/client-core";
 import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import type { ReactNode } from "react";
-import type { BackgroundJob, SubSession } from "@pios/protocol";
+import type { BackgroundJob, SubSession, Todo } from "@pios/protocol";
 import { browserStorage } from "./storage.ts";
 
 const ClientContext = createContext<PiosClient | null>(null);
@@ -107,6 +107,17 @@ export function useSubSessions(): readonly SubSession[] {
     return client.subSessions.subscribe(setSessions);
   }, [client]);
   return sessions;
+}
+
+/** The user's todo list on the machine. */
+export function useTodos(): readonly Todo[] {
+  const client = useClient();
+  const [todos, setTodos] = useState<readonly Todo[]>(() => client.todos.all());
+  useEffect(() => {
+    setTodos(client.todos.all());
+    return client.todos.subscribe(setTodos);
+  }, [client]);
+  return todos;
 }
 
 /** The machine's pilot chat, or null when it has none. */

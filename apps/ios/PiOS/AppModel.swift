@@ -42,17 +42,24 @@ final class AppModel {
     private(set) var subSessions: [SubSession] = []
     /// The machine's pilot chat, when it has one.
     private(set) var pilot: Pilot?
+    /// The user's todo list on the machine.
+    private(set) var todos: [Todo] = []
     /// Sessions or Pilot, as last chosen on this machine.
     private(set) var wantedMode: AppMode = .sessions
-    /// The session open in Sessions, and the one opened over pilot's chat.
+    /// Pilot's own screen, under any session opened from it.
+    private(set) var pilotTab: PilotTab = .chat
+    /// The session open in Sessions, and the one opened over pilot's tab.
     /// Apart, so switching back finds the first where it was.
     private var sessionOpen: String?
-    private var pilotOpen: String?
+    private(set) var pilotOpen: String?
     /// What became of questions pilot's chat showed, by request id. In
     /// memory: after a relaunch such a card only says it is settled.
     private(set) var settledQuestions: [String: String] = [:]
-    /// The session on screen.
-    var selection: String? { mode == .pilot ? pilotOpen ?? pilot?.sessionId : sessionOpen }
+    /// The session on screen; none while that is Tasks or Todos.
+    var selection: String? {
+        guard mode == .pilot else { return sessionOpen }
+        return pilotOpen ?? (pilotTab == .chat ? pilot?.sessionId : nil)
+    }
     /// Screens pushed over the open chat. One typed path for the whole
     /// stack: mixing item-bound and value-bound destinations leaves SwiftUI
     /// popping the wrong screen. Belongs to the selection, so it resets
@@ -127,6 +134,7 @@ final class AppModel {
         outbox = client.outbox.entries
         pilot = client.pilot.pilot
         subSessions = client.subSessions.all
+        todos = client.todos.all
         for id in drafts.keys { dropIfEmpty(id) }
 
         subscriptions.append(client.supervisor.stateChanged.add { [weak self] state in self?.onConnection(state) })
@@ -137,6 +145,7 @@ final class AppModel {
         subscriptions.append(client.terminals.liveChanged.add { [weak self] live in self?.liveTerminals = Set(live.keys) })
         subscriptions.append(client.jobs.changed.add { [weak self] jobs in self?.jobs = jobs })
         subscriptions.append(client.subSessions.changed.add { [weak self] list in self?.subSessions = list })
+        subscriptions.append(client.todos.changed.add { [weak self] list in self?.todos = list })
         subscriptions.append(client.pilot.changed.add { [weak self] pilot in self?.onPilot(pilot) })
 
         monitor.pathUpdateHandler = { [weak self] path in
@@ -173,6 +182,7 @@ final class AppModel {
         showPairing = false
         // Pilot is the machine's, and so is what this device remembers of it.
         pilotOpen = nil
+        pilotTab = .chat
         client.forgetMachine()
         loadMachineState()
         connectActiveMachine()
@@ -277,7 +287,7 @@ final class AppModel {
     func open(_ sessionId: String?) {
         if isPilot(sessionId) {
             show(.pilot)
-            closePilotSession()
+            show(tab: .chat)
             drawerOpen = false
             return
         }
@@ -290,8 +300,8 @@ final class AppModel {
         landed(from: before)
     }
 
-    /// Sessions or Pilot. Pilot opens on its chat; a phone gets the list of
-    /// sessions, which is what the switch names.
+    /// Sessions or Pilot. Pilot opens on the tab it was left on; a phone gets
+    /// the list of sessions, which is what the switch names.
     func show(_ next: AppMode) {
         guard next != mode, pilot != nil else { return }
         let before = openChats
@@ -303,18 +313,23 @@ final class AppModel {
         drawerOpen = next == .sessions
     }
 
-    /// Back from a session pilot's chat opened.
-    func closePilotSession() {
-        guard mode == .pilot, let closed = pilotOpen else { return }
+    /// One of pilot's tabs, over which nothing is open yet.
+    func show(tab: PilotTab) {
+        guard mode == .pilot, tab != pilotTab || pilotOpen != nil else { return }
         let before = openChats
+        let closed = pilotOpen
         path = []
         pilotOpen = nil
-        dropIfEmpty(closed)
+        pilotTab = tab
+        if let closed { dropIfEmpty(closed) }
         landed(from: before)
     }
 
+    /// Back from a session opened from one of pilot's tabs.
+    func closePilotSession() { show(tab: pilotTab) }
+
     /// The chats in the navigation stack. Pilot's stays under a session
-    /// opened from it, and up to date.
+    /// opened from it and beside its other tabs, and up to date.
     private var openChats: [String] {
         (mode == .pilot ? [pilot?.sessionId, pilotOpen] : [sessionOpen]).compactMap { $0 }
     }
@@ -326,6 +341,17 @@ final class AppModel {
         for id in before where !openChats.contains(id) && drafts[id] == nil { client.unwatch(id) }
         if let selection, let summary = summary(selection) { markSeen(summary) }
         reportActivity()
+    }
+
+    // MARK: Todos
+
+    /// Not queued for later: a tick made offline could undo what someone else
+    /// did to the list meanwhile.
+    @discardableResult
+    func change(_ todos: TodoChange) -> Bool {
+        let sent = client.todos.change(todos)
+        if !sent { toast = "Not connected. Your todos were not changed." }
+        return sent
     }
 
     // MARK: Questions
@@ -401,6 +427,7 @@ final class AppModel {
         for id in [sessionOpen, pilotOpen].compactMap({ $0 }) { dropIfEmpty(id) }
         sessionOpen = nil
         pilotOpen = nil
+        pilotTab = .chat
         path = []
         client.forgetMachine()
         loadMachineState()

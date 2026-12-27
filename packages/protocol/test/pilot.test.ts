@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { listedSessions, parseSessionQuestion, sessionQuestionMessage } from "../src/pilot.ts";
 import { isDaemonReport } from "../src/reports.ts";
 import { parseSessionResult, sessionResultMessage } from "../src/sub-sessions.ts";
-import { ServerFrameSchema, WIRE_VERSION } from "../src/wire.ts";
+import { ClientFrameSchema, ServerFrameSchema, WIRE_VERSION } from "../src/wire.ts";
 
 test("a session's question survives the trip through pilot's chat", () => {
   const question = {
@@ -44,4 +44,23 @@ test("frames recorded from the daemon parse: pilot, and a session it started wai
     ),
   );
   assert.ok(subs.type === "sub_sessions" && subs.sessions[0]!.dialog?.id === "q1");
+});
+
+test("frames recorded from the daemon parse: a task pilot started for a todo, and the todos", () => {
+  const subs = ServerFrameSchema.parse(
+    JSON.parse(
+      `{"v":${WIRE_VERSION},"type":"sub_sessions","now":9,"sessions":[{"sessionId":"c1","parentId":"p1","handle":"s1","name":"release notes","status":"done","waiting":false,"startedAt":1,"endedAt":5,"cwd":"/home/me/.pios/tasks/release-notes-a1B2c3","busy":false,"scratch":true,"todo":2,"outcome":"Drafted them."}]}`,
+    ),
+  );
+  assert.ok(subs.type === "sub_sessions");
+  const { busy, scratch, todo, outcome } = subs.sessions[0]!;
+  assert.deepEqual({ busy, scratch, todo, outcome }, { busy: false, scratch: true, todo: 2, outcome: "Drafted them." });
+  const todos = ServerFrameSchema.parse(
+    JSON.parse(`{"v":${WIRE_VERSION},"type":"todos","todos":[{"number":2,"text":"draft release notes","done":false,"sessionId":"c1"},{"number":3,"text":"tidy up","done":true,"doneAt":4}]}`),
+  );
+  assert.ok(todos.type === "todos" && todos.todos[1]!.done && todos.todos[0]!.sessionId === "c1");
+  const change = ClientFrameSchema.parse(
+    JSON.parse(`{"v":${WIRE_VERSION},"commandId":"c","type":"todos_change","change":{"update":[{"number":2,"done":true}]}}`),
+  );
+  assert.ok(change.type === "todos_change" && change.change.update![0]!.done);
 });

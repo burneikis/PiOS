@@ -8,6 +8,7 @@ import {
   SessionStatsSchema,
   StreamingBehaviorSchema,
 } from "./commands.ts";
+import { TodoChangeSchema, TodoSchema } from "./todos.ts";
 
 /**
  * PiOS wire protocol: the client-to-daemon envelope carried over one
@@ -287,6 +288,8 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   Envelope({ type: z.literal("terminal_close"), terminalId: TerminalIdSchema }),
   /** Stops a background job; the agent is told it was stopped by the user. */
   Envelope({ type: z.literal("job_stop"), jobId: z.string() }),
+  /** Adds, ticks, rewords or removes todos. The list comes back in `todos`, changed or not. */
+  Envelope({ type: z.literal("todos_change"), change: TodoChangeSchema }),
   /** Activity lease: what the client wants kept warm, not a liveness ping. */
   Envelope({
     type: z.literal("activity"),
@@ -626,9 +629,15 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
         activity: z.string().optional(),
         cwd: z.string().optional(),
         dialog: ExtensionUiRequestSchema.optional(),
+        busy: z.boolean().optional(),
+        scratch: z.boolean().optional(),
+        todo: z.number().optional(),
+        outcome: z.string().optional(),
       }),
     ),
   }),
+  /** The user's todo list, sent after `welcome` and on every change. Only with pilot. */
+  ServerEnvelope({ type: z.literal("todos"), todos: z.array(TodoSchema) }),
   /**
    * The machine's pilot chat, sent after `welcome` and again whenever its
    * state changes. A daemon without the harness has no pilot and never sends

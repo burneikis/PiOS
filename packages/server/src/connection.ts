@@ -28,6 +28,7 @@ import { modeArgs, type LaunchMode, type SessionModes } from "./session-modes.ts
 import type { JobHost } from "./jobs.ts";
 import type { PilotHost } from "./pilot.ts";
 import type { SubSessionHost } from "./sub-sessions.ts";
+import type { TodoStore } from "./todos.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 
 type FrameOf<T extends ClientFrame["type"]> = Extract<ClientFrame, { type: T }>;
@@ -70,6 +71,8 @@ export interface ConnectionDeps {
   onSeen?: (sessionIds: readonly string[]) => void;
   /** Sessions other sessions started, when this daemon runs them. */
   subSessions?: SubSessionHost;
+  /** The user's todo list, kept for pilot. */
+  todos?: TodoStore;
   /** The machine's default mode, for a new session that names none. */
   settings?: DaemonSettingsStore;
   /** pios's agent tools, loaded into `full` sessions. Null when switched off. */
@@ -178,6 +181,7 @@ export class Connection {
     this.sendTerminals();
     this.sendJobs();
     this.sendSubSessions();
+    this.sendTodos();
   }
 
   private async dispatch(frame: Exclude<ClientFrame, { type: "hello" }>): Promise<void> {
@@ -243,6 +247,13 @@ export class Connection {
           return this.fail(frame.commandId, "bad_request", "that job is not running");
         }
         return this.ack(frame.commandId);
+      case "todos_change": {
+        const result = this.deps.todos?.apply(frame.change) ?? { error: "This machine keeps no todos." };
+        if (!("error" in result)) return this.ack(frame.commandId);
+        // The app showed the change already, so it gets back what is so.
+        this.sendTodos();
+        return this.fail(frame.commandId, "bad_request", result.error);
+      }
       case "terminal_close":
         this.deps.terminals?.close(frame.terminalId);
         return this.ack(frame.commandId);
@@ -896,6 +907,11 @@ export class Connection {
     const host = this.deps.subSessions;
     if (!this.device || !host) return;
     this.send({ v: WIRE_VERSION, type: "sub_sessions", now: Date.now(), sessions: host.list() });
+  }
+
+  sendTodos(): void {
+    if (!this.device || !this.deps.todos) return;
+    this.send({ v: WIRE_VERSION, type: "todos", todos: this.deps.todos.list() });
   }
 
   /** The shells still running. Ignored before `hello`. */

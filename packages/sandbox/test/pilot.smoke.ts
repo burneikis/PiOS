@@ -80,6 +80,39 @@ describe("pilot in the web app", () => {
     await until(shows("folder default finished"), "pilot's chat");
   });
 
+  const tab = (name: string) =>
+    browser.eval<boolean>(`(() => { const tab = [...document.querySelectorAll(".pilot-tabs button")].find((b) => b.textContent.includes("${name}")); tab?.click(); return !!tab?.offsetParent; })()`);
+
+  it("keeps todos, and starts a session on one", async () => {
+    assert.ok(await tab("Todos"));
+    for (const text of ["pick a date", "tidy merged branches"]) {
+      assert.ok(await browser.type('input[aria-label="new todo"]', text));
+      await browser.eval(`document.querySelector(".todo-row input").form.requestSubmit()`);
+      await until(shows(text), "the todo");
+    }
+    assert.ok(await browser.tap('[role="checkbox"][aria-label^="todo 1,"]'));
+    assert.ok(await tab("Chat"));
+    await say("PILOT_START - #2: tidy up: ASK_QUESTIONS 1");
+    await until(shows("tidy up asks"), "its question");
+    await say("PILOT_TODOS");
+    await until(async () => (await browser.text(".todo-card")).includes("asks a question · tidy up"), "the todo's card");
+    assert.equal(await browser.eval(`document.querySelector('.todo-card [aria-label^="todo 1,"]').getAttribute("aria-checked")`), "true");
+  });
+
+  it("shows what waits and what finished under Tasks, and jumps into it and back", async () => {
+    assert.equal(await browser.text(".tab-count"), "1");
+    assert.ok(await tab("Tasks"));
+    await until(shows("scratch folder · todo 2 · asks: Which store"), "the task that waits");
+    assert.ok((await browser.text('section[aria-label="Finished this week"]')).includes("folder default"));
+    assert.ok(await browser.tap(".pilot-pane .sub-row"));
+    await until(shows("started this session"), "the session");
+    assert.equal(await browser.eval(`document.querySelector(".pilot-tabs").offsetParent`), null, "a session has the whole screen");
+    assert.ok(await browser.tap('button[aria-label="back to pilot"]'));
+    await until(shows("Finished this week"), "the tasks again");
+    assert.ok(await tab("Chat"));
+    await until(shows("folder default finished"), "pilot's chat");
+  });
+
   it("brings its list in with a swipe from the left edge", async () => {
     const listed = () => browser.eval<boolean>(`document.querySelector(".sidebar").getBoundingClientRect().left === 0`);
     assert.equal(await listed(), false);

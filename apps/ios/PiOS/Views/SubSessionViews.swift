@@ -50,8 +50,11 @@ struct SessionStartGroup: View {
 extension SubSession {
     /// The folder it works in, when that is not the one the chat showing it is in.
     func elsewhere(from here: String?) -> String? {
-        cwd.flatMap { $0 == here ? nil : folderName($0) }
+        cwd == here ? nil : folder
     }
+
+    /// A folder made for one task has no name worth reading.
+    var folder: String? { scratch == true ? "scratch folder" : cwd.map(folderName) }
 }
 
 struct SubSessionRow: View {

@@ -6,6 +6,9 @@ import { browserStorage } from "./storage.ts";
 /** The two ways of using the app: your sessions, or pilot, which runs them for you. */
 export type AppMode = "sessions" | "pilot";
 
+/** Pilot's own screens. */
+export type PilotTab = "chat" | "tasks" | "todos";
+
 const modeKey = (machineId: string) => `pios.app-mode.${machineId}`;
 
 /** Remembered per machine, except that a launch from a notification goes where that points. */
