@@ -1,0 +1,154 @@
+Command line invocation:
+    /Applications/Xcode_27.1.app/Contents/Developer/usr/bin/xcodebuild -project PiOS.xcodeproj -scheme PiOSShots -destination id=F852F897-E237-4900-A00E-504F5C61EED1 -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation -resultBundlePath build/shots.xcresult "-only-testing:PiOSShots/PilotShots/testFlicker" test-without-building
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  swift-png: https://github.com/tayloraswift/swift-png @ 4.5.3
+  PiOSCore: /Users/runner/work/PiOS/PiOS/apps/ios/PiOSCore
+  SwiftTerm: https://github.com/migueldeicaza/SwiftTerm @ 1.99.3
+  swift-argument-parser: https://github.com/apple/swift-argument-parser @ 1.8.2
+  h: https://github.com/rarestype/h @ 1.0.1
+
+Writing result bundle at path:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+2026-12-27 08:04:55.733 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:05:10.168039+0000 PiOSShots-Runner[12201:39323] [Default] Running tests...
+objc[12201]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.itGRnn/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10190c310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.itGRnn/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x101960398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-27 08:05:17.478.
+Test Suite 'PiOSShots.xctest' started at 2026-12-27 08:05:17.482.
+Test Suite 'PilotShots' started at 2026-12-27 08:05:17.482.
+Test Case '-[PiOSShots.PilotShots testFlicker]' started.
+    t =     0.00s Start Test at 2026-12-27 08:05:17.486
+    t =     0.05s Set Up
+    t =     0.05s Open dev.pios.app
+    t =     0.05s     Launch dev.pios.app
+2026-12-27 08:05:18.164 xcodebuild[11483:37087] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-27 08:05:18.164 xcodebuild[11483:37087] [MT] IDELaunchParametersSnapshot: no debugger version
+2026-12-27 08:05:18.262 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+    t =     3.95s         Setting up automation session
+    t =     8.05s         Wait for dev.pios.app to idle
+    t =    10.52s Waiting 40.0s for "Pilot" Button to exist
+    t =    11.57s     Checking `Expect predicate `existsNoRetry == 1` for object "Pilot" Button`
+    t =    11.57s         Checking existence of `"Pilot" Button`
+MARK 1798358731.314958 pilot 1
+    t =    13.84s Tap "Pilot" Button[0.50, 0.50]
+    t =    13.84s     Wait for dev.pios.app to idle
+    t =    13.84s     Find the "Pilot" Button
+    t =    14.28s     Check for interrupting elements affecting "Pilot" Button
+    t =    14.41s     Synthesize event
+    t =    14.41s         Find the "Pilot" Button
+    t =    14.50s         Find the "Pilot" Button
+    t =    14.60s         Find the "Pilot" Button
+    t =    15.13s     Wait for dev.pios.app to idle
+MARK 1798358737.675955 sessions 1
+    t =    20.19s Tap "Sessions" Button[0.50, 0.50]
+    t =    20.19s     Wait for dev.pios.app to idle
+    t =    20.21s     Find the "Sessions" Button
+    t =    20.33s     Check for interrupting elements affecting "Sessions" Button
+    t =    20.65s     Synthesize event
+    t =    20.65s         Find the "Sessions" Button
+    t =    20.78s         Find the "Sessions" Button
+    t =    20.91s         Find the "Sessions" Button
+    t =    21.32s     Wait for dev.pios.app to idle
+MARK 1798358740.820471 pilot 2
+    t =    23.34s Tap "Pilot" Button[0.50, 0.50]
+    t =    23.34s     Wait for dev.pios.app to idle
+    t =    23.35s     Find the "Pilot" Button
+    t =    23.45s     Check for interrupting elements affecting "Pilot" Button
+    t =    23.66s     Synthesize event
+    t =    23.66s         Find the "Pilot" Button
+    t =    23.72s         Find the "Pilot" Button
+    t =    23.81s         Find the "Pilot" Button
+    t =    24.28s     Wait for dev.pios.app to idle
+MARK 1798358745.7973619 sessions 2
+    t =    28.32s Tap "Sessions" Button[0.50, 0.50]
+    t =    28.32s     Wait for dev.pios.app to idle
+    t =    28.36s     Find the "Sessions" Button
+    t =    28.64s     Check for interrupting elements affecting "Sessions" Button
+    t =    29.14s     Synthesize event
+    t =    29.14s         Find the "Sessions" Button
+    t =    29.31s         Find the "Sessions" Button
+    t =    29.41s         Find the "Sessions" Button
+    t =    29.89s     Wait for dev.pios.app to idle
+MARK 1798358749.412705 pilot 3
+    t =    31.93s Tap "Pilot" Button[0.50, 0.50]
+    t =    31.93s     Wait for dev.pios.app to idle
+    t =    31.94s     Find the "Pilot" Button
+    t =    31.99s     Check for interrupting elements affecting "Pilot" Button
+    t =    32.20s     Synthesize event
+    t =    32.21s         Find the "Pilot" Button
+    t =    32.27s         Find the "Pilot" Button
+    t =    32.36s         Find the "Pilot" Button
+    t =    32.79s     Wait for dev.pios.app to idle
+MARK 1798358754.2979422 sessions 3
+    t =    36.82s Tap "Sessions" Button[0.50, 0.50]
+    t =    36.82s     Wait for dev.pios.app to idle
+    t =    36.83s     Find the "Sessions" Button
+    t =    36.90s     Check for interrupting elements affecting "Sessions" Button
+    t =    37.12s     Synthesize event
+    t =    37.13s         Find the "Sessions" Button
+    t =    37.24s         Find the "Sessions" Button
+    t =    37.31s         Find the "Sessions" Button
+    t =    37.74s     Wait for dev.pios.app to idle
+MARK 1798358757.236947 pilot 4
+    t =    39.75s Tap "Pilot" Button[0.50, 0.50]
+    t =    39.76s     Wait for dev.pios.app to idle
+    t =    39.79s     Find the "Pilot" Button
+    t =    40.28s     Check for interrupting elements affecting "Pilot" Button
+    t =    40.41s     Synthesize event
+    t =    40.41s         Find the "Pilot" Button
+    t =    40.51s         Find the "Pilot" Button
+    t =    40.71s         Find the "Pilot" Button
+    t =    41.11s     Wait for dev.pios.app to idle
+MARK 1798358762.6258569 sessions 4
+    t =    45.14s Tap "Sessions" Button[0.50, 0.50]
+    t =    45.14s     Wait for dev.pios.app to idle
+    t =    45.21s     Find the "Sessions" Button
+    t =    45.38s     Check for interrupting elements affecting "Sessions" Button
+    t =    45.61s     Synthesize event
+    t =    45.62s         Find the "Sessions" Button
+    t =    45.71s         Find the "Sessions" Button
+    t =    45.90s         Find the "Sessions" Button
+    t =    46.34s     Wait for dev.pios.app to idle
+    t =    48.41s Terminate dev.pios.app:12804
+2026-12-27 08:06:05.987 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:05.988 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:06.032 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+MARK 1798358767.985534 relaunch
+    t =    50.50s Open dev.pios.app
+2026-12-27 08:06:07.992 xcodebuild[11483:37087] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-27 08:06:07.992 xcodebuild[11483:37087] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    50.51s     Launch dev.pios.app
+2026-12-27 08:06:08.163 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+    t =    50.94s         Setting up automation session
+    t =    54.73s         Wait for dev.pios.app to idle
+MARK 1798358782.635042 flicker-end
+    t =    65.38s Added attachment named '40-steady'
+    t =    65.38s Tear Down
+Test Case '-[PiOSShots.PilotShots testFlicker]' passed (65.768 seconds).
+Test Suite 'PilotShots' passed at 2026-12-27 08:06:23.255.
+	 Executed 1 test, with 0 failures (0 unexpected) in 65.768 (65.772) seconds
+Test Suite 'PiOSShots.xctest' passed at 2026-12-27 08:06:23.260.
+	 Executed 1 test, with 0 failures (0 unexpected) in 65.768 (65.778) seconds
+Test Suite 'Selected tests' passed at 2026-12-27 08:06:23.260.
+	 Executed 1 test, with 0 failures (0 unexpected) in 65.768 (65.782) seconds
+2026-12-27 08:06:23.371 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:23.371 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:23.372 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:23.509 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:23.509 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:23.512 xcodebuild[11483:37087] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-27 08:06:23.831 xcodebuild[11483:37087] [MT] IDETestOperationsObserverDebug: 89.312 elapsed -- Testing started completed.
+2026-12-27 08:06:23.831 xcodebuild[11483:37087] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-27 08:06:23.831 xcodebuild[11483:37087] [MT] IDETestOperationsObserverDebug: 89.312 sec, +89.312 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
