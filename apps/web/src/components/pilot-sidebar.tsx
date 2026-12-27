@@ -1,6 +1,6 @@
 import type { SessionSummary } from "@pios/protocol";
 import { useSubSessions } from "../client-provider.tsx";
-import { basename, relativeTime } from "../format.ts";
+import { basename, folderOf, relativeTime } from "../format.ts";
 import { pilotLine, type PilotGroups } from "../pilot-mode.ts";
 import { FromPilot } from "./from-pilot.tsx";
 import { CheckIcon, PilotIcon } from "./icons.tsx";
@@ -14,8 +14,8 @@ export function PilotSidebar({ groups, news, pilotId, openId, onOpen }: {
   groups: PilotGroups;
   news: boolean;
   pilotId: string;
-  /** The session on screen, or pilot's own id for its chat. */
-  openId: string;
+  /** The session on screen, pilot's own id for its chat, or null on another tab. */
+  openId: string | null;
   onOpen: (sessionId: string) => void;
 }) {
   const subs = useSubSessions();
@@ -28,7 +28,7 @@ export function PilotSidebar({ groups, news, pilotId, openId, onOpen }: {
           {session.name ?? session.preview ?? basename(session.cwd)}
           {subOf(session)?.parentId === pilotId ? <FromPilot /> : null}
         </span>
-        <span className="muted line">{`${basename(session.cwd)} · ${doing}`}</span>
+        <span className="muted line">{`${folderOf(subOf(session) ?? session)} · ${doing}`}</span>
         <span className="pilot-mark">{mark}</span>
       </ListRowButton>
     </li>

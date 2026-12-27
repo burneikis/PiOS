@@ -4,6 +4,7 @@ import {
   parseSessionQuestion,
   parseSessionResult,
   listedSessions,
+  shownTodos,
   parsePartialJson,
   turnFailure,
   type AgentMessage,
@@ -19,6 +20,7 @@ import { Markdown } from "./markdown.tsx";
 import { ToolCard } from "./tool-card.tsx";
 import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
 import { SessionListCard, SessionQuestionCard } from "./pilot-cards.tsx";
+import { TodosCard } from "./todos-view.tsx";
 import { SessionResultCard, SessionStartGroup } from "./sub-session-cards.tsx";
 
 type MessageBubbleProps = {
@@ -153,6 +155,10 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
         if (tool.toolName === "sessions_list") {
           const listed = listedSessions(tool.result);
           if (listed) return <SessionListCard key={part.id} sessions={listed} />;
+        }
+        if (tool.toolName === "todos") {
+          const todos = shownTodos(tool.result);
+          if (todos) return <TodosCard key={part.id} todos={todos} />;
         }
         if (tool.toolName === "session_start") {
           // Sessions started together read as one card, drawn at the first.

@@ -3,7 +3,7 @@ import type { SubSession, SubSessionResult, ToolExecution } from "@pios/protocol
 import { useSubSessions } from "../client-provider.tsx";
 import { useFileAccess } from "../files.ts";
 import { useSessionLinks } from "../open-session.tsx";
-import { basename } from "../format.ts";
+import { folderOf } from "../format.ts";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { useElapsed } from "./job-cards.tsx";
 import { ToolCard } from "./tool-card.tsx";
@@ -80,7 +80,7 @@ export function SessionStartGroup({ tools, cwd }: { tools: ToolExecution[]; cwd?
 
 /** The folder a session works in, when it is not the one this chat is in. */
 function elsewhere(session: SubSession | undefined, here: string | undefined): string | undefined {
-  return session?.cwd && session.cwd !== here ? basename(session.cwd) : undefined;
+  return session?.cwd && session.cwd !== here ? folderOf(session) : undefined;
 }
 
 function SubSessionRow({ session, here }: { session: SubSession; here?: string }) {

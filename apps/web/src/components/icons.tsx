@@ -350,3 +350,28 @@ export function PencilIcon(props: SVGProps<SVGSVGElement>) {
     </Svg>
   );
 }
+
+export function ChatIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M4 5h16v11H10l-4.5 3.5V16H4Z" />
+    </Svg>
+  );
+}
+
+export function TasksIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 6.5 5 8l3-3.5M3.5 13 5 14.5 8 11M4.5 19h2M12 6.5h8.5M12 13h8.5M12 19h8.5" />
+    </Svg>
+  );
+}
+
+export function TodoIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M8.5 12.5l2.5 2.5 4.5-5.5" />
+    </Svg>
+  );
+}

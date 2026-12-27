@@ -64,8 +64,11 @@ catches up when it comes back.
   you, have it start a session in any folder pios knows, or tell it what to
   answer one. Its sessions are ordinary ones, tagged "from pilot", and what
   they finish with or ask comes back into its chat, where a question can be
-  answered on the spot. It has no other tools, so it never edits or runs
-  anything itself. After half an hour of quiet your next message starts it
+  answered on the spot. Each session it starts is a task: the Tasks tab
+  shows what waits on you, what is moving and what finished this week, and
+  work that belongs to no folder gets one of its own. The Todos tab is your
+  list, which pilot can read, start on and tick off. It has no other tools,
+  so it never edits or runs anything itself. After half an hour of quiet your next message starts it
   over with an empty context. You still see one chat, and it can search and
   read back all of it.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
