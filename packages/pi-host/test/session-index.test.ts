@@ -171,12 +171,14 @@ test("a rename past the head of a large session still names it", async () => {
         ...Array.from({ length: 100 }, (_, i) => ({ role: "assistant", at: t + i, text: filler })),
         { type: "session_info", name: "renamed late", at: t + 500 },
         { role: "user", at: t + 600, text: "later" },
+        { type: "model_change", at: t + 9000 },
       ],
-      t + 600,
+      t + 9000,
     );
     const [record] = (await new SessionIndex({ sessionDir: root }).list({})).sessions;
     assert.equal(record?.name, "renamed late");
     assert.equal(record?.activeAt, t + 600);
+    assert.equal(record?.saidAt, t + 600, "and says nothing new in it");
     assert.equal(record?.preview, "first");
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -394,27 +394,30 @@ export class PiosServer {
    * Starts a session for another session's agent and sends it its first
    * prompt. An ordinary session's works beside it. A chat's is a task: a
    * project's works in the project's folder, and pilot's, which has no folder
-   * of its own, in the one it names or else an empty one. Pilot can also start
-   * a task for a project, which then answers to the project's chat.
+   * of its own, in the one it names or else an empty one. One that pilot
+   * starts for a project, or in a project's folder, is the project's: it
+   * answers to the project's chat.
    */
   async startSubSession(askerId: string, request: SubSessionRequest): Promise<SubSessionRecord> {
     const asker = this.chat(askerId);
     let chat = asker;
-    if (request.project !== undefined && this.projects && asker === this.pilot) {
-      const found = this.projects.find(request.project);
-      if ("error" in found) throw new SubSessionLimitError(found.error);
-      chat = found;
+    let folder = request.cwd;
+    if (asker && asker === this.pilot) {
+      const place = await this.placeFor(request);
+      if ("error" in place) throw new SubSessionLimitError(place.error);
+      chat = place.project ?? asker;
+      folder = place.folder;
     }
     const parentId = chat?.id ?? askerId;
     const name = request.name?.trim() || request.prompt.trim().split("\n")[0]!.slice(0, 48);
-    // A todo's number means nothing outside the chat whose list it is on.
-    const todo = chat && chat === asker ? request.todo : undefined;
-    const todos = chat && this.todosOf(chat);
+    // With a project named, a number may as well be one of that project's list.
+    const todo = asker && request.project === undefined ? request.todo : undefined;
+    const todos = asker && this.todosOf(asker);
     if (todo !== undefined && !todos?.get(todo)) throw new SubSessionLimitError(`There is no todo ${todo}.`);
 
-    const scratch = chat !== undefined && chat === this.pilot && !request.cwd;
+    const scratch = chat !== undefined && chat === this.pilot && !folder;
     if (scratch && request.worktree) throw new SubSessionLimitError("Name the folder of the repository to make the worktree from.");
-    let cwd = scratch ? this.pilot!.makeScratch(name) : await this.startFolder(parentId, request.cwd);
+    let cwd = scratch ? this.pilot!.makeScratch(name) : await this.startFolder(parentId, folder);
     let branch: string | undefined;
     if (chat && request.worktree) {
       const tree = await this.worktrees.open(cwd, request.worktree);
@@ -432,7 +435,8 @@ export class PiosServer {
       cwd,
       ...(scratch ? { scratch } : {}),
       ...(branch ? { branch } : {}),
-      ...(todo ? { todo } : {}),
+      // Its number means nothing outside the chat whose list it is on.
+      ...(todo && chat === asker ? { todo } : {}),
       ...(chat && chat !== asker ? { byPilot: true } : {}),
     });
     try {
@@ -454,13 +458,30 @@ export class PiosServer {
     }
   }
 
+  /** Where work of pilot's goes: the project it names or whose folder it names, if either, and the folder. */
+  private async placeFor({ project: name, cwd }: SubSessionRequest): Promise<{ project?: Project; folder?: string } | { error: string }> {
+    const { projects } = this;
+    const known = cwd ? resolveFolder(cwd, await this.folders()) : undefined;
+    const folder = known && "cwd" in known ? known.cwd : undefined;
+    if (name !== undefined && projects) {
+      const project = projects.find(name);
+      if ("error" in project) return project;
+      const within = cwd && resolvePath(project.cwd, untilde(cwd));
+      return { project, folder: within && isFolder(within) ? within : (folder ?? cwd) };
+    }
+    if (!known) return {};
+    if ("error" in known) {
+      // Called by the project's name, which its folder need not have.
+      const project = projects?.find(cwd!);
+      return project instanceof Project ? { project } : known;
+    }
+    const project = projects?.at(known.cwd);
+    if (project && "error" in project) return project;
+    return { project, folder };
+  }
+
   private async startFolder(parentId: string, asked: string | undefined): Promise<string> {
     const chat = this.chat(parentId);
-    if (chat && chat === this.pilot) {
-      const found = resolveFolder(asked ?? "", await this.folders());
-      if ("error" in found) throw new SubSessionLimitError(found.error);
-      return found.cwd;
-    }
     if (chat) {
       const cwd = asked ? resolvePath(chat.cwd, untilde(asked)) : chat.cwd;
       if (!isFolder(cwd)) throw new SubSessionLimitError(`There is no folder ${cwd}.`);

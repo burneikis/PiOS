@@ -101,8 +101,7 @@ final class AppModel {
     /// Answers being written on question cards, by request id. In memory, so
     /// leaving the chat keeps them until Send; a relaunch starts over.
     private(set) var questionDrafts: [String: QuestionDraft] = [:]
-    /// Last `updatedAt` seen per session, for the unread mark.
-    private(set) var seen: [String: Double] = [:]
+    private(set) var seen = ReadMarks()
     var toast: String?
     /// A file fetched from the machine, waiting for the share sheet.
     var sharedFile: SharedFile?
@@ -455,30 +454,18 @@ final class AppModel {
 
     /// What this device remembers per machine.
     private func loadMachineState() {
-        seen = readVersioned(storage, seenKey, version: 1, fallback: [String: Double]())
+        seen = ReadMarks(readVersioned(storage, seenKey, version: 1, fallback: [:]))
         wantedMode = readVersioned(storage, modeKey, version: 1, fallback: AppMode.sessions)
     }
 
-    /// Finished while the user was elsewhere. A session never seen on this
-    /// device is not unread: the first sync seeds every row as read.
-    func isUnseen(_ summary: SessionSummary) -> Bool {
-        guard let at = seen[summary.sessionId] else { return false }
-        return at < summary.updatedAt
-    }
+    func isUnseen(_ summary: SessionSummary) -> Bool { seen.isUnseen(summary) }
 
     private func markSeen(_ summary: SessionSummary) {
-        guard seen[summary.sessionId] != summary.updatedAt else { return }
-        seen[summary.sessionId] = summary.updatedAt
-        writeVersioned(storage, seenKey, version: 1, seen)
+        if seen.read(summary) { writeVersioned(storage, seenKey, version: 1, seen.at) }
     }
 
     private func seedSeen(_ sessions: [SessionSummary]) {
-        var changed = false
-        for summary in sessions where seen[summary.sessionId] == nil {
-            seen[summary.sessionId] = summary.updatedAt
-            changed = true
-        }
-        if changed { writeVersioned(storage, seenKey, version: 1, seen) }
+        if seen.meet(sessions) { writeVersioned(storage, seenKey, version: 1, seen.at) }
     }
 
     func draft(_ sessionId: String) -> Draft? { drafts[sessionId] }
@@ -697,14 +684,13 @@ final class AppModel {
 
     private func onPilot(_ next: Pilot?) {
         pilot = next
-        // Before its first message it has no time of its own to have been seen at.
-        guard let session = next?.session, session.updatedAt > 0 else { return }
+        guard let session = next?.session else { return }
         if onPilotChat { markSeen(session) } else { seedSeen([session]) }
     }
 
     private func onProjects(_ next: [PilotProject]?) {
         projects = next
-        for project in next ?? [] where project.session.updatedAt > 0 {
+        for project in next ?? [] {
             if project.projectId == selection { markSeen(project.session) } else { seedSeen([project.session]) }
         }
         if let awaitedProject, pilotProject(awaitedProject) != nil {

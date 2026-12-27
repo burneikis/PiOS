@@ -68,6 +68,32 @@ test("projects keep their folder, chat and todos across a restart, and a name me
   rmSync(dir, { recursive: true });
 });
 
+test("a folder is its project's, or that of the project around it, but never from inside another repository", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pios-projects-"));
+  const store = new ProjectStore(join(dir, "data"), { foldersDir: join(dir, "folders") });
+  const code = join(dir, "code");
+  const shopDir = repo(join(code, "shop"));
+  const add = (id: string, name: string, cwd: string) => {
+    const made = store.create({ id, name, cwd });
+    assert.ok("project" in made);
+    return made.project;
+  };
+  const everything = add("project-code", "Everything", code);
+  assert.equal(store.at(code), everything);
+  assert.equal(store.at(join(code, "notes")), everything);
+  assert.equal(store.at(join(shopDir, "app")), undefined);
+  assert.equal(store.at(dir), undefined);
+
+  const shop = add("project-shop", "Shop", shopDir);
+  assert.equal(store.at(shopDir), shop);
+  assert.equal(store.at(join(shopDir, "app")), shop);
+  add("project-till", "Till", shopDir);
+  assert.match((store.at(shopDir) as { error: string }).error, /"Shop" and "Till" are both projects in .*Say which/);
+  store.update("project-shop", { archived: true });
+  assert.equal((store.at(shopDir) as { name: string }).name, "Till");
+  rmSync(dir, { recursive: true });
+});
+
 test("a worktree is made for a new branch, used again, and made again when its folder is gone", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pios-worktrees-"));
   const main = repo(join(dir, "Shop App"));
@@ -236,8 +262,11 @@ test("a project sees nothing of another, and pilot sees how its tasks stand but 
   const ordinary = nextSessionId();
   await client.waitForCommand(prompt(ordinary, "hello shop", projects()[1]!.cwd));
   await until(async () => (await texts(ordinary, "assistant")).length);
+  // From when its folder was no project's.
+  await client.waitForCommand(client.send({ type: "project_update", projectId: shop, archived: true }));
   await route("start", { sessionId: pilotId, prompt: "for nobody", name: "pilots own", cwd: "shop" });
-  await finished("pilots own");
+  assert.equal((await finished("pilots own")).parentId, pilotId);
+  await client.waitForCommand(client.send({ type: "project_update", projectId: shop, archived: false }));
 
   const seen = async (id: string) => (await route("list", { sessionId: id })).body.sessions as Record<string, any>[];
   assert.deepEqual((await seen(garden)).map((s) => s.name).sort(), ["beds", "store"]);
@@ -290,6 +319,31 @@ test("pilot makes projects, starts tasks in them and passes on what the user wan
   assert.equal((await route("projects", { sessionId: pilotId, action: "restore", project: "book" })).status, 200);
 });
 
+test("work pilot starts in a project's folder is the project's, though pilot names only the folder", async () => {
+  const start = async (where: Record<string, unknown>) => (await route("start", { sessionId: pilotId, prompt: "look", ...where })).body;
+  const parent = (body: any) => latest("sub_sessions")!.sessions.find((s) => s.sessionId === body.session.sessionId)!.parentId;
+
+  const byFolder = await start({ cwd: "shop", worktree: "till", name: "till" });
+  assert.equal(byFolder.session.project, "Shop");
+  assert.equal((await finished("till")).parentId, shop);
+  await until(async () => (await texts(shop, "user")).map(parseSessionResult).some((r) => r?.name === "till"));
+  assert.ok(!(await texts(pilotId, "user")).some((t) => parseSessionResult(t)?.name === "till"));
+
+  // Its folder is called something else, or is named beside it.
+  await client.waitForCommand(client.send({ type: "project_update", projectId: shop, name: "Corner store" }));
+  assert.equal(parent(await start({ cwd: "corner store" })), shop);
+  assert.equal(parent(await start({ project: "Corner store", cwd: "shop" })), shop);
+  assert.equal((await start({ project: "Corner store", cwd: "app" })).session.cwd, join(harness.dir, "code", "shop", "app"));
+  await client.waitForCommand(client.send({ type: "project_update", projectId: shop, name: "Shop" }));
+
+  // Pilot's own todo stays tied to the session that works on it.
+  await client.waitForCommand(client.send({ type: "todos_change", change: { add: ["open the shop"] } }));
+  const opened = await start({ cwd: "shop", todo: 1 });
+  assert.equal(parent(opened), shop);
+  assert.equal(latest("todos")!.todos[0]!.sessionId, opened.session.sessionId);
+  await client.waitForCommand(client.send({ type: "todos_change", change: { remove: [1] } }));
+});
+
 test("each project has its own todos", async () => {
   await client.waitForCommand(client.send({ type: "todos_change", projectId: garden, change: { add: ["water it", "weed"] } }));
   await client.waitForCommand(client.send({ type: "todos_change", projectId: shop, change: { add: ["new sign"] } }));
@@ -329,6 +383,31 @@ test("a project's sessions share its notes, and none writes over what it has not
   assert.equal(harness.server.launchExtras(beds).extraEnv.PIOS_PROJECT_NOTES, "1");
   assert.equal(harness.server.launchExtras(task("helper")!.sessionId).extraEnv.PIOS_PROJECT_NOTES, "1", "what a task started has them too");
   assert.equal(harness.server.launchExtras(task("pilots own")!.sessionId).extraEnv.PIOS_PROJECT_NOTES, undefined);
+});
+
+test("a chat nothing was said in is no news, however often its pi starts and stops", async () => {
+  const empty = nextSessionId();
+  await client.waitForCommand(client.send({ type: "project_create", projectId: empty, name: "Empty" }));
+  const at = () => projects().find((p) => p.projectId === empty)!.summary?.updatedAt ?? 0;
+  const pi = () => harness.server.registry.get(empty) as unknown as { info: { status: string }; sleep(): Promise<void> };
+  for (let round = 0; round < 2; round++) {
+    // As an app does on showing the chat.
+    await client.waitForCommand(client.send({ type: "get_stats", sessionId: empty }));
+    await until(() => projects().find((p) => p.projectId === empty)!.summary?.status === "idle");
+    assert.equal(at(), 0);
+    await pi().sleep();
+    await until(() => projects().find((p) => p.projectId === empty)!.summary?.status === "cold");
+    assert.equal(at(), 0);
+  }
+
+  await client.waitForCommand(prompt(empty, "hello"));
+  await until(async () => (await texts(empty, "assistant")).length);
+  await until(() => projects().find((p) => p.projectId === empty)!.summary?.status === "idle");
+  const answered = at();
+  assert.ok(answered > 0, "an answer is");
+  await pi().sleep();
+  await until(() => projects().find((p) => p.projectId === empty)!.summary?.status === "cold");
+  assert.equal(at(), answered, "and stays the same one");
 });
 
 test("a rename reaches the chat that is running, and archiving leaves the folder", async () => {

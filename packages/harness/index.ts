@@ -121,8 +121,9 @@ const worktree = Type.Optional(Type.String({
 
 export const pilotStartParameters = Type.Object({
   project: Type.Optional(Type.String({
-    description: "The name of the project it is for, if it is for one. It works in the project's folder, and its answer and " +
-      "questions go to the project's chat, not to you.",
+    description: "The project it is for, by name, if one of the user's fits. The projects tool lists them, and a folder of " +
+      "one is enough to find it. It works in the project's folder, and its answer and questions go to the project's chat, " +
+      "not to you.",
   })),
   folder: Type.Optional(Type.String({
     description: "The project folder to work in, as the user named it, such as \"pios\", or its path. pios must already have " +

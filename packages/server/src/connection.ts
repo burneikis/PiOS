@@ -16,6 +16,7 @@ import {
   type Project,
   type ServerFrame,
   type SessionMode,
+  type SessionSummary,
 } from "@pios/protocol";
 import type { AuthStore, DeviceRecord } from "./auth.ts";
 import type { CommandLedger } from "./dedupe.ts";
@@ -717,12 +718,7 @@ export class Connection {
     // A client can open a session it never saw in a list page: a push, a
     // search, an old link. It is told what the session is either way.
     if (!this.deps.registry.get(frame.sessionId)) await this.deps.index.find(frame.sessionId);
-    const summary = summaryFor(
-      this.deps.index,
-      this.deps.registry,
-      (cwd) => this.deps.trust.isTrusted(cwd),
-      frame.sessionId,
-    );
+    const summary = this.summaryOf(frame.sessionId);
     if (summary) {
       this.send({ v: WIRE_VERSION, type: "session_state", sessionId: frame.sessionId, summary });
     }
@@ -777,7 +773,7 @@ export class Connection {
 
   private forward(session: PiSession, buffered: BufferedEvent): void {
     const event = this.deps.images?.externalize(buffered.event) ?? buffered.event;
-    this.send(forwardFrame(session, buffered.seq, event, buffered.at));
+    this.send(forwardFrame(session, buffered.seq, event, buffered.at, () => this.liveState(session)));
   }
 
   private unsubscribe(sessionId: string): void {
@@ -803,7 +799,7 @@ export class Connection {
       v: WIRE_VERSION,
       type: "session_state",
       sessionId: session.id,
-      summary: liveSummary(session.info),
+      summary: this.liveState(session),
     });
   }
 
@@ -957,12 +953,19 @@ export class Connection {
   }
 
   private chatState(chat: SteeringChat): Pick<Project, "summary" | "alert"> {
-    // The newest with a file: one just begun has none until its first answer.
-    const fileId = chat.fileIds.findLast((file) => this.deps.index.recordFor(file));
-    return {
-      summary: summaryFor(this.deps.index, this.deps.registry, () => false, chat.id, fileId),
-      alert: this.deps.chats?.runner(chat.id)?.alert,
-    };
+    const runner = this.deps.chats?.runner(chat.id);
+    return { summary: this.summaryOf(chat.id), alert: runner?.alert };
+  }
+
+  private summaryOf(sessionId: string): SessionSummary | undefined {
+    const { index, registry, trust, chats } = this.deps;
+    // A chat's newest pi session with a file: one just begun has none until its first answer.
+    const fileId = chats?.runner(sessionId)?.chat.fileIds.findLast((file) => index.recordFor(file));
+    return summaryFor(index, registry, (cwd) => trust.isTrusted(cwd), sessionId, fileId);
+  }
+
+  private liveState(session: PiSession): SessionSummary {
+    return this.summaryOf(session.id) ?? liveSummary(session.info);
   }
 
   /** Which sessions other sessions started, and what each is doing. */
@@ -1000,13 +1003,7 @@ export class Connection {
       type: "session_state",
       commandId,
       sessionId: session.id,
-      summary:
-        summaryFor(
-          this.deps.index,
-          this.deps.registry,
-          (cwd) => this.deps.trust.isTrusted(cwd),
-          session.id,
-        ) ?? liveSummary(session.info),
+      summary: this.liveState(session),
     });
   }
 
@@ -1046,6 +1043,7 @@ function forwardFrame(
   seq: number,
   event: HostEvent,
   at: number,
+  summary: () => SessionSummary,
 ): ServerFrame {
   const sessionId = session.id;
   switch (event.type) {
@@ -1080,7 +1078,7 @@ function forwardFrame(
         v: WIRE_VERSION,
         type: "session_state",
         sessionId,
-        summary: liveSummary(session.info),
+        summary: summary(),
       };
   }
 }

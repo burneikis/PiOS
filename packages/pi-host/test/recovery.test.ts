@@ -30,6 +30,7 @@ function stubHost() {
             trusted: false,
             status,
             leafId: null,
+            startedAt: 0,
             updatedAt: 0,
           } as never;
         },
