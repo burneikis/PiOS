@@ -173,6 +173,30 @@ describe("pilot in the web app", () => {
     await until(async () => !(await listed()), "the list to leave for the chat");
   });
 
+  it("goes to Sessions on /sessions, and leaves the session open there open", async () => {
+    const opened = () => browser.eval<string | null>(
+      `(() => { const key = Object.keys(localStorage).find((k) => k.startsWith("pios.active-session.")); return key ? localStorage.getItem(key) : null; })()`,
+    );
+    const inSessions = () => browser.eval<boolean>(`!document.querySelector(".workspace.piloting") && document.querySelector(".sidebar").getBoundingClientRect().left === 0`);
+    assert.ok(await browser.tapText("Sessions"));
+    await until(inSessions, "the list");
+    assert.ok(await browser.tap(".sessions .session"));
+    await until(async () => (await opened()) !== null, "a session open in Sessions");
+    const before = await opened();
+    assert.ok(await browser.tap('button[aria-label="back to sessions"]'));
+    await until(inSessions, "the list over it");
+    assert.ok(await browser.tapText("Pilot"));
+    await until(shows("folder default finished"), "pilot's chat");
+
+    assert.ok(await browser.type("textarea", "/sessions"));
+    assert.ok(await browser.tap('button[aria-label="send"]'));
+    await until(inSessions, "Sessions");
+    assert.equal(await opened(), before);
+    assert.ok(await browser.eval(`!!document.querySelector(".workspace.chatting .chat")`), "still under the list");
+    assert.ok(await browser.tapText("Pilot"));
+    await until(shows("folder default finished"), "pilot's chat again");
+  });
+
   it("tags the session in the list, where pilot's own chat is not", async () => {
     assert.ok(await browser.tapText("Sessions"));
     await until(async () => (await browser.text(".sidebar")).includes("from pilot"), "the tag");

@@ -339,7 +339,12 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         description: "Start a new session",
         run: () => setPickerStart(session?.cwd ?? ""),
       },
-      { name: "sessions", description: "Back to the session list", run: () => setActiveId(null) },
+      {
+        name: "sessions",
+        description: "Back to the session list",
+        // From pilot, the session left open in Sessions is still open there.
+        run: () => (piloting ? switchMode("sessions") : setActiveId(null)),
+      },
       {
         name: "settings",
         description: "Machine, notifications, delivery",
