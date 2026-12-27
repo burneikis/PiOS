@@ -305,8 +305,13 @@ struct QuestionCardView: View {
 /// finger; a tap fails as soon as the finger moves.
 private struct TapButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
+        #if os(macOS)
+        // Dragging a mouse doesn't scroll, and a real button keeps the keyboard.
+        Button(configuration).buttonStyle(.plain)
+        #else
         configuration.label
             .contentShape(Rectangle())
             .onTapGesture { configuration.trigger() }
+        #endif
     }
 }
