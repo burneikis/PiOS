@@ -205,6 +205,8 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     messageId: z.string(),
     text: z.string(),
     images: z.array(ImageContentSchema).default([]),
+    /** Entry id of the message this replies to. Only in a chat that steers. */
+    replyTo: z.string().optional(),
     /** Mandatory while the agent streams; the daemon applies it only then. */
     streamingBehavior: StreamingBehaviorSchema.optional(),
   }),

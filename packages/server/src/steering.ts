@@ -1,6 +1,6 @@
 import { joinTranscript, readTranscript, type FileTranscript, type PiSession, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
-import type { SessionEntry } from "@pios/protocol";
-import { chatLines, handover, historyPage, type HistoryQuery } from "./pilot-history.ts";
+import { replyMessage, type SessionEntry } from "@pios/protocol";
+import { chatLines, handover, historyPage, stamp, type HistoryQuery } from "./pilot-history.ts";
 import type { SteeringChat } from "./steering-chat.ts";
 import type { SubSessionHost } from "./sub-sessions.ts";
 
@@ -65,6 +65,14 @@ export class ChatRunner {
   /** What `chat_history` shows the agent of its own chat. */
   async history(query: HistoryQuery): Promise<string> {
     return historyPage(chatLines((await this.transcript())?.entries ?? []), query);
+  }
+
+  /** A message of the user's with what it replies to in front, or null when that is not in the chat. */
+  async reply(entryId: string, text: string): Promise<string | null> {
+    const line = chatLines((await this.transcript())?.entries ?? []).find((line) => line.entryId === entryId);
+    if (!line) return null;
+    const to = { entryId, number: line.n, from: line.from, text: line.text };
+    return replyMessage({ to, text }, line.at === undefined ? undefined : stamp(line.at));
   }
 
   private async launch(): Promise<PiSession> {

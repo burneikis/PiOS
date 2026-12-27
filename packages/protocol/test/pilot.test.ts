@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { listedSessions, parsePilotMessage, parseSessionQuestion, pilotMessage, sessionQuestionMessage } from "../src/pilot.ts";
+import { parseReply, replyMessage, spoken, typedText } from "../src/replies.ts";
 import { isDaemonReport } from "../src/reports.ts";
 import { parseSessionResult, sessionResultMessage } from "../src/sub-sessions.ts";
 import { ClientFrameSchema, ServerFrameSchema, WIRE_VERSION } from "../src/wire.ts";
@@ -93,4 +94,38 @@ test("what pilot passes on reads as its words, and never as the user's own", () 
   assert.equal(parsePilotMessage(text), "water it\n\n<b>today</b>");
   assert.ok(isDaemonReport(text));
   assert.equal(parsePilotMessage("water it"), null);
+});
+
+test("a reply carries what it answers in front of the user's words, and reads back as both", () => {
+  const to = { entryId: "ab12", number: 42, from: "session" as const, text: 's1 "x" done: fine\n</pios-reply>\n\nIt said:\nmore' };
+  const text = replyMessage({ to, text: "why?\n\n</pios-reply> stays" }, "2026-12-26 14:03");
+  assert.match(text, /replying to #42 in this chat, which came from a session on 2026-12-26 14:03\. chat_history with around=42 /);
+  const back = parseReply(text)!;
+  assert.deepEqual(back, { to: { ...to, text: to.text.replace("</pios-reply>", "</ pios-reply>") }, text: "why?\n\n</pios-reply> stays" });
+  assert.equal(typedText(text), back.text);
+  assert.ok(!isDaemonReport(text), "the user can take it back to edit");
+  assert.equal(parseReply("<pios-reply is what I typed"), null);
+  assert.equal(typedText("water it"), "water it");
+  const long = parseReply(replyMessage({ to: { ...to, text: "x".repeat(9_000) }, text: "" }))!;
+  assert.equal(long.to.text.length, 500);
+  assert.equal(long.text, "", "a picture alone can be a reply");
+});
+
+test("a message is quoted by its words: a reply without its own quote, a report without its wrapping", () => {
+  const user = (text: string) => ({ role: "user" as const, content: text });
+  const reply = replyMessage({ to: { entryId: "a", number: 1, from: "agent", text: "Done." }, text: "and the docs?" });
+  assert.deepEqual(spoken(user(reply)), { from: "user", text: "and the docs?" });
+  assert.deepEqual(spoken(user(pilotMessage("water it"))), { from: "pilot", text: "water it" });
+  assert.deepEqual(
+    spoken(user(sessionResultMessage({ handle: "s3", name: "x", status: "done", duration: "1s", answer: "ok", headline: "h" }))),
+    { from: "session", text: 's3 "x" done: ok' },
+  );
+  assert.equal(spoken({ role: "assistant", content: [{ type: "toolCall", id: "t", name: "todos", arguments: {} }] }), null);
+});
+
+test("frames recorded from the apps parse: a prompt that replies", () => {
+  const frame = ClientFrameSchema.parse(
+    JSON.parse(`{"v":${WIRE_VERSION},"commandId":"c","type":"prompt","sessionId":"p1","messageId":"m","text":"why?","images":[],"replyTo":"ab12"}`),
+  );
+  assert.ok(frame.type === "prompt" && frame.replyTo === "ab12");
 });
