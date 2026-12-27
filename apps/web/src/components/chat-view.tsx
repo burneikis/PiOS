@@ -1,10 +1,11 @@
 import type {
   ExtensionUiRequest,
   ImageContent,
+  ReplyTarget,
   SessionSummary,
   StreamingBehavior,
 } from "@pios/protocol";
-import { isDaemonReport, questionsOf, stripAnsi } from "@pios/protocol";
+import { isDaemonReport, parseReply, questionsOf, stripAnsi, typedText } from "@pios/protocol";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, Fragment, type ReactNode } from "react";
 import { useClient, useSessionView } from "../client-provider.tsx";
 import { useEdgeSwipe } from "../edge-swipe.ts";
@@ -42,7 +43,9 @@ import {
   WarningIcon,
 } from "./icons.tsx";
 import type { SessionState } from "../session-status.ts";
-import { BashCard, MessageBubble, StreamingBubble } from "./message.tsx";
+import { BashCard, MessageBubble, spokenParts, StreamingBubble, StreamingReply, TypingBubble } from "./message.tsx";
+import { ReplyQuote, type SteeringTurns } from "./replies.tsx";
+import { useReplyDraft } from "../reply-draft.ts";
 import { SessionInfo } from "./session-info.tsx";
 import { StatusLine } from "./status-line.tsx";
 import { useSettings } from "../settings.ts";
@@ -142,6 +145,39 @@ export function ChatView({
     (entryId: string) => client.rewind(sessionId, entryId),
     [client, sessionId],
   );
+  const [replyingTo, setReplyingTo] = useReplyDraft(sessionId);
+  // A message a quote leads to, while the pages up to it are fetched.
+  const [seeking, setSeeking] = useState<string | null>(null);
+  const agentName = isPilot ? "pilot" : project?.name;
+  const chat = useMemo<SteeringTurns | undefined>(
+    () =>
+      agentName === undefined
+        ? undefined
+        : {
+            agent: agentName,
+            jump: setSeeking,
+            reply: (target: ReplyTarget) => {
+              setReplyingTo(target);
+              dock.current?.querySelector("textarea")?.focus();
+            },
+          },
+    [agentName, setReplyingTo],
+  );
+  const { reveal } = transcript;
+  const hasOlder = view?.hasOlder;
+  const firstHeld = client.sessions.firstHeldIndex(sessionId);
+  useEffect(() => {
+    if (!seeking) return;
+    const row = pane.current?.querySelector(`[data-entry="${CSS.escape(seeking)}"]`);
+    // Loaded a page at a time, as a scroll up to it would.
+    if (!row && hasOlder && client.loadOlderEntries(sessionId)) return;
+    setSeeking(null);
+    if (!row) return;
+    reveal(row);
+    row.classList.add("found");
+    setTimeout(() => row.classList.remove("found"), 1600);
+  }, [seeking, firstHeld, hasOlder, client, sessionId, reveal]);
+
   // Typing collapses the chrome around the field, so the keyboard leaves as
   // much transcript on screen as possible.
   const [composing, setComposing] = useState(false);
@@ -184,11 +220,13 @@ export function ChatView({
       sessionId,
       text,
       images,
+      replyTo: (steers && replyingTo) || undefined,
       streamingBehavior: behavior,
       // The first prompt of a draft is what creates the session, so the
       // directory travels with it rather than ahead of it.
       create,
     });
+    if (replyingTo) setReplyingTo(null);
   }
 
   // A branched session opens with the turn it was cut before already typed.
@@ -208,9 +246,12 @@ export function ChatView({
   useEffect(
     () =>
       client.onDequeued((id, texts) => {
-        if (id === sessionId && texts.length) setDequeued({ sessionId: id, text: texts.join("\n\n") });
+        if (id !== sessionId || !texts.length) return;
+        setDequeued({ sessionId: id, text: texts.map(typedText).join("\n\n") });
+        const reply = texts.map(parseReply).findLast((reply) => reply !== null);
+        if (reply) setReplyingTo(reply.to);
       }),
-    [client, sessionId],
+    [client, sessionId, setReplyingTo],
   );
 
   // One at a time, oldest first: an extension chains its questions, and a
@@ -572,6 +613,7 @@ export function ChatView({
                 blocked={view.dialogs.length > 0}
                 entryId={item.entryId}
                 onRewind={steers ? undefined : rewind}
+                chat={chat}
               />
             );
             if (!gap) return bubble;
@@ -592,10 +634,12 @@ export function ChatView({
             );
           }
           if (item.kind === "streaming") {
+            if (chat) return spokenParts(item.partial).length ? <StreamingReply key={item.key} partial={item.partial} /> : null;
             return <StreamingBubble key={item.key} partial={item.partial} tools={view.tools} cwd={session?.cwd} blocked={view.dialogs.length > 0} />;
           }
           return (
             <div key={item.key} className={`bubble user pending ${item.entry.status}`}>
+              {chat && item.entry.replyTo ? <ReplyQuote to={item.entry.replyTo} chat={chat} /> : null}
               {item.entry.text}
               <span className="muted">
                 {item.entry.status === "failed" ? (item.entry.lastError ?? "failed") : "queued"}
@@ -622,6 +666,7 @@ export function ChatView({
             </div>
           );
         })}
+        {chat && view?.running && !view.dialogs.length && !answering(view) ? <TypingBubble /> : null}
         {/* Held until pi's own entry for the run arrives, so the output does
             not blink out between the last delta and the transcript. */}
         {view?.bash ? (
@@ -691,12 +736,12 @@ export function ChatView({
           <div className="queue-list">
             {view.queue.steering.map((text, index) => (
               <div key={`s${index}`} className="queued steer">
-                steering: {text}
+                steering: {typedText(text)}
               </div>
             ))}
             {view.queue.followUp.map((text, index) => (
               <div key={`f${index}`} className="queued follow">
-                follow-up: {text}
+                follow-up: {typedText(text)}
               </div>
             ))}
           </div>
@@ -764,6 +809,7 @@ export function ChatView({
             ...(isPilot ? sessionCommands.filter((c) => !PROJECT_COMMANDS.has(c.name)) : sessionCommands),
           ]}
           recipient={isPilot ? "pilot" : project?.name}
+          replyingTo={chat && replyingTo ? { to: replyingTo, chat, onCancel: () => setReplyingTo(null) } : undefined}
           onSend={send}
           onBash={
             steers
@@ -790,6 +836,11 @@ export function ChatView({
 
 /** Commands about a session's project or its name, which pilot's chat has no say in. */
 const PROJECT_COMMANDS = new Set(["name", "terminal"]);
+
+/** Whether the agent's words are coming in, so nothing need stand in for them. */
+function answering(view: SessionView): boolean {
+  return view.items.some((item) => item.kind === "streaming" && spokenParts(item.partial).length > 0);
+}
 
 /** When a message was sent or said, for the pauses pilot's chat marks. */
 function stampOf(item: ViewItem | undefined): number | undefined {

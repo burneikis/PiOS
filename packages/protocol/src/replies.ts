@@ -83,6 +83,11 @@ export function spoken(message: AgentMessage): { from: Speaker; text: string } |
   return { from: "user", text: typedText(text) };
 }
 
+/** A quoted message as a line of plain text, for showing small. */
+export function quoteLine(text: string): string {
+  return text.replace(/^\s*(#+|>|```.*$)\s*/gm, "").replace(/\*\*|`/g, "").replace(/\s+/g, " ").trim();
+}
+
 function clip(text: string): string {
   return text.length > QUOTE_CHARS ? `${text.slice(0, QUOTE_CHARS - 1)}…` : text;
 }
