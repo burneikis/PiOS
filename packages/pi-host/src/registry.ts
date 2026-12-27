@@ -47,8 +47,8 @@ export interface RegistryOptions {
 const DEFAULT_MAX_RESTARTS = 3;
 const DEFAULT_RESTART_DELAY_MS = 500;
 /** Long enough to step away from a conversation and come back to it warm. */
-const DEFAULT_IDLE_MS = 8_000;
-const DEFAULT_SWEEP_INTERVAL_MS = 3_000;
+const DEFAULT_IDLE_MS = 30 * 60_000;
+const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
 /** A session that ran this long before dying is treated as healthy again. */
 const HEALTHY_UPTIME_MS = 60_000;
 
