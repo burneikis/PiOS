@@ -1,3 +1,4 @@
+import Foundation
 import PiOSCore
 
 /// The two ways of using the app: your sessions, or pilot, which runs them for you.
