@@ -7,12 +7,6 @@ struct PiOSApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
-    init() {
-        let tab = UITabBarItem.appearance()
-        tab.badgeColor = UIColor(Theme.link)
-        tab.setBadgeTextAttributes([.foregroundColor: UIColor(Theme.onAccent)], for: .normal)
-    }
-
     var body: some Scene {
         WindowGroup {
             RootView()

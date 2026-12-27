@@ -51,6 +51,7 @@ struct TasksScreen: View {
                                     .foregroundStyle(Theme.muted)
                             }
                             .lineLimit(1)
+                            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                             Spacer(minLength: 4)
                             meta(task).font(.system(size: 12.5)).foregroundStyle(Theme.muted).fixedSize()
                             Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
