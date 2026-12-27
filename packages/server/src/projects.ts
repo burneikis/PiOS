@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { slug } from "./pilot.ts";
 import { writePrivateJson } from "./private-file.ts";
+import { ProjectNotes } from "./project-notes.ts";
 import { readStretches, SteeringChat, type Stretch } from "./steering-chat.ts";
 import { TodoStore } from "./todos.ts";
 
@@ -27,15 +28,17 @@ export class Project extends SteeringChat {
   readonly createdAt: number;
   archivedAt?: number;
   readonly todos: TodoStore;
+  readonly notes: ProjectNotes;
   private readonly store: () => void;
 
-  constructor(stored: StoredProject, todos: TodoStore, store: () => void) {
+  constructor(stored: StoredProject, parts: { todos: TodoStore; notes: ProjectNotes }, store: () => void) {
     super(stored.stretches);
     this.name = stored.name;
     this.cwd = stored.cwd;
     this.createdAt = stored.createdAt;
     this.archivedAt = stored.archivedAt;
-    this.todos = todos;
+    this.todos = parts.todos;
+    this.notes = parts.notes;
     this.store = store;
   }
 
@@ -134,8 +137,10 @@ export class ProjectStore {
   }
 
   private open(stored: StoredProject): Project {
-    const todos = new TodoStore(join(this.dir, stored.id, "todos.json"), { onChange: () => this.options.onChange?.() });
-    return new Project(stored, todos, () => this.save());
+    const dir = join(this.dir, stored.id);
+    const todos = new TodoStore(join(dir, "todos.json"), { onChange: () => this.options.onChange?.() });
+    const notes = new ProjectNotes(join(dir, "notes.md"));
+    return new Project(stored, { todos, notes }, () => this.save());
   }
 
   private get path(): string {

@@ -23,8 +23,8 @@ export const PILOT_TOOLS = [
   "ask_user",
 ];
 
-/** What a project's chat may use: as pilot, but for the other projects. */
-export const PROJECT_TOOLS = PILOT_TOOLS.filter((tool) => !tool.startsWith("project"));
+/** What a project's chat may use: as pilot, with its own notes in place of the other projects. */
+export const PROJECT_TOOLS = [...PILOT_TOOLS.filter((tool) => !tool.startsWith("project")), "project_notes"];
 
 /** Who pilot is and no more: how to use a tool is in that tool's description. */
 export const PILOT_PROMPT = `You are pilot, the user's one chat in pios for steering the coding sessions on this machine.

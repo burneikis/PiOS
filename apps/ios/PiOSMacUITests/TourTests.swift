@@ -239,7 +239,7 @@ final class TourTests: XCTestCase {
 
     /// A project of its own: its chat, a task it starts, its todos, and putting it away.
     func testProjects() throws {
-        try launch("PILOT")
+        try launch("PROJECTS")
         let pilot = segment("Pilot")
         XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
         pilot.click()
@@ -272,7 +272,6 @@ final class TourTests: XCTestCase {
         shot("74-project-tasks")
 
         tab("todos").click()
-        // Pilot's own list may have todos of its own by now, and so no field.
         let add = app.windows.buttons["Add a todo to Garden"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 10), "no list for the project")
         add.click()

@@ -107,3 +107,17 @@ test("a download abandoned halfway releases the file", { skip: !existsSync("/pro
 
   await eventually(() => openHandlesOn(path) === 0, "the daemon to close the file");
 });
+
+test("a download nobody reads on does not hold up the daemon's shutdown", async () => {
+  const own = await startHarness();
+  const folder = join(own.dir, "stalled");
+  mkdirSync(folder, { recursive: true });
+  const session = await openSession(own, folder);
+  writeFileSync(join(folder, "stalled.bin"), Buffer.alloc(32 * 1024 * 1024));
+  const res = await fetch(`${own.baseUrl}/file?session=${session}&path=stalled.bin`, { headers: { authorization: `Bearer ${own.deviceToken}` } });
+  assert.equal(res.status, 200);
+
+  const late = new Promise((resolve) => setTimeout(resolve, 5_000, "late").unref());
+  assert.notEqual(await Promise.race([own.close(), late]), "late");
+  await assert.rejects(res.arrayBuffer());
+});

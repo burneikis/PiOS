@@ -31,6 +31,7 @@ start() {
   export "TEST_RUNNER_PIOS_LINK_$1=$link"
 }
 start PILOT pilot 4328
+start PROJECTS pilot 4329
 
 xcodegen generate
 status=0
