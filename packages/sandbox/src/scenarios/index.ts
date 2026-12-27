@@ -12,6 +12,7 @@ import manySessions from "./many-sessions.ts";
 import long from "./long.ts";
 import markdown from "./markdown.ts";
 import pilot from "./pilot.ts";
+import pilotChat from "./pilot-chat.ts";
 
 export const scenarios: Scenario[] = [
   empty,
@@ -27,6 +28,7 @@ export const scenarios: Scenario[] = [
   long,
   markdown,
   pilot,
+  pilotChat,
 ];
 
 export function findScenario(name: string): Scenario {

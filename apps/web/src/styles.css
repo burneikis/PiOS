@@ -1247,6 +1247,7 @@ button.scroll-bottom {
 .message-row {
   position: relative;
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 4px;
   /* Sideways is the reply's; up and down stays the transcript's. */
@@ -1257,10 +1258,11 @@ button.scroll-bottom {
   flex-direction: row-reverse;
 }
 
-.message-row > .sub-card,
-.message-row > .question-card {
+.message-row.agent > :not(.bubble, button) {
   flex: 1;
   min-width: 0;
+  max-width: 46rem;
+  margin: 0;
 }
 
 .message-row > .bubble.user {

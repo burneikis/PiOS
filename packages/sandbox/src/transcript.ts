@@ -105,12 +105,11 @@ export const bash = (command: string, output: string, exitCode = 0): EntrySeed =
 });
 
 /** Materialises seeds into the linked entry list the stub pi persists. */
-export function buildEntries(prefix: string, seeds: EntrySeed[]): SessionEntry[] {
+export function buildEntries(prefix: string, seeds: EntrySeed[], start = Date.UTC(2026, 0, 1)): SessionEntry[] {
   const entries: SessionEntry[] = [];
   let parentId: string | null = null;
   // pi stamps every message, and clients tell repeated turns apart by it:
   // unstamped, two identical answers would read as one.
-  const start = Date.UTC(2026, 0, 1);
   seeds.forEach((seed, index) => {
     const id = `${prefix}-${index + 1}`;
     const message = seed.message ? { timestamp: start + index * 1000, ...seed.message } : seed.message;
