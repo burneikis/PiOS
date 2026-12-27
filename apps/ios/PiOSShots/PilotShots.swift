@@ -30,7 +30,9 @@ final class PilotShots: XCTestCase {
         if text == "LIST_SESSIONS" { shot("12-typing") }
         app.buttons.matching(NSPredicate(format: "label IN {'Arrow Up', 'arrow.up', 'Up'}")).allElementsBoundByIndex.last?.tap()
         sleep(1)
-        app.swipeDown()
+        // Pulled down with the transcript, as a hand puts it away.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
         sleep(1)
     }
 
@@ -56,12 +58,14 @@ final class PilotShots: XCTestCase {
         let pilot = app.buttons["Pilot"].firstMatch
         XCTAssertTrue(pilot.waitForExistence(timeout: 40), "no switch")
         sleep(2)
-        let spot = pilot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let sessions = app.buttons["Sessions"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         for round in 1 ... 4 {
-            mark("pilot \(round)"); spot.tap(); sleep(4)
-            mark("sessions \(round)"); sessions.tap(); sleep(2)
+            mark("pilot \(round)"); onScreen("Pilot").tap(); sleep(3)
+            mark("sessions \(round)"); onScreen("Sessions").tap(); sleep(2)
+            guard round == 2 else { continue }
+            mark("session"); onScreen("docs search").tap(); sleep(2)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.095)).tap(); sleep(2)
         }
+        onScreen("Pilot").tap(); sleep(2)
         app.terminate(); sleep(1); mark("relaunch"); app.launch(); sleep(8)
         mark("flicker-end"); shot("40-steady")
     }
