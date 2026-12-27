@@ -65,7 +65,7 @@ final class PilotShots: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5)); sleep(1)
         name.tap(); name.typeText("Garden"); shot("52-new")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Existing folder'")).firstMatch.tap(); sleep(3); shot("53-folder")
-        app.buttons["Cancel"].allElementsBoundByIndex.last?.tap(); sleep(1)
+        app.buttons.matching(identifier: "Cancel").allElementsBoundByIndex.last?.tap(); sleep(1)
         app.buttons["Create"].firstMatch.tap()
         wait("This chat runs Garden"); sleep(1); shot("54-project-empty")
         send("PILOT_START -: beds: dig the beds", to: "Garden")
