@@ -24,6 +24,9 @@ public struct SupervisorState: Sendable {
     public var hostOffline = false
     public var serverVersion: String?
     public var piVersion: String?
+    /// The app has only just come to the screen, so a socket that is not up
+    /// yet is no news. The UI keeps quiet about it rather than flash a banner.
+    public var settling = false
 }
 
 public struct Credentials: Equatable, Sendable {
@@ -43,6 +46,7 @@ public struct Credentials: Equatable, Sendable {
 @MainActor
 public final class ConnectionSupervisor {
     public static let stableAfterMs: Double = 30_000
+    static let settleMs: Double = 2_000
 
     public private(set) var state = SupervisorState()
     public let stateChanged = Listeners<SupervisorState>()
@@ -57,6 +61,7 @@ public final class ConnectionSupervisor {
     private var transport: Transport?
     private var retryTimer: TimerHandle?
     private var stableTimer: TimerHandle?
+    private var settleTimer: TimerHandle?
     private var online = true
     private var started = false
     /// Guards against an in-flight attempt being duplicated by a wakeup.
@@ -98,8 +103,29 @@ public final class ConnectionSupervisor {
         connect()
     }
 
+    /// On the way off the screen. Holds until `settle`: nobody sees what
+    /// happens meanwhile.
+    func unwatched() {
+        endSettling()
+        patch { $0.settling = true }
+    }
+
+    /// On the way back.
+    func settle() {
+        endSettling()
+        patch { $0.settling = true }
+        settleTimer = scheduler.after(Self.settleMs) { [weak self] in self?.endSettling() }
+    }
+
+    private func endSettling() {
+        if let settleTimer { scheduler.cancel(settleTimer) }
+        settleTimer = nil
+        if state.settling { patch { $0.settling = false } }
+    }
+
     public func stop() {
         started = false
+        endSettling()
         clearTimers()
         dropTransport()
         patch { $0.transport = .idle; $0.sync = .idle }
@@ -218,6 +244,8 @@ public final class ConnectionSupervisor {
                 // until the first page arrives rather than flashing it empty.
                 if !sessions.isEmpty { $0.sessions = merge($0.sessions, sessions) }
             }
+            // From here on a drop is news, unless the app is still off the screen.
+            if settleTimer != nil { endSettling() }
             // The ladder resets only once the connection proves it can hold.
             stableTimer = scheduler.after(Self.stableAfterMs) { [weak self] in
                 guard let self else { return }

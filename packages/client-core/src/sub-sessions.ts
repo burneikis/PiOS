@@ -1,13 +1,26 @@
 import type { ServerFrame, SubSession } from "@pios/protocol";
 import { Listeners } from "./listeners.ts";
+import { readVersioned, writeVersioned, type StorageAdapter } from "./storage.ts";
+
+const KEY = "pios.subSessions";
+const VERSION = 1;
 
 /**
  * Sessions that other sessions started, as the daemon last reported them:
  * which session started each, and what each is doing now.
+ *
+ * Remembered across launches: the cards in a chat are drawn from these, and
+ * without them it opens on other rows and jumps once the socket is up.
  */
 export class SubSessionStore {
-  private sessions: SubSession[] = [];
+  private sessions: SubSession[];
+  private readonly storage: StorageAdapter;
   private readonly handlers = new Listeners<[readonly SubSession[]]>();
+
+  constructor(storage: StorageAdapter) {
+    this.storage = storage;
+    this.sessions = readVersioned<SubSession[]>(storage, KEY, VERSION, []);
+  }
 
   all(): readonly SubSession[] {
     return this.sessions;
@@ -35,6 +48,7 @@ export class SubSessionStore {
       startedAt: s.startedAt + skew,
       endedAt: s.endedAt === undefined ? undefined : s.endedAt + skew,
     }));
+    writeVersioned(this.storage, KEY, VERSION, this.sessions);
     this.handlers.emit(this.sessions);
     return true;
   }

@@ -5,7 +5,8 @@ import { PilotStore } from "../src/pilot.ts";
 import { MemoryStorage } from "../src/storage.ts";
 
 const frame = (body: Record<string, unknown>): ServerFrame => ServerFrameSchema.parse({ v: WIRE_VERSION, ...body });
-const summary = { sessionId: "p", cwd: "/home/me", status: "running", trusted: false, updatedAt: 7 };
+const model = { provider: "anthropic", modelId: "opus", name: "Opus", scoped: true };
+const summary = { sessionId: "p", cwd: "/home/me", status: "running", trusted: false, updatedAt: 7, model };
 const welcome = frame({ type: "welcome", serverVersion: "0", piVersion: "0", sessions: [] });
 const listed = frame({ type: "sessions", sessions: [] });
 
@@ -21,6 +22,7 @@ test("pilot is known from its frame, and before the socket is up on the next lau
   const relaunched = new PilotStore(storage);
   assert.equal(relaunched.get()!.sessionId, "p");
   assert.equal(relaunched.get()!.session.status, "cold");
+  assert.equal(relaunched.get()!.session.model?.modelId, "opus", "the composer names its model from the start");
 });
 
 test("its state follows the open chat's, and nobody else's", () => {

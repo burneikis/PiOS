@@ -123,6 +123,8 @@ public final class PilotStore {
     private struct Saved: Codable {
         var sessionId: String
         var cwd: String
+        /// Nil in what an older build wrote.
+        var summary: SessionSummary?
     }
 
     private static let key = "pios.pilot"
@@ -136,7 +138,14 @@ public final class PilotStore {
     init(storage: StorageAdapter) {
         self.storage = storage
         let saved = readVersioned(storage, Self.key, version: Self.version, fallback: Saved?.none)
-        pilot = saved.map { Pilot(sessionId: $0.sessionId, cwd: $0.cwd, live: false) }
+        pilot = saved.map {
+            // Its model with it, so the composer reads the same from the
+            // start. Not what it was doing, which nobody knows yet.
+            var summary = $0.summary
+            summary?.status = .cold
+            summary?.awaitingInput = false
+            return Pilot(sessionId: $0.sessionId, cwd: $0.cwd, summary: summary, live: false)
+        }
     }
 
     /// Another machine has another pilot, or none.
@@ -162,8 +171,10 @@ public final class PilotStore {
     }
 
     private func set(_ next: Pilot?) {
-        if next?.sessionId != pilot?.sessionId || next?.cwd != pilot?.cwd {
-            writeVersioned(storage, Self.key, version: Self.version, next.map { Saved(sessionId: $0.sessionId, cwd: $0.cwd) })
+        if next?.session != pilot?.session || next?.cwd != pilot?.cwd {
+            writeVersioned(storage, Self.key, version: Self.version, next.map {
+                Saved(sessionId: $0.sessionId, cwd: $0.cwd, summary: $0.session)
+            })
         }
         pilot = next
         changed.emit(next)

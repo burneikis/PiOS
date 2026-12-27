@@ -96,7 +96,7 @@ test("background under ten seconds probes, over it reconnects", () => {
   const scheduler = new FakeScheduler();
   const calls: string[] = [];
   const policy = new AppStatePolicy(
-    { wake: (reason) => calls.push(`wake:${reason}`), probe: () => calls.push("probe") },
+    { wake: (reason) => calls.push(`wake:${reason}`), probe: () => calls.push("probe"), unwatched: () => {}, settle: () => {} },
     { scheduler },
   );
 
@@ -115,7 +115,7 @@ test("going inactive without backgrounding does nothing", () => {
   const scheduler = new FakeScheduler();
   const calls: string[] = [];
   const policy = new AppStatePolicy(
-    { wake: () => calls.push("wake"), probe: () => calls.push("probe") },
+    { wake: () => calls.push("wake"), probe: () => calls.push("probe"), unwatched: () => {}, settle: () => {} },
     { scheduler },
   );
 

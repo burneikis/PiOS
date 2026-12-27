@@ -4,11 +4,11 @@ import Foundation
 /// it, one level deep. Pilot starts sessions the same way; those are
 /// top-level ones and may start sub-sessions. Matches
 /// `protocol/src/sub-sessions.ts`.
-public enum SubSessionStatus: String, Hashable, Sendable {
+public enum SubSessionStatus: String, Hashable, Sendable, Codable {
     case running, done, failed, stopped, interrupted
 }
 
-public struct SubSession: Hashable, Sendable, Identifiable {
+public struct SubSession: Hashable, Sendable, Codable, Identifiable {
     public var sessionId: String
     public var parentId: String
     /// What the agent calls it: "s1", "s2", numbered per parent.
@@ -113,10 +113,28 @@ extension ToolExecution {
 /// Sessions that other sessions started, as the daemon last reported them.
 @MainActor
 public final class SubSessionStore {
-    public private(set) var all: [SubSession] = []
+    private static let key = "pios.subSessions"
+    private static let version = 1
+
+    public private(set) var all: [SubSession]
     public let changed = Listeners<[SubSession]>()
 
-    init() {}
+    private let storage: StorageAdapter
+
+    /// Remembered across launches: the cards in a chat are drawn from these,
+    /// and without them it opens on other rows and jumps once the socket is up.
+    init(storage: StorageAdapter) {
+        self.storage = storage
+        all = readVersioned(storage, Self.key, version: Self.version, fallback: [])
+    }
+
+    func forget() { set([]) }
+
+    private func set(_ list: [SubSession]) {
+        if list != all { writeVersioned(storage, Self.key, version: Self.version, list) }
+        all = list
+        changed.emit(all)
+    }
 
     /// One of a parent's sub-sessions, by the handle its agent knows it by.
     public func child(of parentId: String, handle: String) -> SubSession? {
@@ -134,8 +152,7 @@ public final class SubSessionStore {
 
     func onFrame(_ frame: ServerFrame) -> Bool {
         guard case let .subSessions(list) = frame.body else { return false }
-        all = list
-        changed.emit(all)
+        set(list)
         return true
     }
 }

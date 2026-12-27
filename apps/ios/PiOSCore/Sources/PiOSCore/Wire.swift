@@ -123,7 +123,7 @@ public struct SessionSummary: Hashable, Sendable, Codable, Identifiable {
 }
 
 /// Token, cost and context accounting for one session.
-public struct SessionStats: Hashable, Sendable {
+public struct SessionStats: Hashable, Sendable, Codable {
     public var userMessages: Int?
     public var assistantMessages: Int?
     public var toolCalls: Int?

@@ -12,6 +12,8 @@ export const BACKGROUND_RECONNECT_AFTER_MS = 10_000;
 export interface AppStatePolicyTarget {
   wake(reason: string): void;
   probe(): void;
+  unwatched(): void;
+  settle(): void;
 }
 
 /**
@@ -46,8 +48,10 @@ export class AppStatePolicy {
 
     if (next === "background") {
       this.backgroundedAt = this.scheduler.now();
+      this.target.unwatched();
       return;
     }
+    if (previous === "background") this.target.settle();
     if (next !== "active" || previous === "active") return;
 
     const away = this.backgroundedAt === null ? 0 : this.scheduler.now() - this.backgroundedAt;

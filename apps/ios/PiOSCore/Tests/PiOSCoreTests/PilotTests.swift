@@ -144,7 +144,7 @@ final class PilotStoreTests: XCTestCase {
     }
 
     private func summary(_ id: String, _ status: String) -> JSON {
-        ["sessionId": .string(id), "cwd": "/home/me", "status": .string(status), "updatedAt": 7]
+        ["sessionId": .string(id), "cwd": "/home/me", "status": .string(status), "updatedAt": 7, "model": ["provider": "anthropic", "modelId": "opus", "name": "Opus"]]
     }
 
     func testPilotIsKnownBeforeTheSocketIsUpOnTheNextLaunch() async {
@@ -158,8 +158,29 @@ final class PilotStoreTests: XCTestCase {
         let relaunched = PiosClient(createTransport: TransportPool().factory, storage: storage, clientVersion: "test")
         XCTAssertEqual(relaunched.pilot.pilot?.sessionId, "p")
         XCTAssertEqual(relaunched.pilot.pilot?.session.status, .cold)
+        XCTAssertEqual(relaunched.pilot.pilot?.session.model?.modelId, "opus", "the composer names its model from the start")
         relaunched.pilot.forget()
         XCTAssertNil(PiosClient(createTransport: TransportPool().factory, storage: storage, clientVersion: "test").pilot.pilot)
+    }
+
+    func testTheNextLaunchOpensOnTheCardsAndTheCostTheLastOneShowed() async {
+        let storage = MemoryStorage()
+        let (client, socket) = await connect(storage)
+        socket.emit(["type": "sub_sessions", "sessions": [[
+            "sessionId": "c", "parentId": "p", "handle": "s1", "name": "cache", "cwd": "/w", "status": "running", "waiting": true, "startedAt": 5,
+            "dialog": ["id": "q1", "method": "select", "title": "Which?", "options": ["Redis", "SQLite"]],
+        ]]])
+        socket.emit(["type": "session_stats", "sessionId": "p", "stats": ["cost": 0.5]])
+
+        let relaunched = PiosClient(createTransport: TransportPool().factory, storage: storage, clientVersion: "test")
+        XCTAssertEqual(relaunched.subSessions.all, client.subSessions.all)
+        XCTAssertEqual(relaunched.subSessions.all.first?.dialog?.options, ["Redis", "SQLite"])
+        XCTAssertEqual(relaunched.stats("p")?.cost, 0.5)
+
+        relaunched.forgetMachine()
+        let another = PiosClient(createTransport: TransportPool().factory, storage: storage, clientVersion: "test")
+        XCTAssertTrue(another.subSessions.all.isEmpty)
+        XCTAssertNil(another.stats("p"))
     }
 
     func testItsStateFollowsTheOpenChatsAndNobodyElses() async {
