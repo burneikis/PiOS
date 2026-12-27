@@ -19,9 +19,17 @@ c=[x for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPh
 pro=[x for x in c if x["name"].endswith("Pro")]
 print((pro or c)[-1]["udid"])')
 status=0
+xcrun simctl boot "$udid" || true
+xcrun simctl bootstatus "$udid" -b
+(while true; do
+  pgrep -f "PiOSShots-Runner" >/dev/null && break; sleep 1
+done
+date +%s.%N >build/video-start.log
+exec xcrun simctl io "$udid" recordVideo --codec h264 --force build/reopen.mp4 >build/video.log 2>&1) &
 xcodebuild -project PiOS.xcodeproj -scheme PiOSShots -destination "id=$udid" \
   -derivedDataPath build -resultBundlePath build/shots.xcresult \
   -skipPackagePluginValidation -skipMacroValidation test >build/ios-ui.log 2>&1 || status=$?
+pkill -INT -f "simctl io" || true; sleep 5
 grep -E "error:|Test Case|\*\* TEST" build/ios-ui.log || tail -40 build/ios-ui.log
 xcrun xcresulttool export attachments --path build/shots.xcresult --output-path build/shots || true
 python3 - <<'PY' || true

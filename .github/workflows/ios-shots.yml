@@ -29,7 +29,7 @@ jobs:
         if: always()
         run: |
           out=$(mktemp -d)
-          cp apps/ios/build/shots/*.png "$out" || true
+          cp apps/ios/build/shots/*.png apps/ios/build/*.mp4 "$out" || true
           for f in apps/ios/build/*.log; do tail -c 60000 "$f" > "$out/$(basename "$f").txt"; done
           cd "$out" && git init -q && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iphone shots"

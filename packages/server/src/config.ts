@@ -128,7 +128,7 @@ export function defaultConfig(overrides: Partial<ServerConfig> = {}): ServerConf
     usageCachePath:
       overrides.usageCachePath ?? join(homedir(), ".claude", ".pi-usage-cache.json"),
     sessionHostMode: overrides.sessionHostMode ?? sessionHostMode(process.env.PIOS_HOST),
-    sessionIdleMs: overrides.sessionIdleMs ?? 30 * 60_000,
+    sessionIdleMs: overrides.sessionIdleMs ?? 8_000,
     terminalIdleMs: overrides.terminalIdleMs ?? terminalIdleMs(process.env.PIOS_TERMINAL_IDLE_MINUTES),
     maxUploadBytes: overrides.maxUploadBytes ?? 25 * 1024 * 1024,
     helloTimeoutMs: overrides.helloTimeoutMs ?? 5_000,
