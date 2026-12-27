@@ -368,16 +368,16 @@ public enum ClientCommand: Sendable {
         case let .jobStop(id):
             return ["type": "job_stop", "jobId": .string(id)]
         case let .todosChange(change, projectId):
-            return .compact(["type": "todos_change", "change": change.json, "projectId": projectId.map(JSON.string)])
+            return ["type": "todos_change", "change": change.json, "projectId": projectId.json]
         case let .projectCreate(id, name, cwd, trust):
-            return .compact([
-                "type": "project_create", "projectId": .string(id), "name": .string(name), "cwd": cwd.map(JSON.string),
+            return [
+                "type": "project_create", "projectId": .string(id), "name": .string(name), "cwd": cwd.json,
                 "trustProject": cwd == nil ? nil : .bool(trust),
-            ])
+            ]
         case let .projectUpdate(id, name, archived):
-            return .compact([
-                "type": "project_update", "projectId": .string(id), "name": name.map(JSON.string), "archived": archived.map(JSON.bool),
-            ])
+            return [
+                "type": "project_update", "projectId": .string(id), "name": name.json, "archived": archived.map(JSON.bool),
+            ]
         }
     }
 }
