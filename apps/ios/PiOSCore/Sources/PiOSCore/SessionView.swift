@@ -32,6 +32,8 @@ public struct SessionView: Sendable {
     public var notices: [Notice]
     public var bash: BashRun?
     public var hasOlder: Bool
+    /// Nothing was said here, rather than nothing having come in yet.
+    public var empty: Bool
     public var status: TranscriptStatus
 
     /// What pi's `/copy` copies: the last answer's text.
@@ -123,6 +125,7 @@ public func sessionView(store: SessionStore, outbox: [OutboxEntry], sessionId: S
         notices: store.openNotices(sessionId),
         bash: store.bash(sessionId),
         hasOlder: store.hasOlder(sessionId),
+        empty: store.isLoaded(sessionId) && items.isEmpty && !store.hasOlder(sessionId),
         status: transcript.status
     )
 }

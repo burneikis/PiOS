@@ -557,7 +557,7 @@ export function ChatView({
           </button>
         ) : null}
         <ParentBanner sessionId={sessionId} />
-        {steers && view && view.items.length === 0 && !view.hasOlder ? <SteeringIntro project={project?.name} /> : null}
+        {steers && view?.empty ? <SteeringIntro project={project?.name} /> : null}
         {view?.items.map((item, index) => {
           if (item.kind === "message") {
             const gap = steers ? gapText(stampOf(view.items[index - 1]), stampOf(item)) : null;

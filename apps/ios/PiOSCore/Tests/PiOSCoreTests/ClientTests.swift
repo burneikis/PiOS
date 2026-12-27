@@ -169,6 +169,17 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(client.sessions.cursor("s"), "other")
     }
 
+    func testAChatReadsAsEmptyOnlyOnceItsEntriesAreIn() async {
+        let (client, pool, _) = await make()
+        pool.last.acceptHello([summary("s")])
+        client.watch("s")
+        XCTAssertFalse(client.view("s").empty, "not known yet")
+        pool.last.emit(["type": "entries", "sessionId": "s", "entries": [], "total": 0])
+        XCTAssertTrue(client.view("s").empty)
+        pool.last.emit(["type": "entries", "sessionId": "s", "entries": [userEntry("e1", "hi", ts: 1)], "leafId": "e1", "total": 1])
+        XCTAssertFalse(client.view("s").empty)
+    }
+
     /// Each answer to it had it replayed again, and the chat emptied and filled for as long as that went on.
     func testAWakeReplayedToANewSubscriptionDoesNotStartAnother() async {
         let (client, pool, _) = await make()
