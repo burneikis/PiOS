@@ -110,6 +110,7 @@ extension SearchFieldPlacement {
 extension View {
     func hidesStatusBar(_ hidden: Bool) -> some View { self }
     func inlineTitle() -> some View { self }
+    func hidesTabBar() -> some View { self }
     func verbatimInput() -> some View { autocorrectionDisabled() }
     func urlKeyboard() -> some View { self }
 

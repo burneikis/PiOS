@@ -26,6 +26,15 @@ public struct SubSession: Hashable, Sendable, Codable, Identifiable {
     /// The question it is stopped on. Only for sessions pilot started, whose
     /// questions pilot shows.
     public var dialog: ExtensionUiRequest?
+    /// At work now, on a later message too. Only for sessions pilot started,
+    /// as are the ones below.
+    public var busy: Bool?
+    /// In a folder made for it alone, as the work was for no project.
+    public var scratch: Bool?
+    /// The todo it was started for.
+    public var todo: Int?
+    /// The first line of its last answer.
+    public var outcome: String?
 
     public var id: String { sessionId }
     public var isRunning: Bool { status == .running }
@@ -45,6 +54,10 @@ public struct SubSession: Hashable, Sendable, Codable, Identifiable {
         activity = json["activity"]?.string
         cwd = json["cwd"]?.string
         dialog = json["dialog"].flatMap(ExtensionUiRequest.init(json:))
+        busy = json["busy"]?.bool
+        scratch = json["scratch"]?.bool
+        todo = json["todo"]?.int
+        outcome = json["outcome"]?.string
     }
 
     /// The second line of its row: what it is doing, or how it ended.

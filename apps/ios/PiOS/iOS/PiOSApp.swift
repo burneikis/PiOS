@@ -7,6 +7,12 @@ struct PiOSApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        let tab = UITabBarItem.appearance()
+        tab.badgeColor = UIColor(Theme.link)
+        tab.setBadgeTextAttributes([.foregroundColor: UIColor(Theme.onAccent)], for: .normal)
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -84,7 +90,7 @@ struct Workspace: View {
     private var docked: some View {
         HStack(spacing: 0) {
             if model.sidebarVisible {
-                Sidebar()
+                Sidebar(docked: true)
                     .frame(width: 320)
                     .transition(.move(edge: .leading))
                 Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
@@ -96,7 +102,7 @@ struct Workspace: View {
 
     @ViewBuilder
     private func narrow(width: CGFloat) -> some View {
-        if model.selection == nil {
+        if model.mode == .sessions, model.selection == nil {
             Sidebar()
         } else {
             let drawerWidth = min(width * 0.86, 360)
@@ -108,7 +114,7 @@ struct Workspace: View {
                 // Below the bar, so it never covers the back button, and
                 // only on the chat itself: over a pushed screen the edge
                 // belongs to the system's swipe back.
-                if model.stack.isEmpty {
+                if model.stack.isEmpty, model.selection != nil {
                     edge
                         .gesture(dragGesture(width: drawerWidth))
                         .allowsHitTesting(!model.drawerOpen)
@@ -160,6 +166,29 @@ struct Workspace: View {
 
     private func close() {
         model.drawerOpen = false
+    }
+}
+
+/// Pilot's tabs along the foot of a phone, each with a stack of its own.
+struct PilotTabView<Tab: View>: View {
+    let tab: (PilotTab) -> Tab
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0) })) {
+            tab(.chat)
+                .tabItem { Label("Chat", systemImage: "bubble.left") }
+                // Blank, so it reads as the dot the switch has.
+                .badge(model.pilotHasNews ? Text(" ") : nil)
+                .tag(PilotTab.chat)
+            tab(.tasks)
+                .tabItem { Label("Tasks", systemImage: "checklist") }
+                .badge(model.tasks.needsYou.count)
+                .tag(PilotTab.tasks)
+            tab(.todos)
+                .tabItem { Label("Todos", systemImage: "checkmark.square") }
+                .tag(PilotTab.todos)
+        }
     }
 }
 

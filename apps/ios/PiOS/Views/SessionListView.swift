@@ -3,10 +3,12 @@ import SwiftUI
 
 /// The list beside or under the chat: sessions, or in pilot what it watches.
 struct Sidebar: View {
+    /// Beside the chat rather than over it.
+    var docked = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.mode == .pilot { PilotSidebar() } else { SessionSidebar() }
+        if model.mode == .pilot { PilotSidebar(docked: docked) } else { SessionSidebar() }
     }
 }
 

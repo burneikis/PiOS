@@ -69,6 +69,7 @@ extension SearchFieldPlacement {
 extension View {
     func hidesStatusBar(_ hidden: Bool) -> some View { statusBarHidden(hidden) }
     func inlineTitle() -> some View { navigationBarTitleDisplayMode(.inline) }
+    func hidesTabBar() -> some View { toolbar(.hidden, for: .tabBar) }
 
     /// Names, paths and addresses: typed exactly as they are.
     func verbatimInput() -> some View { textInputAutocapitalization(.never).autocorrectionDisabled() }

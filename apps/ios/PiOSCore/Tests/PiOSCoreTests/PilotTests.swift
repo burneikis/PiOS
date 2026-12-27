@@ -222,3 +222,75 @@ final class PilotStoreTests: XCTestCase {
         XCTAssertEqual(client.view("p").tools["t1"]?.listedSessions?.map(\.name), ["api"])
     }
 }
+
+final class PilotTabsTests: XCTestCase {
+    private func subs(_ rows: String) throws -> [SubSession] {
+        let frame = try ServerFrame(text: #"{"v":2,"type":"sub_sessions","now":\#(Date().timeIntervalSince1970 * 1000),"sessions":[\#(rows)]}"#)
+        guard case let .subSessions(list) = frame.body else { return [] }
+        return list
+    }
+
+    private func row(_ id: String, _ fields: String, parent: String = "pilot") -> String {
+        #"{"sessionId":"\#(id)","parentId":"\#(parent)","handle":"s1","name":"\#(id)","cwd":"/p/api",\#(fields)}"#
+    }
+
+    func testATaskStandsAsItsSessionAndTheOnesUnderItDo() throws {
+        let now = Date().timeIntervalSince1970 * 1000
+        let day = 24 * 60 * 60_000.0
+        let list = try subs([
+            row("fresh", #""status":"done","waiting":false,"busy":false,"startedAt":1,"endedAt":\#(now - 10),"scratch":true,"todo":2,"outcome":"All done.""#),
+            row("broke", #""status":"failed","waiting":false,"busy":false,"startedAt":2,"endedAt":\#(now - 20)"#),
+            row("old", #""status":"done","waiting":false,"startedAt":1,"endedAt":\#(now - 8 * day)"#),
+            row("again", #""status":"done","waiting":false,"busy":true,"startedAt":5,"endedAt":6,"activity":"bash pnpm test""#),
+            row("asks", #""status":"running","waiting":true,"busy":true,"startedAt":9,"dialog":{"type":"extension_ui_request","id":"q","method":"confirm","title":"Go on?"}"#),
+            row("stuck", #""status":"done","waiting":false,"busy":false,"startedAt":8,"endedAt":9"#),
+            row("deep", #""status":"running","waiting":true,"startedAt":9"#, parent: "stuck"),
+        ].joined(separator: ","))
+        let tasks = PilotTasks(list, pilotId: "pilot", now: now)
+        XCTAssertEqual(tasks.needsYou.map(\.id), ["asks", "stuck"])
+        XCTAssertEqual(tasks.needsYou.map(\.detail), ["asks: Go on?", "deep asks a question"])
+        XCTAssertEqual(tasks.needsYou[1].about(folder: "api"), "api · 1 more session · deep asks a question")
+        XCTAssertEqual(tasks.working.map(\.detail), ["bash pnpm test"])
+        XCTAssertEqual(tasks.finished.map(\.id), ["fresh", "broke"])
+        XCTAssertEqual(tasks.finished[0].about(folder: "scratch folder"), "scratch folder · todo 2 · All done.")
+        XCTAssertEqual(tasks.finished.map(\.failed), [false, true])
+        XCTAssertTrue(PilotTasks(list, pilotId: nil, now: now).isEmpty)
+    }
+
+    @MainActor
+    func testATickShowsAtOnceAndTheDaemonHasTheLastWord() throws {
+        let frame = try ServerFrame(text: #"{"v":2,"type":"todos","todos":[{"number":2,"text":"tidy up","done":false,"sessionId":"c1"}]}"#)
+        let storage = MemoryStorage()
+        var sent: [TodoChange] = []
+        var online = true
+        let store = TodoStore(storage: storage) { change in
+            if online { sent.append(change) }
+            return online
+        }
+        XCTAssertTrue(store.onFrame(frame))
+        XCTAssertTrue(store.change(.tick(2, done: true)))
+        XCTAssertTrue(store.change(.add("more")))
+        XCTAssertEqual(store.all.map(\.number), [2, 3])
+        XCTAssertEqual(store.all.map(\.done), [true, false])
+        XCTAssertTrue(store.onFrame(frame))
+        XCTAssertEqual(store.all.map(\.done), [false], "refused")
+        online = false
+        XCTAssertFalse(store.change(.remove(2)))
+        XCTAssertEqual(store.all.count, 1, "what could not be sent did not happen")
+        XCTAssertEqual(TodoStore(storage: storage) { _ in true }.all.first?.sessionId, "c1", "kept for the next launch")
+
+        XCTAssertEqual(
+            ClientCommand.todosChange(sent[0]).frame(commandId: "c"),
+            ["v": 2, "commandId": "c", "type": "todos_change", "change": ["update": [["number": 2, "done": true]]]]
+        )
+    }
+
+    func testATodosResultIsACardOnlyWhenItCarriesTodos() {
+        func shown(_ details: JSON) -> [Todo]? {
+            ToolExecution(toolCallId: "t", toolName: "todos", args: nil, result: ["content": [], "details": details]).shownTodos
+        }
+        XCTAssertEqual(shown(["todos": [["number": 1, "text": "a", "done": true]]])?.first?.done, true)
+        XCTAssertNil(shown([:]))
+        XCTAssertNil(shown(["todos": [["text": "no number"]]]))
+    }
+}

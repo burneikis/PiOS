@@ -194,6 +194,8 @@ struct AssistantPart: View {
                 BackgroundToolCard(tool: tool, cwd: cwd)
             } else if tool.toolName == "sessions_list", let sessions = tool.listedSessions {
                 SessionListCard(sessions: sessions)
+            } else if tool.toolName == "todos", let todos = tool.shownTodos {
+                TodosCard(todos: todos)
             } else {
                 ToolCardView(tool: tool, cwd: cwd, blocked: blocked)
             }

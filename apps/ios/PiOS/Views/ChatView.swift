@@ -862,22 +862,45 @@ struct ChatStack: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var model = model
-        NavigationStack(path: $model.stack) {
-            Group {
-                if let root = model.mode == .pilot ? model.pilot?.sessionId : model.selection {
-                    ChatView(sessionId: root, docked: docked).id(root)
-                } else {
-                    EmptyDetail(docked: docked)
+        #if os(iOS)
+        // Beside the chat, the tabs are at the foot of the sidebar instead.
+        if model.mode == .pilot, !docked { PilotTabView(tab: stack) } else { stack(model.pilotTab) }
+        #else
+        stack(model.pilotTab)
+        #endif
+    }
+
+    /// The open chat, or one of pilot's tabs, and what is pushed over it.
+    private func stack(_ tab: PilotTab) -> some View {
+        NavigationStack(path: Binding(
+            // A tab that is not on screen has nothing over it.
+            get: { tab == model.pilotTab ? model.stack : [] },
+            set: { if tab == model.pilotTab { model.stack = $0 } }
+        )) {
+            root(tab)
+                .navigationDestination(for: ChatRoute.self) { route in
+                    Group {
+                        if case let .session(id) = route {
+                            ChatView(sessionId: id, docked: docked).id(id)
+                        } else if let id = model.selection {
+                            screen(route, of: id)
+                        }
+                    }
+                    .hidesTabBar()
                 }
-            }
-            .navigationDestination(for: ChatRoute.self) { route in
-                if case let .session(id) = route {
-                    ChatView(sessionId: id, docked: docked).id(id)
-                } else if let id = model.selection {
-                    screen(route, of: id)
-                }
-            }
+        }
+    }
+
+    @ViewBuilder
+    private func root(_ tab: PilotTab) -> some View {
+        if model.mode == .pilot, tab == .tasks {
+            TasksScreen(docked: docked)
+        } else if model.mode == .pilot, tab == .todos {
+            TodosScreen(docked: docked)
+        } else if let chat = model.mode == .pilot ? model.pilot?.sessionId : model.selection {
+            ChatView(sessionId: chat, docked: docked).id(chat)
+        } else {
+            EmptyDetail(docked: docked)
         }
     }
 
@@ -902,7 +925,7 @@ struct ChatStack: View {
 }
 
 enum ChatRoute: Hashable {
-    /// A session over pilot's chat.
+    /// A session over one of pilot's tabs.
     case session(String)
     case git
     case gitDetail(GitDetailView.Subject)

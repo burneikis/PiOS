@@ -82,7 +82,7 @@ struct MacRoot: View {
 struct MacWorkspace: View {
     var body: some View {
         NavigationSplitView {
-            Sidebar().navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 420)
+            Sidebar(docked: true).navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 420)
         } detail: {
             ChatStack(docked: true)
         }
@@ -104,7 +104,12 @@ private struct SidebarFrame: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if model.pilot != nil { ModeSwitch(wide: true).padding(.horizontal, 12).padding(.vertical, 6) }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { MachineFooter() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if model.mode == .pilot { PilotTabBar() }
+                    MachineFooter()
+                }
+            }
     }
 }
 

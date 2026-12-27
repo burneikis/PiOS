@@ -64,6 +64,8 @@ final class TourTests: XCTestCase {
         app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", title, title)).firstMatch
     }
 
+    private func tab(_ name: String) -> XCUIElement { app.windows.buttons["pilot-tab-\(name)"].firstMatch }
+
     /// A row's label is its title, then its directory.
     private func open(_ title: String) {
         let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
@@ -197,6 +199,37 @@ final class TourTests: XCTestCase {
         shot("65-pilot-session")
         app.windows.toolbars.buttons["Back"].firstMatch.click()
         waitForText("cache store finished", timeout: 10)
+
+        tab("todos").click()
+        let field = app.windows.textFields["new-todo"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "nowhere to write a todo")
+        field.click()
+        app.typeText("pick a date\rtidy merged branches\r")
+        let box = app.windows.buttons["Todo 1, pick a date"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the todo did not come back")
+        XCTAssertTrue(app.windows.buttons["Todo 2, tidy merged branches"].firstMatch.waitForExistence(timeout: 10), "Return does not ask for the next")
+        box.click()
+        tab("chat").click()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        composer.click()
+        app.typeText("PILOT_START - #2: tidy up: ASK_QUESTIONS 1")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("Your answer goes straight to tidy up", timeout: 30)
+        app.typeText("PILOT_TODOS")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("2 todos", timeout: 30)
+        sleep(1)
+        shot("67-pilot-todos-in-chat")
+        tab("todos").click()
+        waitForText("asks a question · tidy up", timeout: 10)
+        shot("68-pilot-todos")
+        tab("tasks").click()
+        waitForText("scratch folder · todo 2 · asks: Which store", timeout: 10)
+        shot("69-pilot-tasks")
+        button("tidy up").click()
+        waitForText("started this session", timeout: 10)
+        app.windows.toolbars.buttons["Back"].firstMatch.click()
+        waitForText("Finished this week", timeout: 10)
 
         segment("Sessions").click()
         let tagged = app.outlines.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from pilot")).firstMatch
