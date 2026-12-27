@@ -529,7 +529,15 @@ export class SubprocessSession extends BaseSession implements PiSession {
   async getEntries(since?: string): Promise<EntriesPage> {
     const earlier = this.createOptions.earlierFiles;
     if (!earlier?.length) return this.entriesFromFile(since) ?? this.entriesFromPi(since);
-    const joined = joinTranscript(earlier, this.entriesFromFile() ?? (await this.entriesFromPi()));
+    let current = this.entriesFromFile();
+    if (!current) {
+      // Until something is said, a new file is only in pi, with nothing but
+      // the model it starts on. Its leaf changes with every start and is in
+      // nothing a client can read, so the chat still ends where it did.
+      const held = await this.entriesFromPi();
+      if (held.entries.some((entry) => entry.type === "message")) current = held;
+    }
+    const joined = joinTranscript(earlier, current);
     this.setLeafId(joined.leafId);
     return sliceEntries(joined.entries, joined.leafId, { since });
   }
@@ -714,9 +722,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     if (next.extraArgs) this.createOptions.extraArgs = next.extraArgs;
     if (this.model) this.createOptions.model = `${this.model.provider}/${this.model.modelId}`;
     this.createOptions.thinkingLevel = this.thinkingLevel;
-    // Clients drop what they hold when the leaf is one they don't know, and
-    // all a new file has is the model it starts on.
-    await this.replaceChild("started over", joinTranscript(this.createOptions.earlierFiles ?? [], null).leafId);
+    await this.replaceChild("started over");
     return true;
   }
 
@@ -736,19 +742,18 @@ export class SubprocessSession extends BaseSession implements PiSession {
     return { steering: data.steering ?? [], followUp: data.followUp ?? [] };
   }
 
-  private async replaceChild(reason: string, leafId?: string | null): Promise<void> {
+  private async replaceChild(reason: string): Promise<void> {
     const proc = this.proc;
     this.proc = null;
     // Two children on one session file would interleave their writes.
     if (proc) await this.stopChild(proc);
     this.setStatus("starting");
-    await this.relaunch(reason, leafId);
+    await this.relaunch(reason);
   }
 
-  private async relaunch(reason: string, leafId?: string | null): Promise<void> {
+  private async relaunch(reason: string): Promise<void> {
     this.resetPresentation();
     await this.spawnChild();
-    if (leafId !== undefined) this.setLeafId(leafId);
     this.publish({ type: "session_recovered", leafId: this.leafId, reason });
   }
 }

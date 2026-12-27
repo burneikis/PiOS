@@ -110,6 +110,8 @@ public final class PiosClient {
     /// Commands whose failure means the transcript is stale. Only these turn
     /// into a sync error; a rejected one-off says nothing about the cache.
     private var syncCommands: Set<String> = []
+    /// The subscription asked for and not yet answered, by session.
+    private var subscribing: [String: String] = [:]
     private var olderRequests: Set<String> = []
     private var models: [String: ModelListing] = [:]
     private var modelsWanted: [String: (all: Bool, create: SessionCreate?)] = [:]
@@ -376,13 +378,13 @@ public final class PiosClient {
     private func resync(_ sessionId: String) {
         let summary = supervisor.state.sessions.first { $0.sessionId == sessionId }
         let diverged = summary.map { sessions.needsFullRefetch(sessionId, leafId: $0.leafId) } ?? false
-        if diverged { sessions.clear(sessionId) }
-        let cursor = diverged ? nil : sessions.cursor(sessionId)
+        if diverged { sessions.refetch(sessionId) }
 
         supervisor.setSyncStatus(.syncing)
         let subscribeId = generateId()
         syncCommands.insert(subscribeId)
-        fetchEntries(sessionId, cursor: cursor)
+        subscribing[sessionId] = subscribeId
+        fetchEntries(sessionId, cursor: sessions.cursor(sessionId))
         send(.subscribe(sessionId: sessionId, sinceSeq: sessions.lastSeq(sessionId)), commandId: subscribeId)
     }
 
@@ -452,6 +454,7 @@ public final class PiosClient {
             supervisor.setSyncStatus(.synced)
         case let .subscribed(sessionId, seq, gap):
             if let id = frame.commandId { syncCommands.remove(id) }
+            if subscribing[sessionId] == frame.commandId { subscribing[sessionId] = nil }
             // Evicted events leave the live transcript missing a middle.
             if gap { sessions.resetLiveTranscript(sessionId) } else { sessions.setLastSeq(sessionId, seq) }
         case let .agentEvent(sessionId, seq, at, event):
@@ -516,8 +519,12 @@ public final class PiosClient {
         case let .sessionRecovered(sessionId, leafId, _):
             // The process was replaced. Whether the transcript moved is decided
             // by the leaf it came back with.
-            if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.clear(sessionId) }
-            if subscribed.contains(sessionId) { resync(sessionId) }
+            // One replayed to a new subscription is old news to it. Answering
+            // it with another subscription would have it replayed again, for good.
+            if subscribing[sessionId] == nil {
+                if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.refetch(sessionId) }
+                if subscribed.contains(sessionId) { resync(sessionId) }
+            }
             if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
         case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs, .subSessions, .todos:
             break

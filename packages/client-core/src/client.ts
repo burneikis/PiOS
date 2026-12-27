@@ -134,6 +134,8 @@ export class PiosClient {
    * sync" sends the user looking for a problem that is not there.
    */
   private readonly syncCommands = new Set<string>();
+  /** The subscription asked for and not yet answered, by session. */
+  private readonly subscribing = new Map<string, string>();
   /** Backfill requests, whose reply prepends history instead of appending. */
   private readonly olderRequests = new Set<string>();
   /** Model lists by session, from the last `listModels`. */
@@ -588,13 +590,13 @@ export class PiosClient {
       .getState()
       .sessions.find((s) => s.sessionId === sessionId);
     const diverged = summary ? this.sessions.needsFullRefetch(sessionId, summary.leafId) : false;
-    const cursor = diverged ? null : this.sessions.cursor(sessionId);
-    if (diverged) this.sessions.clear(sessionId);
+    if (diverged) this.sessions.refetch(sessionId);
 
     this.supervisor.setSyncStatus("syncing");
     const subscribeId = this.generateId();
     this.syncCommands.add(subscribeId);
-    this.fetchEntries(sessionId, cursor);
+    this.subscribing.set(sessionId, subscribeId);
+    this.fetchEntries(sessionId, this.sessions.cursor(sessionId));
     this.send(
       { type: "subscribe", sessionId, sinceSeq: this.sessions.lastSeq(sessionId) },
       subscribeId,
@@ -673,6 +675,7 @@ export class PiosClient {
         break;
       case "subscribed":
         if (frame.commandId) this.syncCommands.delete(frame.commandId);
+        if (this.subscribing.get(frame.sessionId) === frame.commandId) this.subscribing.delete(frame.sessionId);
         // Buffered events were evicted, so the live transcript is missing a
         // middle. Rebuild it from entries instead of pretending it is whole.
         if (frame.gap) this.sessions.resetLiveTranscript(frame.sessionId);
@@ -756,10 +759,12 @@ export class PiosClient {
         // The process behind the session was replaced, by a crash, a trust
         // change, a reload, or a wake. Whether the transcript moved is decided
         // by the leaf it came back with, not by assuming either way.
-        if (this.sessions.needsFullRefetch(frame.sessionId, frame.leafId)) {
-          this.sessions.clear(frame.sessionId);
+        // One replayed to a new subscription is old news to it. Answering it
+        // with another subscription would have it replayed again, for good.
+        if (!this.subscribing.has(frame.sessionId)) {
+          if (this.sessions.needsFullRefetch(frame.sessionId, frame.leafId)) this.sessions.refetch(frame.sessionId);
+          if (this.subscribed.has(frame.sessionId)) this.resync(frame.sessionId);
         }
-        if (this.subscribed.has(frame.sessionId)) this.resync(frame.sessionId);
         // A new agent may have loaded different extensions, templates, skills.
         if (this.commandsWanted.has(frame.sessionId)) {
           this.send({ type: "list_commands", sessionId: frame.sessionId });

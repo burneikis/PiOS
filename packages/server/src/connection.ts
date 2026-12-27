@@ -741,7 +741,8 @@ export class Connection {
     this.unsubscribe(frame.sessionId);
 
     const { events, gap } = session.replay(frame.sinceSeq);
-    for (const buffered of events) this.forward(session, buffered);
+    // What it recovered to is in the summary and the entries already.
+    for (const buffered of events) if (buffered.event.type !== "session_recovered") this.forward(session, buffered);
 
     // Live events start flowing only after the replay, so ordering by seq
     // holds across the handover.

@@ -157,13 +157,30 @@ final class ClientTests: XCTestCase {
         pool.last.acceptHello([summary("s", leafId: "e2")])
         XCTAssertEqual(pool.last.sent("get_entries").last?["since"], "e2")
 
-        // Reconnect with a leaf never seen: the cache is dropped.
+        // Reconnect with a leaf never seen: all of it again, in place of the cache.
         pool.last.drop()
         client.supervisor.wake("test")
         await settle()
         pool.last.acceptHello([summary("s", leafId: "other")])
         XCTAssertNil(pool.last.sent("get_entries").last?["since"])
-        XCTAssertTrue(client.sessions.cache("s").entries.isEmpty)
+        XCTAssertEqual(client.view("s").items.count, 2, "on screen until the new ones are in")
+        pool.last.emit(["type": "entries", "sessionId": "s", "entries": [userEntry("other", "moved", ts: 3)], "leafId": "other", "total": 1])
+        XCTAssertEqual(client.sessions.cache("s").entries.map(\.id), ["other"])
+        XCTAssertEqual(client.sessions.cursor("s"), "other")
+    }
+
+    /// Each answer to it had it replayed again, and the chat emptied and filled for as long as that went on.
+    func testAWakeReplayedToANewSubscriptionDoesNotStartAnother() async {
+        let (client, pool, _) = await make()
+        pool.last.acceptHello([summary("s", leafId: "unknown")])
+        client.watch("s")
+        let recovered: JSON = ["type": "session_recovered", "sessionId": "s", "leafId": "e2", "reason": "session resumed"]
+        pool.last.emit(recovered)
+        XCTAssertEqual(pool.last.sent("subscribe").count, 1)
+        let commandId = pool.last.sent("subscribe").last!["commandId"]!
+        pool.last.emit(["type": "subscribed", "sessionId": "s", "commandId": commandId, "seq": 1, "gap": false])
+        pool.last.emit(recovered)
+        XCTAssertEqual(pool.last.sent("subscribe").count, 2, "one that comes later is news")
     }
 
     func testLiveEventsAndPersistedEntriesCollapse() async {

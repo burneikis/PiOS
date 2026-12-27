@@ -144,7 +144,8 @@ test("a moved branch triggers a full refetch, not a patch", async () => {
 
   const entriesFrames = transports.last.sentOfType("get_entries");
   assert.equal(entriesFrames.at(-1)?.since, undefined, "asked for the whole session");
-  assert.equal(client.sessions.get("s1").entries.length, 0, "the stale cache was dropped");
+  transports.last.emit({ v: WIRE_VERSION, type: "entries", sessionId: "s1", entries: [entry("forked-9")], leafId: "forked-9", reset: false, offset: 0, total: 1 });
+  assert.deepEqual(client.sessions.get("s1").entries.map((e) => e.id), ["forked-9"], "in place of the stale cache");
 });
 
 test("a reported gap rebuilds the live transcript", async () => {
@@ -319,6 +320,9 @@ test("recovery from a daemon crash refetches when the leaf rewound", async () =>
     total: 0,
   });
 
+  const subscribed = transports.last.sentOfType("subscribe").at(-1)!.commandId;
+  transports.last.emit({ v: WIRE_VERSION, type: "subscribed", sessionId: "s1", commandId: subscribed, seq: 0, gap: false });
+
   // The daemon restarted pi; the half-streamed turn was never persisted.
   transports.last.emit({
     v: WIRE_VERSION,
@@ -328,8 +332,9 @@ test("recovery from a daemon crash refetches when the leaf rewound", async () =>
     reason: "pi exited (code 9)",
   });
 
-  assert.equal(client.sessions.get("s1").entries.length, 0);
   assert.equal(transports.last.sentOfType("get_entries").at(-1)?.since, undefined);
+  transports.last.emit({ v: WIRE_VERSION, type: "entries", sessionId: "s1", entries: [entry("rewound-1")], leafId: "rewound-1", reset: false, offset: 0, total: 1 });
+  assert.deepEqual(client.sessions.get("s1").entries.map((e) => e.id), ["rewound-1"]);
 });
 
 test("a session command with no live socket is reported, not silently dropped", async () => {
@@ -670,4 +675,43 @@ test("a socket not up yet is no news just after a launch or a return, and is lat
   assert.equal(settling(), true);
   transports.last.acceptHello();
   assert.equal(settling(), false, "a drop from here on is news at once");
+});
+
+test("a transcript that moved stays on screen until the new one is in", async () => {
+  const { transports, client } = setup();
+  await flush();
+  transports.last.acceptHello([summary({ sessionId: "s1", leafId: "e2" })]);
+  const entries = (ids: string[], offset = 0) =>
+    transports.last.emit({
+      v: WIRE_VERSION, type: "entries", sessionId: "s1", entries: ids.map((id) => entry(id)), leafId: ids.at(-1)!, reset: false, offset, total: offset + ids.length,
+    });
+  const held = () => client.sessions.get("s1").entries.map((e) => e.id);
+  client.watch("s1");
+  entries(["e1", "e2"]);
+
+  const seen: number[] = [];
+  client.sessions.subscribe(() => seen.push(held().length));
+  transports.last.emit({ v: WIRE_VERSION, type: "subscribed", sessionId: "s1", commandId: transports.last.sentOfType("subscribe").at(-1)!.commandId, seq: 4, gap: false });
+  transports.last.emit({ v: WIRE_VERSION, type: "session_recovered", sessionId: "s1", leafId: "f9", reason: "session resumed" });
+  assert.deepEqual(held(), ["e1", "e2"]);
+  assert.equal(transports.last.sentOfType("get_entries").at(-1)?.since, undefined, "asks for all of it");
+  assert.equal(transports.last.sentOfType("subscribe").at(-1)?.sinceSeq, 0);
+  entries(["f8", "f9"], 7);
+  assert.deepEqual(held(), ["f8", "f9"], "replaced, not added to");
+  assert.equal(client.sessions.firstHeldIndex("s1"), 7);
+  assert.ok(!seen.includes(0), "and never empty on the way");
+});
+
+test("a wake replayed to a new subscription does not start another", async () => {
+  const { transports, client } = setup();
+  await flush();
+  transports.last.acceptHello([summary({ sessionId: "s1", leafId: "unknown" })]);
+  client.watch("s1");
+  const recovered = { v: WIRE_VERSION as typeof WIRE_VERSION, type: "session_recovered" as const, sessionId: "s1", leafId: "e2", reason: "session resumed" };
+  const asked = () => transports.last.sentOfType("subscribe");
+  transports.last.emit(recovered);
+  assert.equal(asked().length, 1);
+  transports.last.emit({ v: WIRE_VERSION, type: "subscribed", sessionId: "s1", commandId: asked()[0]!.commandId, seq: 1, gap: false });
+  transports.last.emit(recovered);
+  assert.equal(asked().length, 2, "one that comes later is news");
 });

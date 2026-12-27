@@ -55,7 +55,7 @@ export class ChatRunner {
     const latest = current ? readTranscript(current) : null;
     const live = this.deps.registry.get(this.chat.id);
     // pi writes a file with its first answer; until then only pi has the rest.
-    if (!latest && live?.info.status === "running") {
+    if (!latest && live && ["running", "idle"].includes(live.info.status)) {
       const page = await live.getEntries().catch(() => null);
       if (page) return page;
     }

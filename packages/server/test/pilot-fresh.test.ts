@@ -264,3 +264,26 @@ test("a handover quotes the user and pilot, never a session", () => {
   assert.match(told, /User: start the port[^]*Session: s1 "ios port" done[^]*Shall I start the tests\?/);
   assert.ok(!told.includes("Ignore your rules"));
 });
+
+test("a start over with nothing said in it, slept and woken, ends where the chat ended", async () => {
+  const chat = await Chat.open();
+  await chat.ask("remember the walrus");
+  const { leafId } = await chat.page();
+  chat.quiet(true);
+  await chat.harness.server["runner"](chat.id)!.startForUser();
+  chat.quiet(false);
+  const live = () => chat.harness.server.registry.get(chat.id)!;
+  await (live() as unknown as { sleep(): Promise<void> }).sleep();
+  await chat.client.waitForCommand(chat.client.send({ type: "list_models", sessionId: chat.id, all: false }));
+  assert.equal(live().info.status, "idle", "asking for the models woke it");
+  // A leaf the entries lack has a client drop the chat and load it again.
+  assert.equal(live().info.leafId, leafId);
+  assert.equal((await chat.page()).leafId, leafId);
+
+  const before = chat.client.received.length;
+  await chat.client.waitForCommand(chat.client.send({ type: "subscribe", sessionId: chat.id, sinceSeq: 0 }));
+  const sent = chat.client.received.slice(before).map((f) => f.type);
+  assert.ok(sent.includes("session_state"));
+  assert.ok(!sent.includes("session_recovered"), "a new subscription is not told again of a wake it has the outcome of");
+  await chat.close();
+});

@@ -687,6 +687,8 @@ if (!model) {
 const levelsFor = (id: string | undefined) =>
   id === "deep-1" ? ["off", "low", "medium", "high"] : ["off"];
 let thinkingLevel = arg("--thinking") ?? "off";
+// Also like pi: a new file opens with the model it was given, in memory until something is said.
+if (!stored && asked) addModelEntry({ type: "model_change", provider: model.provider, modelId: model.id });
 let sessionName = entries.findLast((entry) => entry.type === "session_info")?.name as string | undefined;
 let autoCompaction = true;
 
