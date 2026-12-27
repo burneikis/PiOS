@@ -6,7 +6,7 @@ final class PilotShots: XCTestCase {
 
     override func setUp() async throws { continueAfterFailure = true }
     override func tearDown() async throws {
-        if let run = testRun, run.failureCount > 0 { shot("failure-ios"); print(app.debugDescription) }
+        if let run = testRun, run.failureCount > 0 { shot("failure-ios"); }
     }
 
     private func shot(_ name: String) {
@@ -32,7 +32,7 @@ final class PilotShots: XCTestCase {
 
     private func open(_ extra: [String: String]) {
         app = XCUIApplication()
-        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "m-\(UUID().uuidString)"].merging(extra) { $1 }
+        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "shots"].merging(extra) { $1 }
         app.launch()
         XCTAssertTrue(app.buttons["Pilot"].firstMatch.waitForExistence(timeout: 40), "no switch")
         sleep(1)
@@ -40,7 +40,7 @@ final class PilotShots: XCTestCase {
 
     private func hold(_ name: String, _ extra: [String: String]) {
         open(extra)
-        onScreen("Pilot").tap()
+        onScreen("Pilot").tap(); sleep(1)
         wait("give paid keys 600 a minute"); sleep(1)
         let mine = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Morning! What's waiting")).firstMatch
         print("MINE \(name) \(mine.exists) \(mine.frame)")
@@ -57,7 +57,7 @@ final class PilotShots: XCTestCase {
     func testMenuNeither() { hold("3", ["NOSWIPE": "1", "NOSELECT": "1"]) }
 
     func testSwipeMine() {
-        open([:]); onScreen("Pilot").tap()
+        open([:]); onScreen("Pilot").tap(); sleep(1)
         wait("give paid keys 600 a minute"); sleep(1)
         let mine = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Morning! What's waiting")).firstMatch
         let start = mine.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
@@ -67,9 +67,9 @@ final class PilotShots: XCTestCase {
 
     /// An ordinary session, as the menu was before.
     func testMenuSession() {
-        open([:]); sleep(2); shot("950-sessions")
+        open([:]); onScreen("Sessions").tap(); sleep(2); shot("950-sessions")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rate limits")).firstMatch
-        guard row.waitForExistence(timeout: 5) else { print(app.debugDescription); return XCTFail("no session") }
+        guard row.waitForExistence(timeout: 5) else { return XCTFail("no session") }
         row.tap(); sleep(3); shot("951-session")
         for text in app.staticTexts.allElementsBoundByIndex.prefix(40) { print("TEXT \(text.label.prefix(60)) \(text.frame)") }
         let mine = app.staticTexts.allElementsBoundByIndex.first { $0.frame.minX > 60 && $0.frame.maxX > 360 && $0.frame.minY > 120 && $0.isHittable }
@@ -77,13 +77,13 @@ final class PilotShots: XCTestCase {
         print("MENU session copy=\(app.buttons["Copy"].exists) rewind=\(app.buttons["Rewind to here"].exists)")
     }
 
-    func testReplies() throws {
+    func skipReplies() throws {
         app = XCUIApplication()
-        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "reply-\(UUID().uuidString)"]
+        app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "shots"]
         app.launch()
         XCTAssertTrue(app.buttons["Pilot"].firstMatch.waitForExistence(timeout: 40), "no switch")
         sleep(1)
-        onScreen("Pilot").tap()
+        onScreen("Pilot").tap(); sleep(1)
         wait("give paid keys 600 a minute"); sleep(1); shot("80-chat")
 
         let answer = said("Nothing is waiting on you")

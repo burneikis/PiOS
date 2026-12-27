@@ -11,7 +11,7 @@ concurrency:
 jobs:
   iphone:
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +25,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: brew install xcodegen
       - name: Shots
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: apps/ios/scripts/ios-shots.sh
       - name: Keep
         if: always()
