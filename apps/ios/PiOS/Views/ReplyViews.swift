@@ -75,6 +75,8 @@ struct ReplyQuote: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(quote.speaker).fontWeight(.semibold).foregroundStyle(Theme.text)
                 Text(quote.to.line).foregroundStyle(Theme.muted).lineLimit(lines).multilineTextAlignment(.leading)
+                    // A bubble measures both lines, then squeezes them into one.
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .font(.system(size: 13))
             .padding(.leading, 10)
