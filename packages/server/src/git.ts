@@ -59,6 +59,8 @@ export class GitError extends Error {
 interface RunOptions {
   /** Network deadline and non-interactive credential handling. */
   network?: boolean;
+  /** A longer deadline alone, for writing out a whole checkout. */
+  slow?: boolean;
 }
 
 /**
@@ -72,7 +74,7 @@ export function git(cwd: string, args: string[], options: RunOptions = {}): Prom
       ["-c", "core.quotepath=false", ...args],
       {
         cwd,
-        timeout: options.network ? NETWORK_TIMEOUT_MS : TIMEOUT_MS,
+        timeout: options.network || options.slow ? NETWORK_TIMEOUT_MS : TIMEOUT_MS,
         maxBuffer: MAX_OUTPUT,
         encoding: "utf8",
         env: { ...process.env, ...NON_INTERACTIVE },

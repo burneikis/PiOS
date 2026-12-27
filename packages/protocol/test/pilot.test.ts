@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listedSessions, parseSessionQuestion, sessionQuestionMessage } from "../src/pilot.ts";
+import { listedSessions, parsePilotMessage, parseSessionQuestion, pilotMessage, sessionQuestionMessage } from "../src/pilot.ts";
 import { isDaemonReport } from "../src/reports.ts";
 import { parseSessionResult, sessionResultMessage } from "../src/sub-sessions.ts";
 import { ClientFrameSchema, ServerFrameSchema, WIRE_VERSION } from "../src/wire.ts";
@@ -63,4 +63,34 @@ test("frames recorded from the daemon parse: a task pilot started for a todo, an
     JSON.parse(`{"v":${WIRE_VERSION},"commandId":"c","type":"todos_change","change":{"update":[{"number":2,"done":true}]}}`),
   );
   assert.ok(change.type === "todos_change" && change.change.update![0]!.done);
+});
+
+test("frames recorded from the daemon parse: projects, and a task in a worktree of one", () => {
+  const frame = ServerFrameSchema.parse(
+    JSON.parse(`{"v":${WIRE_VERSION},"type":"projects","projects":[{"projectId":"p2","name":"Garden","cwd":"/home/me/pios-projects/garden","createdAt":3,"todos":[{"number":1,"text":"water it","done":false}],"summary":{"sessionId":"p2","name":"Garden","cwd":"/home/me/pios-projects/garden","status":"running","awaitingInput":false,"trusted":false,"leafId":"e1","lastSeq":3,"updatedAt":4,"thinkingLevels":["off"]},"alert":{"text":"beds finished.","at":5}},{"projectId":"p3","name":"Old","cwd":"/srv/old","createdAt":1,"archived":true,"todos":[]}]}`),
+  );
+  assert.ok(frame.type === "projects");
+  assert.equal(frame.projects[0]!.todos[0]!.text, "water it");
+  assert.ok(frame.projects[1]!.archived && frame.projects[1]!.summary === undefined, "no chat until its first message");
+
+  const tasks = ServerFrameSchema.parse(
+    JSON.parse(`{"v":${WIRE_VERSION},"type":"sub_sessions","now":9,"sessions":[{"sessionId":"c1","parentId":"p2","handle":"s1","name":"beds","status":"running","waiting":false,"startedAt":6,"cwd":"/home/me/.pios/worktrees/garden-beds","busy":true,"branch":"beds"}]}`),
+  );
+  assert.ok(tasks.type === "sub_sessions" && tasks.sessions[0]!.branch === "beds");
+
+  for (const sent of [
+    '"type":"project_create","projectId":"p2","name":"Garden","cwd":"/home/me/code/garden"',
+    '"type":"project_update","projectId":"p2","archived":true',
+    '"type":"todos_change","projectId":"p2","change":{"add":["water it"]}',
+  ]) {
+    const parsed = ClientFrameSchema.parse(JSON.parse(`{"v":${WIRE_VERSION},"commandId":"c",${sent}}`));
+    assert.ok("projectId" in parsed && parsed.projectId === "p2");
+  }
+});
+
+test("what pilot passes on reads as its words, and never as the user's own", () => {
+  const text = pilotMessage("water it\n\n<b>today</b>");
+  assert.equal(parsePilotMessage(text), "water it\n\n<b>today</b>");
+  assert.ok(isDaemonReport(text));
+  assert.equal(parsePilotMessage("water it"), null);
 });

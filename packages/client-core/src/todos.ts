@@ -52,7 +52,7 @@ export class TodoStore {
 }
 
 /** What the daemon will make of a change, near enough to show until it says. */
-function applied(todos: readonly Todo[], change: TodoChange): Todo[] {
+export function applied(todos: readonly Todo[], change: TodoChange): Todo[] {
   const next = todos
     .filter((todo) => !change.remove?.includes(todo.number))
     .map((todo) => {

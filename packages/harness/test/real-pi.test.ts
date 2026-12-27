@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { encodeAnswers, questionsOf } from "@pios/protocol";
 import { SubprocessSession, type BufferedEvent } from "@pios/pi-host";
 import { BARE_FLAGS, modeArgs } from "../../server/src/session-modes.ts";
-import { pilotArgs, PILOT_TOOLS } from "../../server/src/pilot.ts";
+import { pilotArgs, PILOT_TOOLS, PROJECT_TOOLS } from "../../server/src/pilot.ts";
 
 const PI = fileURLToPath(new URL("../../../node_modules/.bin/pi", import.meta.url));
 const HARNESS = fileURLToPath(new URL("../index.ts", import.meta.url));
@@ -171,6 +171,23 @@ test("Pilot: pi offers its tools alone, runs on a provider from an extension, an
     assert.deepEqual([...offered.at(-1)!].sort(), [...PILOT_TOOLS].sort());
     assert.match(systems.at(-1)!, /You are pilot/);
     assert.doesNotMatch(systems.at(-1)!, /French/);
+  } finally {
+    await session.dispose();
+  }
+});
+
+test("Project: its chat's pi offers its tools alone and takes the project's prompt", { skip: !hasPi }, async () => {
+  const session = await start(pilotArgs(HARNESS, undefined, { name: "Garden", cwd: "/srv/garden" }), {
+    PIOS_PROJECT: "1",
+    PIOS_JOBS_URL: "http://127.0.0.1:1",
+    PIOS_JOBS_TOKEN: "t",
+  });
+  try {
+    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request" && e.event.request.method === "input");
+    await session.prompt("ask me something");
+    await asked;
+    assert.deepEqual([...offered.at(-1)!].sort(), [...PROJECT_TOOLS].sort());
+    assert.match(systems.at(-1)!, /the chat of the project .{1,2}Garden.{1,2} in pios[^]*Its folder is \/srv\/garden\./);
   } finally {
     await session.dispose();
   }

@@ -71,6 +71,15 @@ catches up when it comes back.
   so it never edits or runs anything itself. After half an hour of quiet your next message starts it
   over with an empty context. You still see one chat, and it can search and
   read back all of it.
+- **Projects:** a folder with a name, and with a chat, tasks and todos of its
+  own. Make one in the Projects tab, or ask pilot to, in a folder you have or
+  a new one under `~/pios-projects` (`PIOS_PROJECTS_DIR` moves that). Its chat
+  works as pilot's does, for that project alone: it and its tasks see nothing
+  of your other projects. Pilot can start a task in a project or pass a
+  message on to its chat, and sees how the tasks there stand but not what is
+  in them. A task can work in another folder, or on a branch in a git
+  worktree, which pios keeps under `~/.pios/worktrees` and uses again.
+  Archiving a project hides it and leaves its folder alone.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,
   skills or tools, for a quick question; Normal is your pi setup as usual;

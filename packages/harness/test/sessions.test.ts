@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { listedSessions, shownTodos } from "@pios/protocol";
-import { PILOT_TOOLS } from "../../server/src/pilot.ts";
+import { PILOT_TOOLS, PROJECT_TOOLS } from "../../server/src/pilot.ts";
 import piosHarness, {
   describeListing,
+  describeProjects,
   describeSession,
   registerPilotTools,
   registerSessionTools,
@@ -83,9 +85,31 @@ test("pilot reads the list as text, and the apps find the rows in the call's det
   assert.deepEqual(calls, [
     { path: "list", sessionId: "pilot-id", folder: undefined },
     { path: "list", sessionId: "pilot-id", folder: undefined },
-    { path: "start", sessionId: "pilot-id", prompt: "go", name: undefined, cwd: "pios", todo: undefined },
+    { path: "start", sessionId: "pilot-id", prompt: "go", name: undefined, cwd: "pios", worktree: undefined, todo: undefined, project: undefined },
     { path: "answer", sessionId: "pilot-id", target: "s1", answers: ["Yes"] },
   ]);
+});
+
+test("a project's chat is offered pilot's tools but for the projects, and starts in its own folder", () => {
+  const names = toolNames({ PIOS_JOBS_URL: "http://127.0.0.1:1", PIOS_JOBS_TOKEN: "t", PIOS_PROJECT: "1" });
+  assert.deepEqual([...names].sort(), [...PROJECT_TOOLS].sort());
+  assert.ok(!names.includes("projects") && !names.includes("project_message"));
+});
+
+test("pilot reads how the projects stand, and hears whose chat a task for one answers to", async () => {
+  const text = describeProjects([
+    { projectId: "a", name: "Garden", cwd: join(homedir(), "code", "garden"), archived: false, waiting: 1, running: 2 },
+    { projectId: "b", name: "Quiet", cwd: "/srv/quiet", archived: false, waiting: 0, running: 0 },
+    { projectId: "c", name: "Old", cwd: "/srv/old", archived: true, waiting: 0, running: 0 },
+  ]);
+  assert.equal(text, "- Garden, in ~/code/garden: 1 waiting on the user, 2 running\n- Quiet, in /srv/quiet\nArchived: Old");
+
+  const tools = new Map<string, Tool>();
+  const client = { call: async () => ({ session: { ...view, project: "Garden" } }) };
+  registerPilotTools({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "pilot-id" } };
+  const started = await tools.get("session_start")!.execute("t", { project: "Garden", prompt: "go" }, undefined, undefined, ctx);
+  assert.equal(started.content[0]!.text, 'Started session "ios port" in /p. Its answer goes to the chat of the project "Garden".');
 });
 
 test("pilot reads every todo, and the apps show the ones it changed, or all when asked", async () => {

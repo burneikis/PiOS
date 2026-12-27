@@ -21,8 +21,9 @@ import { writePrivateJson } from "./private-file.ts";
  * goes back to the parent, as a background job's result does. One level only:
  * a sub-session gets no tools to start its own.
  *
- * Pilot starts sessions through the same link. Those stand on their own: they
- * may start sub-sessions, and pilot also hears the questions they stop on.
+ * Pilot and a project's chat start sessions through the same link, called
+ * tasks. Those stand on their own: they may start sub-sessions, and the chat
+ * also hears the questions they stop on.
  */
 
 export interface SubSessionRecord {
@@ -41,20 +42,24 @@ export interface SubSessionRecord {
   answer?: string;
   /** Started by pilot in a folder of its own, for no project. */
   scratch?: boolean;
-  /** The todo pilot started it for. */
+  /** The branch, when it was started in a git worktree. */
+  branch?: string;
+  /** The todo of its chat's list that it was started for. */
   todo?: number;
+  /** Pilot started it for the project whose chat it is a task of. */
+  byPilot?: boolean;
 }
 
 export interface SubSessionHostOptions {
   path: string;
   maxRunningPerParent?: number;
-  /** The pilot chat, whose sessions are top-level ones. */
-  pilotId?: string;
+  /** Whether a session is a chat that steers others, whose sessions are tasks. */
+  isChat?: (sessionId: string) => boolean;
   /** Any change the apps should see. */
   onChange?: () => void;
   /** A sub-session's first turn ended: its parent should hear the answer. */
   onAnswer?: (record: SubSessionRecord, answer: string) => void;
-  /** A session pilot started stopped on a question for the user. */
+  /** A task stopped on a question for the user. */
   onQuestion?: (record: SubSessionRecord, request: ExtensionUiRequest) => void;
   /** The question a session is stopped on, if it is. */
   dialog?: (sessionId: string) => ExtensionUiRequest | undefined;
@@ -67,10 +72,10 @@ export class SubSessionLimitError extends Error {}
 
 /** The most of an answer that goes back to the parent; the rest is in the session. */
 const ANSWER_CHARS = 12_000;
-/** Ended sessions kept for the apps, of pilot's and of everyone else's. */
+/** Ended sessions kept for the apps, of each chat's tasks and of all the others. */
 const KEEP_ENDED = 60;
-/** Pilot's sessions are the user's own work across every folder, not parts of one task. */
-const PILOT_MAX_RUNNING = 12;
+/** A chat's tasks are the user's own work, not parts of one task. */
+const CHAT_MAX_RUNNING = 12;
 const VERSION = 1;
 
 interface Watch {
@@ -103,17 +108,17 @@ export class SubSessionHost {
   /** Started by an ordinary session, so it is part of that one's work. */
   isNested(sessionId: string): boolean {
     const record = this.records.get(sessionId);
-    return record !== undefined && !this.isPilots(record);
+    return record !== undefined && !this.isTask(record);
   }
 
-  /** Pilot is still owed its first answer, and speaks for it to the user until then. */
-  reportsToPilot(sessionId: string): boolean {
+  /** Its chat is still owed its first answer, and speaks for it to the user until then. */
+  reportsToChat(sessionId: string): boolean {
     const record = this.records.get(sessionId);
-    return record !== undefined && this.isPilots(record) && record.status === "running";
+    return record !== undefined && this.isTask(record) && record.status === "running";
   }
 
-  private isPilots(record: SubSessionRecord): boolean {
-    return this.options.pilotId !== undefined && record.parentId === this.options.pilotId;
+  private isTask(record: SubSessionRecord): boolean {
+    return this.options.isChat?.(record.parentId) ?? false;
   }
 
   get(sessionId: string): SubSessionRecord | undefined {
@@ -128,11 +133,11 @@ export class SubSessionHost {
   }
 
   /** A sub-session about to start; its first prompt follows. */
-  register(record: Pick<SubSessionRecord, "id" | "parentId" | "name" | "cwd" | "scratch" | "todo">): SubSessionRecord {
+  register(record: Pick<SubSessionRecord, "id" | "parentId" | "name" | "cwd" | "scratch" | "branch" | "todo" | "byPilot">): SubSessionRecord {
     if (this.isNested(record.parentId)) {
       throw new SubSessionLimitError("A sub-session can't start sessions of its own.");
     }
-    const max = this.options.maxRunningPerParent ?? (record.parentId === this.options.pilotId ? PILOT_MAX_RUNNING : 6);
+    const max = this.options.maxRunningPerParent ?? (this.options.isChat?.(record.parentId) ? CHAT_MAX_RUNNING : 6);
     const running = [...this.records.values()].filter((r) => r.parentId === record.parentId && r.status === "running");
     if (running.length >= max) {
       throw new SubSessionLimitError(`This session already has ${running.length} sub-sessions running, the most it can.`);
@@ -175,8 +180,8 @@ export class SubSessionHost {
   /** The sub-sessions the apps should show, running ones first. */
   list(): SubSession[] {
     return [...this.records.values()].map((record) => {
-      const task = this.isPilots(record);
-      // One of pilot's goes on being its task after its first answer.
+      const task = this.isTask(record);
+      // A task goes on being one after its first answer.
       const dialog = task || record.status === "running" ? this.options.dialog?.(record.id) : undefined;
       const busy = record.status === "running" || (this.options.busy?.(record.id) ?? false);
       return {
@@ -193,6 +198,7 @@ export class SubSessionHost {
         dialog: task ? dialog : undefined,
         busy,
         scratch: record.scratch,
+        branch: record.branch,
         todo: record.todo,
         outcome: task && !busy ? firstLine(record.answer) : undefined,
       };
@@ -226,6 +232,7 @@ export class SubSessionHost {
     };
     const clipped = clip(answer);
     const todo = record.todo ? ` It was started for todo ${record.todo}: tick that off once the user is happy with it.` : "";
+    const by = record.byPilot ? " Pilot started it here for the user." : "";
     const more = `Read the whole session with session_read ${record.handle} if you need more than its answer.`;
     return sessionResultMessage({
       handle: record.handle,
@@ -233,8 +240,8 @@ export class SubSessionHost {
       status: record.status,
       duration,
       answer: clipped,
-      headline: `${this.isPilots(record) ? "Session" : "Sub-session"} ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.`,
-      footer: this.isPilots(record)
+      headline: `${this.isTask(record) ? "Session" : "Sub-session"} ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.${by}`,
+      footer: this.isTask(record)
         ? `The user sees this answer as a card in the chat, so don't repeat it: say in a sentence what it means for them.${todo} ${more}`
         : more,
     });
@@ -247,12 +254,12 @@ export class SubSessionHost {
       this.options.onChange?.();
       if (buffered.event.type === "extension_ui_closed") return;
       const { request } = buffered.event;
-      if (isDialogRequest(request) && this.reportsToPilot(record.id)) this.options.onQuestion?.(record, request);
+      if (isDialogRequest(request) && this.reportsToChat(record.id)) this.options.onQuestion?.(record, request);
       return;
     }
     if (buffered.event.type === "status") {
       const { status } = buffered.event;
-      if (this.isPilots(record)) this.options.onChange?.();
+      if (this.isTask(record)) this.options.onChange?.();
       // The turn died with its process, and no `agent_settled` will come.
       if (status === "crashed" || status === "starting") this.finish(record, watch, "failed");
       // A stopped turn can go idle without settling. When it does settle, that
@@ -290,11 +297,11 @@ export class SubSessionHost {
 
   /**
    * A turn ended, whichever way: once only, and only if it began. The parent
-   * hears of the first; a later one only changes how pilot's task stands.
+   * hears of the first; a later one only changes how a task stands.
    */
   private finish(record: SubSessionRecord, watch: Watch, status: SubSessionStatus): void {
     const first = record.status === "running";
-    if (!watch.started || (!first && !this.isPilots(record))) return;
+    if (!watch.started || (!first && !this.isTask(record))) return;
     watch.started = false;
     record.status = status;
     record.endedAt = this.now();
@@ -319,7 +326,9 @@ export class SubSessionHost {
   /** Keeps every running one and every one still owed, and the newest of the rest. */
   private trim(): void {
     const ended = [...this.records.values()].filter((r) => r.status !== "running" && r.delivered);
-    for (const kind of [ended.filter((r) => this.isPilots(r)), ended.filter((r) => !this.isPilots(r))]) {
+    const kindOf = (r: SubSessionRecord) => (this.isTask(r) ? r.parentId : "");
+    for (const which of new Set(ended.map(kindOf))) {
+      const kind = ended.filter((r) => kindOf(r) === which);
       for (const record of kind.slice(0, Math.max(0, kind.length - KEEP_ENDED))) this.records.delete(record.id);
     }
   }

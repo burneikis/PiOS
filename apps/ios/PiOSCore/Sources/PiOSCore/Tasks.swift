@@ -1,6 +1,6 @@
 import Foundation
 
-/// One of pilot's tasks: a session it started, with the sessions under it.
+/// A task: a session pilot or a project's chat started, with the sessions under it.
 /// How it stands is worked out from what they are doing. Matches
 /// `client-core/src/tasks.ts`.
 public struct PilotTask: Hashable, Sendable, Identifiable {
@@ -13,10 +13,11 @@ public struct PilotTask: Hashable, Sendable, Identifiable {
 
     public var id: String { session.sessionId }
 
-    /// The second line of its row, with the folder it works in as the app names it.
+    /// The second line of its row, with where it works as the app names it: the project, or else the folder.
     public func about(folder: String) -> String {
         [
             folder,
+            session.branch,
             under == 0 ? nil : "\(under) more session\(under == 1 ? "" : "s")",
             session.todo.map { "todo \($0)" },
             detail,
@@ -32,10 +33,10 @@ public struct PilotTasks: Equatable, Sendable {
 
     public var isEmpty: Bool { needsYou.isEmpty && working.isEmpty && finished.isEmpty }
 
+    /// `chatIds` says whose tasks: pilot's own id, the projects', or both.
     /// `now` is epoch ms.
-    public init(_ sessions: [SubSession], pilotId: String?, now: Double) {
-        guard let pilotId else { return }
-        for session in sessions.filter({ $0.parentId == pilotId }).sorted(by: { $0.startedAt > $1.startedAt }) {
+    public init(_ sessions: [SubSession], chatIds: [String], now: Double) {
+        for session in sessions.filter({ chatIds.contains($0.parentId) }).sorted(by: { $0.startedAt > $1.startedAt }) {
             let children = sessions.filter { $0.parentId == session.sessionId }
             let family = [session] + children
             let worker = family.first { $0.busy ?? $0.isRunning }

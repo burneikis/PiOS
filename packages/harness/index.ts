@@ -16,7 +16,8 @@
  *
  * Pilot, the machine's one chat that steers the others, gets the session
  * tools with a folder to start in, a list of every session and a way to pass
- * on the user's answer, and none of the tools that do work.
+ * on the user's answer, and none of the tools that do work. A project's chat
+ * gets the same for its own project, and pilot alone those for the projects.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
@@ -113,16 +114,63 @@ export const SESSION_READ_DESCRIPTION =
   "Read the last messages of another pios session on this machine, such as one you started or one the user " +
   "names: what was asked, what it answered, and which tools it called, without their output.";
 
+const worktree = Type.Optional(Type.String({
+  description: "A branch to work on in a git worktree of the folder, so it can't clash with other work there. The branch " +
+    "and the worktree are made if need be, and used again if they exist.",
+}));
+
 export const pilotStartParameters = Type.Object({
+  project: Type.Optional(Type.String({
+    description: "The name of the project it is for, if it is for one. It works in the project's folder, and its answer and " +
+      "questions go to the project's chat, not to you.",
+  })),
   folder: Type.Optional(Type.String({
     description: "The project folder to work in, as the user named it, such as \"pios\", or its path. pios must already have " +
       "sessions in it; if the name fits none or several, the error says which folders there are. Leave it out only for " +
-      "work that belongs to no project: that gets an empty folder of its own.",
+      "work that belongs nowhere, which gets an empty folder of its own, or with project, to work in that project's folder.",
   })),
+  worktree,
   prompt: sessionStartParameters.properties.prompt,
   name: sessionStartParameters.properties.name,
   todo: Type.Optional(Type.Number({ description: "The number of the user's todo this works on, if it is one." })),
 });
+
+export const projectStartParameters = Type.Object({
+  folder: Type.Optional(Type.String({ description: "Another folder to work in, relative to the project's or a whole path. Defaults to the project's." })),
+  worktree,
+  prompt: sessionStartParameters.properties.prompt,
+  name: sessionStartParameters.properties.name,
+  todo: pilotStartParameters.properties.todo,
+});
+
+export const projectListParameters = Type.Object({ show: Type.Optional(sessionsListShow()) });
+
+export const PROJECT_LIST_DESCRIPTION =
+  "List this project's sessions: the ones waiting on the user, running, finished unread, and the latest idle ones, " +
+  "each with what it asks, does or last said.";
+
+export const projectsParameters = Type.Object({
+  action: Type.Union(["list", "create", "rename", "archive", "restore"].map((action) => Type.Literal(action))),
+  project: Type.Optional(Type.String({ description: "The name of the one to rename, archive or restore." })),
+  name: Type.Optional(Type.String({ description: "The name to give it, for create and rename." })),
+  folder: Type.Optional(Type.String({
+    description: "For create: an existing folder to use, as the user named it or its path. Leave it out for a new, empty one.",
+  })),
+});
+
+export const PROJECTS_DESCRIPTION =
+  "The user's projects: folders with a chat, tasks and todos of their own, which the user sees in the Projects tab. Each " +
+  "is kept apart, so you see how its tasks stand but not what is in them. Returns the list, after any change. Change " +
+  "only what the user asks you to. Archiving one keeps its folder.";
+
+export const projectMessageParameters = Type.Object({
+  project: Type.String({ description: "The project's name." }),
+  message: Type.String({ description: "What the user wants, in their words where you can. The chat sees none of this conversation." }),
+});
+
+export const PROJECT_MESSAGE_DESCRIPTION =
+  "Pass something on from the user to a project's own chat, which knows its sessions and todos and can start work there. " +
+  "It answers the user in its own chat, not here.";
 
 export const PILOT_START_DESCRIPTION =
   "Start a pios session and get its id at once. It works on its own, and can start more sessions under it; the " +
@@ -132,14 +180,16 @@ export const PILOT_START_DESCRIPTION =
 
 export const sessionsListParameters = Type.Object({
   folder: Type.Optional(Type.String({ description: "Only this folder: its path, or the end of it. Defaults to every folder." })),
-  show: Type.Optional(
-    Type.Boolean({
-      description:
-        "Also show the user the list, as a card, so your reply needn't repeat it. Only when they ask what is going " +
-        "on, what needs them or which sessions there are, not when you look something up for yourself.",
-    }),
-  ),
+  show: Type.Optional(sessionsListShow()),
 });
+
+function sessionsListShow() {
+  return Type.Boolean({
+    description:
+      "Also show the user the list, as a card, so your reply needn't repeat it. Only when they ask what is going " +
+      "on, what needs them or which sessions there are, not when you look something up for yourself.",
+  });
+}
 
 export const SESSIONS_LIST_DESCRIPTION =
   "List the pios sessions on this machine, in every folder: the ones waiting on the user, running, finished " +
@@ -188,6 +238,8 @@ export default function piosHarness(pi: ExtensionAPI): void {
   const sessions = sessionsClient(process.env);
   if (process.env.PIOS_PILOT === "1") {
     if (sessions) registerPilotTools(pi, sessions);
+  } else if (process.env.PIOS_PROJECT === "1") {
+    if (sessions) registerChatTools(pi, sessions, true);
   } else {
     const jobs = jobsClient(process.env);
     if (jobs) registerJobTools(pi, jobs);
@@ -357,10 +409,16 @@ export interface SubSessionView {
   startedAt: number;
   endedAt?: number;
   answer?: string;
+  /** Set when pilot started it for a project, whose chat it answers to. */
+  project?: string;
 }
 
 export interface SessionsClient {
-  call<T>(path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos", body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
+  call<T>(
+    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message",
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<T>;
 }
 
 /** The daemon's sub-session routes, when this pi was started by the daemon. */
@@ -411,7 +469,7 @@ export function registerSessionTools(pi: ExtensionAPI, sessions: SessionsClient)
   registerFollowTools(pi, sessions);
 }
 
-/** Checking on a session and reading one, which pilot does as any session does. */
+/** Checking on a session and reading one, which a chat that steers does as any session does. */
 function registerFollowTools(pi: ExtensionAPI, sessions: SessionsClient): void {
   pi.registerTool({
     name: "session_result",
@@ -453,11 +511,47 @@ function registerFollowTools(pi: ExtensionAPI, sessions: SessionsClient): void {
 }
 
 export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): void {
+  registerChatTools(pi, sessions, false);
+
+  pi.registerTool({
+    name: "projects",
+    label: "Projects",
+    description: PROJECTS_DESCRIPTION,
+    parameters: projectsParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { projects } = await sessions.call<{ projects: ListedProject[] }>(
+        "projects",
+        { sessionId: ctx.sessionManager.getSessionId(), ...params },
+        signal,
+      );
+      return { content: [{ type: "text", text: describeProjects(projects) }], details: {} };
+    },
+  });
+
+  pi.registerTool({
+    name: "project_message",
+    label: "Message project",
+    description: PROJECT_MESSAGE_DESCRIPTION,
+    parameters: projectMessageParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { project } = await sessions.call<{ project: { projectId: string; name: string } }>(
+        "message",
+        { sessionId: ctx.sessionManager.getSessionId(), project: params.project, text: params.message },
+        signal,
+      );
+      const text = `Passed on to the chat of "${project.name}", which answers the user there.`;
+      return { content: [{ type: "text", text }], details: project };
+    },
+  });
+}
+
+/** What pilot and a project's chat share. Only the folders each may name differ. */
+function registerChatTools(pi: ExtensionAPI, sessions: SessionsClient, project: boolean): void {
   pi.registerTool({
     name: "sessions_list",
     label: "List sessions",
-    description: SESSIONS_LIST_DESCRIPTION,
-    parameters: sessionsListParameters,
+    description: project ? PROJECT_LIST_DESCRIPTION : SESSIONS_LIST_DESCRIPTION,
+    parameters: (project ? projectListParameters : sessionsListParameters) as typeof sessionsListParameters,
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const listing = await sessions.call<SessionListing>(
         "list",
@@ -476,16 +570,25 @@ export function registerPilotTools(pi: ExtensionAPI, sessions: SessionsClient): 
     name: "session_start",
     label: "Start session",
     description: PILOT_START_DESCRIPTION,
-    parameters: pilotStartParameters,
+    parameters: (project ? projectStartParameters : pilotStartParameters) as typeof pilotStartParameters,
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const { session } = await sessions.call<{ session: SubSessionView }>(
         "start",
-        { sessionId: ctx.sessionManager.getSessionId(), prompt: params.prompt, name: params.name, cwd: params.folder, todo: params.todo },
+        {
+          sessionId: ctx.sessionManager.getSessionId(),
+          prompt: params.prompt,
+          name: params.name,
+          cwd: params.folder,
+          worktree: params.worktree,
+          todo: params.todo,
+          project: params.project,
+        },
         signal,
       );
-      const text =
-        `Started session ${session.handle} ("${session.name}") in ${session.cwd}. ` +
-        "Its answer will reach you as a message when it finishes.";
+      // Its handle is one in the project's chat, and could be another session's here.
+      const text = session.project
+        ? `Started session "${session.name}" in ${session.cwd}. Its answer goes to the chat of the project "${session.project}".`
+        : `Started session ${session.handle} ("${session.name}") in ${session.cwd}. Its answer will reach you as a message when it finishes.`;
       return {
         content: [{ type: "text", text }],
         details: { sessionId: session.sessionId, handle: session.handle, name: session.name },
@@ -553,6 +656,27 @@ export interface SessionListing {
   folders: string[];
 }
 
+export interface ListedProject {
+  projectId: string;
+  name: string;
+  cwd: string;
+  archived: boolean;
+  waiting: number;
+  running: number;
+}
+
+/** The projects as the model reads them. */
+export function describeProjects(projects: readonly ListedProject[]): string {
+  if (!projects.length) return "There are no projects.";
+  const line = (p: ListedProject) => {
+    const tasks = [p.waiting && `${p.waiting} waiting on the user`, p.running && `${p.running} running`].filter(Boolean);
+    return `- ${p.name}, in ${tilde(p.cwd)}${tasks.length ? `: ${tasks.join(", ")}` : ""}`;
+  };
+  const active = projects.filter((p) => !p.archived).map(line);
+  const archived = projects.filter((p) => p.archived).map((p) => p.name);
+  return [...active, ...(archived.length ? [`Archived: ${archived.join(", ")}`] : [])].join("\n");
+}
+
 const LIST_GROUPS = [
   { state: "needs_you", title: "Waiting on the user", detail: (text: string) => `asks: ${text}` },
   { state: "running", title: "Running", detail: (text: string) => `now: ${text}` },
@@ -569,7 +693,8 @@ export function describeListing(listing: SessionListing, now = Date.now()): stri
     lines.push(`${group.title}:`);
     for (const s of rows) {
       const id = s.handle ? `${s.handle}, ${s.sessionId.slice(0, 8)}` : s.sessionId.slice(0, 8);
-      lines.push(`- "${s.name}" [${id}] in ${tilde(s.cwd)}, ${ago(now - s.at)}${s.detail ? `; ${group.detail(s.detail)}` : ""}`);
+      const where = s.project ? `project ${s.project}` : tilde(s.cwd);
+      lines.push(`- "${s.name}" [${id}] in ${where}, ${ago(now - s.at)}${s.detail ? `; ${group.detail(s.detail)}` : ""}`);
     }
     if (group.state === "idle" && listing.moreIdle) lines.push(`- and ${listing.moreIdle} older`);
   }

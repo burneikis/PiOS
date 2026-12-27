@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel?
     private var alerts = SessionAlerts()
     private var pilotAlerts = PilotAlerts()
+    private var projectAlerts: [String: PilotAlerts] = [:]
     private var subscriptions: [Cancel] = []
     private var activity: NSObjectProtocol?
 
@@ -47,8 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         subscriptions = [
             model.client.supervisor.stateChanged.add { [weak self] state in self?.announce(state.sessions) },
             model.client.pilot.changed.add { [weak self] pilot in self?.announce(pilot) },
+            model.client.projects.changed.add { [weak self] projects in self?.announce(projects ?? []) },
         ]
+        // What there is already is no news.
         _ = pilotAlerts.update(model.client.pilot.pilot, watching: nil)
+        for project in model.client.projects.all ?? [] { _ = projectAlerts[project.projectId, default: PilotAlerts()].update(project, watching: nil) }
     }
 
     @objc private func didWake() { model?.client.supervisor.wake("system-wake") }
@@ -58,15 +62,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func announce(_ sessions: [SessionSummary]) {
         guard let model else { return }
-        let pilotId = model.pilot?.sessionId
+        let chatIds = [model.pilot?.sessionId].compactMap { $0 } + model.activeProjects.map(\.projectId)
         let now = Date().timeIntervalSince1970 * 1000
         for alert in alerts.update(sessions, watching: watching, spokenFor: { id in
-            id == pilotId || pilotSpeaks(for: id, pilotId: pilotId, subs: model.subSessions, now: now)
+            chatIds.contains(id) || pilotSpeaks(for: id, chatIds: chatIds, subs: model.subSessions, now: now)
         }) { notify(alert) }
     }
 
     private func announce(_ pilot: Pilot?) {
         if let alert = pilotAlerts.update(pilot, watching: watching) { notify(alert) }
+    }
+
+    private func announce(_ projects: [PilotProject]) {
+        for project in projects {
+            if let alert = projectAlerts[project.projectId, default: PilotAlerts()].update(project, watching: watching) { notify(alert) }
+        }
     }
 
     private func notify(_ alert: SessionAlert) {

@@ -31,15 +31,17 @@ export interface SubSession {
   /** What it is doing now, as "edit GitTabs.swift", while it runs. */
   activity?: string;
   cwd?: string;
-  /** The question it is stopped on. Only for sessions pilot started, whose questions pilot shows. */
+  /** The question it is stopped on. Only for tasks, which pilot or a project's chat started and shows the questions of. */
   dialog?: ExtensionUiRequest;
   /** It works right now, in its first turn or a later one. */
   busy?: boolean;
   /** Its folder is one pios made for it, since it belongs to no project. */
   scratch?: boolean;
+  /** The branch it is on, when it was started in a git worktree. */
+  branch?: string;
   /** The todo pilot started it for. */
   todo?: number;
-  /** The start of its last answer, once it has one. Only for sessions pilot started. */
+  /** The start of its last answer, once it has one. Only for tasks. */
   outcome?: string;
 }
 

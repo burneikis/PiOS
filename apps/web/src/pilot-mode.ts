@@ -7,7 +7,7 @@ import { browserStorage } from "./storage.ts";
 export type AppMode = "sessions" | "pilot";
 
 /** Pilot's own screens. */
-export type PilotTab = "chat" | "tasks" | "todos";
+export type PilotTab = "chat" | "projects" | "tasks" | "todos";
 
 const modeKey = (machineId: string) => `pios.app-mode.${machineId}`;
 
@@ -23,8 +23,8 @@ export function useAppMode(machineId: string, linked: boolean): [AppMode, (mode:
   return [mode, setMode];
 }
 
-/** Whether pilot has something the user has not seen: an answer that came back, or a question. */
-export function pilotHasNews(pilot: Pilot, unseen: boolean): boolean {
+/** Whether pilot, or a project's chat, has something the user has not seen: an answer that came back, or a question. */
+export function pilotHasNews(pilot: Pick<Pilot, "session">, unseen: boolean): boolean {
   const { status, awaitingInput } = pilot.session;
   return awaitingInput || (unseen && status !== "running");
 }

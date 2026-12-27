@@ -10,7 +10,7 @@ import { ListRowButton, SearchField, SkeletonRows } from "./ui.tsx";
 import { JobsMark } from "./job-cards.tsx";
 import { useJobs, useSubSessions } from "../client-provider.tsx";
 import { ChevronRightIcon } from "./icons.tsx";
-import { FromPilot } from "./from-pilot.tsx";
+import { FromChat, type ChatNames } from "./from-pilot.tsx";
 
 /**
  * Every session on the machine, running or not.
@@ -21,7 +21,7 @@ import { FromPilot } from "./from-pilot.tsx";
  */
 export function SessionList({
   sessions,
-  pilotId,
+  chats,
   drafts,
   activeId,
   seen,
@@ -35,8 +35,8 @@ export function SessionList({
   onLoadMore,
 }: {
   sessions: SessionSummary[];
-  /** Pilot's chat, whose sessions are tagged as its own. */
-  pilotId?: string;
+  /** Whose tasks are tagged as theirs. */
+  chats: ChatNames;
   /** Composers with no session behind them yet, newest first. */
   drafts: Draft[];
   activeId: string | null;
@@ -94,7 +94,7 @@ export function SessionList({
             directory, which every session in a project shares. */}
         <span className="name line">
           {nameOf(session)}
-          {pilotId && parent === pilotId ? <FromPilot /> : null}
+          <FromChat chats={chats} parentId={parent} />
         </span>
         <span className="muted line">
           {parentRow && !child ? `in ${nameOf(parentRow)}` : `${shortenPath(session.cwd)} · ${relativeTime(activeAt(session))}`}

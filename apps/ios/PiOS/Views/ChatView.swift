@@ -36,6 +36,8 @@ struct ChatView: View {
 
     /// Pilot sits in no project, so the git, file and shell controls stay away.
     private var isPilot: Bool { model.isPilot(sessionId) }
+    /// Set when this is a project's chat, which steers as pilot's does, but in a folder of its own.
+    private var project: PilotProject? { model.pilotProject(sessionId) }
 
     var body: some View {
         let view = model.view(sessionId)
@@ -50,10 +52,11 @@ struct ChatView: View {
         let parent = model.parentLabel(sessionId)
         let firstPrompt = parent == nil || view.hasOlder ? nil : view.items.first(where: isUserMessage)?.id
         let from = { (item: ViewItem) in item.id == firstPrompt ? parent : nil }
-        let gaps = isPilot ? pauses(view.items) : [:]
+        let steers = model.steers(sessionId)
+        let gaps = steers ? pauses(view.items) : [:]
         let row = { (item: ViewItem) in
             TranscriptItem(
-                item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item), gap: gaps[item.id], canRewind: !isPilot
+                item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item), gap: gaps[item.id], canRewind: !steers
             )
         }
 
@@ -62,7 +65,9 @@ struct ChatView: View {
                 let split = tailSplit(view.items)
                 VStack(alignment: .leading, spacing: Theme.turnGap) {
                     ParentBanner(sessionId: sessionId)
-                    if isPilot, view.items.isEmpty, !view.running, model.connection.sync != .syncing { PilotIntro() }
+                    if steers, view.items.isEmpty, !view.running, model.connection.sync != .syncing {
+                        SteeringIntro(project: project?.name)
+                    }
                     if view.hasOlder || split > 0 {
                         HistoryStack(
                             rows: view.items[..<split].map(row),
@@ -178,7 +183,7 @@ struct ChatView: View {
             NavigationStack { SessionInfoView(sessionId: sessionId) }
                 .presentationDetents([.medium, .large]).sheetSize(width: 460, height: 560)
         }
-        .alert("Rename session", isPresented: $renaming) {
+        .alert(project == nil ? "Rename session" : "Rename project", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Rename") {
                 let name = newName.trimmingCharacters(in: .whitespaces)
@@ -325,7 +330,7 @@ struct ChatView: View {
                 // A tap on the name renames the session.
                 Button { newName = summary?.name ?? ""; renaming = true } label: { heading }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Renames the session")
+                    .accessibilityHint(project == nil ? "Renames the session" : "Renames the project")
             }
         }
         #endif
@@ -377,6 +382,14 @@ struct ChatView: View {
                         .disabled(view.running)
                         Button { model.client.exportSession(sessionId) } label: {
                             Label("Export HTML", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    if project != nil {
+                        Section {
+                            #if os(iOS)
+                            Button { newName = summary?.name ?? ""; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                            #endif
+                            Button { model.archive(project: sessionId, true) } label: { Label("Archive project", systemImage: "archivebox") }
                         }
                     }
                     Section {
@@ -893,7 +906,9 @@ struct ChatStack: View {
 
     @ViewBuilder
     private func root(_ tab: PilotTab) -> some View {
-        if model.mode == .pilot, tab == .tasks {
+        if model.mode == .pilot, tab == .projects {
+            ProjectsScreen(docked: docked)
+        } else if model.mode == .pilot, tab == .tasks {
             TasksScreen(docked: docked)
         } else if model.mode == .pilot, tab == .todos {
             TodosScreen(docked: docked)
@@ -925,7 +940,7 @@ struct ChatStack: View {
 }
 
 enum ChatRoute: Hashable {
-    /// A session over one of pilot's tabs.
+    /// A session, or a project's chat, over one of pilot's tabs.
     case session(String)
     case git
     case gitDetail(GitDetailView.Subject)

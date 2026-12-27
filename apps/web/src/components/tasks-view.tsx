@@ -1,13 +1,14 @@
 import type { PilotTask, PilotTasks } from "@pios/client-core";
 import type { ReactNode } from "react";
 import { dayOrTime, folderOf } from "../format.ts";
+import type { ChatNames } from "./from-pilot.tsx";
 import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { useElapsed } from "./job-cards.tsx";
 
 /** Every task at a glance: what waits on the user, what moves, what came of the rest. */
-export function TasksView({ tasks, onOpen }: { tasks: PilotTasks; onOpen: (sessionId: string) => void }) {
+export function TasksView({ tasks, chats, onOpen }: { tasks: PilotTasks; chats: ChatNames; onOpen: (sessionId: string) => void }) {
   const row = (task: PilotTask, mark: ReactNode, meta: ReactNode) => (
-    <TaskRow key={task.session.sessionId} task={task} mark={mark} meta={meta} onOpen={onOpen} />
+    <TaskRow key={task.session.sessionId} task={task} project={chats.get(task.session.parentId) ?? undefined} mark={mark} meta={meta} onOpen={onOpen} />
   );
   return (
     <>
@@ -49,15 +50,18 @@ function TaskGroup({ title, mark, children }: { title: string; mark: ReactNode; 
   );
 }
 
-function TaskRow({ task, mark, meta, onOpen }: {
+function TaskRow({ task, project, mark, meta, onOpen }: {
   task: PilotTask;
+  /** The project it is one of, which says more than its folder does. */
+  project?: string;
   mark: ReactNode;
   meta: ReactNode;
   onOpen: (sessionId: string) => void;
 }) {
   const { session, under, detail } = task;
   const about = [
-    folderOf(session) ?? "",
+    project ?? folderOf(session) ?? "",
+    session.branch ?? "",
     under ? `${under} more session${under === 1 ? "" : "s"}` : "",
     session.todo ? `todo ${session.todo}` : "",
     detail,

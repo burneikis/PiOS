@@ -237,6 +237,67 @@ final class TourTests: XCTestCase {
         shot("66-pilot-sessions")
     }
 
+    /// A project of its own: its chat, a task it starts, its todos, and putting it away.
+    func testProjects() throws {
+        try launch("PILOT")
+        let pilot = segment("Pilot")
+        XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
+        pilot.click()
+        tab("projects").click()
+        XCTAssertTrue(button("New project").waitForExistence(timeout: 10))
+        button("New project").click()
+        let name = app.textFields["project-name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "nowhere to name it")
+        name.click()
+        app.typeText("Garden")
+        shot("70-project-new")
+        app.buttons["Create"].firstMatch.click()
+        waitForText("This chat runs Garden", timeout: 20)
+        shot("71-project-empty")
+
+        composer.click()
+        app.typeText("PILOT_START -: beds: dig the beds")
+        app.typeKey(.return, modifierFlags: [])
+        let result = app.windows.buttons.matching(NSPredicate(format: "label BEGINSWITH 'beds' AND label CONTAINS 'finished'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 30), "its task did not report to it")
+        sleep(1)
+        shot("72-project-chat")
+        result.click()
+        waitForText("started this session", timeout: 10)
+        shot("73-project-task")
+        app.windows.toolbars.buttons["Back"].firstMatch.click()
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "back does not lead to the project's chat")
+        tab("tasks").click()
+        XCTAssertTrue(button("Garden · ").waitForExistence(timeout: 10), "not under Tasks by its project")
+        shot("74-project-tasks")
+
+        tab("todos").click()
+        // Pilot's own list may have todos of its own by now, and so no field.
+        let add = app.windows.buttons["Add a todo to Garden"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "no list for the project")
+        add.click()
+        app.typeText("water it\r")
+        XCTAssertTrue(app.windows.buttons["Todo 1, water it"].firstMatch.waitForExistence(timeout: 10), "the todo did not come back")
+        shot("75-project-todos")
+
+        tab("chat").click()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        composer.click()
+        app.typeText("PILOT_TELL Garden: water the roses")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("Passed on to its chat").waitForExistence(timeout: 30), "pilot did not pass it on")
+        shot("76-project-told")
+        button("Passed on to its chat").click()
+        waitForText("from pilot", timeout: 10)
+        waitForText("water the roses", timeout: 10)
+        sleep(1)
+        shot("77-project-from-pilot")
+
+        tab("projects").click()
+        XCTAssertTrue(button("New project").waitForExistence(timeout: 10))
+        shot("78-projects")
+    }
+
     func testScreens() throws {
         try launch("GIT")
         open("feature/git-view")

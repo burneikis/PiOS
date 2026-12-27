@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { pilotTasks } from "@pios/client-core";
+import { pilotTasks, type Project } from "@pios/client-core";
 import type { SessionSummary, TodoChange } from "@pios/protocol";
 import {
   ClientProvider,
   useClient,
   useLiveTerminals,
   usePilot,
+  useProjects,
   useSubSessions,
   useSupervisorState,
   useTodos,
@@ -24,17 +25,20 @@ import { Banners } from "./components/banners.tsx";
 import { ChatView } from "./components/chat-view.tsx";
 import { DirectoryPicker } from "./components/directory-picker.tsx";
 import { PairingScreen } from "./components/pairing-screen.tsx";
-import { SettingsIcon } from "./components/icons.tsx";
+import { FolderIcon, PilotIcon, SettingsIcon } from "./components/icons.tsx";
 import type { NativeCommand } from "./components/native-commands.ts";
 import { SessionList } from "./components/session-list.tsx";
 import { ModeSwitch } from "./components/mode-switch.tsx";
 import { PilotSidebar } from "./components/pilot-sidebar.tsx";
 import { PilotPane, PilotTabs } from "./components/pilot-tabs.tsx";
 import { TasksView } from "./components/tasks-view.tsx";
-import { TodosView } from "./components/todos-view.tsx";
+import { TodoList } from "./components/todos-view.tsx";
+import type { ProjectState } from "./project-line.ts";
+import { NewProject, ProjectsView, type ProjectDraft } from "./components/projects-view.tsx";
+import type { ChatNames } from "./components/from-pilot.tsx";
 import { pilotGroups, pilotHasNews, useAppMode, type AppMode, type PilotTab } from "./pilot-mode.ts";
 import { SessionLinksContext, type SessionLinks } from "./open-session.tsx";
-import { shortenPath } from "./format.ts";
+import { basename, shortenPath } from "./format.ts";
 import { SettingsView } from "./components/settings-view.tsx";
 import { loadSettings, saveSettings, SettingsProvider, type Settings } from "./settings.ts";
 import { adoptSandboxMachine } from "./sandbox.ts";
@@ -94,6 +98,9 @@ export function App() {
   );
 }
 
+/** One list, so what is worked out from it is not worked out again each time. */
+const NO_PROJECTS: readonly Project[] = [];
+
 function Workspace({ machine, settings, onSettingsChange, onForget }: {
   machine: Machine;
   settings: Settings;
@@ -108,29 +115,44 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   const [wantedMode, setMode] = useAppMode(machine.id, linked);
   const mode: AppMode = pilot ? wantedMode : "sessions";
   const piloting = mode === "pilot";
-  // A session opened from pilot, over its chat. Apart from the one open in
-  // Sessions, so switching back finds that one where it was.
-  const [pilotOpen, setPilotOpen] = useState<string | null>(null);
+  const projects = useProjects();
+  const active = useMemo(() => (projects ?? NO_PROJECTS).filter((p) => !p.archived), [projects]);
+  // What was opened from pilot, over its chat, one on another: a project, a
+  // task of it, a session under that. Apart from the one open in Sessions, so
+  // switching back finds that one where it was.
+  const [pilotStack, setPilotStack] = useState<readonly string[]>([]);
   // Pilot's own list, swiped in over its chat on a phone.
   const [pilotList, setPilotList] = useState(false);
   // Narrow viewports show the list over the chat rather than instead of it,
   // so the open session keeps its scroll position and its composer draft.
-  const [drawerOpen, setDrawerOpen, leaveChat] = useDrawer(Boolean(piloting ? pilotOpen : activeId));
+  const [drawerOpen, setDrawerOpen, leaveChat] = useDrawer(Boolean(piloting ? pilotStack.length : activeId));
+  // Back takes one off the stack. Read here too, so nothing else shows for a moment.
+  const pilotOpen = pilotStack.at(piloting && drawerOpen ? -2 : -1) ?? null;
+  useEffect(() => {
+    if (!piloting || !drawerOpen) return;
+    setPilotStack(pilotStack.slice(0, -1));
+    if (pilotStack.length > 1) setDrawerOpen(false);
+  }, [piloting, drawerOpen]);
   // In pilot, what lies under an open session is the tab it was opened from, not a list.
   const [pilotTab, setPilotTab] = useState<PilotTab>("chat");
   const pilotHome = pilotTab === "chat" ? pilot?.sessionId ?? null : null;
-  const shownId = piloting ? (pilotOpen && !drawerOpen ? pilotOpen : pilotHome) : activeId;
-  /** Tasks or Todos, when one of those is on screen instead of a chat. */
+  const shownId = piloting ? (pilotOpen ?? pilotHome) : activeId;
+  /** The tab on screen, when that is another than a chat. */
   const pane = piloting && !shownId && pilotTab !== "chat" ? pilotTab : null;
   const onPilotChat = piloting && shownId === pilot!.sessionId;
+  const project = piloting ? projects?.find((p) => p.projectId === shownId) : undefined;
   const listOver = piloting ? pilotList && onPilotChat : drawerOpen;
 
-  // Opening pilot's own chat reaches this client as a session of the list.
-  const sessions = useMemo(
-    () => state.sessions.filter((s) => s.sessionId !== pilot?.sessionId),
-    [state.sessions, pilot?.sessionId],
+  const chatNames = useMemo<ChatNames>(
+    () => new Map([...(pilot ? [[pilot.sessionId, null] as const] : []), ...(projects ?? []).map((p) => [p.projectId, p.name] as const)]),
+    [pilot?.sessionId, projects],
   );
-  const everySession = useMemo(() => (pilot ? [...sessions, pilot.session] : sessions), [sessions, pilot]);
+  // Opening pilot's own chat, or a project's, reaches this client as a session of the list.
+  const sessions = useMemo(() => state.sessions.filter((s) => !chatNames.has(s.sessionId)), [state.sessions, chatNames]);
+  const everySession = useMemo(
+    () => [...sessions, ...(pilot ? [pilot.session] : []), ...(projects ?? []).map((p) => p.session)],
+    [sessions, pilot, projects],
+  );
   const seen = useUnreadMarks(machine.id, everySession, state.sync === "synced", shownId);
   const news = pilot
     ? !onPilotChat && pilotHasNews(pilot, isUnseen(seen, pilot.sessionId, pilot.session.updatedAt))
@@ -141,13 +163,40 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   );
 
   const subs = useSubSessions();
-  const tasks = useMemo(() => pilotTasks(subs, pilot?.sessionId), [subs, pilot?.sessionId]);
+  const tasks = useMemo(
+    () => pilotTasks(subs, [...(pilot ? [pilot.sessionId] : []), ...active.map((p) => p.projectId)]),
+    [subs, pilot?.sessionId, active],
+  );
+  const projectStates = useMemo<ProjectState[]>(
+    () =>
+      active.map((p) => ({
+        project: p,
+        tasks: pilotTasks(subs, [p.projectId]),
+        news: p.projectId !== shownId && pilotHasNews(p, isUnseen(seen, p.projectId, p.session.updatedAt)),
+      })),
+    [active, subs, seen, shownId],
+  );
+  const projectNews = projectStates.some((s) => s.news);
   const todos = useTodos();
-  const changeTodos = (change: TodoChange) => {
-    const sent = client.todos.change(change);
+  const changeTodos = (change: TodoChange, projectId?: string) => {
+    const sent = projectId ? client.projects.changeTodos(projectId, change) : client.todos.change(change);
     setNotice(sent ? null : "Not connected: your todos were not changed.");
     return sent;
   };
+  const archive = (projectId: string, archived: boolean) => {
+    const sent = client.projects.update(projectId, { archived });
+    setNotice(sent ? null : "Not connected: the project was not changed.");
+    if (sent && archived) showTab("projects");
+  };
+  // One being set up, and whether its folder is being picked.
+  const [newProject, setNewProject] = useState<(ProjectDraft & { picking?: boolean }) | null>(null);
+  // One asked for: its chat opens once the machine has it.
+  const [awaited, setAwaited] = useState<string | null>(null);
+  useEffect(() => {
+    if (!awaited || !projects?.some((p) => p.projectId === awaited)) return;
+    setAwaited(null);
+    openProject(awaited);
+  }, [awaited, projects]);
 
   // The directory the picker opens in; null closes it, empty lets the daemon
   // choose where to start.
@@ -160,13 +209,28 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   const session = useStickySummary(everySession, shownId);
 
-  /** Opens a session where the user is: over pilot's chat, or from the list. */
+  /** Opens a session where the user is: over what pilot shows, or from the list. */
   const openSession = (id: string) => {
     setPilotList(false);
     if (id === pilot?.sessionId) return openPilot();
-    if (piloting) setPilotOpen(id);
+    if (chatNames.has(id) && !piloting) return openProject(id);
+    // One already under this is gone back to, not opened again on top.
+    const at = pilotStack.indexOf(id);
+    if (piloting) setPilotStack(at >= 0 ? pilotStack.slice(0, at + 1) : [...pilotStack, id]);
     else setActiveId(id);
     setDrawerOpen(false);
+  };
+  /** From pilot's sidebar, which goes straight there. */
+  const jumpTo = (id: string) => {
+    setPilotList(false);
+    if (id === pilot?.sessionId) return openPilot();
+    setPilotStack([id]);
+    setDrawerOpen(false);
+  };
+  const openProject = (projectId: string) => {
+    setMode("pilot");
+    setPilotTab("projects");
+    jumpTo(projectId);
   };
   const openPilot = () => {
     setMode("pilot");
@@ -174,24 +238,25 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   };
   const showTab = (tab: PilotTab) => {
     setPilotTab(tab);
-    setPilotOpen(null);
+    setPilotStack([]);
     setPilotList(false);
   };
   const switchMode = (next: AppMode) => {
     setPilotList(false);
     if (next === mode) return;
-    setPilotOpen(null);
+    setPilotStack([]);
     setMode(next);
     if (next === "pilot") return;
     // A phone lands on the list, which is what the switch names.
     setDrawerOpen(true);
   };
-  // A notification about pilot names its session, and its chat is not one of the list's.
+  // A notification about pilot or a project names its chat, which is not one of the list's.
   useEffect(() => {
-    if (!pilot || activeId !== pilot.sessionId) return;
+    if (!activeId || !chatNames.has(activeId)) return;
     setActiveId(null);
-    openPilot();
-  }, [activeId, pilot?.sessionId]);
+    if (activeId === pilot?.sessionId) openPilot();
+    else openProject(activeId);
+  }, [activeId, chatNames]);
   // Sub-session cards open other sessions, and name the one that started them.
   const sessionLinks = useMemo<SessionLinks>(
     () => ({
@@ -201,7 +266,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         return found ? (found.name ?? found.preview ?? shortenPath(found.cwd)) : undefined;
       },
     }),
-    [everySession, piloting],
+    [everySession, piloting, pilotStack],
   );
   const draft = useMemo(
     () => drafts.find((d) => d.id === shownId) ?? null,
@@ -247,7 +312,11 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   // A rewind branches into a session of its own, so the app follows it there
   // and leaves the conversation it came from in the list, intact.
   useEffect(
-    () => client.onRewound((branchSessionId) => (piloting ? setPilotOpen : setActiveId)(branchSessionId)),
+    () =>
+      client.onRewound((branchSessionId) => {
+        if (piloting) setPilotStack((stack) => [...stack.slice(0, -1), branchSessionId]);
+        else setActiveId(branchSessionId);
+      }),
     [client, piloting],
   );
 
@@ -299,7 +368,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
 
   useAttentionReport(client, shownId, state.transport);
   useKeepPushRegistered(base, machine.deviceToken);
-  useDesktopNotifications(sessions, pilot, subs, shownId, openSession);
+  useDesktopNotifications(sessions, pilot, active, subs, shownId, openSession);
 
   // A rejected session command has no other place to appear: it is not queued
   // and it does not make the transcript stale.
@@ -348,13 +417,53 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
     );
   }
 
+  if (newProject?.picking && base) {
+    return (
+      <DirectoryPicker
+        baseUrl={base}
+        token={machine.deviceToken}
+        title="Project folder"
+        action="Use this"
+        folderOnly
+        startPath={newProject.folder?.cwd}
+        onCancel={() => setNewProject({ ...newProject, picking: false })}
+        onPick={(cwd, trust) =>
+          setNewProject({ name: newProject.name || basename(cwd), folder: { cwd, trust } })
+        }
+      />
+    );
+  }
+  if (newProject) {
+    return (
+      <NewProject
+        draft={newProject}
+        taken={active.map((p) => p.name)}
+        onChange={setNewProject}
+        onPickFolder={() => setNewProject({ ...newProject, picking: true })}
+        onCancel={() => setNewProject(null)}
+        onCreate={() => {
+          const { name, folder } = newProject;
+          const id = client.projects.create({ name: name.trim(), cwd: folder?.cwd, trustProject: folder?.trust });
+          setNotice(id ? null : "Not connected: the project was not made.");
+          setAwaited(id);
+          setNewProject(null);
+        }}
+      />
+    );
+  }
+
   const machineButton = (
     <button type="button" className="ghost machine" title="Settings" onClick={() => setShowSettings(true)}>
       <span className={`dot ${state.transport}`} title={state.transport} />
       <span className="line">{machine.label}</span>
     </button>
   );
-  const modeSwitch = pilot ? <ModeSwitch mode={mode} news={news} onChange={switchMode} /> : null;
+  const modeSwitch = pilot ? <ModeSwitch mode={mode} news={news || projectNews} onChange={switchMode} /> : null;
+  const paneFrame = {
+    top: <>{machineButton}{modeSwitch}</>,
+    notice,
+    onDismissNotice: () => setNotice(null),
+  };
 
   return (
     <SessionLinksContext.Provider value={sessionLinks}>
@@ -386,15 +495,17 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         {piloting ? (
           <PilotSidebar
             groups={groups}
+            projects={projectStates}
+            chats={chatNames}
             news={news}
             pilotId={pilot!.sessionId}
             openId={shownId}
-            onOpen={openSession}
+            onOpen={jumpTo}
           />
         ) : (
         <SessionList
           sessions={sessions}
-          pilotId={pilot?.sessionId}
+          chats={chatNames}
           drafts={drafts}
           activeId={activeId}
           seen={seen}
@@ -427,31 +538,51 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         />
       ) : null}
 
-      {pane === "tasks" ? (
+      {pane === "projects" ? (
         <PilotPane
-          top={<>{machineButton}{modeSwitch}</>}
+          {...paneFrame}
+          title="Projects"
+          detail="a chat, tasks and todos of their own"
+          hint="A project is a folder with a chat of its own, which starts its tasks and works through its todos. It sees nothing of your other projects."
+        >
+          <ProjectsView
+            states={projectStates}
+            archived={(projects ?? []).filter((p) => p.archived)}
+            onOpen={openSession}
+            onNew={() => setNewProject({ name: "" })}
+            onRestore={(id) => archive(id, false)}
+          />
+        </PilotPane>
+      ) : pane === "tasks" ? (
+        <PilotPane
+          {...paneFrame}
           title="Tasks"
-          detail="what pilot started for you"
-          notice={notice}
-          onDismissNotice={() => setNotice(null)}
+          detail="what pilot and your projects started for you"
           hint={
             tasks.needsYou.length + tasks.working.length + tasks.finished.length
               ? "Each task has a session of its own that does the work and can start more under it. Open one to see it."
               : "No tasks yet. Ask pilot to do something, and it shows up here."
           }
         >
-          <TasksView tasks={tasks} onOpen={openSession} />
+          <TasksView tasks={tasks} chats={chatNames} onOpen={openSession} />
         </PilotPane>
       ) : pane === "todos" ? (
         <PilotPane
-          top={<>{machineButton}{modeSwitch}</>}
+          {...paneFrame}
           title="Todos"
           detail="for you and pilot"
-          notice={notice}
-          onDismissNotice={() => setNotice(null)}
           hint="Name a todo in the chat, like “todo 2”, and pilot can read it, start on it and tick it off."
         >
-          <TodosView todos={todos} onChange={changeTodos} />
+          <TodoList title="Main chat" icon={<PilotIcon width={14} height={14} />} todos={todos} onChange={(change) => changeTodos(change)} />
+          {active.map((p) => (
+            <TodoList
+              key={p.projectId}
+              title={p.name}
+              icon={<FolderIcon width={14} height={14} />}
+              todos={p.todos}
+              onChange={(change) => changeTodos(change, p.projectId)}
+            />
+          ))}
         </PilotPane>
       ) : shownId ? (
         <ChatView
@@ -464,6 +595,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
               </>
             ) : undefined
           }
+          project={project && { name: project.name, onArchive: () => archive(project.projectId, true) }}
           overPilot={piloting && !onPilotChat}
           session={session}
           draft={draft}
@@ -490,6 +622,7 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
         <PilotTabs
           tab={pilotTab}
           news={news}
+          projects={projects && { news: projectNews }}
           needsYou={tasks.needsYou.length}
           onChange={showTab}
         />

@@ -1,63 +1,82 @@
 import PiOSCore
 import SwiftUI
 
-/// The user's list, which pilot reads and works from too.
+/// The user's lists: pilot's and each project's, whose chats read and work
+/// from them too.
 struct TodosScreen: View {
     let docked: Bool
     @Environment(AppModel.self) private var model
-    @State private var adding = false
-    @FocusState private var writing: Bool
 
     var body: some View {
         Form {
-            Section {
-                ForEach(model.todos) { todo in
-                    TodoRow(todo: todo)
-                        .swipeActions { Button("Delete", role: .destructive) { model.change(.remove(todo.number)) } }
-                        .pointerMenu { Button("Delete", role: .destructive) { model.change(.remove(todo.number)) } }
-                }
-                if adding || model.todos.isEmpty {
-                    NewTodoRow(adding: $adding, writing: $writing)
-                }
-            } header: {
-                HStack(spacing: 8) {
-                    CompassIcon()
-                    Text("Main chat")
-                    Spacer()
-                    Button {
-                        adding = true
-                        writing = true
-                    } label: {
-                        Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 32, height: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.text)
-                    .accessibilityLabel("Add a todo")
-                }
-                .textCase(nil)
-            } footer: {
+            TodoSection(title: "Main chat", todos: model.todos, projectId: nil)
+            ForEach(model.activeProjects) { project in
+                TodoSection(title: project.name, todos: project.todos, projectId: project.projectId)
+            }
+            Section {} footer: {
                 Text("Name a todo in the chat, like “todo 2”, and pilot can read it, start on it and tick it off.")
             }
-            .listRowBackground(Theme.panel)
         }
         .pilotPane("Todos", detail: "for you and pilot", docked: docked)
     }
 }
 
+private struct TodoSection: View {
+    let title: String
+    let todos: [Todo]
+    /// Nil for pilot's own list.
+    let projectId: String?
+    @Environment(AppModel.self) private var model
+    @State private var adding = false
+    @FocusState private var writing: Bool
+
+    var body: some View {
+        Section {
+            ForEach(todos) { todo in
+                TodoRow(todo: todo, projectId: projectId)
+                    .swipeActions { Button("Delete", role: .destructive) { model.change(.remove(todo.number), in: projectId) } }
+                    .pointerMenu { Button("Delete", role: .destructive) { model.change(.remove(todo.number), in: projectId) } }
+            }
+            if adding || todos.isEmpty {
+                NewTodoRow(projectId: projectId, adding: $adding, writing: $writing)
+            }
+        } header: {
+            HStack(spacing: 8) {
+                if projectId == nil { CompassIcon() } else { Image(systemName: "folder").font(.system(size: 12)) }
+                Text(title).lineLimit(1)
+                Spacer()
+                Button {
+                    adding = true
+                    writing = true
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 32, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.text)
+                .accessibilityLabel("Add a todo to \(title)")
+            }
+            .textCase(nil)
+        }
+        .listRowBackground(Theme.panel)
+    }
+}
+
 private struct TodoRow: View {
     let todo: Todo
+    let projectId: String?
     @Environment(AppModel.self) private var model
     @State private var text: String
     @FocusState private var editing: Bool
 
-    init(todo: Todo) {
+    init(todo: Todo, projectId: String?) {
         self.todo = todo
+        self.projectId = projectId
         _text = State(initialValue: todo.text)
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            TodoBox(todo: todo) { model.change(.tick(todo.number, done: !todo.done)) }
+            TodoBox(todo: todo) { model.change(.tick(todo.number, done: !todo.done), in: projectId) }
             VStack(alignment: .leading, spacing: 3) {
                 if todo.done {
                     TodoText(todo: todo)
@@ -92,12 +111,13 @@ private struct TodoRow: View {
     private func save() {
         let next = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !next.isEmpty else { return text = todo.text }
-        if next != todo.text { model.change(.edit(todo.number, text: next)) }
+        if next != todo.text { model.change(.edit(todo.number, text: next), in: projectId) }
     }
 }
 
 /// Return adds what is written and asks for the next one.
 private struct NewTodoRow: View {
+    let projectId: String?
     @Binding var adding: Bool
     var writing: FocusState<Bool>.Binding
     @Environment(AppModel.self) private var model
@@ -136,16 +156,19 @@ private struct NewTodoRow: View {
 
     private func save() {
         let next = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if next.isEmpty || model.change(.add(next)) { text = "" }
+        if next.isEmpty || model.change(.add(next), in: projectId) { text = "" }
     }
 }
 
-/// The todos pilot read out or changed, tickable while they still say the same.
+/// The todos a chat read out or changed, tickable while they still say the same.
 struct TodosCard: View {
     let todos: [Todo]
+    /// The chat it is in, whose list they are on.
+    let chatId: String?
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let project = model.pilotProject(chatId)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.square").font(.system(size: 12))
@@ -156,11 +179,11 @@ struct TodosCard: View {
             .padding(.horizontal, 12)
             .frame(height: 32)
             ForEach(todos) { shown in
-                let live = model.todos.first { $0.number == shown.number && $0.text == shown.text }
+                let live = (project?.todos ?? model.todos).first { $0.number == shown.number && $0.text == shown.text }
                 let todo = live ?? shown
                 Divider().overlay(Theme.line)
                 HStack(spacing: 12) {
-                    TodoBox(todo: todo) { model.change(.tick(todo.number, done: !todo.done)) }
+                    TodoBox(todo: todo) { model.change(.tick(todo.number, done: !todo.done), in: project?.projectId) }
                         .disabled(live == nil)
                     VStack(alignment: .leading, spacing: 3) {
                         TodoText(todo: todo)

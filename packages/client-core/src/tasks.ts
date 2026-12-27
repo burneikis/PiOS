@@ -1,7 +1,8 @@
 import { questionsOf, type SubSession } from "@pios/protocol";
 
 /**
- * Pilot's tasks: the sessions it started, each with the sessions under it.
+ * Tasks: the sessions pilot or a project's chat started, each with the
+ * sessions under it.
  * How one stands is worked out from what they are doing, so it can't be wrong
  * for want of someone marking it.
  */
@@ -23,10 +24,10 @@ export interface PilotTasks {
 
 const SHOWN_MS = 7 * 24 * 60 * 60_000;
 
-export function pilotTasks(sessions: readonly SubSession[], pilotId: string | undefined, now = Date.now()): PilotTasks {
+/** `chatIds` says whose tasks: pilot's own id, the projects', or both. */
+export function pilotTasks(sessions: readonly SubSession[], chatIds: readonly string[], now = Date.now()): PilotTasks {
   const tasks: PilotTasks = { needsYou: [], working: [], finished: [] };
-  if (!pilotId) return tasks;
-  const newest = sessions.filter((s) => s.parentId === pilotId).sort((a, b) => b.startedAt - a.startedAt);
+  const newest = sessions.filter((s) => chatIds.includes(s.parentId)).sort((a, b) => b.startedAt - a.startedAt);
   for (const session of newest) {
     const children = sessions.filter((s) => s.parentId === session.sessionId);
     const asker = [session, ...children].find((s) => s.waiting);

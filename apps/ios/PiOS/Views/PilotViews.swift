@@ -39,7 +39,7 @@ struct ModeSwitch: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let news = model.mode == .sessions && model.pilotHasNews
+        let news = model.mode == .sessions && (model.pilotHasNews || model.projectsHaveNews)
         let selection = Binding(get: { model.mode }, set: { model.show($0) })
         Group {
             #if os(iOS)
@@ -62,13 +62,22 @@ struct ModeSwitch: View {
     }
 }
 
-/// Beside a session's name when pilot started it: it is otherwise a session
-/// like any other.
-struct FromPilotTag: View {
+/// Beside a session's name when pilot or a project's chat started it: it is
+/// otherwise a session like any other.
+struct StartedByTag: View {
+    let by: StartedBy
+
     var body: some View {
         HStack(spacing: 4) {
-            CompassIcon(size: 10)
-            Text("from pilot")
+            switch by {
+            case .pilot:
+                CompassIcon(size: 10)
+                Text("from pilot")
+            case let .project(name):
+                Image(systemName: "folder").font(.system(size: 9))
+                // The session's own name matters more than the rest of this one.
+                Text(name.count > 18 ? "\(name.prefix(17))…" : name)
+            }
         }
         .font(.system(size: 11))
         .foregroundStyle(Theme.muted)
@@ -81,7 +90,7 @@ struct FromPilotTag: View {
 
 // MARK: Sidebar
 
-/// Beside the pilot chat, or swiped in over it on a phone: the chat itself, then the
+/// Beside the pilot chat, or swiped in over it on a phone: the chat itself, the projects, then the
 /// sessions that want something, run, or finished unread.
 struct PilotSidebar: View {
     let docked: Bool
@@ -114,6 +123,14 @@ struct PilotSidebar: View {
                     }
                 }
             }
+            if !model.activeProjects.isEmpty {
+                SidebarGroupLabel(text: "Projects")
+                ForEach(model.activeProjects) { project in
+                    SidebarRow(id: project.projectId) {
+                        row(project.name, detail: model.line(of: project)) { ProjectMark(project: project) }
+                    }
+                }
+            }
             section("Needs you", groups.waiting) { _ in "asks a question" } mark: { NewsDot() }
             section("Running", groups.running) { model.subSession($0.sessionId)?.activity ?? "working" } mark: { JobDot() }
             section("Finished, unread", groups.finished) { listTime($0.updatedAt) } mark: {
@@ -132,7 +149,7 @@ struct PilotSidebar: View {
                 SidebarRow(id: session.sessionId) {
                     row(
                         model.label(session.sessionId) ?? "", detail: "\(model.subSession(session.sessionId)?.folder ?? folderName(session.cwd)) · \(doing(session))",
-                        tagged: model.startedByPilot(session.sessionId), mark: mark
+                        startedBy: model.startedBy(session.sessionId), mark: mark
                     )
                 }
             }
@@ -140,14 +157,14 @@ struct PilotSidebar: View {
     }
 
     private func row<Mark: View>(
-        _ title: String, detail: String, icon: Bool = false, tagged: Bool = false, @ViewBuilder mark: () -> Mark
+        _ title: String, detail: String, icon: Bool = false, startedBy: StartedBy? = nil, @ViewBuilder mark: () -> Mark
     ) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if icon { CompassIcon() }
                     Text(title).font(.system(size: 15, weight: .medium)).lineLimit(1)
-                    if tagged { FromPilotTag() }
+                    if let startedBy { StartedByTag(by: startedBy) }
                 }
                 .foregroundStyle(Theme.text)
                 Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -171,6 +188,11 @@ struct PilotTabBar: View {
             HStack(spacing: 0) {
                 tab(.chat, "Chat", "bubble.left") {
                     if model.pilotHasNews { NewsDot().accessibilityLabel("Has news") }
+                }
+                if model.projects != nil {
+                    tab(.projects, "Projects", "folder") {
+                        if model.projectsHaveNews { NewsDot().accessibilityLabel("Has news") }
+                    }
                 }
                 tab(.tasks, "Tasks", "checklist") {
                     let waiting = model.tasks.needsYou.count
@@ -212,18 +234,30 @@ struct PilotTabBar: View {
 
 // MARK: In the chat
 
-/// An empty pilot chat says what it is for, in the three things it answers.
-struct PilotIntro: View {
+/// An empty chat that steers says what it is for, in the things it answers.
+struct SteeringIntro: View {
+    /// Nil for pilot's own chat.
+    let project: String?
+
     var body: some View {
         VStack(spacing: 14) {
-            CompassIcon(size: 26).foregroundStyle(Theme.text)
-            Text("Pilot starts sessions, watches them and tells you what came of them.")
+            Group {
+                if project == nil { CompassIcon(size: 26) } else { Image(systemName: "folder").font(.system(size: 22)) }
+            }
+            .foregroundStyle(Theme.text)
+            Text(project.map { "This chat runs \($0): it starts its tasks, works through its todos and tells you what came of them." }
+                ?? "Pilot starts sessions, watches them and tells you what came of them.")
                 .font(Theme.body)
                 .foregroundStyle(Theme.text)
             VStack(spacing: 8) {
-                Text("“What’s waiting on me?”")
-                Text("“Start a session in pios to fix the flaky test.”")
-                Text("“Tell the api session to go with SQLite.”")
+                if project == nil {
+                    Text("“What’s waiting on me?”")
+                    Text("“Start a session in pios to fix the flaky test.”")
+                    Text("“Tell the api session to go with SQLite.”")
+                } else {
+                    Text("“Start on todo 1 in a worktree.”")
+                    Text("“What’s left to do here?”")
+                }
             }
             .font(.system(size: 14))
             .foregroundStyle(Theme.muted)
@@ -317,8 +351,9 @@ struct SessionListCard: View {
     }
 
     private func detail(_ session: ListedSession) -> String {
-        guard let detail = session.detail else { return folderName(session.cwd) }
-        return "\(folderName(session.cwd)) · \(session.state == .needsYou ? "asks: " : "")\(detail)"
+        let place = session.project ?? folderName(session.cwd)
+        guard let detail = session.detail else { return place }
+        return "\(place) · \(session.state == .needsYou ? "asks: " : "")\(detail)"
     }
 
     private func meta(_ state: ListedSession.State) -> String {
@@ -331,17 +366,46 @@ struct SessionListCard: View {
     }
 }
 
-/// A question from a session pilot started. While it is open the card takes
+/// Where pilot sent the user's words: a project's chat, and the way into it.
+struct PassedOnCard: View {
+    let projectId: String
+    let name: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button { model.open(projectId) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "folder").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 16)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.system(size: 14.5)).foregroundStyle(Theme.text)
+                    Text("Passed on to its chat").font(.system(size: 12.5)).foregroundStyle(Theme.muted)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .cardSurface()
+        .accessibilityHint("Opens the project")
+    }
+}
+
+/// A question from a session this chat started. While it is open the card takes
 /// the answer, which goes straight to that session; once it is settled, here
 /// or anywhere else, the card keeps the question.
 struct SessionQuestionCard: View {
     let question: SessionQuestion
-    /// Pilot's chat, whose session the handle names.
-    let pilotId: String?
+    /// The chat it is in, whose session the handle names.
+    let chatId: String?
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let session = pilotId.flatMap { parent in
+        let session = chatId.flatMap { parent in
             model.subSessions.first { $0.parentId == parent && $0.handle == question.handle }
         }
         let settled = model.settledQuestions[question.requestId]

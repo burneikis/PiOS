@@ -27,11 +27,11 @@ struct TasksScreen: View {
             }
             Section {} footer: {
                 Text(tasks.isEmpty
-                    ? "No tasks yet. Ask pilot to do something, and it shows up here."
+                    ? "No tasks yet. Ask pilot or a project to do something, and it shows up here."
                     : "Each task has a session of its own that does the work and can start more under it. Open one to see it.")
             }
         }
-        .pilotPane("Tasks", detail: "what pilot started for you", docked: docked)
+        .pilotPane("Tasks", detail: "what pilot and your projects started for you", docked: docked)
     }
 
     @ViewBuilder
@@ -46,7 +46,7 @@ struct TasksScreen: View {
                             mark(task).frame(width: 16)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(task.session.name).font(.system(size: 15)).foregroundStyle(Theme.text)
-                                Text(task.about(folder: task.session.folder ?? "scratch folder"))
+                                Text(task.about(folder: model.pilotProject(task.session.parentId)?.name ?? task.session.folder ?? "scratch folder"))
                                     .font(.system(size: 13))
                                     .foregroundStyle(Theme.muted)
                             }
@@ -77,7 +77,7 @@ func dayOrTime(_ ms: Double) -> String {
 }
 
 extension View {
-    /// What Tasks and Todos sit in, with the same bar as pilot's chat.
+    /// What Projects, Tasks and Todos sit in, with the same bar as pilot's chat.
     func pilotPane(_ title: String, detail: String, docked: Bool) -> some View {
         modifier(PilotPane(title: title, detail: detail, docked: docked))
     }

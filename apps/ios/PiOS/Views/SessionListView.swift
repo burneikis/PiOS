@@ -175,8 +175,8 @@ struct SessionSidebar: View {
     /// One stored session: the same row in the Needs you group and below
     /// it, where the group's label stands in for the waiting badge.
     private func sessionRow(_ session: SessionSummary, child: Bool = false, grouped: Bool = false) -> some View {
-        let fromPilot = model.startedByPilot(session.sessionId)
-        let parent = child || fromPilot ? nil : model.parentLabel(session.sessionId)
+        let startedBy = model.startedBy(session.sessionId)
+        let parent = child || startedBy != nil ? nil : model.parentLabel(session.sessionId)
         return SidebarRow(id: session.sessionId, indent: child) {
             SessionRow(
                 title: session.name ?? session.preview.map(previewText) ?? shortPath(session.cwd),
@@ -185,7 +185,7 @@ struct SessionSidebar: View {
                 shell: model.liveTerminals.contains(session.sessionId),
                 jobs: model.jobs.filter { $0.sessionId == session.sessionId && $0.isRunning }.count,
                 grouped: grouped,
-                fromPilot: fromPilot
+                startedBy: startedBy
             )
         }
         .contextMenu {
@@ -274,13 +274,13 @@ struct SidebarRow<Content: View>: View {
         .padding(.leading, indent ? 14 : 0)
         #if os(macOS)
         // The sidebar draws no row backgrounds of ours, so the row does.
-        Button { model.open(id) } label: {
+        Button { model.jump(to: id) } label: {
             framed.background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(active ? Theme.hover : .clear))
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
         #else
-        Button { model.open(id) } label: { framed }
+        Button { model.jump(to: id) } label: { framed }
             .buttonStyle(.plain)
             .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
             .listRowSeparator(.hidden)
@@ -305,7 +305,8 @@ struct SessionRow: View {
     var jobs = 0
     /// In the Needs you group, whose label already says it waits.
     var grouped = false
-    var fromPilot = false
+    /// Set when it is a task of pilot's or of a project's.
+    var startedBy: StartedBy?
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -315,7 +316,7 @@ struct SessionRow: View {
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
-                    if fromPilot { FromPilotTag() }
+                    if let startedBy { StartedByTag(by: startedBy) }
                 }
                 Text(subtitle)
                     .font(.system(size: 13))

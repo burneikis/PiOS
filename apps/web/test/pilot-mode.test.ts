@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SessionSummary, SubSession } from "@pios/protocol";
+import { pilotTasks } from "@pios/client-core";
+import { projectLine } from "../src/project-line.ts";
 import { desktopAlerts, pilotAlert, pilotSpeaksFor } from "../src/desktop.ts";
 import { gapText, pilotGroups, pilotHasNews, pilotLine } from "../src/pilot-mode.ts";
 
@@ -49,16 +51,16 @@ test("a pause is marked only when it says something", () => {
 
 test("the desktop app leaves a session to pilot until pilot has had its answer", () => {
   const sub: SubSession = { sessionId: "c", parentId: "p", handle: "s1", name: "c", status: "running", waiting: false, startedAt: 0 };
-  assert.ok(pilotSpeaksFor("c", "p", [sub]));
+  assert.ok(pilotSpeaksFor("c", ["p"], [sub]));
   const done = { ...sub, status: "done" as const, endedAt: 10_000 };
-  assert.ok(pilotSpeaksFor("c", "p", [done], 11_000), "the two reports of one ending arrive in either order");
-  assert.ok(!pilotSpeaksFor("c", "p", [done], 60_000), "a later turn is the user's own");
-  assert.ok(!pilotSpeaksFor("c", "other", [sub]), "an ordinary sub-session still notifies");
+  assert.ok(pilotSpeaksFor("c", ["p"], [done], 11_000), "the two reports of one ending arrive in either order");
+  assert.ok(!pilotSpeaksFor("c", ["p"], [done], 60_000), "a later turn is the user's own");
+  assert.ok(!pilotSpeaksFor("c", ["other"], [sub]), "an ordinary sub-session still notifies");
 
   const before = new Map([["c", { status: "running" as const, awaitingInput: false }]]);
   const away = { activeId: null, focused: false };
   assert.equal(desktopAlerts(before, [session("c")], away).length, 1);
-  assert.equal(desktopAlerts(before, [session("c")], away, (id) => pilotSpeaksFor(id, "p", [sub])).length, 0);
+  assert.equal(desktopAlerts(before, [session("c")], away, (id) => pilotSpeaksFor(id, ["p", "garden"], [sub])).length, 0);
 });
 
 test("pilot's news is announced once, and never what was there on arrival", () => {
@@ -70,4 +72,12 @@ test("pilot's news is announced once, and never what was there on arrival", () =
   assert.deepEqual(pilotAlert(pilot(5), 5), { text: undefined, at: 5 });
   assert.deepEqual(pilotAlert(pilot(6), 5), { text: "news 6", at: 6 });
   assert.equal(pilotAlert(pilot(7), pilotAlert(pilot(), null).at).text, "news 7", "the first there ever was");
+});
+
+test("a project's row says what its tasks do, or where it is", () => {
+  const project = { projectId: "g", name: "Garden", cwd: "/home/me/pios-projects/garden", createdAt: 0, archived: false, todos: [], session: session("g"), live: true };
+  const sub = (id: string, over: Partial<SubSession>): SubSession => ({ sessionId: id, parentId: "g", handle: id, name: id, status: "running", waiting: false, startedAt: 0, ...over });
+  const state = (subs: SubSession[]) => ({ project, tasks: pilotTasks(subs, ["g"]), news: false });
+  assert.equal(projectLine(state([])), "~/pios-projects/garden");
+  assert.equal(projectLine(state([sub("a", { waiting: true }), sub("b", {}), sub("c", { parentId: "p" })])), "1 waiting on you, 1 working");
 });

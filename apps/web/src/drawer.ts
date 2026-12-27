@@ -52,7 +52,7 @@ export function useDrawer(chatting: boolean): [open: boolean, setOpen: (open: bo
   // A launch straight into a session has no entry to go back to, and may not
   // push one until the first tap; capture runs before the tap's own handler.
   useLayoutEffect(() => {
-    if (!usesHistory || !chatting || currentEntry() !== null) return;
+    if (!usesHistory || !chatting || open || currentEntry() !== null) return;
     const ensure = () => {
       if (!chattingNow.current || currentEntry() !== null || !activated()) return false;
       push("chat");
@@ -69,7 +69,8 @@ export function useDrawer(chatting: boolean): [open: boolean, setOpen: (open: bo
     window.addEventListener("pointerup", onInput, true);
     window.addEventListener("keydown", onInput, true);
     return disarm;
-  }, [chatting]);
+    // Back from one chat to another under it uses the entry up, so that one arms again.
+  }, [chatting, open]);
 
   const setOpen = useCallback((next: boolean) => {
     if (!usesHistory) {

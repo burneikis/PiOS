@@ -1,18 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 import { WebSocketServer } from "ws";
-import {
-  joinTranscript,
-  readTranscript,
-  SessionIndex,
-  SessionRegistry,
-  type FileTranscript,
-  type PiSession,
-  type SessionHost,
-} from "@pios/pi-host";
-import { encodeAnswers, questionsOf, sessionQuestionMessage, type ExtensionUiRequest, type SessionEntry } from "@pios/protocol";
+import { SessionIndex, SessionRegistry, type PiSession, type SessionHost } from "@pios/pi-host";
+import { encodeAnswers, pilotMessage, questionsOf, sessionQuestionMessage, type ExtensionUiRequest } from "@pios/protocol";
 import { AuthStore } from "./auth.ts";
 import { CommandLedger } from "./dedupe.ts";
 import { Connection } from "./connection.ts";
@@ -30,8 +23,12 @@ import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
 import { TrustStore } from "./trust.ts";
 import { modeArgs, SessionModes, type LaunchMode } from "./session-modes.ts";
-import { knownFolders, listForPilot, pilotArgs, PilotHost, questionText, resolveFolder, type SessionListing } from "./pilot.ts";
-import { chatLines, handover, historyPage, type HistoryQuery } from "./pilot-history.ts";
+import { knownFolders, listForChat, pilotArgs, PilotHost, questionText, resolveFolder, type SessionListing } from "./pilot.ts";
+import { Project, ProjectStore } from "./projects.ts";
+import { Scope, type Sight } from "./scope.ts";
+import { ChatRunner } from "./steering.ts";
+import type { SteeringChat } from "./steering-chat.ts";
+import { Worktrees } from "./worktrees.ts";
 import { matchAnswers } from "./pilot-answers.ts";
 import { UnreadSessions } from "./unread.ts";
 import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
@@ -49,8 +46,6 @@ import {
 
 const REVOCATION_CHECK_MS = 1_000;
 const STATE_DELAY_MS = 100;
-/** What the pilot chat is called wherever a session's name shows, notifications included. */
-const PILOT_NAME = "pilot";
 
 export interface PiosServerOptions extends Partial<ServerConfig> {
   /** Overridable so tests can run without spawning real pi. */
@@ -85,11 +80,12 @@ export class PiosServer {
   readonly pilot: PilotHost | null;
   /** Kept for pilot, so there is none without it. */
   readonly todos: TodoStore | undefined;
+  /** Each with a chat like pilot's, so there are none without it either. */
+  readonly projects: ProjectStore | undefined;
+  private readonly runners = new Map<string, ChatRunner>();
+  private readonly scope: Scope | undefined;
+  private readonly worktrees: Worktrees;
   private readonly unread: UnreadSessions;
-  /** Pilot's pi on its way up, and a start over that everything else waits for. */
-  private pilotStarting: Promise<PiSession> | null = null;
-  private pilotFreshening: Promise<void> | null = null;
-  private pilotAlert: { text: string; at: number } | undefined;
   private readonly settings: DaemonSettingsStore;
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
@@ -130,9 +126,16 @@ export class PiosServer {
           },
         })
       : undefined;
+    this.projects = this.pilot
+      ? new ProjectStore(join(this.config.dataDir, "projects"), {
+          foldersDir: this.config.projectsDir,
+          onChange: () => this.announceProjects(),
+        })
+      : undefined;
+    this.worktrees = new Worktrees(join(this.config.dataDir, "worktrees"));
     this.unread = new UnreadSessions(join(this.config.dataDir, "unread.json"));
     this.subSessions = new SubSessionHost({
-      pilotId: this.pilot?.id,
+      isChat: (sessionId) => this.chat(sessionId) !== undefined,
       path: join(this.config.dataDir, "sub-sessions.json"),
       onChange: () => {
         for (const connection of this.connections) connection.sendSubSessions();
@@ -142,6 +145,9 @@ export class PiosServer {
       dialog: (sessionId) => this.registry.get(sessionId)?.pendingDialogs[0],
       busy: (sessionId) => this.registry.get(sessionId)?.info.status === "running",
     });
+    this.scope = this.pilot
+      ? new Scope({ subSessions: this.subSessions, pilot: this.pilot, project: (id) => this.projects?.list().find((p) => p.owns(id)) })
+      : undefined;
     this.settings = new DaemonSettingsStore(join(this.config.dataDir, "settings.json"));
     // A change on disk invalidates what was skimmed for it and nudges every
     // client; the TUI writes to the same store this daemon reads.
@@ -166,15 +172,15 @@ export class PiosServer {
     this.notifier = new SettleNotifier({
       send: (notification) => this.sendPush(notification),
       watchers: (sessionId) => this.watchers(sessionId),
-      spokenFor: (sessionId) => this.subSessions.reportsToPilot(sessionId),
+      spokenFor: (sessionId) => this.subSessions.reportsToChat(sessionId),
       ended: (sessionId, watched) => {
-        if (sessionId !== this.pilot?.id) this.unread.ended(sessionId, watched);
+        if (!this.chat(sessionId)) this.unread.ended(sessionId, watched);
       },
     });
     this.externalTurns = new ExternalTurnNotifier({
       index: this.index,
       isLive: (sessionId) => {
-        if (this.pilot?.owns(sessionId)) return true;
+        if (this.chatBehind(sessionId)) return true;
         const status = this.registry.get(sessionId)?.info.status;
         return status !== undefined && status !== "cold";
       },
@@ -189,7 +195,8 @@ export class PiosServer {
           this.notifier.attach(session);
           this.subSessions.attach(session);
           this.followState(session);
-          if (session.id === this.pilot?.id) this.followPilot(session);
+          const chat = this.chat(session.id);
+          if (chat) this.followChat(chat, session);
           for (const connection of this.connections) connection.attachPending(session);
         },
         onDispose: (id) => {
@@ -212,12 +219,9 @@ export class PiosServer {
           jobs: this.jobs,
           settings: this.settings,
           startSubSession: (parentId, request) => this.startSubSession(parentId, request),
-          pilot: this.pilot ?? undefined,
-          pilotHistory: (query) => this.pilotHistory(query),
-          listForPilot: (query) => this.listForPilot(query),
+          chats: this.agentChats(),
           answerSession: (sessionId, answers) => this.answerSession(sessionId, answers),
           subSessions: this.subSessions,
-          todos: this.todos,
         },
         req,
         res,
@@ -243,15 +247,16 @@ export class PiosServer {
         trust: this.trust,
         modes: this.modes,
         jobs: this.jobs,
-        pilot: this.pilot
-          ? {
-              host: this.pilot,
-              start: () => this.startPilot(this.pilot!),
-              startForUser: () => this.startPilotForUser(this.pilot!),
-              transcript: () => this.pilotTranscript(this.pilot!),
-              alert: () => this.pilotAlert,
-            }
-          : undefined,
+        chats:
+          this.pilot && this.projects
+            ? {
+                pilot: this.pilot,
+                projects: this.projects,
+                runner: (sessionId) => this.runner(sessionId),
+                isChat: (sessionId) => this.chatBehind(sessionId) !== undefined,
+                createProject: (request) => this.createProject(request),
+              }
+            : undefined,
         launchExtras: (sessionId) => this.launchExtras(sessionId),
         sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
         onSeen: (sessionIds) => this.unread.read(sessionIds),
@@ -272,7 +277,10 @@ export class PiosServer {
     await new Promise<void>((resolve) => this.http.listen(this.config.port, this.config.host, resolve));
     // Warmed before anyone asks, so the first session list is instant rather
     // than a scan of every project the user has ever worked in.
-    void this.index.warm().then(() => this.announcePilot());
+    void this.index.warm().then(() => {
+      this.announcePilot();
+      this.announceProjects();
+    });
     await this.watcher.start();
     // `revoke` runs in another process, and an open socket must not outlive it.
     this.revocationTimer = setInterval(() => {
@@ -333,9 +341,10 @@ export class PiosServer {
   }
 
   private async sendPush(notification: Notification): Promise<void> {
-    if (notification.sessionId === this.pilot?.id) {
-      this.pilotAlert = { text: notification.message.body, at: Date.now() };
-      this.announcePilot();
+    const runner = this.runner(notification.sessionId);
+    if (runner) {
+      runner.alert = { text: notification.message.body, at: Date.now() };
+      this.announceChat(runner.chat);
     }
     try {
       await this.push.send(notification.message, notification.skipDeviceIds);
@@ -349,10 +358,12 @@ export class PiosServer {
    * a caller that starts one itself, as the sandbox does.
    */
   launchExtras(sessionId: string): { extraArgs: string[]; extraEnv: Record<string, string> } {
-    const mode: LaunchMode = sessionId === this.pilot?.id ? "pilot" : this.modes.get(sessionId);
+    const chat = this.chat(sessionId);
+    const project = chat instanceof Project ? chat : undefined;
+    const mode: LaunchMode = project ? "project" : chat ? "pilot" : this.modes.get(sessionId);
     const extraArgs =
-      mode === "pilot" && this.config.harnessPath
-        ? pilotArgs(this.config.harnessPath, this.pilot!.current.handover)
+      chat && this.config.harnessPath
+        ? pilotArgs(this.config.harnessPath, chat.current.handover, project)
         : modeArgs(mode, this.config.harnessPath);
     return { extraArgs, extraEnv: this.sessionEnv(mode, sessionId) };
   }
@@ -360,35 +371,65 @@ export class PiosServer {
   /**
    * Where the harness in a session's pi reaches this daemon's routes for
    * jobs and sub-sessions. A sub-session is told it is one, so it gets no
-   * tools to start sessions of its own; pilot is told it is pilot, so it gets
-   * pilot's.
+   * tools to start sessions of its own; a chat that steers is told which kind
+   * it is, so it gets the tools for that.
    */
   private sessionEnv(mode: LaunchMode, sessionId?: string): Record<string, string> {
-    if ((mode !== "full" && mode !== "pilot") || !this.config.harnessPath) return {};
+    if (mode === "plain" || mode === "bare" || !this.config.harnessPath) return {};
     const wildcard = this.config.host === "0.0.0.0" || this.config.host === "::";
     const host = wildcard ? "127.0.0.1" : this.config.host.includes(":") ? `[${this.config.host}]` : this.config.host;
     const env: Record<string, string> = { PIOS_JOBS_URL: `http://${host}:${this.port}`, PIOS_JOBS_TOKEN: this.jobs.token };
     if (mode === "pilot") env.PIOS_PILOT = "1";
+    else if (mode === "project") env.PIOS_PROJECT = "1";
     else if (sessionId && this.subSessions.isNested(sessionId)) env.PIOS_SUB_SESSION = "1";
     return env;
   }
 
   /**
-   * Starts a session for another session's agent, in the parent's project
-   * unless it names another folder, and sends it its first prompt. Pilot has
-   * no project of its own: work it names no folder for gets an empty one.
+   * Starts a session for another session's agent and sends it its first
+   * prompt. An ordinary session's works beside it. A chat's is a task: a
+   * project's works in the project's folder, and pilot's, which has no folder
+   * of its own, in the one it names or else an empty one. Pilot can also start
+   * a task for a project, which then answers to the project's chat.
    */
-  async startSubSession(
-    parentId: string,
-    request: { prompt: string; name?: string; cwd?: string; todo?: number },
-  ): Promise<SubSessionRecord> {
+  async startSubSession(askerId: string, request: SubSessionRequest): Promise<SubSessionRecord> {
+    const asker = this.chat(askerId);
+    let chat = asker;
+    if (request.project !== undefined && this.projects && asker === this.pilot) {
+      const found = this.projects.find(request.project);
+      if ("error" in found) throw new SubSessionLimitError(found.error);
+      chat = found;
+    }
+    const parentId = chat?.id ?? askerId;
     const name = request.name?.trim() || request.prompt.trim().split("\n")[0]!.slice(0, 48);
-    const todo = parentId === this.pilot?.id ? request.todo : undefined;
-    if (todo !== undefined && !this.todos?.get(todo)) throw new SubSessionLimitError(`There is no todo ${todo}.`);
-    const scratch = parentId === this.pilot?.id && !request.cwd;
-    const cwd = scratch ? this.pilot!.makeScratch(name) : await this.startFolder(parentId, request.cwd);
+    // A todo's number means nothing outside the chat whose list it is on.
+    const todo = chat && chat === asker ? request.todo : undefined;
+    const todos = chat && this.todosOf(chat);
+    if (todo !== undefined && !todos?.get(todo)) throw new SubSessionLimitError(`There is no todo ${todo}.`);
+
+    const scratch = chat !== undefined && chat === this.pilot && !request.cwd;
+    if (scratch && request.worktree) throw new SubSessionLimitError("Name the folder of the repository to make the worktree from.");
+    let cwd = scratch ? this.pilot!.makeScratch(name) : await this.startFolder(parentId, request.cwd);
+    let branch: string | undefined;
+    if (chat && request.worktree) {
+      const tree = await this.worktrees.open(cwd, request.worktree);
+      if ("error" in tree) throw new SubSessionLimitError(tree.error);
+      // The same code as in the folder the user already answered about.
+      if (this.trust.isTrusted(cwd)) this.trust.set(tree.cwd, true);
+      ({ cwd, branch } = tree);
+    }
+
     const id = randomUUID();
-    const record = this.subSessions.register({ id, parentId, name, cwd, ...(scratch ? { scratch } : {}), ...(todo ? { todo } : {}) });
+    const record = this.subSessions.register({
+      id,
+      parentId,
+      name,
+      cwd,
+      ...(scratch ? { scratch } : {}),
+      ...(branch ? { branch } : {}),
+      ...(todo ? { todo } : {}),
+      ...(chat && chat !== asker ? { byPilot: true } : {}),
+    });
     try {
       const session = await this.registry.create({
         id,
@@ -400,7 +441,7 @@ export class PiosServer {
       this.announceSessions();
       const result = await session.prompt(request.prompt);
       if (!result.accepted) throw new Error(result.error ?? "the first prompt was refused");
-      if (todo) this.todos?.link(todo, id);
+      if (todo) todos?.link(todo, id);
       return record;
     } catch (error) {
       this.subSessions.forget(id);
@@ -409,10 +450,16 @@ export class PiosServer {
   }
 
   private async startFolder(parentId: string, asked: string | undefined): Promise<string> {
-    if (parentId === this.pilot?.id) {
-      const found = resolveFolder(asked ?? "", await knownFolders(this.index, this.registry, this.pilot));
+    const chat = this.chat(parentId);
+    if (chat && chat === this.pilot) {
+      const found = resolveFolder(asked ?? "", await this.folders());
       if ("error" in found) throw new SubSessionLimitError(found.error);
       return found.cwd;
+    }
+    if (chat) {
+      const cwd = asked ? resolvePath(chat.cwd, untilde(asked)) : chat.cwd;
+      if (!isFolder(cwd)) throw new SubSessionLimitError(`There is no folder ${cwd}.`);
+      return cwd;
     }
     const parent = this.registry.get(parentId);
     const home = parent?.info.cwd || (await this.index.find(parentId))?.cwd;
@@ -420,17 +467,119 @@ export class PiosServer {
     return asked ? resolvePath(home, asked) : home;
   }
 
-  /** What `sessions_list` shows pilot, in every folder or one. */
-  private async listForPilot(query: { folder?: string }): Promise<SessionListing | { error: string }> {
-    if (!this.pilot) return { error: "This daemon has no pilot." };
+  /** The folders pilot can start a session in by name. */
+  private async folders(): Promise<string[]> {
+    const used = await knownFolders(this.index, this.registry, {
+      isChat: (id) => this.chatBehind(id) !== undefined,
+      made: [this.pilot!.scratchDir, this.worktrees.dir],
+    });
+    const projects = (this.projects?.list() ?? []).filter((p) => !p.archivedAt && isFolder(p.cwd)).map((p) => p.cwd);
+    return [...new Set([...used, ...projects])];
+  }
+
+  /** The steering chat under an id: pilot, or a project's. */
+  private chat(sessionId: string): SteeringChat | undefined {
+    return this.pilot?.id === sessionId ? this.pilot : this.projects?.get(sessionId);
+  }
+
+  /** As `chat`, but also by the id of any pi session behind one, which is what its agent goes by. */
+  private chatBehind(sessionId: string): SteeringChat | undefined {
+    return this.pilot?.owns(sessionId) ? this.pilot : this.projects?.list().find((project) => project.owns(sessionId));
+  }
+
+  private runner(sessionId: string): ChatRunner | undefined {
+    const chat = this.chat(sessionId);
+    if (!chat) return undefined;
+    let runner = this.runners.get(chat.id);
+    if (!runner) {
+      const { index, registry, subSessions } = this;
+      runner = new ChatRunner(chat, {
+        index,
+        registry,
+        subSessions,
+        launchExtras: (id) => this.launchExtras(id),
+        freshMs: () => this.config.pilotFreshMs,
+      });
+      this.runners.set(chat.id, runner);
+    }
+    return runner;
+  }
+
+  private todosOf(chat: SteeringChat): TodoStore | undefined {
+    return chat instanceof Project ? chat.todos : this.todos;
+  }
+
+  /** What the tools of pilot and of the projects' chats can do. */
+  private agentChats(): AgentChats | undefined {
+    const { pilot, projects, scope } = this;
+    if (!pilot || !projects || !scope) return undefined;
+    return {
+      pilotId: pilot.id,
+      projects,
+      find: (sessionId) => {
+        const chat = this.chatBehind(sessionId);
+        return chat && this.runner(chat.id);
+      },
+      todos: (chat) => this.todosOf(chat)!,
+      list: (chat, query) => this.listForChat(scope, chat, query),
+      sight: (askerId, target) => scope.sight(askerId, target),
+      projectOf: (sessionId) => projectName(scope.chatOf(sessionId)),
+      createProject: async ({ name, folder }) => {
+        const found = folder ? await this.projectFolder(folder) : undefined;
+        if (found && "error" in found) return found;
+        return await this.createProject({ id: randomUUID(), name, cwd: found?.cwd });
+      },
+      passOn: (project, text) => this.passOn(project, text),
+    };
+  }
+
+  /** A folder for a project, as the user named it: one pios knows, or the path of any other. */
+  private async projectFolder(asked: string): Promise<{ cwd: string } | { error: string }> {
+    const path = /^[~/]/.test(asked) ? resolvePath(untilde(asked)) : undefined;
+    return path && isFolder(path) ? { cwd: path } : resolveFolder(asked, await this.folders());
+  }
+
+  private async createProject(request: { id: string; name: string; cwd?: string }): Promise<{ project: Project } | { error: string }> {
+    if (!this.projects) return { error: "This machine keeps no projects." };
+    if (this.registry.get(request.id) || (await this.index.find(request.id))) return { error: "That id is a session's already." };
+    const result = this.projects.create(request);
+    if ("error" in result) return result;
+    // Nothing is in it yet that could need asking about.
+    if (result.made) this.trust.set(result.project.cwd, true);
+    return result;
+  }
+
+  /** Gives a project's chat what pilot has for it, as a message there. */
+  private async passOn(project: Project, text: string): Promise<{ ok: true } | { error: string }> {
+    const session = await this.runner(project.id)!.startForUser();
+    const result = await session.prompt(pilotMessage(text), { streamingBehavior: "steer" });
+    return result.accepted ? { ok: true } : { error: result.error ?? "The project's chat didn't take the message." };
+  }
+
+  /** What `sessions_list` shows a chat, in every folder or one. */
+  private async listForChat(scope: Scope, chat: SteeringChat, query: { folder?: string }): Promise<SessionListing | { error: string }> {
     const { index, registry, subSessions, unread } = this;
+    const folders = chat === this.pilot ? await this.folders() : [];
     let folder: string | undefined;
     if (query.folder) {
-      const found = resolveFolder(query.folder, await knownFolders(index, registry, this.pilot));
+      const found = resolveFolder(query.folder, folders);
       if ("error" in found) return found;
       folder = found.cwd;
     }
-    return await listForPilot({ index, registry, subSessions, unread, pilot: this.pilot }, { folder });
+    const listing = await listForChat(
+      {
+        index,
+        registry,
+        subSessions,
+        unread,
+        chat,
+        isChat: (id) => this.chatBehind(id) !== undefined,
+        sight: (session) => scope.sight(chat.id, session),
+        projectOf: (id) => projectName(scope.chatOf(id)),
+      },
+      { folder },
+    );
+    return { ...listing, folders };
   }
 
   /**
@@ -449,16 +598,25 @@ export class PiosServer {
     return delivered ? { ok: true } : { error: "The question was answered or closed just now." };
   }
 
-  /** Tells every device what the pilot chat is doing, since no list shows it. */
-  private followPilot(session: PiSession): void {
+  /** Tells every device what a chat is doing, since no list shows it. */
+  private followChat(chat: SteeringChat, session: PiSession): void {
     session.subscribe(({ event }) => {
       const matters =
         event.type === "status" ||
         event.type === "session_recovered" ||
         (event.type === "agent_event" && event.event.type === "agent_settled");
-      if (matters) this.announcePilot();
+      if (matters) this.announceChat(chat);
     });
-    this.announcePilot();
+    this.announceChat(chat);
+  }
+
+  private announceChat(chat: SteeringChat): void {
+    if (chat === this.pilot) this.announcePilot();
+    else this.announceProjects();
+  }
+
+  private announceProjects(): void {
+    for (const connection of this.connections) connection.sendProjects();
   }
 
   private announcePilot(): void {
@@ -507,24 +665,24 @@ export class PiosServer {
   }
 
   /**
-   * Passes a question from a session pilot started on to pilot, and notifies
-   * the user of it at once: pilot's own turn says nothing the question doesn't.
+   * Passes a task's question on to its chat, and notifies the user of it at
+   * once: the chat's own turn says nothing the question doesn't.
    */
   private async deliverQuestion(record: SubSessionRecord, request: ExtensionUiRequest, attempt = 1): Promise<void> {
-    const pilot = this.pilot;
-    if (!pilot) return;
+    const chat = this.chat(record.parentId);
+    if (!chat) return;
     if (attempt === 1) {
       void this.sendPush({
-        sessionId: pilot.id,
+        sessionId: chat.id,
         message: pushFor(
-          { id: pilot.id, name: PILOT_NAME, cwd: pilot.cwd },
+          { id: chat.id, name: chat.name, cwd: chat.cwd },
           { text: `${record.name} is asking you: ${questionText(request)}`, fallback: "Needs input" },
         ),
-        skipDeviceIds: new Set([...this.watchers(pilot.id), ...this.watchers(record.id)]),
+        skipDeviceIds: new Set([...this.watchers(chat.id), ...this.watchers(record.id)]),
       });
     }
     try {
-      const session = await this.liveSession(pilot.id);
+      const session = await this.liveSession(chat.id);
       const text = sessionQuestionMessage({
         handle: record.handle,
         name: record.name,
@@ -532,9 +690,9 @@ export class PiosServer {
         text: questionText(request, "\n"),
       });
       const result = await session?.prompt(text, { streamingBehavior: "steer" });
-      if (!result?.accepted) throw new Error(result?.error ?? "pilot could not be started");
+      if (!result?.accepted) throw new Error(result?.error ?? "the chat could not be started");
     } catch (error) {
-      console.warn(`[pios] question from ${record.id} not passed to pilot (try ${attempt})`, error);
+      console.warn(`[pios] question from ${record.id} not passed on (try ${attempt})`, error);
       const again = () => {
         // Answered in the meantime: there is nothing left to pass on.
         const open = this.registry.get(record.id)?.pendingDialogs.some((d) => d.id === request.id);
@@ -546,7 +704,8 @@ export class PiosServer {
 
   /** The session's pi, started from its file if it is not running. */
   private async liveSession(sessionId: string): Promise<PiSession | undefined> {
-    if (sessionId === this.pilot?.id) return await this.startPilot(this.pilot);
+    const runner = this.runner(sessionId);
+    if (runner) return await runner.start();
     const live = this.registry.get(sessionId);
     if (live) return live;
     const record = await this.index.find(sessionId);
@@ -561,94 +720,6 @@ export class PiosServer {
     });
     this.announceSessions();
     return session;
-  }
-
-  /** Pilot's pi, started from its latest file if it is not running. */
-  private async startPilot(pilot: PilotHost): Promise<PiSession> {
-    await this.pilotFreshening;
-    return (
-      this.registry.get(pilot.id) ??
-      (await (this.pilotStarting ??= this.launchPilot(pilot).finally(() => {
-        this.pilotStarting = null;
-      })))
-    );
-  }
-
-  private async launchPilot(pilot: PilotHost): Promise<PiSession> {
-    const { earlier, current } = await this.pilotFiles(pilot);
-    return await this.registry.create({
-      id: pilot.id,
-      fileId: pilot.current.id,
-      cwd: pilot.cwd,
-      name: PILOT_NAME,
-      // It belongs to no project, so it loads no project's code.
-      trustProject: false,
-      resumeFrom: current,
-      earlierFiles: earlier,
-      ...(current ? {} : lastModel(joinTranscript(earlier, null).entries)),
-      ...this.launchExtras(pilot.id),
-    });
-  }
-
-  private async startPilotForUser(pilot: PilotHost): Promise<PiSession> {
-    this.pilotFreshening ??= this.freshenPilot(pilot)
-      .catch((error: unknown) => console.warn("[pios] pilot goes on in the session it had", error))
-      .finally(() => {
-        this.pilotFreshening = null;
-      });
-    return await this.startPilot(pilot);
-  }
-
-  /**
-   * Moves pilot on to an empty context when the chat has been quiet for long
-   * enough. Never while it is at work or has a question open: that would lose
-   * what it is in the middle of.
-   */
-  private async freshenPilot(pilot: PilotHost): Promise<void> {
-    await this.pilotStarting?.catch(() => {});
-    const live = this.registry.get(pilot.id);
-    if (live && (live.pendingDialogs.length || !["idle", "cold"].includes(live.info.status))) return;
-    const { earlier, current } = await this.pilotFiles(pilot);
-    const latest = current ? readTranscript(current) : null;
-    const lastAt = latest ? chatLines(latest.entries).at(-1)?.at : undefined;
-    if (lastAt === undefined || Date.now() - lastAt < this.config.pilotFreshMs) return;
-
-    const open = this.subSessions
-      .list()
-      .filter((sub) => sub.parentId === pilot.id && sub.status === "running")
-      .map((sub) => ({ handle: sub.handle, name: sub.name, cwd: sub.cwd ?? "", waiting: sub.waiting ?? false }));
-    const { id } = pilot.begin(handover(chatLines(joinTranscript(earlier, latest).entries), open));
-    if (!live) return;
-    if (!(await this.registry.startOver(pilot.id, { fileId: id, extraArgs: this.launchExtras(pilot.id).extraArgs }))) pilot.undo();
-  }
-
-  /** Where the chat is on disk: the file pilot is in, and the ones before it. */
-  private async pilotFiles(pilot: PilotHost): Promise<{ earlier: string[]; current?: string }> {
-    const live = this.registry.get(pilot.id)?.info;
-    if (live) return { earlier: live.earlierFiles ?? [], current: live.sessionFile };
-    const { fileIds } = pilot;
-    if (fileIds.some((id) => !this.index.recordFor(id))) await this.index.warm();
-    const paths = fileIds.map((id) => this.index.recordFor(id)?.path);
-    return { earlier: paths.slice(0, -1).filter((path) => path !== undefined), current: paths.at(-1) };
-  }
-
-  /** The whole chat, or null when nothing of it is on disk or in a process. */
-  private async pilotTranscript(pilot: PilotHost): Promise<Pick<FileTranscript, "entries" | "leafId"> | null> {
-    const { earlier, current } = await this.pilotFiles(pilot);
-    const latest = current ? readTranscript(current) : null;
-    const live = this.registry.get(pilot.id);
-    // pi writes a file with its first answer; until then only pi has the rest.
-    if (!latest && live?.info.status === "running") {
-      const page = await live.getEntries().catch(() => null);
-      if (page) return page;
-    }
-    return latest || earlier.length ? joinTranscript(earlier, latest) : null;
-  }
-
-  /** What `chat_history` shows pilot of its own chat. */
-  private async pilotHistory(query: HistoryQuery): Promise<string> {
-    const transcript = this.pilot ? await this.pilotTranscript(this.pilot) : null;
-    return historyPage(chatLines(transcript?.entries ?? []), query);
   }
 
   /**
@@ -690,14 +761,42 @@ export class PiosServer {
   }
 }
 
-/** The model a chat was last on, for the next file of it to start with. */
-function lastModel(entries: readonly SessionEntry[]): { model?: string; thinkingLevel?: string } {
-  let model: string | undefined;
-  let thinkingLevel: string | undefined;
-  for (const entry of entries as readonly Record<string, any>[]) {
-    if (entry.type === "model_change") model = `${entry.provider}/${entry.modelId}`;
-    else if (entry.message?.role === "assistant" && entry.message.model) model = `${entry.message.provider}/${entry.message.model}`;
-    else if (entry.type === "thinking_level_change") thinkingLevel = entry.thinkingLevel;
-  }
-  return { model, thinkingLevel };
+/** What an agent asks for when it starts a session. */
+export interface SubSessionRequest {
+  prompt: string;
+  name?: string;
+  cwd?: string;
+  /** From a chat: the branch to work on, in a git worktree. */
+  worktree?: string;
+  /** From a chat: the todo of its list this is for. */
+  todo?: number;
+  /** From pilot: the project it is a task of. */
+  project?: string;
+}
+
+/** The daemon as the tools of the steering chats use it. */
+export interface AgentChats {
+  pilotId: string;
+  projects: ProjectStore;
+  /** The chat an agent speaks from. pi knows the file it is in; the chat is over all of them. */
+  find(sessionId: string): ChatRunner | undefined;
+  todos(chat: SteeringChat): TodoStore;
+  list(chat: SteeringChat, query: { folder?: string }): Promise<SessionListing | { error: string }>;
+  sight(askerId: string, target: { id: string; cwd: string }): Sight;
+  /** The name of the project a session is part of. */
+  projectOf(sessionId: string): string | undefined;
+  createProject(request: { name: string; folder?: string }): Promise<{ project: Project } | { error: string }>;
+  passOn(project: Project, text: string): Promise<{ ok: true } | { error: string }>;
+}
+
+function projectName(chat: SteeringChat | undefined): string | undefined {
+  return chat instanceof Project ? chat.name : undefined;
+}
+
+function isFolder(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
+function untilde(path: string): string {
+  return path.replace(/^~(?=\/|$)/, homedir());
 }

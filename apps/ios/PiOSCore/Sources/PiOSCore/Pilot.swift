@@ -36,6 +36,8 @@ public struct ListedSession: Hashable, Sendable, Identifiable {
     public var sessionId: String
     /// Set when pilot started it.
     public var handle: String?
+    /// The project whose task it is, when that isn't the chat that asked.
+    public var project: String?
     public var name: String
     public var cwd: String
     public var state: State
@@ -50,6 +52,7 @@ public struct ListedSession: Hashable, Sendable, Identifiable {
         else { return nil }
         sessionId = id
         handle = json["handle"]?.string
+        project = json["project"]?.string
         self.name = name
         self.cwd = cwd
         self.state = state
@@ -69,9 +72,19 @@ extension ToolExecution {
 
 public struct Pilot: Equatable, Sendable {
     /// The last thing worth a notification, on the daemon's clock.
-    public struct Alert: Equatable, Sendable {
+    public struct Alert: Hashable, Sendable, Codable {
         public var text: String
         public var at: Double
+
+        init(text: String, at: Double) {
+            self.text = text
+            self.at = at
+        }
+
+        init?(json: JSON?) {
+            guard let text = json?["text"]?.string, let at = json?["at"]?.double else { return nil }
+            self.init(text: text, at: at)
+        }
     }
 
     public var sessionId: String
@@ -92,9 +105,9 @@ public struct Pilot: Equatable, Sendable {
 
     init?(json: JSON) {
         guard let id = json["sessionId"]?.string, let cwd = json["cwd"]?.string else { return nil }
-        var alert: Alert?
-        if let text = json["alert"]?["text"]?.string, let at = json["alert"]?["at"]?.double { alert = Alert(text: text, at: at) }
-        self.init(sessionId: id, cwd: cwd, summary: json["summary"].flatMap(SessionSummary.init(json:)), alert: alert)
+        self.init(
+            sessionId: id, cwd: cwd, summary: json["summary"].flatMap(SessionSummary.init(json:)), alert: Alert(json: json["alert"])
+        )
     }
 
     /// Pilot loads no project's files, so whether its folder is trusted is no
@@ -226,30 +239,39 @@ public func gapText(from before: Double?, to after: Double?) -> String? {
     return days == 1 ? "a day later" : "\(days) days later"
 }
 
-/// Pilot's notifications for an app that raises its own. The daemon words
-/// them, so a push and this say the same thing.
+/// Notifications from pilot's chat, or from a project's, for an app that
+/// raises its own. The daemon words them, so a push and this say the same thing.
 public struct PilotAlerts {
     private var announced: Double?
-    private var pilotId: String?
+    private var chatId: String?
 
     public init() {}
 
     /// What was there on arrival is old: only what comes after it is announced.
     public mutating func update(_ pilot: Pilot?, watching: String?) -> SessionAlert? {
         guard let pilot, pilot.live else { return nil }
-        let at = pilot.alert?.at ?? 0
-        let known = pilotId == pilot.sessionId ? announced : nil
-        pilotId = pilot.sessionId
+        return update(pilot.sessionId, title: "pilot", alert: pilot.alert, watching: watching)
+    }
+
+    public mutating func update(_ project: PilotProject, watching: String?) -> SessionAlert? {
+        guard project.live else { return nil }
+        return update(project.projectId, title: project.name, alert: project.alert, watching: watching)
+    }
+
+    private mutating func update(_ id: String, title: String, alert: Pilot.Alert?, watching: String?) -> SessionAlert? {
+        let at = alert?.at ?? 0
+        let known = chatId == id ? announced : nil
+        chatId = id
         announced = max(known ?? 0, at)
-        guard let known, at > known, let alert = pilot.alert, watching != pilot.sessionId else { return nil }
-        return SessionAlert(sessionId: pilot.sessionId, title: "pilot", body: alert.text)
+        guard let known, at > known, let alert, watching != id else { return nil }
+        return SessionAlert(sessionId: id, title: title, body: alert.text)
     }
 }
 
-/// Whether pilot started this session and still owes the user word of it. The
+/// Whether pilot or a project's chat started this session and still owes the user word of it. The
 /// daemon's two reports of one ending can arrive either way round, so one that
 /// has only just ended counts. `now` is epoch ms.
-public func pilotSpeaks(for sessionId: String, pilotId: String?, subs: [SubSession], now: Double) -> Bool {
-    guard let pilotId, let sub = subs.first(where: { $0.sessionId == sessionId }), sub.parentId == pilotId else { return false }
+public func pilotSpeaks(for sessionId: String, chatIds: [String], subs: [SubSession], now: Double) -> Bool {
+    guard let sub = subs.first(where: { $0.sessionId == sessionId }), chatIds.contains(sub.parentId) else { return false }
     return sub.isRunning || now - (sub.endedAt ?? 0) < 5_000
 }
