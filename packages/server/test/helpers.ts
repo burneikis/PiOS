@@ -56,6 +56,7 @@ export async function startHarness(
     // every unknown path into an app shell.
     webDir: null,
     pilotDir: dir,
+    projectsDir: join(dir, "projects"),
     relayUrl: null,
     ...options,
   });

@@ -287,8 +287,10 @@ async function runTurn(text: string) {
   // "SUBSESSIONS a: do this | b: do that" starts one session per part.
   if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
   // Pilot's tools: "LIST_SESSIONS", "PILOT_START pios: name: prompt" ("-" for
-  // no folder, "pios #2" for todo 2), "PILOT_ANSWER s1: Yes",
-  // 'PILOT_TODOS {"add":["buy milk"]}'.
+  // no folder; "pios #2" for todo 2, "@Garden" for a project's, "+fix-1" for
+  // a worktree on a branch), "PILOT_ANSWER s1: Yes", 'PILOT_TODOS
+  // {"add":["buy milk"]}', 'PILOT_PROJECTS {"action":"create","name":"Garden"}'
+  // and "PILOT_TELL Garden: water it".
   if (text.startsWith("LIST_SESSIONS")) {
     await daemonTool("sessions_list", { show: true }, "list", {}, (body) => ({
       text: `${body.sessions.length} sessions.`,
@@ -297,14 +299,20 @@ async function runTurn(text: string) {
   }
   if (text.startsWith("PILOT_START ")) {
     const [where, name, ...rest] = text.slice("PILOT_START ".length).split(":").map((part) => part.trim());
-    const [, folder, todo] = /^(\S*)(?:\s*#(\d+))?$/.exec(where!)!;
+    const words = where!.split(/\s+/);
+    const marked = (mark: string) => words.find((word) => word.startsWith(mark))?.slice(1);
+    const folder = words.find((word) => word && !/^[-#@+]/.test(word));
+    const [todo, project, worktree] = [marked("#"), marked("@"), marked("+")];
     const args = {
-      ...(folder && folder !== "-" ? { folder } : {}),
+      ...(project ? { project } : {}),
+      ...(folder ? { folder } : {}),
+      ...(worktree ? { worktree } : {}),
       name,
       prompt: rest.join(": "),
       ...(todo ? { todo: Number(todo) } : {}),
     };
-    await daemonTool("session_start", args, "start", { cwd: args.folder, name, prompt: args.prompt, todo: args.todo }, ({ session }) => ({
+    const { folder: cwd, ...asked } = args;
+    await daemonTool("session_start", args, "start", { cwd, ...asked }, ({ session }) => ({
       text: `Started session ${session.handle} ("${session.name}") in ${session.cwd}.`,
       details: { sessionId: session.sessionId, handle: session.handle, name: session.name },
     }));
@@ -314,6 +322,18 @@ async function runTurn(text: string) {
     await daemonTool("todos", { ...change, show }, "todos", change, (body) => ({
       text: `${body.todos.length} todos.`,
       details: { todos: show ? body.todos : body.changed },
+    }));
+  }
+  if (text.startsWith("PILOT_PROJECTS")) {
+    const change = JSON.parse(text.slice("PILOT_PROJECTS".length).trim() || '{"action":"list"}');
+    await daemonTool("projects", change, "projects", change, (body) => ({ text: `${body.projects.length} projects.`, details: {} }));
+  }
+  if (text.startsWith("PILOT_TELL ")) {
+    const [project, ...rest] = text.slice("PILOT_TELL ".length).split(":").map((part) => part.trim());
+    const message = rest.join(": ");
+    await daemonTool("project_message", { project, message }, "message", { project, text: message }, (body) => ({
+      text: `Passed on to ${body.project.name}.`,
+      details: body.project,
     }));
   }
   if (text.startsWith("PILOT_RECALL ")) {
@@ -352,7 +372,7 @@ async function runTurn(text: string) {
       : asks.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
-  const relayed = process.env.PIOS_PILOT === "1" ? pilotReply(text) : null;
+  const relayed = process.env.PIOS_PILOT === "1" || process.env.PIOS_PROJECT === "1" ? pilotReply(text) : null;
   const reply = relayed
     ? relayed
     : answer
@@ -566,7 +586,9 @@ function pilotReply(text: string): string | null {
   if (text.startsWith("<pios-session ")) return `${name} finished. Nothing is left for you there.`;
   if (text.startsWith("LIST_SESSIONS")) return "Here is where everything stands.";
   if (text.startsWith("PILOT_START ")) return "I'll tell you here when it finishes.";
-  if (text.startsWith("PILOT_ANSWER ")) return "Passed that on.";
+  if (/^PILOT_(ANSWER|TELL) /.test(text)) return "Passed that on.";
+  if (text.startsWith("PILOT_PROJECTS")) return "Done.";
+  if (text.startsWith("<pios-pilot-message ")) return "On it.";
   if (text.startsWith("PILOT_TODOS")) return "Here is your list.";
   return null;
 }

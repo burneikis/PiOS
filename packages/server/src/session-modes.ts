@@ -18,13 +18,13 @@ export const BARE_FLAGS = [
   "--no-tools",
 ];
 
-/** `pilot` is the daemon's own: the one pilot chat runs in it, and no client can ask for it. */
-export type LaunchMode = SessionMode | "pilot";
+/** The last two are the daemon's own: pilot and a project's chat run in them, and no client can ask for one. */
+export type LaunchMode = SessionMode | "pilot" | "project";
 
 /** What a session's pi is started with, on top of the user's own setup. */
 export function modeArgs(mode: LaunchMode, harnessPath: string | null): string[] {
   if (mode === "bare") return [...BARE_FLAGS];
-  if (mode === "pilot") return harnessPath ? pilotArgs(harnessPath) : [...BARE_FLAGS];
+  if (mode === "pilot" || mode === "project") return harnessPath ? pilotArgs(harnessPath) : [...BARE_FLAGS];
   if (mode === "plain" || !harnessPath) return [];
   return ["-e", harnessPath];
 }

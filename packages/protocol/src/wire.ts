@@ -289,7 +289,30 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   /** Stops a background job; the agent is told it was stopped by the user. */
   Envelope({ type: z.literal("job_stop"), jobId: z.string() }),
   /** Adds, ticks, rewords or removes todos. The list comes back in `todos`, changed or not. */
-  Envelope({ type: z.literal("todos_change"), change: TodoChangeSchema }),
+  Envelope({
+    type: z.literal("todos_change"),
+    change: TodoChangeSchema,
+    /** The project whose list it is. Absent for the machine's own, which is pilot's. */
+    projectId: z.string().optional(),
+  }),
+  /**
+   * Makes a project, under an id the client picked. That is also the id of
+   * its chat. Sent twice, it is made once.
+   */
+  Envelope({
+    type: z.literal("project_create"),
+    projectId: z.string().min(1),
+    name: z.string(),
+    /** An existing folder. Absent, the project gets a new one, named after it. */
+    cwd: z.string().optional(),
+  }),
+  /** Renames a project, or puts it away or back. Its folder is never touched. */
+  Envelope({
+    type: z.literal("project_update"),
+    projectId: z.string(),
+    name: z.string().optional(),
+    archived: z.boolean().optional(),
+  }),
   /** Activity lease: what the client wants kept warm, not a liveness ping. */
   Envelope({
     type: z.literal("activity"),
@@ -631,6 +654,7 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
         dialog: ExtensionUiRequestSchema.optional(),
         busy: z.boolean().optional(),
         scratch: z.boolean().optional(),
+        branch: z.string().optional(),
         todo: z.number().optional(),
         outcome: z.string().optional(),
       }),
@@ -656,6 +680,29 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
      * when `at` is newer than any it has seen.
      */
     alert: z.object({ text: z.string(), at: z.number() }).optional(),
+  }),
+  /**
+   * Every project on the machine, in the order they were made. Sent after
+   * `welcome` and on every change, by a daemon that has pilot. A project's
+   * chat is a session under the project's id, left out of the session list,
+   * and its tasks are the `sub_sessions` with that id as their parent.
+   */
+  ServerEnvelope({
+    type: z.literal("projects"),
+    projects: z.array(
+      z.object({
+        projectId: z.string(),
+        name: z.string(),
+        cwd: z.string(),
+        createdAt: z.number(),
+        archived: z.boolean().optional(),
+        todos: z.array(TodoSchema).default([]),
+        /** Its chat, once that has had a message. */
+        summary: SessionSummarySchema.optional(),
+        /** As pilot's. */
+        alert: z.object({ text: z.string(), at: z.number() }).optional(),
+      }),
+    ),
   }),
   /** The shell is gone. Sent once live, and again on every later attach. */
   ServerEnvelope({
@@ -685,6 +732,7 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ServerFrame = z.infer<typeof ServerFrameSchema>;
+export type Project = Extract<ServerFrame, { type: "projects" }>["projects"][number];
 export type LiveTerminal = Extract<ServerFrame, { type: "terminals" }>["terminals"][number];
 
 export function isWireVersionMismatch(raw: unknown): boolean {

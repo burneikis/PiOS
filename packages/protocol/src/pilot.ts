@@ -50,6 +50,18 @@ export function parseSessionQuestion(text: string): SessionQuestion | null {
   };
 }
 
+/** Wraps what pilot passes on from the user to a project's own chat. */
+export const PILOT_MESSAGE_TAG = "pios-pilot-message";
+
+export function pilotMessage(text: string): string {
+  return taggedMessage(PILOT_MESSAGE_TAG, { from: "pilot" }, [text]);
+}
+
+/** The words pilot passed on, when a message is that. */
+export function parsePilotMessage(text: string): string | null {
+  return parseTagged(PILOT_MESSAGE_TAG, text)?.body.trim() ?? null;
+}
+
 /**
  * One row of what `sessions_list` found. Kept in the call's details, where the
  * apps find it; the model reads the same list as text.
@@ -58,6 +70,8 @@ export const ListedSessionSchema = z.object({
   sessionId: z.string(),
   /** Set when pilot started it. */
   handle: z.string().optional(),
+  /** The project whose task it is, when that isn't the chat that asked. */
+  project: z.string().optional(),
   name: z.string(),
   cwd: z.string(),
   state: z.enum(["needs_you", "running", "unread", "idle"]),

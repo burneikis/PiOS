@@ -1,9 +1,9 @@
-import { messageText, parseSessionQuestion, parseSessionResult, type SessionEntry } from "@pios/protocol";
+import { messageText, parsePilotMessage, parseSessionQuestion, parseSessionResult, type SessionEntry } from "@pios/protocol";
 
 /**
- * The pilot chat as text for pilot itself.
+ * A steering chat as text for its own agent.
  *
- * The user sees one chat. Pilot runs it over many pi sessions, one after
+ * The user sees one chat. The agent runs it over many pi sessions, one after
  * another, so its context stays small; what came before the current one it
  * reads here.
  */
@@ -12,7 +12,7 @@ export interface ChatLine {
   /** Its place in the whole chat, from 1. */
   n: number;
   at?: number;
-  who: "User" | "You" | "Session";
+  who: "User" | "You" | "Session" | "Pilot";
   text: string;
   /** For a session's report, what happened in our words alone. */
   brief?: string;
@@ -30,6 +30,8 @@ export function chatLines(entries: readonly SessionEntry[]): ChatLine[] {
     if (who === "User") {
       const result = parseSessionResult(text);
       const question = parseSessionQuestion(text);
+      const passedOn = parsePilotMessage(text);
+      if (passedOn !== null) [who, text] = ["Pilot", passedOn];
       if (result) text = `${result.handle} "${result.name}" ${result.status}: ${result.answer}`;
       else if (question) text = `${question.handle} "${question.name}" asked: ${question.text}`;
       if (result || question) {
@@ -111,7 +113,7 @@ export interface OpenSession {
  * in the system prompt, so nothing a session wrote is in it.
  */
 export function handover(lines: readonly ChatLine[], open: readonly OpenSession[]): string {
-  const asked = lines.findLastIndex((line) => line.who === "User");
+  const asked = lines.findLastIndex((line) => line.who === "User" || line.who === "Pilot");
   const last = lines.slice(Math.max(asked, lines.length - LAST_LINES, 0));
   if (asked >= 0 && !last.includes(lines[asked]!)) last.unshift(lines[asked]!);
   const each = Math.floor(LAST_CHARS / Math.max(last.length, 1));
