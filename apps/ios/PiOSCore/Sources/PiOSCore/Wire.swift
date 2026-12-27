@@ -258,7 +258,7 @@ public enum ClientCommand: Sendable {
     case getEntries(sessionId: String, since: String?, limit: Int?, before: Int?)
     case prompt(
         sessionId: String, messageId: String, text: String, images: [ImageContent],
-        streamingBehavior: StreamingBehavior?, create: SessionCreate?
+        replyTo: String? = nil, streamingBehavior: StreamingBehavior?, create: SessionCreate?
     )
     case interrupt(sessionId: String)
     case runBash(sessionId: String, command: String, excludeFromContext: Bool)
@@ -326,10 +326,10 @@ public enum ClientCommand: Sendable {
             return ["type": "dequeue", "sessionId": .string(id)]
         case let .getEntries(id, since, limit, before):
             return ["type": "get_entries", "sessionId": .string(id), "since": since.json, "limit": limit.json, "before": before.json]
-        case let .prompt(id, messageId, text, images, behavior, create):
+        case let .prompt(id, messageId, text, images, replyTo, behavior, create):
             return [
                 "type": "prompt", "sessionId": .string(id), "messageId": .string(messageId), "text": .string(text),
-                "images": .array(images.map(\.json)), "streamingBehavior": behavior.map { .string($0.rawValue) },
+                "images": .array(images.map(\.json)), "replyTo": replyTo.json, "streamingBehavior": behavior.map { .string($0.rawValue) },
                 "create": create?.json,
             ]
         case let .interrupt(id):

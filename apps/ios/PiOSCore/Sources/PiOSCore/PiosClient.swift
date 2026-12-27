@@ -184,12 +184,12 @@ public final class PiosClient {
     /// pending at once, connection or not.
     @discardableResult
     public func prompt(
-        sessionId: String, text: String, images: [ImageContent] = [], streamingBehavior: StreamingBehavior? = nil,
-        create: SessionCreate? = nil
+        sessionId: String, text: String, images: [ImageContent] = [], replyTo: ReplyTarget? = nil,
+        streamingBehavior: StreamingBehavior? = nil, create: SessionCreate? = nil
     ) -> OutboxEntry {
         outbox.enqueue(
             messageId: generateId(), commandId: generateId(), sessionId: sessionId, text: text, images: images,
-            streamingBehavior: streamingBehavior, create: create
+            replyTo: replyTo, streamingBehavior: streamingBehavior, create: create
         )
     }
 

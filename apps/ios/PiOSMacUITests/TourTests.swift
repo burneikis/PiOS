@@ -164,6 +164,38 @@ final class TourTests: XCTestCase {
 
     /// Pilot starts a session elsewhere, its question is answered in pilot's
     /// chat, and the session is one click away and back.
+    func testReplies() throws {
+        try launch("REPLIES")
+        let pilot = segment("Pilot")
+        XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
+        pilot.click()
+        waitForText("I'd give paid keys 600 a minute", timeout: 15)
+        XCTAssertFalse(app.windows.staticTexts["Thinking:"].exists, "the thinking is not part of the chat")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("70-replies-chat")
+
+        let answer = app.windows.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Nothing is waiting on you")).firstMatch
+        answer.rightClick()
+        let reply = app.menuItems["Reply"].firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 5), "no Reply in its menu")
+        shot("71-replies-menu")
+        reply.click()
+        XCTAssertTrue(app.windows.buttons["Cancel reply"].firstMatch.waitForExistence(timeout: 5), "nothing says it is a reply")
+        app.typeText("Not even on branch 3?")
+        shot("72-replies-writing")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("echo: Not even on branch 3?", timeout: 20)
+        XCTAssertFalse(app.windows.buttons["Cancel reply"].exists)
+        shot("73-replies-sent")
+
+        // The first quote answers a message a page further up than what is loaded.
+        app.windows.buttons.matching(NSPredicate(format: "label CONTAINS %@", "60 requests a minute for each key")).firstMatch.click()
+        waitForText("What should the public routes be limited to?", timeout: 15)
+        usleep(500_000)
+        shot("74-replies-found")
+    }
+
     func testPilot() throws {
         try launch("PILOT")
         let pilot = segment("Pilot")
