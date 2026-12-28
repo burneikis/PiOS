@@ -3,6 +3,11 @@ public struct SessionAlert: Equatable, Sendable {
     public var sessionId: String
     public var title: String
     public var body: String
+    /// What it replaces an earlier notification by. A session's own, unless
+    /// the daemon says otherwise: a question stays up beside later news.
+    public var tag: String?
+
+    public var id: String { tag ?? sessionId }
 }
 
 /// The notifications a change in the session list is worth, as
@@ -21,14 +26,17 @@ public struct SessionAlerts {
     public init() {}
 
     /// `watching` is the session on screen in a focused window, which is
-    /// never announced.
-    public mutating func update(_ sessions: [SessionSummary], watching: String?) -> [SessionAlert] {
+    /// never announced. Sessions `spokenFor` by pilot are not either: it says
+    /// itself what came of them.
+    public mutating func update(
+        _ sessions: [SessionSummary], watching: String?, spokenFor: (String) -> Bool = { _ in false }
+    ) -> [SessionAlert] {
         var alerts: [SessionAlert] = []
         for session in sessions {
             // Kept for sessions that leave the page or the search, so coming
             // back to one is not a transition.
             let before = last.updateValue(Seen(status: session.status, awaitingInput: session.awaitingInput), forKey: session.sessionId)
-            guard let before, session.sessionId != watching, let body = Self.change(before, session) else { continue }
+            guard let before, session.sessionId != watching, !spokenFor(session.sessionId), let body = Self.change(before, session) else { continue }
             alerts.append(SessionAlert(
                 sessionId: session.sessionId, title: session.name ?? session.preview ?? collapseHome(session.cwd), body: body
             ))

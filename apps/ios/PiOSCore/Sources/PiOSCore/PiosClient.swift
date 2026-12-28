@@ -26,8 +26,10 @@ public final class AppStatePolicy {
         appState = next
         if next == .background {
             backgroundedAt = scheduler.now()
+            supervisor.unwatched()
             return
         }
+        if previous == .background { supervisor.settle() }
         guard next == .active, previous != .active else { return }
         let away = backgroundedAt.map { scheduler.now() - $0 } ?? 0
         backgroundedAt = nil
@@ -80,6 +82,8 @@ public final class PiosClient {
     static let entryPage = 200
     private static let sessionsKey = "pios.sessions"
     private static let sessionsVersion = 1
+    private static let statsKey = "pios.stats"
+    private static let statsVersion = 1
 
     public let supervisor: ConnectionSupervisor
     public let sessions: SessionStore
@@ -89,7 +93,11 @@ public final class PiosClient {
     public private(set) var terminals: TerminalChannel!
     public private(set) var jobs: JobStore!
     /// Which sessions other sessions started, and what each is doing.
-    public let subSessions = SubSessionStore()
+    public let subSessions: SubSessionStore
+    /// The machine's pilot chat, when it has one.
+    public let pilot: PilotStore
+    public private(set) var todos: TodoStore!
+    public private(set) var projects: ProjectStore!
     public let notices = Listeners<ClientNotice>()
     /// Models, commands or stats changed for a session.
     public let metadataChanged = Listeners<String>()
@@ -102,12 +110,16 @@ public final class PiosClient {
     /// Commands whose failure means the transcript is stale. Only these turn
     /// into a sync error; a rejected one-off says nothing about the cache.
     private var syncCommands: Set<String> = []
+    /// The subscription asked for and not yet answered, by session.
+    private var subscribing: [String: String] = [:]
     private var olderRequests: Set<String> = []
     private var models: [String: ModelListing] = [:]
     private var modelsWanted: [String: (all: Bool, create: SessionCreate?)] = [:]
     private var commandsWanted: Set<String> = []
     private var commands: [String: [CommandOption]] = [:]
     private var stats: [String: SessionStats] = [:]
+    /// The few the next launch may open on, oldest first.
+    private var keptStats: [KeptStats] = []
     private var statsWanted: Set<String> = []
     private var rewoundText: [String: String] = [:]
     private var lastTransport: TransportHealth = .idle
@@ -131,6 +143,10 @@ public final class PiosClient {
             readVersioned(storage, Self.sessionsKey, version: Self.sessionsVersion, fallback: [SessionSummary]())
         )
         sessions = SessionStore(storage: storage)
+        pilot = PilotStore(storage: storage)
+        subSessions = SubSessionStore(storage: storage)
+        keptStats = readVersioned(storage, Self.statsKey, version: Self.statsVersion, fallback: [KeptStats]())
+        stats = Dictionary(keptStats.map { ($0.sessionId, $0.stats) }) { $1 }
         outbox = ThreadOutbox(storage: storage, scheduler: scheduler) { [weak supervisor] entry in
             supervisor?.send(entry.command.frame(commandId: entry.commandId)) ?? false
         }
@@ -143,12 +159,19 @@ public final class PiosClient {
         jobs = JobStore { [weak supervisor] jobId in
             supervisor?.send(ClientCommand.jobStop(jobId: jobId).frame(commandId: makeId())) ?? false
         }
+        todos = TodoStore(storage: storage) { [weak supervisor] change in
+            supervisor?.send(ClientCommand.todosChange(change).frame(commandId: makeId())) ?? false
+        }
+        projects = ProjectStore(storage: storage) { [weak supervisor] command in
+            supervisor?.send(command.frame(commandId: makeId())) ?? false
+        }
 
         supervisor.stateChanged.add { [weak self] state in self?.onSupervisorState(state) }
         supervisor.frames.add { [weak self] frame in self?.onFrame(frame) }
     }
 
     public func start(_ credentials: Credentials) {
+        supervisor.settle()
         supervisor.setCredentials(credentials)
         supervisor.start()
     }
@@ -161,12 +184,12 @@ public final class PiosClient {
     /// pending at once, connection or not.
     @discardableResult
     public func prompt(
-        sessionId: String, text: String, images: [ImageContent] = [], streamingBehavior: StreamingBehavior? = nil,
-        create: SessionCreate? = nil
+        sessionId: String, text: String, images: [ImageContent] = [], replyTo: ReplyTarget? = nil,
+        streamingBehavior: StreamingBehavior? = nil, create: SessionCreate? = nil
     ) -> OutboxEntry {
         outbox.enqueue(
             messageId: generateId(), commandId: generateId(), sessionId: sessionId, text: text, images: images,
-            streamingBehavior: streamingBehavior, create: create
+            replyTo: replyTo, streamingBehavior: streamingBehavior, create: create
         )
     }
 
@@ -355,13 +378,13 @@ public final class PiosClient {
     private func resync(_ sessionId: String) {
         let summary = supervisor.state.sessions.first { $0.sessionId == sessionId }
         let diverged = summary.map { sessions.needsFullRefetch(sessionId, leafId: $0.leafId) } ?? false
-        if diverged { sessions.clear(sessionId) }
-        let cursor = diverged ? nil : sessions.cursor(sessionId)
+        if diverged { sessions.refetch(sessionId) }
 
         supervisor.setSyncStatus(.syncing)
         let subscribeId = generateId()
         syncCommands.insert(subscribeId)
-        fetchEntries(sessionId, cursor: cursor)
+        subscribing[sessionId] = subscribeId
+        fetchEntries(sessionId, cursor: sessions.cursor(sessionId))
         send(.subscribe(sessionId: sessionId, sinceSeq: sessions.lastSeq(sessionId)), commandId: subscribeId)
     }
 
@@ -380,6 +403,31 @@ public final class PiosClient {
         if subscribed.contains(sessionId) { fetchEntries(sessionId, cursor: sessions.cursor(sessionId)) }
     }
 
+    private struct KeptStats: Codable {
+        var sessionId: String
+        var stats: SessionStats
+    }
+
+    /// Kept across launches too, so the line over the composer is there from
+    /// the start.
+    private func keep(_ value: SessionStats, of sessionId: String) {
+        stats[sessionId] = value
+        keptStats.removeAll { $0.sessionId == sessionId }
+        keptStats = (keptStats + [KeptStats(sessionId: sessionId, stats: value)]).suffix(10)
+        writeVersioned(storage, Self.statsKey, version: Self.statsVersion, keptStats)
+    }
+
+    /// Another machine has none of these sessions.
+    public func forgetMachine() {
+        pilot.forget()
+        subSessions.forget()
+        todos.forget()
+        projects.forget()
+        stats = [:]
+        keptStats = []
+        writeVersioned(storage, Self.statsKey, version: Self.statsVersion, keptStats)
+    }
+
     private func persistSessions() {
         writeVersioned(storage, Self.sessionsKey, version: Self.sessionsVersion, supervisor.state.sessions)
     }
@@ -388,6 +436,9 @@ public final class PiosClient {
         if terminals.onFrame(frame) { return }
         if jobs.onFrame(frame) { return }
         if subSessions.onFrame(frame) { return }
+        if todos.onFrame(frame) { return }
+        pilot.onFrame(frame)
+        projects.onFrame(frame)
         switch frame.body {
         case let .ack(commandId, _):
             outbox.acknowledge(commandId)
@@ -403,6 +454,7 @@ public final class PiosClient {
             supervisor.setSyncStatus(.synced)
         case let .subscribed(sessionId, seq, gap):
             if let id = frame.commandId { syncCommands.remove(id) }
+            if subscribing[sessionId] == frame.commandId { subscribing[sessionId] = nil }
             // Evicted events leave the live transcript missing a middle.
             if gap { sessions.resetLiveTranscript(sessionId) } else { sessions.setLastSeq(sessionId, seq) }
         case let .agentEvent(sessionId, seq, at, event):
@@ -413,6 +465,10 @@ public final class PiosClient {
             case .agentSettled, .compactionEnd: fetchNewEntries(sessionId)
             default: break
             }
+        case let .pilot(pilot):
+            sessions.setDaemonStatus(pilot.sessionId, pilot.session.status)
+        case let .projects(list):
+            for project in list { sessions.setDaemonStatus(project.projectId, project.session.status) }
         case let .sessionState(summary):
             sessions.setDaemonStatus(summary.sessionId, summary.status)
         case let .welcome(_, _, summaries):
@@ -428,7 +484,7 @@ public final class PiosClient {
             commands[sessionId] = list
             metadataChanged.emit(sessionId)
         case let .sessionStats(sessionId, value):
-            stats[sessionId] = value
+            keep(value, of: sessionId)
             metadataChanged.emit(sessionId)
         case let .models(sessionId, list, all):
             models[sessionId] = ModelListing(models: list, all: all)
@@ -463,10 +519,14 @@ public final class PiosClient {
         case let .sessionRecovered(sessionId, leafId, _):
             // The process was replaced. Whether the transcript moved is decided
             // by the leaf it came back with.
-            if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.clear(sessionId) }
-            if subscribed.contains(sessionId) { resync(sessionId) }
+            // One replayed to a new subscription is old news to it. Answering
+            // it with another subscription would have it replayed again, for good.
+            if subscribing[sessionId] == nil {
+                if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.refetch(sessionId) }
+                if subscribed.contains(sessionId) { resync(sessionId) }
+            }
             if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
-        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs, .subSessions:
+        case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs, .subSessions, .todos:
             break
         }
     }

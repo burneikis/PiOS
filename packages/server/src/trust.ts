@@ -16,9 +16,12 @@ import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
  */
 export class TrustStore {
   private readonly store: ProjectTrustStore;
+  private readonly own?: string;
 
-  constructor(agentDir: string) {
+  /** `own` is where pios makes folders itself, which start empty: there is nothing in them to ask about. */
+  constructor(agentDir: string, own?: string) {
     this.store = new ProjectTrustStore(agentDir);
+    this.own = own && resolve(own);
   }
 
   /**
@@ -30,6 +33,7 @@ export class TrustStore {
    */
   isTrusted(cwd: string): boolean {
     let path = resolve(cwd);
+    if (this.own && dirname(path) === this.own) return true;
     const stop = resolve(homedir(), "..");
     for (;;) {
       const decision = this.store.get(path);

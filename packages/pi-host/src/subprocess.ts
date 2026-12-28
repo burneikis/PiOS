@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import type {
@@ -26,7 +27,7 @@ import { JsonlFramer, encodeJsonl } from "@pios/protocol/jsonl";
 import { BaseSession } from "./base-session.ts";
 import { messageOf } from "./errors.ts";
 import { projectSessionDir } from "./session-paths.ts";
-import { readTranscript, sliceEntries } from "./transcript-file.ts";
+import { joinTranscript, readTranscript, sliceEntries } from "./transcript-file.ts";
 import type {
   CreateSessionOptions,
   EntriesPage,
@@ -36,6 +37,8 @@ import type {
   PromptOptions,
   PromptResult,
   QueuedMessages,
+  SessionInfo,
+  StartOverOptions,
 } from "./types.ts";
 
 export interface SubprocessOptions {
@@ -61,6 +64,7 @@ export interface SubprocessOptions {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
+const PROMPT_START_MS = 5_000;
 const DEFAULT_KILL_GRACE_MS = 5_000;
 const DEFAULT_BASH_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_DIALOG_TIMEOUT_MS = 10 * 60_000;
@@ -95,6 +99,10 @@ export class SubprocessSession extends BaseSession implements PiSession {
   private spawnError: Error | null = null;
   private readonly options: SubprocessOptions;
   private readonly createOptions: CreateSessionOptions;
+  /** When a prompt went in whose turn has not ended, or perhaps not begun. */
+  private promptedAt = 0;
+  /** pi is starting with a model it may not have, and its exit is expected. */
+  private tryingModel = false;
   private onExit: ((info: { code: number | null; signal: string | null }) => void) | null = null;
 
   private constructor(
@@ -131,15 +139,23 @@ export class SubprocessSession extends BaseSession implements PiSession {
     this.onExit = handler;
   }
 
+  /** Where the conversation goes on from, once pi has written it. */
+  private resumableFile(): string | undefined {
+    const file = this.sessionFile ?? this.createOptions.resumeFrom;
+    return file && existsSync(file) ? file : undefined;
+  }
+
   private buildArgs(): string[] {
     // A relaunch binds to the exact file pi reported, not to a project lookup
     // by id: the lookup is scoped to the project and misses when the session
     // was never persisted or the directory resolves differently, and a miss
-    // silently starts an empty session under the same id.
-    const resumeFrom = this.sessionFile ?? this.createOptions.resumeFrom;
+    // silently starts an empty session under the same id. pi names a file
+    // before it writes one, and given a name with no file behind it starts a
+    // session under an id of its own: until then the id is what binds.
+    const resumeFrom = this.resumableFile();
     const args = resumeFrom
       ? ["--mode", "rpc", "--session", resumeFrom]
-      : ["--mode", "rpc", "--session-id", this.id];
+      : ["--mode", "rpc", "--session-id", this.createOptions.fileId ?? this.id];
     // pi wants the project's own directory here, not the root above it:
     // passing the root writes sessions flat, where `/resume` never looks.
     if (this.options.sessionDir) {
@@ -157,6 +173,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     // whatever was switched or renamed since.
     if (!resumeFrom) {
       if (this.createOptions.model) args.push("--model", this.createOptions.model);
+      if (this.createOptions.thinkingLevel) args.push("--thinking", this.createOptions.thinkingLevel);
       if (this.createOptions.name) args.push("--name", this.createOptions.name);
     }
     return [
@@ -173,6 +190,11 @@ export class SubprocessSession extends BaseSession implements PiSession {
         console.warn(`[pi-host] session ${this.id} dropped a record over ${limit} bytes`),
     });
     this.spawnError = null;
+    // pi exits over a model that is gone. One only carried over from the file
+    // before is not worth a chat that never starts, so it gets one try.
+    const { fileId, model } = this.createOptions;
+    const trying = Boolean(fileId && model && !this.resumableFile());
+    this.tryingModel = trying;
     const command = this.options.command ?? "pi";
     const proc = spawn(command, this.buildArgs(), {
       cwd: this.createOptions.cwd,
@@ -203,6 +225,12 @@ export class SubprocessSession extends BaseSession implements PiSession {
     // Surfaced as a failed create rather than a session that exists and can
     // never answer anything.
     if (this.spawnError) throw this.spawnError;
+    this.tryingModel = false;
+    if (trying && !state.success && !this.proc && !this.disposed) {
+      this.createOptions.model = undefined;
+      this.createOptions.thinkingLevel = undefined;
+      return this.spawnChild();
+    }
     if (state.success) {
       const data = state.data as
         | {
@@ -274,6 +302,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
       return;
     }
     this.observeAgentEvent(event.data);
+    if (event.data.type === "agent_settled") this.promptedAt = 0;
     this.publish({ type: "agent_event", event: event.data });
   }
 
@@ -367,11 +396,12 @@ export class SubprocessSession extends BaseSession implements PiSession {
     }
     if (this.disposed) return;
     this.setStatus("crashed");
-    this.onExit?.({ code, signal });
+    if (!this.tryingModel) this.onExit?.({ code, signal });
   }
 
   async prompt(text: string, options: PromptOptions = {}): Promise<PromptResult> {
     this.noteActivity();
+    this.promptedAt = Date.now();
     // pi itself rejects a bare prompt while streaming, so the behaviour is
     // forwarded as given rather than second-guessed here.
     return toResult(
@@ -492,8 +522,24 @@ export class SubprocessSession extends BaseSession implements PiSession {
     return toResult(await this.request({ type: "follow_up", message: text, images }));
   }
 
+  override get info(): SessionInfo {
+    return { ...super.info, earlierFiles: this.createOptions.earlierFiles };
+  }
+
   async getEntries(since?: string): Promise<EntriesPage> {
-    return this.entriesFromFile(since) ?? this.entriesFromPi(since);
+    const earlier = this.createOptions.earlierFiles;
+    if (!earlier?.length) return this.entriesFromFile(since) ?? this.entriesFromPi(since);
+    let current = this.entriesFromFile();
+    if (!current) {
+      // Until something is said, a new file is only in pi, with nothing but
+      // the model it starts on. Its leaf changes with every start and is in
+      // nothing a client can read, so the chat still ends where it did.
+      const held = await this.entriesFromPi();
+      if (held.entries.some((entry) => entry.type === "message")) current = held;
+    }
+    const joined = joinTranscript(earlier, current);
+    this.setLeafId(joined.leafId);
+    return sliceEntries(joined.entries, joined.leafId, { since });
   }
 
   /**
@@ -528,7 +574,15 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   async interrupt(): Promise<void> {
-    await this.request({ type: "abort" });
+    // pi drops an aborted dialog without a word, so its card would outlive the
+    // turn. Cancelled only after the abort is written, so no new step starts on
+    // the answer, but before it settles: an extension that ignores the abort
+    // holds the turn open until its dialog closes.
+    const aborted = this.request({ type: "abort" });
+    for (const { id } of this.pendingDialogs) {
+      this.answerDialog({ type: "extension_ui_response", id, cancelled: true });
+    }
+    await aborted;
     this.setStatus("idle");
   }
 
@@ -657,6 +711,27 @@ export class SubprocessSession extends BaseSession implements PiSession {
     if (this.disposed) throw new Error(`session ${this.id} is not running`);
     this.assertReloadable();
     await this.replaceChild("reloaded");
+  }
+
+  async startOver(next: StartOverOptions): Promise<boolean> {
+    // pi accepts a prompt a moment before its turn shows. Not for long, since
+    // one that is an extension's command never has a turn.
+    if (this.disposed || Date.now() - this.promptedAt < PROMPT_START_MS) return false;
+    try {
+      this.assertReloadable();
+    } catch {
+      return false;
+    }
+    const file = this.resumableFile();
+    if (file) this.createOptions.earlierFiles = [...(this.createOptions.earlierFiles ?? []), file];
+    this.sessionFile = undefined;
+    this.createOptions.resumeFrom = undefined;
+    this.createOptions.fileId = next.fileId;
+    if (next.extraArgs) this.createOptions.extraArgs = next.extraArgs;
+    if (this.model) this.createOptions.model = `${this.model.provider}/${this.model.modelId}`;
+    this.createOptions.thinkingLevel = this.thinkingLevel;
+    await this.replaceChild("started over");
+    return true;
   }
 
   async exportHtml(outputPath?: string): Promise<string> {

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 /**
  * pi's on-disk session format, as far as the stubs need it: a `session` header
@@ -40,5 +40,9 @@ export function writeStubSession(path: string, header: StubHeader, entries: Stub
     { type: "session", version: 3, timestamp: header.timestamp ?? new Date().toISOString(), ...header },
     ...entries.map((entry) => ({ timestamp: new Date().toISOString(), ...entry })),
   ];
-  writeFileSync(path, lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+  // Swapped in whole: pi's reader starts a file over when it finds it empty,
+  // as it would be halfway through a rewrite. pi itself only ever appends.
+  const next = `${path}.next`;
+  writeFileSync(next, lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+  renameSync(next, path);
 }

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,6 +65,8 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
   const trust = new TrustStore(join(dir, "agent"));
   for (const session of sessions) trust.set(session.cwd, session.trusted);
 
+  if (scenario.pilot) seedPilot(scenario.pilot, dir, sessionRoot);
+
   const server = new PiosServer({
     host: options.host ?? "127.0.0.1",
     port: options.port ?? 0,
@@ -74,6 +76,8 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
     agentDir: join(dir, "agent"),
     usageCachePath: join(dir, "usage-cache.json"),
     sessionIdleMs: scenario.sessionIdleMs ?? 30 * 60_000,
+    pilotDir: dir,
+    projectsDir: join(dir, "projects"),
     piVersion: "sandbox",
     webDir: options.webDir === undefined ? null : options.webDir,
     // A real shell, but not the developer's: no rc files, and a home that is
@@ -90,7 +94,7 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
       // Empty: a sandbox must not inherit the developer's own model scope.
       agentDir: join(dir, "agent"),
       branchSessionFile: branchFakeSession,
-      requestTimeoutMs: 5_000,
+      requestTimeoutMs: 30_000,
     }),
   });
   await server.listen();
@@ -136,6 +140,20 @@ function seed(spec: SessionSpec, projects: string, sessionRoot: string): Sandbox
   const entries = buildEntries(spec.id, spec.entries ?? []);
   writeStubSession(join(stateDir, `${spec.id}.jsonl`), { id: spec.id, cwd }, entries as StubEntry[]);
   return { id: spec.id, name: spec.name, cwd, trusted: spec.trusted ?? true };
+}
+
+/** Writes pilot's chat as the daemon would have left it. */
+function seedPilot(chat: NonNullable<Scenario["pilot"]>, dir: string, sessionRoot: string): void {
+  const stateDir = projectSessionDir(dir, sessionRoot);
+  mkdirSync(stateDir, { recursive: true });
+  const stretches = chat.map((seeds, i) => {
+    const id = `sbx-pilot-${i + 1}`;
+    const entries = buildEntries(id, seeds, Date.now() - (chat.length - i) * 24 * 3_600_000);
+    writeStubSession(join(stateDir, `${id}.jsonl`), { id, cwd: dir }, entries as StubEntry[]);
+    return { id };
+  });
+  mkdirSync(join(dir, "data"), { recursive: true });
+  writeFileSync(join(dir, "data", "pilot.json"), JSON.stringify({ v: 1, sessionId: stretches[0]!.id, stretches }));
 }
 
 async function pair(baseUrl: string, server: PiosServer): Promise<string> {

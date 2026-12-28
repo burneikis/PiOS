@@ -51,7 +51,11 @@ public final class SessionStore {
     public let changed = Listeners<String>()
 
     private var caches: [String: SessionCache] = [:]
+    /// Held entries that are only on screen until the whole transcript is in.
+    private var stale: Set<String> = []
     private var assemblers: [String: TranscriptAssembler] = [:]
+    /// Sessions whose entries have come in, since a transcript with none is empty only then.
+    private var loaded: Set<String> = []
     /// Last status the daemon reported. Live state, never persisted.
     private var daemonStatus: [String: SessionSummary.Status] = [:]
     private var interrupting: Set<String> = []
@@ -79,9 +83,10 @@ public final class SessionStore {
     }
 
     /// Cursor for `get_entries`. Nil means "send the tail".
-    public func cursor(_ sessionId: String) -> String? { cache(sessionId).cursor }
+    public func cursor(_ sessionId: String) -> String? { stale.contains(sessionId) ? nil : cache(sessionId).cursor }
     public func lastSeq(_ sessionId: String) -> Int { cache(sessionId).lastSeq }
     public func firstHeldIndex(_ sessionId: String) -> Int { cache(sessionId).offset }
+    public func isLoaded(_ sessionId: String) -> Bool { loaded.contains(sessionId) }
     public func hasOlder(_ sessionId: String) -> Bool { cache(sessionId).offset > 0 }
 
     /// Prepends a page of history, fetched when someone scrolls up for it.
@@ -98,6 +103,8 @@ public final class SessionStore {
     /// recognised and the payload is a fresh transcript, so it replaces.
     public func applyEntries(_ sessionId: String, entries: [SessionEntry], leafId: String?, reset: Bool, offset: Int, total: Int) {
         var cache = cache(sessionId)
+        let reset = stale.remove(sessionId) != nil || reset
+        loaded.insert(sessionId)
         cache.total = max(total, cache.total)
         if reset || cache.entries.isEmpty { cache.offset = offset }
         if reset {
@@ -249,18 +256,22 @@ public final class SessionStore {
         changed.emit(sessionId)
     }
 
-    /// Drops everything for a session, for a reset.
-    public func clear(_ sessionId: String) {
-        caches[sessionId] = nil
+    /// Has the next entries replace what is held, and drops what was live.
+    ///
+    /// The held entries stay until then: a chat that empties and fills again
+    /// on its way to showing the same thing is a flash on screen.
+    public func refetch(_ sessionId: String) {
+        stale.insert(sessionId)
+        var cache = cache(sessionId)
+        cache.lastSeq = 0
+        caches[sessionId] = cache
         assemblers[sessionId] = nil
-        daemonStatus[sessionId] = nil
         interrupting.remove(sessionId)
         dialogs[sessionId] = nil
         blockedSince[sessionId] = nil
         presentations[sessionId] = nil
         notices[sessionId] = nil
         bashRuns[sessionId] = nil
-        storage?.remove(storagePrefix + sessionId)
         changed.emit(sessionId)
     }
 

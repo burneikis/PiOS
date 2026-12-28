@@ -18,6 +18,7 @@ function fakeSession(overrides: Partial<SessionInfo> = {}) {
     trusted: true,
     leafId: null,
     lastSeq: 0,
+    startedAt: 0,
     updatedAt: 0,
     ...overrides,
   } as SessionInfo;

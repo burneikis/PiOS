@@ -157,13 +157,41 @@ final class ClientTests: XCTestCase {
         pool.last.acceptHello([summary("s", leafId: "e2")])
         XCTAssertEqual(pool.last.sent("get_entries").last?["since"], "e2")
 
-        // Reconnect with a leaf never seen: the cache is dropped.
+        // Reconnect with a leaf never seen: all of it again, in place of the cache.
         pool.last.drop()
         client.supervisor.wake("test")
         await settle()
         pool.last.acceptHello([summary("s", leafId: "other")])
         XCTAssertNil(pool.last.sent("get_entries").last?["since"])
-        XCTAssertTrue(client.sessions.cache("s").entries.isEmpty)
+        XCTAssertEqual(client.view("s").items.count, 2, "on screen until the new ones are in")
+        pool.last.emit(["type": "entries", "sessionId": "s", "entries": [userEntry("other", "moved", ts: 3)], "leafId": "other", "total": 1])
+        XCTAssertEqual(client.sessions.cache("s").entries.map(\.id), ["other"])
+        XCTAssertEqual(client.sessions.cursor("s"), "other")
+    }
+
+    func testAChatReadsAsEmptyOnlyOnceItsEntriesAreIn() async {
+        let (client, pool, _) = await make()
+        pool.last.acceptHello([summary("s")])
+        client.watch("s")
+        XCTAssertFalse(client.view("s").empty, "not known yet")
+        pool.last.emit(["type": "entries", "sessionId": "s", "entries": [], "total": 0])
+        XCTAssertTrue(client.view("s").empty)
+        pool.last.emit(["type": "entries", "sessionId": "s", "entries": [userEntry("e1", "hi", ts: 1)], "leafId": "e1", "total": 1])
+        XCTAssertFalse(client.view("s").empty)
+    }
+
+    /// Each answer to it had it replayed again, and the chat emptied and filled for as long as that went on.
+    func testAWakeReplayedToANewSubscriptionDoesNotStartAnother() async {
+        let (client, pool, _) = await make()
+        pool.last.acceptHello([summary("s", leafId: "unknown")])
+        client.watch("s")
+        let recovered: JSON = ["type": "session_recovered", "sessionId": "s", "leafId": "e2", "reason": "session resumed"]
+        pool.last.emit(recovered)
+        XCTAssertEqual(pool.last.sent("subscribe").count, 1)
+        let commandId = pool.last.sent("subscribe").last!["commandId"]!
+        pool.last.emit(["type": "subscribed", "sessionId": "s", "commandId": commandId, "seq": 1, "gap": false])
+        pool.last.emit(recovered)
+        XCTAssertEqual(pool.last.sent("subscribe").count, 2, "one that comes later is news")
     }
 
     func testLiveEventsAndPersistedEntriesCollapse() async {
@@ -247,5 +275,23 @@ final class ClientTests: XCTestCase {
         client.appState.set(.active)
         await settle()
         XCTAssertEqual(pool.made.count, 2, "a long background replaces the socket")
+    }
+
+    func testASocketNotUpYetIsNoNewsJustAfterALaunchOrAReturn() async {
+        let (client, pool, scheduler) = await make()
+        XCTAssertTrue(client.supervisor.state.settling)
+        scheduler.advance(2_000)
+        XCTAssertFalse(client.supervisor.state.settling, "still connecting by now, so say so")
+
+        pool.last.acceptHello()
+        client.appState.set(.background)
+        scheduler.advance(60_000)
+        XCTAssertTrue(client.supervisor.state.settling, "a drop nobody saw is not shown on the way back")
+        client.appState.set(.active)
+        await settle()
+        XCTAssertEqual(client.supervisor.state.transport, .connecting)
+        XCTAssertTrue(client.supervisor.state.settling)
+        pool.last.acceptHello()
+        XCTAssertFalse(client.supervisor.state.settling, "a drop from here on is news at once")
     }
 }

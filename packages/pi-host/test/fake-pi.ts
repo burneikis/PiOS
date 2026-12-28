@@ -8,7 +8,9 @@
  * Behaviour is pinned to what the Phase 0 traces actually showed.
  */
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
+import { typedText } from "@pios/protocol";
 import { JsonlFramer, encodeJsonl } from "@pios/protocol/jsonl";
 import { runFakeBash } from "./fake-bash.ts";
 import { readStubSession, writeStubSession, type StubEntry } from "./fake-session-file.ts";
@@ -31,7 +33,8 @@ const hangOnExit = argv.includes("--hang-on-exit");
 mkdirSync(sessionDir, { recursive: true });
 const statePath = sessionPath ?? `${sessionDir}/${requestedId}.jsonl`;
 const stored = existsSync(statePath) ? readStubSession(statePath) : null;
-const sessionId = stored?.header?.id ?? requestedId;
+// As pi: a path with nothing at it names the file, not the session.
+const sessionId = stored?.header?.id ?? (sessionPath ? randomUUID() : requestedId);
 // So tests can assert how the host launched pi, including on a relaunch.
 appendFileSync(`${sessionDir}/argv.log`, `${argv.join(" ")}\n`);
 
@@ -60,6 +63,12 @@ function addEntry(message: unknown): Entry {
   entries.push(entry);
   persist();
   return entry;
+}
+
+/** Like pi, on disk only once there is a conversation to keep. */
+function addModelEntry(entry: Record<string, unknown> & { type: string }): void {
+  entries.push({ id: `${sessionId.slice(0, 4)}-${++counter}`, parentId: leafId(), timestamp: new Date().toISOString(), ...entry });
+  if (entries.some((e) => e.type === "message")) persist();
 }
 
 /** Uncompressible, so the base64 is as heavy as a real screenshot's. */
@@ -214,6 +223,8 @@ async function runTurn(text: string) {
   write({ type: "turn_start" });
   write({ type: "message_start", message: user });
   write({ type: "message_end", message: user });
+  // A reply is acted on by its own words, not by what it quotes.
+  text = typedText(text);
 
   if (text.includes("SHOW_STATUS")) {
     // Extensions share pi's stdout and ring the terminal bell without a
@@ -278,8 +289,71 @@ async function runTurn(text: string) {
   if (text.startsWith("BACKGROUND ")) await backgroundJob(text.slice("BACKGROUND ".length));
   // "SUBSESSIONS a: do this | b: do that" starts one session per part.
   if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
+  // Pilot's tools: "LIST_SESSIONS", "PILOT_START pios: name: prompt" ("-" for
+  // no folder; "pios #2" for todo 2, "@Garden" for a project's, "+fix-1" for
+  // a worktree on a branch), "PILOT_ANSWER s1: Yes", 'PILOT_TODOS
+  // {"add":["buy milk"]}', 'PILOT_PROJECTS {"action":"create","name":"Garden"}'
+  // and "PILOT_TELL Garden: water it".
+  if (text.startsWith("LIST_SESSIONS")) {
+    await daemonTool("sessions_list", { show: true }, "list", {}, (body) => ({
+      text: `${body.sessions.length} sessions.`,
+      details: { sessions: body.sessions },
+    }));
+  }
+  if (text.startsWith("PILOT_START ")) {
+    const [where, name, ...rest] = text.slice("PILOT_START ".length).split(":").map((part) => part.trim());
+    const words = where!.split(/\s+/);
+    const marked = (mark: string) => words.find((word) => word.startsWith(mark))?.slice(1);
+    const folder = words.find((word) => word && !/^[-#@+]/.test(word));
+    const [todo, project, worktree] = [marked("#"), marked("@"), marked("+")];
+    const args = {
+      ...(project ? { project } : {}),
+      ...(folder ? { folder } : {}),
+      ...(worktree ? { worktree } : {}),
+      name,
+      prompt: rest.join(": "),
+      ...(todo ? { todo: Number(todo) } : {}),
+    };
+    const { folder: cwd, ...asked } = args;
+    await daemonTool("session_start", args, "start", { cwd, ...asked }, ({ session }) => ({
+      text: `Started session ${session.handle} ("${session.name}") in ${session.cwd}.`,
+      details: { sessionId: session.sessionId, handle: session.handle, name: session.name },
+    }));
+  }
+  if (text.startsWith("PILOT_TODOS")) {
+    const { show, ...change } = JSON.parse(text.slice("PILOT_TODOS".length).trim() || '{"show":true}');
+    await daemonTool("todos", { ...change, show }, "todos", change, (body) => ({
+      text: `${body.todos.length} todos.`,
+      details: { todos: show ? body.todos : body.changed },
+    }));
+  }
+  if (text.startsWith("PILOT_PROJECTS")) {
+    const change = JSON.parse(text.slice("PILOT_PROJECTS".length).trim() || '{"action":"list"}');
+    await daemonTool("projects", change, "projects", change, (body) => ({ text: `${body.projects.length} projects.`, details: {} }));
+  }
+  if (text.startsWith("PILOT_TELL ")) {
+    const [project, ...rest] = text.slice("PILOT_TELL ".length).split(":").map((part) => part.trim());
+    const message = rest.join(": ");
+    await daemonTool("project_message", { project, message }, "message", { project, text: message }, (body) => ({
+      text: `Passed on to ${body.project.name}.`,
+      details: body.project,
+    }));
+  }
+  if (text.startsWith("PILOT_RECALL ")) {
+    const query = text.slice("PILOT_RECALL ".length);
+    const params = /^#\d+$/.test(query) ? { around: Number(query.slice(1)), limit: 3 } : { query };
+    await daemonTool("chat_history", params, "history", params, (body) => ({ text: body.text, details: {} }));
+  }
+  if (text.startsWith("PILOT_ANSWER ")) {
+    const [session, ...rest] = text.slice("PILOT_ANSWER ".length).split(":").map((part) => part.trim());
+    const answers = [rest.join(": ")];
+    await daemonTool("session_answer", { session, answers }, "answer", { target: session, answers }, () => ({
+      text: `Answered ${session}.`,
+      details: {},
+    }));
+  }
   // A sub-session that should take a while before it answers.
-  if (text.includes("SLOW_WORK") && !text.startsWith("SUBSESSIONS ")) await slowWork();
+  if (text.includes("SLOW_WORK") && !/^(SUBSESSIONS|PILOT_START) /.test(text) && !text.startsWith("<pios-")) await slowWork();
 
   // pi closes a successful retry only once the next answer has landed.
   let retriedAttempts = 0;
@@ -294,7 +368,7 @@ async function runTurn(text: string) {
   }
 
   // The words meant for the sub-sessions are not this session's own asks.
-  const asks = text.startsWith("SUBSESSIONS ") ? "" : text;
+  const asks = /^(SUBSESSIONS|PILOT_START) /.test(text) || text.startsWith("<pios-") ? "" : text;
   const answer = asks.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
     : asks.includes("ASK_QUESTIONS")
@@ -302,7 +376,10 @@ async function runTurn(text: string) {
       : asks.includes("ASK_QUESTION")
       ? await askQuestion(`${sessionId}-question`)
       : null;
-  const reply = answer
+  const relayed = process.env.PIOS_PILOT === "1" || process.env.PIOS_PROJECT === "1" ? pilotReply(text) : null;
+  const reply = relayed
+    ? relayed
+    : answer
     ? `dialog: ${JSON.stringify(answer)}`
     : text.includes("SHOW_ARGS")
       ? `argv: ${argv.join(" ")}`
@@ -506,6 +583,53 @@ async function subSessions(spec: string) {
   write({ type: "turn_start" });
 }
 
+/** What pilot says about its own tools and about what its sessions report. */
+function pilotReply(text: string): string | null {
+  const name = /^<pios-session[^>]* name="([^"]*)"/.exec(text)?.[1];
+  if (text.startsWith("<pios-session-question ")) return `${name} is waiting on your answer.`;
+  if (text.startsWith("<pios-session ")) return `${name} finished. Nothing is left for you there.`;
+  if (text.startsWith("LIST_SESSIONS")) return "Here is where everything stands.";
+  if (text.startsWith("PILOT_START ")) return "I'll tell you here when it finishes.";
+  if (/^PILOT_(ANSWER|TELL) /.test(text)) return "Passed that on.";
+  if (text.startsWith("PILOT_PROJECTS")) return "Done.";
+  if (text.startsWith("<pios-pilot-message ")) return "On it.";
+  if (text.startsWith("PILOT_TODOS")) return "Here is your list.";
+  return null;
+}
+
+/** One tool call that goes to the daemon, as pios's harness makes them. */
+async function daemonTool(
+  name: string,
+  args: Record<string, unknown>,
+  path: string,
+  request: Record<string, unknown>,
+  read: (body: any) => { text: string; details: Record<string, unknown> },
+) {
+  const stamp = Date.now();
+  const call = { type: "toolCall", id: `${sessionId}-${path}-${stamp}`, name, arguments: args };
+  const assistant = { role: "assistant", content: [call], stopReason: "toolUse", timestamp: stamp };
+  write({ type: "message_start", message: { role: "assistant", content: [], timestamp: stamp } });
+  write({ type: "message_end", message: assistant });
+  addEntry(assistant);
+  write({ type: "tool_execution_start", toolCallId: call.id, toolName: name, args, startedAt: Date.now() });
+  const response = await fetch(new URL(`/agent/sessions/${path}`, process.env.PIOS_JOBS_URL), {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.PIOS_JOBS_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ sessionId, ...request }),
+  });
+  const body = (await response.json()) as { message?: string };
+  const isError = !response.ok;
+  const { text, details } = isError ? { text: body.message ?? "refused", details: {} } : read(body);
+  const content = [{ type: "text", text }];
+  write({ type: "tool_execution_end", toolCallId: call.id, toolName: name, result: { content, details }, isError });
+  const toolResult = { role: "toolResult", toolCallId: call.id, toolName: name, content, details, isError, timestamp: Date.now() };
+  write({ type: "message_start", message: toolResult });
+  write({ type: "message_end", message: toolResult });
+  addEntry(toolResult);
+  write({ type: "turn_end", message: assistant });
+  write({ type: "turn_start" });
+}
+
 /** A few tool calls spread over some seconds, so a card has activity to show. */
 async function slowWork() {
   for (const path of ["src/git/parts.tsx", "apps/ios/GitTabs.swift", "apps/ios/GitRows.swift"]) {
@@ -557,11 +681,18 @@ const catalogue = [
   { id: "deep-1", name: "Deep 1", provider: "acme" },
   { id: "other-1", name: "Other 1", provider: "other" },
 ];
-let model = catalogue[0];
+const asked = arg("--model");
+let model = asked ? catalogue.find((m) => `${m.provider}/${m.id}` === asked) : catalogue[0];
+if (!model) {
+  console.error(`Model "${asked}" not found`);
+  process.exit(1);
+}
 // Only the "deep" model reasons, so tests can watch the level get clamped.
 const levelsFor = (id: string | undefined) =>
   id === "deep-1" ? ["off", "low", "medium", "high"] : ["off"];
-let thinkingLevel = "off";
+let thinkingLevel = arg("--thinking") ?? "off";
+// Also like pi: a new file opens with the model it was given, in memory until something is said.
+if (!stored && asked) addModelEntry({ type: "model_change", provider: model.provider, modelId: model.id });
 let sessionName = entries.findLast((entry) => entry.type === "session_info")?.name as string | undefined;
 let autoCompaction = true;
 
@@ -695,6 +826,7 @@ function handle(command: Record<string, any>) {
       );
       if (!found) return respond({ success: false, error: "Unknown model" });
       model = found;
+      addModelEntry({ type: "model_change", provider: found.provider, modelId: found.id });
       if (!levelsFor(model?.id).includes(thinkingLevel)) thinkingLevel = "off";
       return respond({ success: true, data: found });
     }
@@ -707,6 +839,7 @@ function handle(command: Record<string, any>) {
         return respond({ success: false, error: "Unsupported thinking level" });
       }
       thinkingLevel = command.level;
+      addModelEntry({ type: "thinking_level_change", thinkingLevel });
       return respond({ success: true });
     }
 
@@ -770,6 +903,9 @@ function handle(command: Record<string, any>) {
     case "abort":
       aborted = true;
       cancelRetry?.();
+      // pi resolves an aborted dialog itself and tells no one.
+      answerDialog?.({ aborted: true });
+      answerDialog = null;
       return respond({ success: true });
 
     case "abort_retry":

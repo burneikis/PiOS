@@ -13,8 +13,10 @@ import {
   isDaemonReport,
   WIRE_VERSION,
   type ClientFrame,
+  type Project,
   type ServerFrame,
   type SessionMode,
+  type SessionSummary,
 } from "@pios/protocol";
 import type { AuthStore, DeviceRecord } from "./auth.ts";
 import type { CommandLedger } from "./dedupe.ts";
@@ -23,9 +25,14 @@ import { SERVER_VERSION } from "./config.ts";
 import { listSessions, liveSummary, summaryFor } from "./sessions.ts";
 import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
-import { modeArgs, type SessionModes } from "./session-modes.ts";
+import { modeArgs, type LaunchMode, type SessionModes } from "./session-modes.ts";
 import type { JobHost } from "./jobs.ts";
+import type { PilotHost } from "./pilot.ts";
+import type { Project as StoredProject, ProjectStore } from "./projects.ts";
+import type { ChatRunner } from "./steering.ts";
+import type { SteeringChat } from "./steering-chat.ts";
 import type { SubSessionHost } from "./sub-sessions.ts";
+import type { TodoStore } from "./todos.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 
 type FrameOf<T extends ClientFrame["type"]> = Extract<ClientFrame, { type: T }>;
@@ -36,6 +43,8 @@ const ENTRIES_FRAME_BYTES = 4 * 1024 * 1024;
 const TERMINAL_REPLAY_CHARS = 64 * 1024;
 /** Unsent bytes past which a shell stops being read for this socket. */
 const TERMINAL_BACKLOG_BYTES = 1024 * 1024;
+
+const NO_PROJECTS = { error: "This machine keeps no projects." };
 
 export interface ConnectionDeps {
   auth: AuthStore;
@@ -52,9 +61,25 @@ export interface ConnectionDeps {
   /** Background jobs, when this daemon runs them. */
   jobs?: JobHost;
   /** What a session's pi gets in its environment for its mode. */
-  sessionEnv?: (mode: SessionMode, sessionId?: string) => Record<string, string>;
+  sessionEnv?: (mode: LaunchMode, sessionId?: string) => Record<string, string>;
+  /** What a session's pi is started with, from the mode it is kept in. */
+  launchExtras: (sessionId: string) => { extraArgs: string[]; extraEnv: Record<string, string> };
+  /** The pilot chat and the projects', when this daemon has them. */
+  chats?: {
+    pilot: PilotHost;
+    projects: ProjectStore;
+    /** Runs the chat under an id, if a chat it is. */
+    runner: (sessionId: string) => ChatRunner | undefined;
+    /** Whether an id is a chat's, or that of a pi session behind one. */
+    isChat: (sessionId: string) => boolean;
+    createProject: (request: { id: string; name: string; cwd?: string }) => Promise<{ project: StoredProject } | { error: string }>;
+  };
+  /** Sessions a device just reported having on screen. */
+  onSeen?: (sessionIds: readonly string[]) => void;
   /** Sessions other sessions started, when this daemon runs them. */
   subSessions?: SubSessionHost;
+  /** The user's todo list, kept for pilot. */
+  todos?: TodoStore;
   /** The machine's default mode, for a new session that names none. */
   settings?: DaemonSettingsStore;
   /** pios's agent tools, loaded into `full` sessions. Null when switched off. */
@@ -154,11 +179,17 @@ export class Connection {
       piVersion: this.deps.piVersion,
       // The list itself is a disk read, so it is asked for rather than paid
       // for on every handshake; this is only what is running right now.
-      sessions: this.deps.registry.list().map((info) => liveSummary(info)),
+      sessions: this.deps.registry
+        .list()
+        .filter((info) => !this.deps.chats?.isChat(info.id))
+        .map((info) => liveSummary(info)),
     });
+    this.sendPilot();
     this.sendTerminals();
     this.sendJobs();
     this.sendSubSessions();
+    this.sendTodos();
+    this.sendProjects();
   }
 
   private async dispatch(frame: Exclude<ClientFrame, { type: "hello" }>): Promise<void> {
@@ -224,6 +255,28 @@ export class Connection {
           return this.fail(frame.commandId, "bad_request", "that job is not running");
         }
         return this.ack(frame.commandId);
+      case "todos_change": {
+        const { projectId } = frame;
+        const todos = projectId ? this.deps.chats?.projects.get(projectId)?.todos : this.deps.todos;
+        const result = todos?.apply(frame.change) ?? { error: projectId ? "There is no such project." : "This machine keeps no todos." };
+        if (!("error" in result)) return this.ack(frame.commandId);
+        // The app showed the change already, so it gets back what is so.
+        if (projectId) this.sendProjects();
+        else this.sendTodos();
+        return this.fail(frame.commandId, "bad_request", result.error);
+      }
+      case "project_create": {
+        const { projectId: id, name, cwd, trustProject } = frame;
+        if (this.deps.chats?.projects.get(id)) return this.ack(frame.commandId, true);
+        const result = (await this.deps.chats?.createProject({ id, name, cwd })) ?? NO_PROJECTS;
+        if ("error" in result) return this.fail(frame.commandId, "bad_request", result.error);
+        if (cwd && trustProject) this.deps.trust.set(result.project.cwd, true);
+        return this.ack(frame.commandId);
+      }
+      case "project_update": {
+        const { projectId, name, archived } = frame;
+        return await this.updateProject(frame.commandId, projectId, { name, archived });
+      }
       case "terminal_close":
         this.deps.terminals?.close(frame.terminalId);
         return this.ack(frame.commandId);
@@ -311,6 +364,7 @@ export class Connection {
       query: frame.query,
       limit: frame.limit,
       offset: frame.offset,
+      exclude: (id) => this.deps.chats?.isChat(id) ?? false,
     });
     this.send({
       v: WIRE_VERSION,
@@ -340,7 +394,7 @@ export class Connection {
     // `create` for a draft: the catalogue only exists behind an agent, and
     // the session is started under the id the draft composed against, so
     // the first prompt lands on it rather than on a second session.
-    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create);
+    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create, true);
     if (!session) return;
     const listing = await session.listModels({ all: frame.all });
     this.send({
@@ -395,7 +449,21 @@ export class Connection {
     this.sendSessionState(frame.commandId, session);
   }
 
+  /** Its chat goes by the project's name, so a chat already running is told of a new one. */
+  private async updateProject(commandId: string, projectId: string, change: { name?: string; archived?: boolean }): Promise<void> {
+    const result = this.deps.chats?.projects.update(projectId, change) ?? NO_PROJECTS;
+    if ("error" in result) {
+      this.sendProjects();
+      return this.fail(commandId, "bad_request", result.error);
+    }
+    if (change.name !== undefined) await this.deps.registry.get(projectId)?.setName(result.project.name).catch(() => {});
+    this.ack(commandId);
+  }
+
   private async setSessionName(frame: FrameOf<"set_session_name">): Promise<void> {
+    if (this.deps.chats?.projects.get(frame.sessionId)) {
+      return await this.updateProject(frame.commandId, frame.sessionId, { name: frame.name });
+    }
     const session = await this.requireLive(frame.sessionId, frame.commandId);
     if (!session) return;
     // Idempotent: the same name twice is one rename. Every device's list
@@ -528,10 +596,12 @@ export class Connection {
   }
 
   private async prompt(frame: FrameOf<"prompt">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create);
+    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create, true);
     if (!session) return;
+    const text = frame.replyTo ? await this.deps.chats?.runner(frame.sessionId)?.reply(frame.replyTo, frame.text) : frame.text;
+    if (text == null) return this.fail(frame.commandId, "bad_request", "The message this replies to is not in this chat.");
     if (!this.deps.ledger.claim(frame.commandId)) return this.ack(frame.commandId, true);
-    const result = await session.prompt(frame.text, {
+    const result = await session.prompt(text, {
       images: frame.images,
       streamingBehavior: frame.streamingBehavior,
     });
@@ -572,6 +642,10 @@ export class Connection {
   }
 
   private async rewind(frame: FrameOf<"rewind">): Promise<void> {
+    // The branch would be a second chat of its kind, and the sessions the
+    // first one started would still report to it.
+    const chat = this.deps.chats?.runner(frame.sessionId)?.chat;
+    if (chat) return this.fail(frame.commandId, "bad_request", `The ${chat.name} chat can't be rewound.`);
     const session = await this.requireLive(frame.sessionId, frame.commandId);
     if (!session) return;
     // Not idempotent: a redelivered rewind would branch a second time and
@@ -629,6 +703,7 @@ export class Connection {
       foreground: frame.visible && frame.appState === "active",
       at: Date.now(),
     };
+    if (this.activity.foreground) this.deps.onSeen?.(frame.sessionIds);
     this.ack(frame.commandId);
   }
 
@@ -643,12 +718,7 @@ export class Connection {
     // A client can open a session it never saw in a list page: a push, a
     // search, an old link. It is told what the session is either way.
     if (!this.deps.registry.get(frame.sessionId)) await this.deps.index.find(frame.sessionId);
-    const summary = summaryFor(
-      this.deps.index,
-      this.deps.registry,
-      (cwd) => this.deps.trust.isTrusted(cwd),
-      frame.sessionId,
-    );
+    const summary = this.summaryOf(frame.sessionId);
     if (summary) {
       this.send({ v: WIRE_VERSION, type: "session_state", sessionId: frame.sessionId, summary });
     }
@@ -669,7 +739,8 @@ export class Connection {
     this.unsubscribe(frame.sessionId);
 
     const { events, gap } = session.replay(frame.sinceSeq);
-    for (const buffered of events) this.forward(session, buffered);
+    // What it recovered to is in the summary and the entries already.
+    for (const buffered of events) if (buffered.event.type !== "session_recovered") this.forward(session, buffered);
 
     // Live events start flowing only after the replay, so ordering by seq
     // holds across the handover.
@@ -702,7 +773,7 @@ export class Connection {
 
   private forward(session: PiSession, buffered: BufferedEvent): void {
     const event = this.deps.images?.externalize(buffered.event) ?? buffered.event;
-    this.send(forwardFrame(session, buffered.seq, event, buffered.at));
+    this.send(forwardFrame(session, buffered.seq, event, buffered.at, () => this.liveState(session)));
   }
 
   private unsubscribe(sessionId: string): void {
@@ -728,7 +799,7 @@ export class Connection {
       v: WIRE_VERSION,
       type: "session_state",
       sessionId: session.id,
-      summary: liveSummary(session.info),
+      summary: this.liveState(session),
     });
   }
 
@@ -744,7 +815,17 @@ export class Connection {
     sessionId: string,
     commandId: string,
     create?: { cwd: string; name?: string; trustProject?: boolean; model?: string; mode?: SessionMode },
+    fromUser = false,
   ): Promise<PiSession | undefined> {
+    const chat = this.deps.chats?.runner(sessionId);
+    if (chat) {
+      try {
+        return await (fromUser ? chat.startForUser() : chat.start());
+      } catch (error) {
+        this.fail(commandId, "internal", errorMessage(error));
+        return undefined;
+      }
+    }
     const live = this.deps.registry.get(sessionId);
     if (live) return live;
 
@@ -772,8 +853,7 @@ export class Connection {
         trustProject: this.deps.trust.isTrusted(cwd) || (create?.trustProject ?? false),
         model: create?.model,
         resumeFrom: record?.path,
-        extraArgs: modeArgs(this.deps.modes.get(sessionId), this.deps.harnessPath),
-        extraEnv: this.deps.sessionEnv?.(this.deps.modes.get(sessionId), sessionId),
+        ...this.deps.launchExtras(sessionId),
       });
       if (create?.trustProject) this.deps.trust.set(cwd, true);
       this.deps.announceSessions?.();
@@ -796,8 +876,9 @@ export class Connection {
     query: { since?: string; limit?: number; before?: number },
   ): Promise<EntriesWindow> {
     const live = this.deps.registry.get(sessionId);
-    const file = live?.info.sessionFile ?? (await this.deps.index.find(sessionId))?.path;
-    const transcript = file ? readTranscript(file) : null;
+    const chat = this.deps.chats?.runner(sessionId);
+    const file = chat ? undefined : live?.info.sessionFile ?? (await this.deps.index.find(sessionId))?.path;
+    const transcript = chat ? await chat.transcript() : file ? readTranscript(file) : null;
     if (transcript) {
       // Before slicing, so the frame budget counts what is actually sent.
       const entries = this.deps.images?.externalize(transcript.entries) ?? transcript.entries;
@@ -845,11 +926,58 @@ export class Connection {
     this.send({ v: WIRE_VERSION, type: "sessions_changed" });
   }
 
+  /** Where the pilot chat is, and what it is doing. */
+  sendPilot(): void {
+    const pilot = this.deps.chats?.pilot;
+    if (!this.device || !pilot) return;
+    this.send({ v: WIRE_VERSION, type: "pilot", sessionId: pilot.id, cwd: pilot.cwd, ...this.chatState(pilot) });
+  }
+
+  /** The projects, with their todos and what their chats are doing. */
+  sendProjects(): void {
+    const projects = this.deps.chats?.projects;
+    if (!this.device || !projects) return;
+    this.send({
+      v: WIRE_VERSION,
+      type: "projects",
+      projects: projects.list().map((project) => ({
+        projectId: project.id,
+        name: project.name,
+        cwd: project.cwd,
+        createdAt: project.createdAt,
+        ...(project.archivedAt ? { archived: true } : {}),
+        todos: project.todos.list(),
+        ...this.chatState(project),
+      })),
+    });
+  }
+
+  private chatState(chat: SteeringChat): Pick<Project, "summary" | "alert"> {
+    const runner = this.deps.chats?.runner(chat.id);
+    return { summary: this.summaryOf(chat.id), alert: runner?.alert };
+  }
+
+  private summaryOf(sessionId: string): SessionSummary | undefined {
+    const { index, registry, trust, chats } = this.deps;
+    // A chat's newest pi session with a file: one just begun has none until its first answer.
+    const fileId = chats?.runner(sessionId)?.chat.fileIds.findLast((file) => index.recordFor(file));
+    return summaryFor(index, registry, (cwd) => trust.isTrusted(cwd), sessionId, fileId);
+  }
+
+  private liveState(session: PiSession): SessionSummary {
+    return this.summaryOf(session.id) ?? liveSummary(session.info);
+  }
+
   /** Which sessions other sessions started, and what each is doing. */
   sendSubSessions(): void {
     const host = this.deps.subSessions;
     if (!this.device || !host) return;
     this.send({ v: WIRE_VERSION, type: "sub_sessions", now: Date.now(), sessions: host.list() });
+  }
+
+  sendTodos(): void {
+    if (!this.device || !this.deps.todos) return;
+    this.send({ v: WIRE_VERSION, type: "todos", todos: this.deps.todos.list() });
   }
 
   /** The shells still running. Ignored before `hello`. */
@@ -875,13 +1003,7 @@ export class Connection {
       type: "session_state",
       commandId,
       sessionId: session.id,
-      summary:
-        summaryFor(
-          this.deps.index,
-          this.deps.registry,
-          (cwd) => this.deps.trust.isTrusted(cwd),
-          session.id,
-        ) ?? liveSummary(session.info),
+      summary: this.liveState(session),
     });
   }
 
@@ -921,6 +1043,7 @@ function forwardFrame(
   seq: number,
   event: HostEvent,
   at: number,
+  summary: () => SessionSummary,
 ): ServerFrame {
   const sessionId = session.id;
   switch (event.type) {
@@ -955,7 +1078,7 @@ function forwardFrame(
         v: WIRE_VERSION,
         type: "session_state",
         sessionId,
-        summary: liveSummary(session.info),
+        summary: summary(),
       };
   }
 }

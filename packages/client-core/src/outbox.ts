@@ -2,6 +2,7 @@ import {
   WIRE_VERSION,
   type ClientFrame,
   type ImageContent,
+  type ReplyTarget,
   type SessionMode,
   type StreamingBehavior,
 } from "@pios/protocol";
@@ -24,6 +25,8 @@ export interface OutboxEntry {
   text: string;
   /** Inlined, not a file reference: the file may be gone by the time we send. */
   images: ImageContent[];
+  /** What it replies to, whole, so it shows while it waits. */
+  replyTo?: ReplyTarget;
   streamingBehavior?: StreamingBehavior;
   /**
    * Starts the session this prompt is addressed to.
@@ -208,6 +211,7 @@ export function outboxFrame(entry: OutboxEntry): ClientFrame {
     messageId: entry.messageId,
     text: entry.text,
     images: entry.images,
+    replyTo: entry.replyTo?.entryId,
     streamingBehavior: entry.streamingBehavior,
     create: entry.create
       ? { ...entry.create, trustProject: entry.create.trustProject ?? false }

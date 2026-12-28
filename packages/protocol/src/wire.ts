@@ -8,6 +8,20 @@ import {
   SessionStatsSchema,
   StreamingBehaviorSchema,
 } from "./commands.ts";
+import { TodoChangeSchema, TodoSchema } from "./todos.ts";
+
+/**
+ * The last thing a chat had worth a notification, worded as the daemon pushed
+ * it, for apps that notify from their open socket. A client announces it once,
+ * when `at` is newer than any it has seen.
+ */
+export const ChatAlertSchema = z.object({
+  text: z.string(),
+  at: z.number(),
+  /** The push's collapse key: only a notification with the same one is replaced. Absent from an older daemon. */
+  tag: z.string().optional(),
+});
+export type ChatAlert = z.infer<typeof ChatAlertSchema>;
 
 /**
  * PiOS wire protocol: the client-to-daemon envelope carried over one
@@ -204,6 +218,8 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
     messageId: z.string(),
     text: z.string(),
     images: z.array(ImageContentSchema).default([]),
+    /** Entry id of the message this replies to. Only in a chat that steers. */
+    replyTo: z.string().optional(),
     /** Mandatory while the agent streams; the daemon applies it only then. */
     streamingBehavior: StreamingBehaviorSchema.optional(),
   }),
@@ -287,6 +303,33 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   Envelope({ type: z.literal("terminal_close"), terminalId: TerminalIdSchema }),
   /** Stops a background job; the agent is told it was stopped by the user. */
   Envelope({ type: z.literal("job_stop"), jobId: z.string() }),
+  /** Adds, ticks, rewords or removes todos. The list comes back in `todos`, changed or not. */
+  Envelope({
+    type: z.literal("todos_change"),
+    change: TodoChangeSchema,
+    /** The project whose list it is. Absent for the machine's own, which is pilot's. */
+    projectId: z.string().optional(),
+  }),
+  /**
+   * Makes a project, under an id the client picked. That is also the id of
+   * its chat. Sent twice, it is made once.
+   */
+  Envelope({
+    type: z.literal("project_create"),
+    projectId: z.string().min(1),
+    name: z.string(),
+    /** An existing folder. Absent, the project gets a new one, named after it. */
+    cwd: z.string().optional(),
+    /** Whether the folder may load its own extensions and settings, as for a new session in it. */
+    trustProject: z.boolean().optional(),
+  }),
+  /** Renames a project, or puts it away or back. Its folder is never touched. */
+  Envelope({
+    type: z.literal("project_update"),
+    projectId: z.string(),
+    name: z.string().optional(),
+    archived: z.boolean().optional(),
+  }),
   /** Activity lease: what the client wants kept warm, not a liveness ping. */
   Envelope({
     type: z.literal("activity"),
@@ -624,6 +667,52 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
         startedAt: z.number(),
         endedAt: z.number().optional(),
         activity: z.string().optional(),
+        cwd: z.string().optional(),
+        dialog: ExtensionUiRequestSchema.optional(),
+        busy: z.boolean().optional(),
+        scratch: z.boolean().optional(),
+        branch: z.string().optional(),
+        todo: z.number().optional(),
+        outcome: z.string().optional(),
+      }),
+    ),
+  }),
+  /** The user's todo list, sent after `welcome` and on every change. Only with pilot. */
+  ServerEnvelope({ type: z.literal("todos"), todos: z.array(TodoSchema) }),
+  /**
+   * The machine's pilot chat, sent after `welcome` and again whenever its
+   * state changes. A daemon without the harness has no pilot and never sends
+   * it. The chat itself is an ordinary session under this id, left out of the
+   * session list.
+   */
+  ServerEnvelope({
+    type: z.literal("pilot"),
+    sessionId: z.string(),
+    cwd: z.string(),
+    /** Absent until its first message. */
+    summary: SessionSummarySchema.optional(),
+    alert: ChatAlertSchema.optional(),
+  }),
+  /**
+   * Every project on the machine, in the order they were made. Sent after
+   * `welcome` and on every change, by a daemon that has pilot. A project's
+   * chat is a session under the project's id, left out of the session list,
+   * and its tasks are the `sub_sessions` with that id as their parent.
+   */
+  ServerEnvelope({
+    type: z.literal("projects"),
+    projects: z.array(
+      z.object({
+        projectId: z.string(),
+        name: z.string(),
+        cwd: z.string(),
+        createdAt: z.number(),
+        archived: z.boolean().optional(),
+        todos: z.array(TodoSchema).default([]),
+        /** Its chat, once that has had a message. */
+        summary: SessionSummarySchema.optional(),
+        /** As pilot's. */
+        alert: ChatAlertSchema.optional(),
       }),
     ),
   }),
@@ -655,6 +744,7 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ServerFrame = z.infer<typeof ServerFrameSchema>;
+export type Project = Extract<ServerFrame, { type: "projects" }>["projects"][number];
 export type LiveTerminal = Extract<ServerFrame, { type: "terminals" }>["terminals"][number];
 
 export function isWireVersionMismatch(raw: unknown): boolean {

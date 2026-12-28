@@ -17,11 +17,15 @@ interface Listing {
 }
 
 /** Browses the daemon's home directory to pick a session cwd. */
-export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }: {
+export function DirectoryPicker({ baseUrl, token, startPath, title = "New session", action = "Start here", folderOnly = false, onPick, onCancel }: {
   baseUrl: string;
   token: string;
   /** Where to open the browser; the current session's cwd when there is one. */
   startPath?: string | null;
+  title?: string;
+  action?: string;
+  /** For something other than one session, which has no mode to pick. */
+  folderOnly?: boolean;
   onPick: (path: string, trustProject: boolean, mode: SessionMode) => void;
   onCancel: () => void;
 }) {
@@ -84,11 +88,11 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
   return (
     <ModalCard className="picker">
       <PickerHeader
-        title="New session"
+        title={title}
         onCancel={onCancel}
         action={
           <button type="button" disabled={!path} onClick={() => path && onPick(path, trust, mode)}>
-            Start here
+            {action}
           </button>
         }
       />
@@ -102,15 +106,19 @@ export function DirectoryPicker({ baseUrl, token, startPath, onPick, onCancel }:
         <span>Trust this directory (loads project extensions and settings)</span>
       </label>
 
-      <ModeRow
-        label="Session mode"
-        value={mode}
-        onChange={(next) => {
-          picked.current = true;
-          setMode(next);
-        }}
-      />
-      <p className="muted mode-blurb">{modeBlurb(mode)}</p>
+      {folderOnly ? null : (
+        <>
+          <ModeRow
+            label="Session mode"
+            value={mode}
+            onChange={(next) => {
+              picked.current = true;
+              setMode(next);
+            }}
+          />
+          <p className="muted mode-blurb">{modeBlurb(mode)}</p>
+        </>
+      )}
 
       <ul className="dirlist scroll-y">
         {listing?.parent ? (

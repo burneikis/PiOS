@@ -63,7 +63,11 @@ export interface ApplyResult {
  */
 export class SessionStore {
   private readonly caches = new Map<string, SessionCache>();
+  /** Held entries that are only on screen until the whole transcript is in. */
+  private readonly stale = new Set<string>();
   private readonly assemblers = new Map<string, TranscriptAssembler>();
+  /** Sessions whose entries have come in, since a transcript with none is empty only then. */
+  private readonly loaded = new Set<string>();
   /** Last status the daemon reported. Never persisted: it is live state. */
   private readonly daemonStatus = new Map<string, string>();
   /** Interrupt sent, agent not yet observed stopping. */
@@ -119,7 +123,7 @@ export class SessionStore {
 
   /** Cursor to send with `get_entries`. Null means "send everything". */
   cursor(sessionId: string): string | null {
-    return this.get(sessionId).cursor;
+    return this.stale.has(sessionId) ? null : this.get(sessionId).cursor;
   }
 
   lastSeq(sessionId: string): number {
@@ -129,6 +133,10 @@ export class SessionStore {
   /** Where the held transcript starts, which is the next backfill's `before`. */
   firstHeldIndex(sessionId: string): number {
     return this.get(sessionId).offset;
+  }
+
+  isLoaded(sessionId: string): boolean {
+    return this.loaded.has(sessionId);
   }
 
   /** True when the transcript continues above what is held here. */
@@ -175,6 +183,8 @@ export class SessionStore {
     page?: { offset: number; total: number },
   ): ApplyResult {
     const cache = this.get(sessionId);
+    if (this.stale.delete(sessionId)) reset = true;
+    this.loaded.add(sessionId);
     if (page) {
       cache.total = Math.max(page.total, cache.total);
       // A tail page starts partway in; a delta does not move where the held
@@ -367,18 +377,22 @@ export class SessionStore {
     this.notify(sessionId);
   }
 
-  /** Drops everything for a session, for a reset or a dispose. */
-  clear(sessionId: string): void {
-    this.caches.delete(sessionId);
+  /**
+   * Has the next entries replace what is held, and drops what was live.
+   *
+   * The held entries stay until then: a chat that empties and fills again on
+   * its way to showing the same thing is a flash on screen.
+   */
+  refetch(sessionId: string): void {
+    this.stale.add(sessionId);
+    this.get(sessionId).lastSeq = 0;
     this.assemblers.delete(sessionId);
-    this.daemonStatus.delete(sessionId);
     this.interrupting.delete(sessionId);
     this.dialogs.delete(sessionId);
     this.blockedSince.delete(sessionId);
     this.presentations.delete(sessionId);
     this.notices.delete(sessionId);
     this.bashRuns.delete(sessionId);
-    this.storage?.remove(STORAGE_PREFIX + sessionId);
     this.notify(sessionId);
   }
 

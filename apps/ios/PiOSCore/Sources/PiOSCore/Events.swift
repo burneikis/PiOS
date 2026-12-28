@@ -145,8 +145,8 @@ public struct ExtensionError: Hashable, Sendable {
 }
 
 /// An extension UI request. Only the four dialog methods block the agent.
-public struct ExtensionUiRequest: Hashable, Sendable, Identifiable {
-    public enum Method: String, Sendable {
+public struct ExtensionUiRequest: Hashable, Sendable, Codable, Identifiable {
+    public enum Method: String, Sendable, Codable {
         case select, confirm, input, editor, notify, setStatus, setWidget, setTitle
         case setEditorText = "set_editor_text"
     }

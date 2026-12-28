@@ -62,10 +62,37 @@ export function readTranscript(sessionFile: string): FileTranscript | null {
   return transcript;
 }
 
+/**
+ * A conversation that ran in several files, as one transcript. The agent's
+ * place is the last file's, or the end of what came before when that one has
+ * nothing yet.
+ */
+export function joinTranscript(earlierFiles: readonly string[], current: Pick<FileTranscript, "entries" | "leafId"> | null) {
+  const before = readEarlier(earlierFiles);
+  return {
+    entries: current ? [...before.entries, ...current.entries] : before.entries,
+    leafId: current?.leafId ?? before.leafId,
+  };
+}
+
+/** Finished files, which nothing writes to again, so they are read once. */
+let earlier: { key: string; transcript: Pick<FileTranscript, "entries" | "leafId"> } | null = null;
+
+function readEarlier(files: readonly string[]): Pick<FileTranscript, "entries" | "leafId"> {
+  const key = files.join("\n");
+  if (earlier?.key === key) return earlier.transcript;
+  // One that is gone leaves a gap rather than taking the rest with it.
+  const read = files.map(readTranscript).filter((t) => t !== null);
+  const transcript = { entries: read.flatMap((t) => t.entries), leafId: read.findLast((t) => t.leafId)?.leafId ?? null };
+  if (read.length === files.length) earlier = { key, transcript };
+  return transcript;
+}
+
 /** Drops a cached transcript, or all of them. */
 export function forgetTranscript(sessionFile?: string): void {
   if (sessionFile) cache.delete(sessionFile);
   else cache.clear();
+  earlier = null;
 }
 
 export interface EntriesQuery {

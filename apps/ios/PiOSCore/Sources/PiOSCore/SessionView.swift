@@ -32,6 +32,8 @@ public struct SessionView: Sendable {
     public var notices: [Notice]
     public var bash: BashRun?
     public var hasOlder: Bool
+    /// Nothing was said here, rather than nothing having come in yet.
+    public var empty: Bool
     public var status: TranscriptStatus
 
     /// What pi's `/copy` copies: the last answer's text.
@@ -123,6 +125,7 @@ public func sessionView(store: SessionStore, outbox: [OutboxEntry], sessionId: S
         notices: store.openNotices(sessionId),
         bash: store.bash(sessionId),
         hasOlder: store.hasOlder(sessionId),
+        empty: store.isLoaded(sessionId) && items.isEmpty && !store.hasOlder(sessionId),
         status: transcript.status
     )
 }
@@ -181,10 +184,10 @@ private func recordToolCalls(_ tools: inout [String: ToolExecution], _ message: 
 private func recordToolResult(_ tools: inout [String: ToolExecution], _ message: AgentMessage) {
     guard let id = message.toolCallId else { return }
     let existing = tools[id]
-    let content = message.raw["content"] ?? .array([])
+    let result = JSON.compact(["content": message.raw["content"] ?? .array([]), "details": message.raw["details"]])
     tools[id] = ToolExecution(
         toolCallId: id, toolName: message.toolName ?? existing?.toolName ?? "tool", args: existing?.args,
-        result: .object(["content": content]), isError: message.isError, status: .done,
+        result: result, isError: message.isError, status: .done,
         startedAt: existing?.startedAt, durationMs: existing?.durationMs
     )
 }

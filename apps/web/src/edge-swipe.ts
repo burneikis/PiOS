@@ -2,7 +2,7 @@ import { useRef, type TouchEvent } from "react";
 
 /** Only a drag that starts in the gutter counts, so text selection and
     horizontal scrolling inside the transcript keep working. */
-const EDGE_PX = 28;
+export const EDGE_PX = 28;
 /** Far enough that a diagonal scroll never dismisses the session. */
 const DISTANCE_PX = 70;
 /** The drag has to be mostly sideways, not a flick down the transcript. */

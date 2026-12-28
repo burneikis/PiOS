@@ -3,7 +3,13 @@
  * it, one level deep. Each runs like any other session and can be opened and
  * messaged; when its first turn ends, its last answer goes back to the
  * session that started it.
+ *
+ * Pilot starts sessions the same way. Those are top-level sessions, shown in
+ * their own folder with a "from pilot" tag, and may start sub-sessions.
  */
+
+import type { ExtensionUiRequest } from "./events.ts";
+import { parseTagged, taggedMessage } from "./tagged.ts";
 
 export type SubSessionStatus = "running" | "done" | "failed" | "stopped" | "interrupted";
 
@@ -24,6 +30,19 @@ export interface SubSession {
   endedAt?: number;
   /** What it is doing now, as "edit GitTabs.swift", while it runs. */
   activity?: string;
+  cwd?: string;
+  /** The question it is stopped on. Only for tasks, which pilot or a project's chat started and shows the questions of. */
+  dialog?: ExtensionUiRequest;
+  /** It works right now, in its first turn or a later one. */
+  busy?: boolean;
+  /** Its folder is one pios made for it, since it belongs to no project. */
+  scratch?: boolean;
+  /** The branch it is on, when it was started in a git worktree. */
+  branch?: string;
+  /** The todo pilot started it for. */
+  todo?: number;
+  /** The start of its last answer, once it has one. Only for tasks. */
+  outcome?: string;
 }
 
 /** Wraps the message a parent gets when one of its sub-sessions answers. */
@@ -44,17 +63,14 @@ const ANSWER_MARK = "Its last answer:";
 
 /** The sub-session answer a message carries, when it is one. */
 export function parseSessionResult(text: string): SubSessionResult | null {
-  const open = new RegExp(`^<${SESSION_RESULT_TAG} ([^>]*)>\\n`).exec(text);
-  const close = `</${SESSION_RESULT_TAG}>`;
-  if (!open || !text.trimEnd().endsWith(close)) return null;
-  const attrs = Object.fromEntries([...open[1]!.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
-  if (!attrs.handle || !attrs.status) return null;
-  const body = text.slice(open[0].length, text.trimEnd().length - close.length);
+  const tagged = parseTagged(SESSION_RESULT_TAG, text);
+  if (!tagged?.attrs.handle || !tagged.attrs.status) return null;
+  const { attrs, body } = tagged;
   const at = body.indexOf(`\n${ANSWER_MARK}\n`);
-  const answer = at >= 0 ? body.slice(at + ANSWER_MARK.length + 2).replace(/\n$/, "") : "";
+  const answer = at >= 0 ? body.slice(at + ANSWER_MARK.length + 2) : "";
   return {
-    handle: attrs.handle,
-    name: unescapeAttr(attrs.name ?? ""),
+    handle: attrs.handle!,
+    name: attrs.name ?? "",
     status: attrs.status as SubSessionStatus,
     duration: attrs.duration ?? "",
     answer: answer.trim(),
@@ -62,26 +78,11 @@ export function parseSessionResult(text: string): SubSessionResult | null {
 }
 
 export function sessionResultMessage(result: SubSessionResult & { headline: string; footer?: string }): string {
-  const attrs = [
-    `handle="${result.handle}"`,
-    `name="${escapeAttr(result.name)}"`,
-    `status="${result.status}"`,
-    `duration="${result.duration}"`,
-  ].join(" ");
-  return [
-    `<${SESSION_RESULT_TAG} ${attrs}>`,
+  const { handle, name, status, duration } = result;
+  return taggedMessage(SESSION_RESULT_TAG, { handle, name, status, duration }, [
     result.headline,
     ...(result.footer ? [result.footer] : []),
     ANSWER_MARK,
     result.answer || "(it gave no answer)",
-    `</${SESSION_RESULT_TAG}>`,
-  ].join("\n");
-}
-
-function escapeAttr(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/[<>\n]/g, " ");
-}
-
-function unescapeAttr(value: string): string {
-  return value.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  ]);
 }

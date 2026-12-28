@@ -98,6 +98,8 @@ export class Browser {
       behavior: "allow",
       downloadPath: browser.downloadDir,
     });
+    // A window without focus fires no focus events, and headless may have none.
+    await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await browser.send("Emulation.setDeviceMetricsOverride", {
       width: viewport.width,
       height: viewport.height,

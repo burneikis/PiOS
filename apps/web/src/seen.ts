@@ -35,7 +35,8 @@ function loadSeen(machineId: string): SeenMap {
 /** Returns the updated map so callers can drive state off one value. */
 function markSeen(machineId: string, sessionId: string, updatedAt: number): SeenMap {
   const seen = loadSeen(machineId);
-  if (seen[sessionId] === updatedAt) return seen;
+  // Never backwards: before the daemon has read a chat's file it says 0.
+  if ((seen[sessionId] ?? -1) >= updatedAt) return seen;
   return saveSeen(machineId, { ...seen, [sessionId]: updatedAt });
 }
 

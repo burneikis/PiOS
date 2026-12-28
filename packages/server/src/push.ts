@@ -45,7 +45,7 @@ export interface PushMessage {
   body: string;
   /** Deep link opened when the notification is tapped. */
   url: string;
-  /** Collapse key: a later settle replaces an unread one for the same session. */
+  /** Collapse key: a later notification with the same one replaces it, silently. */
   tag: string;
 }
 

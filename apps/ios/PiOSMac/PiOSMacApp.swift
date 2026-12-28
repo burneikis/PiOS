@@ -59,6 +59,9 @@ struct MacRoot: View {
             NavigationStack { DirectoryPicker(start: start.path.isEmpty ? nil : start.path) }
                 .sheetSize(width: 520, height: 540)
         }
+        .sheet(isPresented: $model.showNewProject) {
+            NavigationStack { NewProjectView() }.sheetSize(width: 440, height: 360)
+        }
         .sheet(item: $model.viewedImage) { viewed in
             ImageViewer(image: viewed.image).sheetSize(width: 960, height: 680)
         }
@@ -80,21 +83,36 @@ struct MacRoot: View {
 
 /// The session list beside the open chat, whose screens push over it.
 struct MacWorkspace: View {
+    var body: some View {
+        NavigationSplitView {
+            Sidebar(docked: true).navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 420)
+        } detail: {
+            ChatStack(docked: true)
+        }
+    }
+}
+
+extension View {
+    /// What every list in the sidebar sits in: the switch to pilot above it,
+    /// when the machine has one, and the machine below.
+    func sidebarFrame() -> some View { modifier(SidebarFrame()) }
+}
+
+private struct SidebarFrame: ViewModifier {
     @Environment(AppModel.self) private var model
 
-    var body: some View {
-        @Bindable var model = model
-        NavigationSplitView {
-            Sidebar().navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 420)
-        } detail: {
-            NavigationStack(path: $model.path) {
-                if let id = model.selection {
-                    ChatView(sessionId: id, docked: true).id(id)
-                } else {
-                    EmptyDetail(docked: true)
+    func body(content: Content) -> some View {
+        content
+            .listStyle(.sidebar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if model.pilot != nil { ModeSwitch(wide: true).padding(.horizontal, 12).padding(.vertical, 6) }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if model.mode == .pilot { PilotTabBar() }
+                    MachineFooter()
                 }
             }
-        }
     }
 }
 

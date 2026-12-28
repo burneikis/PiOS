@@ -37,6 +37,9 @@ start MARKDOWN markdown 4323
 start LONG long 4324
 start QUESTIONS chat 4325
 start THINKING long 4327
+start PILOT pilot 4328
+start PROJECTS pilot 4329
+start REPLIES pilot-chat 4330
 start VIM chat 4331
 
 xcodegen generate

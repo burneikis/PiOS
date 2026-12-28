@@ -59,6 +59,13 @@ final class TourTests: XCTestCase {
         app.windows.buttons.matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
     }
 
+    /// One choice of a segmented control.
+    private func segment(_ title: String) -> XCUIElement {
+        app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", title, title)).firstMatch
+    }
+
+    private func tab(_ name: String) -> XCUIElement { app.windows.buttons["pilot-tab-\(name)"].firstMatch }
+
     /// A row's label is its title, then its directory.
     private func open(_ title: String) {
         let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
@@ -207,9 +214,189 @@ final class TourTests: XCTestCase {
         button("Review").click()
         sleep(1)
         shot("42-question-check")
+        button("Edit").click()
+        XCTAssertTrue(button("Postgres").waitForExistence(timeout: 5), "Edit did not go back to the question")
+        button("Check before sending").click()
+        XCTAssertTrue(button("Send 2 of 3 answers").waitForExistence(timeout: 5))
         button("Send 2 of 3 answers").click()
         waitForText("SQLite", timeout: 10)
         XCTAssertFalse(button("Send 2 of 3 answers").exists)
+
+        composer.click()
+        app.typeText("ASK_QUESTIONS")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("SQLite").waitForExistence(timeout: 15))
+        button("Check before sending").click()
+        XCTAssertTrue(button("Don't answer").waitForExistence(timeout: 5))
+        button("Don't answer").click()
+        XCTAssertTrue(button("Don't answer").waitForNonExistence(timeout: 10), "Don't answer left the card open")
+    }
+
+    /// Pilot starts a session elsewhere, its question is answered in pilot's
+    /// chat, and the session is one click away and back.
+    func testReplies() throws {
+        try launch("REPLIES")
+        let pilot = segment("Pilot")
+        XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
+        pilot.click()
+        waitForText("I'd give paid keys 600 a minute", timeout: 15)
+        XCTAssertFalse(app.windows.staticTexts["Thinking:"].exists, "the thinking is not part of the chat")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("70-replies-chat")
+
+        let answer = app.windows.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Nothing is waiting on you")).firstMatch
+        answer.rightClick()
+        let reply = app.menuItems["Reply"].firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 5), "no Reply in its menu")
+        shot("71-replies-menu")
+        reply.click()
+        XCTAssertTrue(app.windows.buttons["Cancel reply"].firstMatch.waitForExistence(timeout: 5), "nothing says it is a reply")
+        app.typeText("Not even on branch 3?")
+        shot("72-replies-writing")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("echo: Not even on branch 3?", timeout: 20)
+        XCTAssertFalse(app.windows.buttons["Cancel reply"].exists)
+        shot("73-replies-sent")
+
+        // The first quote answers a message a page further up than what is loaded.
+        app.windows.buttons.matching(NSPredicate(format: "label CONTAINS %@", "60 requests a minute for each key")).firstMatch.click()
+        waitForText("What should the public routes be limited to?", timeout: 15)
+        usleep(500_000)
+        shot("74-replies-found")
+    }
+
+    func testPilot() throws {
+        try launch("PILOT")
+        let pilot = segment("Pilot")
+        XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
+        sleep(1)
+        shot("60-pilot-switch")
+        pilot.click()
+        waitForText("Pilot starts sessions", timeout: 10)
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        shot("61-pilot-empty")
+
+        app.typeText("LIST_SESSIONS")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("Nothing running or waiting", timeout: 30)
+        shot("62-pilot-list")
+
+        app.typeText("PILOT_START pios: cache store: ASK_QUESTIONS 1")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("SQLite").waitForExistence(timeout: 30), "its question is not in pilot's chat")
+        waitForText("Your answer goes straight to cache store", timeout: 5)
+        sleep(1)
+        shot("63-pilot-question")
+        button("SQLite").click()
+        app.windows.buttons["Send"].firstMatch.click()
+        waitForText("cache store finished", timeout: 30)
+        shot("64-pilot-answered")
+
+        let row = app.outlines.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "cache store")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "not listed as finished")
+        row.click()
+        waitForText("started this session", timeout: 10)
+        sleep(1)
+        shot("65-pilot-session")
+        app.windows.toolbars.buttons["Back"].firstMatch.click()
+        waitForText("cache store finished", timeout: 10)
+
+        tab("todos").click()
+        let field = app.windows.textFields["new-todo"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "nowhere to write a todo")
+        field.click()
+        app.typeText("pick a date\rtidy merged branches\r")
+        let box = app.windows.buttons["Todo 1, pick a date"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the todo did not come back")
+        XCTAssertTrue(app.windows.buttons["Todo 2, tidy merged branches"].firstMatch.waitForExistence(timeout: 10), "Return does not ask for the next")
+        box.click()
+        tab("chat").click()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        composer.click()
+        app.typeText("PILOT_START - #2: tidy up: ASK_QUESTIONS 1")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("Your answer goes straight to tidy up", timeout: 30)
+        app.typeText("PILOT_TODOS")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("2 todos", timeout: 30)
+        sleep(1)
+        shot("67-pilot-todos-in-chat")
+        tab("todos").click()
+        XCTAssertTrue(button("asks a question · tidy up").waitForExistence(timeout: 10), "the todo does not say what became of it")
+        shot("68-pilot-todos")
+        tab("tasks").click()
+        XCTAssertTrue(button("scratch folder · todo 2 · asks: Which store").waitForExistence(timeout: 10), "not under Tasks")
+        shot("69-pilot-tasks")
+        button("tidy up").click()
+        waitForText("started this session", timeout: 10)
+        app.windows.toolbars.buttons["Back"].firstMatch.click()
+        XCTAssertTrue(button("todo 2 · asks: Which store").waitForExistence(timeout: 10), "back does not lead to Tasks")
+
+        segment("Sessions").click()
+        let tagged = app.outlines.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from pilot")).firstMatch
+        XCTAssertTrue(tagged.waitForExistence(timeout: 10), "not tagged in Sessions")
+        shot("66-pilot-sessions")
+    }
+
+    /// A project of its own: its chat, a task it starts, its todos, and putting it away.
+    func testProjects() throws {
+        try launch("PROJECTS")
+        let pilot = segment("Pilot")
+        XCTAssertTrue(pilot.waitForExistence(timeout: 30), "no switch to pilot")
+        pilot.click()
+        tab("projects").click()
+        XCTAssertTrue(button("New project").waitForExistence(timeout: 10))
+        button("New project").click()
+        let name = app.textFields["project-name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "nowhere to name it")
+        name.click()
+        app.typeText("Garden")
+        shot("70-project-new")
+        app.buttons["Create"].firstMatch.click()
+        waitForText("This chat runs Garden", timeout: 20)
+        shot("71-project-empty")
+
+        composer.click()
+        app.typeText("PILOT_START -: beds: dig the beds")
+        app.typeKey(.return, modifierFlags: [])
+        let result = app.windows.buttons.matching(NSPredicate(format: "label BEGINSWITH 'beds' AND label CONTAINS 'finished'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 30), "its task did not report to it")
+        sleep(1)
+        shot("72-project-chat")
+        result.click()
+        waitForText("started this session", timeout: 10)
+        shot("73-project-task")
+        app.windows.toolbars.buttons["Back"].firstMatch.click()
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "back does not lead to the project's chat")
+        tab("tasks").click()
+        XCTAssertTrue(button("Garden · ").waitForExistence(timeout: 10), "not under Tasks by its project")
+        shot("74-project-tasks")
+
+        tab("todos").click()
+        let add = app.windows.buttons["Add a todo to Garden"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "no list for the project")
+        add.click()
+        app.typeText("water it\r")
+        XCTAssertTrue(app.windows.buttons["Todo 1, water it"].firstMatch.waitForExistence(timeout: 10), "the todo did not come back")
+        shot("75-project-todos")
+
+        tab("chat").click()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        composer.click()
+        app.typeText("PILOT_TELL Garden: water the roses")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("Passed on to its chat").waitForExistence(timeout: 30), "pilot did not pass it on")
+        shot("76-project-told")
+        button("Passed on to its chat").click()
+        waitForText("from pilot", timeout: 10)
+        waitForText("water the roses", timeout: 10)
+        sleep(1)
+        shot("77-project-from-pilot")
+
+        tab("projects").click()
+        XCTAssertTrue(button("New project").waitForExistence(timeout: 10))
+        shot("78-projects")
     }
 
     func testScreens() throws {
@@ -220,8 +407,7 @@ final class TourTests: XCTestCase {
         XCTAssertTrue(button("Stage all").waitForExistence(timeout: 10))
         shot("10-git-changes")
         for tab in ["History", "Branches", "Stashes"] {
-            let segment = app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", tab, tab)).firstMatch
-            segment.click()
+            segment(tab).click()
             sleep(1)
             shot("11-git-\(tab.lowercased())")
         }

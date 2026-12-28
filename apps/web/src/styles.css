@@ -518,6 +518,10 @@ button.link {
   margin: 0;
 }
 
+.picker.new-project {
+  height: auto;
+}
+
 .picker.save-file .row {
   justify-content: flex-end;
 }
@@ -1187,6 +1191,192 @@ button.scroll-bottom {
 
 .bubble.user.pressable:active {
   opacity: 0.7;
+}
+
+/* In a chat that steers the agent is someone to talk to, so its words get a
+   surface too, on the other side. */
+.steering-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bubble.agent {
+  max-width: min(85%, 40rem);
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 14px;
+}
+
+.bubble.agent.typing {
+  display: flex;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 15px 14px;
+}
+
+.typing > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: typing 1.2s ease-in-out infinite;
+}
+
+.typing > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.message-row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  /* Sideways is the reply's; up and down stays the transcript's. */
+  touch-action: pan-y;
+}
+
+.message-row.user {
+  flex-direction: row-reverse;
+}
+
+.message-row.agent > :not(.bubble, button) {
+  flex: 1;
+  min-width: 0;
+  max-width: 46rem;
+  margin: 0;
+}
+
+.message-row > .bubble.user {
+  align-self: auto;
+}
+
+.reply-button {
+  opacity: 0;
+}
+
+.message-row:hover > .reply-button,
+.reply-button:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  /* A swipe does it there. The button stays for a screen reader, out of the row. */
+  .reply-button.icon {
+    position: absolute;
+    left: 0;
+    width: 28px;
+    height: 28px;
+    min-height: 0;
+    pointer-events: none;
+    background: none;
+  }
+
+  .message-row:hover > .reply-button {
+    opacity: 0;
+  }
+
+  .message-row > :not(.reply-button) {
+    transition: transform 180ms ease;
+  }
+
+  .message-row.swiping > :not(.reply-button) {
+    transform: translateX(var(--swipe, 0));
+    transition: none;
+  }
+
+  .message-row.swiping > .reply-button {
+    opacity: 0.5;
+  }
+
+  .message-row.swiping.armed > .reply-button {
+    color: var(--text);
+    opacity: 1;
+  }
+}
+
+/* The message a quote led to, lit for a moment so the eye finds it. */
+.message-row.found > :not(.reply-button) {
+  animation: found 1.6s ease-out;
+}
+
+@keyframes found {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--focus);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.reply-quote {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0 2px 10px;
+  border: 0;
+  border-left: 2px solid var(--muted);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.reply-quote:hover {
+  background: none;
+  border-left-color: var(--text);
+}
+
+.bubble > .reply-quote {
+  margin-bottom: 8px;
+}
+
+.reply-from {
+  font-weight: 600;
+}
+
+.reply-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  white-space: normal;
+}
+
+.reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0 4px 8px;
+}
+
+.reply-bar .reply-text {
+  -webkit-line-clamp: 1;
 }
 
 .bubble.pending {
@@ -2207,7 +2397,8 @@ button.scroll-bottom {
   align-items: flex-end;
 }
 
-.chat.composing .composer:not(.wrapped) .attachments {
+.chat.composing .composer:not(.wrapped) .attachments,
+.chat.composing .composer:not(.wrapped) .reply-bar {
   flex: 0 0 100%;
 }
 
@@ -2960,6 +3151,7 @@ button.questions-chip {
   border: 0;
   border-radius: 0;
   background: none;
+  justify-content: flex-start;
   text-align: left;
   font-weight: 400;
 }
@@ -3098,4 +3290,432 @@ button.questions-chip {
    started its session, not across the whole window. */
 .job-card.result.sub-result {
   max-width: 46rem;
+}
+
+/* Pilot: the switch between the two ways of using the app, its chat, and what
+   its sidebar and cards add to the ones sessions have. */
+.mode-switch {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.mode-switch > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.mode-switch > button[aria-pressed="true"] {
+  background: var(--raised);
+}
+
+.mode-switch > button:not([aria-pressed="true"]):hover {
+  background: var(--hover);
+}
+
+.news-dot {
+  flex: none;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--link);
+}
+
+/* The switch takes the room the machine's name had to itself. */
+.sidebar > header:has(.mode-switch) .machine {
+  flex: 1;
+  width: auto;
+  padding: 0 4px;
+}
+
+.sidebar > header:has(.mode-switch) {
+  gap: 4px;
+}
+
+.machine > .dot {
+  flex: none;
+}
+
+.pilot-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pilot-top .machine {
+  flex: 1;
+  width: auto;
+  padding: 0 4px;
+}
+
+.chat-header .pilot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pilot-title .muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+@media (min-width: 721px) {
+  .pilot-top {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .chat-header .pilot-title {
+    display: none;
+  }
+}
+
+.over-pilot + .title-button {
+  text-align: left;
+}
+
+/* A session's question in pilot's chat reads as one of its cards, not as the
+   dialog this chat itself is stopped on. */
+.question-card:has(> footer),
+.sub-card.settled {
+  max-width: 46rem;
+  width: 100%;
+}
+
+.pilot-intro {
+  margin: auto;
+  max-width: 24rem;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.pilot-intro ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.from-pilot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 7px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 18px;
+  vertical-align: 1px;
+}
+
+.pilot-list .name svg {
+  vertical-align: -2px;
+}
+
+.pilot-list .pilot-mark {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  display: flex;
+  transform: translateY(-50%);
+}
+
+.pilot-list .list-row {
+  padding-right: 34px;
+}
+
+.listed-group + .listed-group {
+  border-top: 1px solid var(--line);
+}
+
+.listed-group > h4 {
+  margin: 0;
+  padding: 8px 12px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.sub-dot.busy {
+  background: var(--warn);
+}
+
+/* A settled question keeps its words, wrapped, since the card is all that is left of it. */
+.sub-text .asked {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.question-card > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.question-card > footer .link {
+  padding: 0;
+}
+
+.sub-row > .sub-dot,
+.sub-row > .job-dot,
+.sub-row > .news-dot {
+  flex: none;
+}
+
+/* Not a way in, only a way back. */
+.sub-row.archived:hover {
+  background: none;
+}
+
+/* Pilot's tabs. One bar, placed by the grid: under the sidebar's column on a
+   wide window, under whatever tab is on screen on a phone. */
+.workspace.piloting {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.workspace.piloting > .chat {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.pilot-tabs {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 4px 4px max(4px, var(--safe-bottom)) calc(4px + var(--safe-left));
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+
+.pilot-tabs > button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.pilot-tabs > button[aria-current] {
+  color: var(--text);
+}
+
+.tab-icon {
+  position: relative;
+  display: flex;
+}
+
+.tab-icon .news-dot {
+  position: absolute;
+  top: -2px;
+  right: -7px;
+}
+
+.tab-count {
+  position: absolute;
+  top: -5px;
+  left: 12px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--link);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .workspace.piloting > .chat {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* The tab bar under it clears the home indicator. */
+  .workspace.piloting:not(:has(.over-tabs, .chat.composing)) > .chat {
+    --safe-bottom: 0px;
+  }
+
+  .pilot-tabs {
+    border-right: 0;
+    padding-right: calc(4px + var(--safe-right));
+  }
+
+  /* A session over a tab is a screen of its own, where a project's chat is one
+     of pilot's. Typing needs the room in either. */
+  .workspace.piloting:has(.over-tabs, .chat.composing) > .pilot-tabs {
+    display: none;
+  }
+
+  .workspace.piloting:has(.over-tabs, .chat.composing) > .chat {
+    grid-row: 1 / 3;
+  }
+}
+
+/* Projects, Tasks and Todos. */
+.pilot-column {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 4px 0 16px;
+}
+
+.pilot-column .sub-card {
+  margin: 0 0 14px;
+}
+
+.pilot-column .sub-card-head {
+  margin: 0;
+  font-weight: 500;
+}
+
+.pilot-hint {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.todo-card {
+  max-width: 46rem;
+}
+
+.todo-card .sub-card-head > button {
+  margin-left: auto;
+  margin-right: -6px;
+}
+
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+.todo-row + .todo-row {
+  border-top: 1px solid var(--line);
+}
+
+.todo-box {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  min-width: 0;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 6px;
+  background: none;
+}
+
+/* The box is small, the finger is not. */
+button.todo-box::after {
+  content: "";
+  position: absolute;
+  inset: -14px -12px;
+}
+
+.todo-box[aria-checked="true"] {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--on-accent);
+  opacity: 1;
+}
+
+.todo-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.todo-text > .link {
+  max-width: 100%;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.todo-row.done .todo-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.todo-text > .todo-doing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.todo-text > .todo-doing.busy {
+  color: var(--warn);
+}
+
+.todo-text > .todo-doing.asking {
+  color: var(--link);
+}
+
+.todo-number {
+  flex: none;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }

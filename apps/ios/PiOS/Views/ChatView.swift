@@ -34,8 +34,16 @@ struct ChatView: View {
     @State private var transcriptTop: CGFloat = 0
     @FocusState private var composing: Bool
 
+    /// Pilot sits in no project, so the git, file and shell controls stay away.
+    private var isPilot: Bool { model.isPilot(sessionId) }
+    /// Set when this is a project's chat, which steers as pilot's does, but in a folder of its own.
+    private var project: PilotProject? { model.pilotProject(sessionId) }
+
     var body: some View {
-        let view = model.view(sessionId)
+        let agent = model.agentName(sessionId)
+        let steers = agent != nil
+        // Without the turns a chat that steers would show nothing of.
+        let view = steers ? model.view(sessionId).conversation : model.view(sessionId)
         let summary = model.summary(sessionId)
         let cwd = model.cwd(sessionId)
         let isDraft = model.draft(sessionId) != nil && summary == nil
@@ -47,15 +55,24 @@ struct ChatView: View {
         let parent = model.parentLabel(sessionId)
         let firstPrompt = parent == nil || view.hasOlder ? nil : view.items.first(where: isUserMessage)?.id
         let from = { (item: ViewItem) in item.id == firstPrompt ? parent : nil }
+        let gaps = steers ? pauses(view.items) : [:]
+        let row = { (item: ViewItem) in
+            TranscriptItem(
+                item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item), gap: gaps[item.id], agent: agent
+            )
+        }
 
         ScrollViewReader { proxy in
             ScrollView {
                 let split = tailSplit(view.items)
                 VStack(alignment: .leading, spacing: Theme.turnGap) {
                     ParentBanner(sessionId: sessionId)
+                    if steers, view.empty, !view.running {
+                        SteeringIntro(project: project?.name)
+                    }
                     if view.hasOlder || split > 0 {
                         HistoryStack(
-                            rows: view.items[..<split].map { TranscriptItem(item: $0, view: view, sessionId: sessionId, cwd: cwd, from: from($0)) },
+                            rows: view.items[..<split].map(row),
                             hasOlder: view.hasOlder
                         ) {
                             olderAnchor = view.items.first?.id
@@ -70,7 +87,7 @@ struct ChatView: View {
                     // short, and a finished reply moved the reader. Measured
                     // rows put the end where it really is.
                     ForEach(view.items[split...]) { item in
-                        TranscriptItem(item: item, view: view, sessionId: sessionId, cwd: cwd, from: from(item)).equatable()
+                        row(item).equatable()
                             .modifier(AnchorReport(id: item.id))
                     }
                     if let bash = view.bash {
@@ -112,7 +129,9 @@ struct ChatView: View {
                 .fillsScrollView()
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tail.top = $0; transcriptTop = $0 }
+            .onChange(of: model.seekingEntry) { seek(in: view, proxy: proxy) }
             .onChange(of: view.items.first?.id) { _, first in
+                if model.seekingEntry?.sessionId == sessionId { return seek(in: view, proxy: proxy) }
                 guard let anchor = olderAnchor, first != anchor else { return }
                 olderAnchor = nil
                 proxy.scrollTo(anchor, anchor: .top)
@@ -141,31 +160,14 @@ struct ChatView: View {
         }
         #if os(macOS)
         .navigationTitle(title.0)
-        .navigationSubtitle(state.tone == .idle || state.tone == .cold ? "" : state.label)
+        .navigationSubtitle(state.tone == .idle || state.tone == .cold ? (isPilot ? pilotMotto : "") : state.label)
         #else
         .inlineTitle()
         #endif
         .toolbar { toolbar(view: view, summary: summary, isDraft: isDraft, title: title, state: state) }
-        // Every pushed screen is declared here, at the stack's root, so no
-        // destination depends on a pushed view staying alive.
-        .navigationDestination(for: ChatRoute.self) { route in
-            switch route {
-            case .git:
-                GitView(git: model.git(sessionId))
-            case let .gitDetail(subject):
-                GitDetailView(git: model.git(sessionId), subject: subject)
-            case let .files(path):
-                FilesView(project: model.project(sessionId), root: cwd ?? "", path: path)
-            case let .file(path):
-                FileEditorView(project: model.project(sessionId), path: path)
-            case .terminal:
-                // One shell per session, shared by every device.
-                TerminalScreen(terminalId: sessionId, cwd: cwd ?? "")
-            }
-        }
         .task(id: view.running) {
             // A turn that settled has stopped writing files.
-            if !view.running { await model.git(sessionId).refresh(fresh: false) }
+            if !view.running, !isPilot { await model.git(sessionId).refresh(fresh: false) }
         }
         .sheet(item: dialogBinding(view)) { request in
             DialogSheet(request: request) { answer in
@@ -185,7 +187,7 @@ struct ChatView: View {
             NavigationStack { SessionInfoView(sessionId: sessionId) }
                 .presentationDetents([.medium, .large]).sheetSize(width: 460, height: 560)
         }
-        .alert("Rename session", isPresented: $renaming) {
+        .alert(project == nil ? "Rename session" : "Rename project", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Rename") {
                 let name = newName.trimmingCharacters(in: .whitespaces)
@@ -219,16 +221,28 @@ struct ChatView: View {
         }
         .onDisappear {
             dismissKeyboard()
-            // A screen pushed over the chat hides it without leaving the
-            // session; only a new selection ends the subscription.
-            if !isDraft, model.selection != sessionId { model.client.unwatch(sessionId) }
         }
+        #if os(iOS)
+        .onChange(of: model.composerFocus[sessionId]) { composing = true }
+        #endif
         .onChange(of: view.running) { _, running in
             if !running, !isDraft { model.client.requestStats(sessionId) }
         }
     }
 
     private let bottomId = "bottom"
+    private let pilotMotto = "steers your sessions, never edits"
+
+    /// The pauses worth marking, by the row that follows each.
+    private func pauses(_ items: [ViewItem]) -> [String: String] {
+        func stamp(_ item: ViewItem) -> Double? {
+            if case let .message(_, message, _, _) = item { return message.timestamp }
+            return nil
+        }
+        var gaps: [String: String] = [:]
+        for (before, item) in zip(items, items.dropFirst()) { gaps[item.id] = gapText(from: stamp(before), to: stamp(item)) }
+        return gaps
+    }
 
     /// Where the laid-out tail starts. It moves on only while the reader is
     /// at the end, where the bottom anchor holds the screen still: rows that
@@ -241,8 +255,33 @@ struct ChatView: View {
         return min(held, natural)
     }
 
+    /// Scrolls to the message a quote leads to, loading the pages up to it
+    /// first, one at a time, as a scroll up to it would.
+    private func seek(in view: SessionView, proxy: ScrollViewProxy) {
+        guard let place = model.seekingEntry, place.sessionId == sessionId else { return }
+        let id = "e:\(place.entryId)"
+        guard view.items.contains(where: { $0.id == id }) else {
+            if !model.client.loadOlderEntries(sessionId) { model.seekingEntry = nil }
+            return
+        }
+        model.seekingEntry = nil
+        olderAnchor = nil
+        TranscriptReader.toggle(tail) { proxy.scrollTo(id, anchor: .center) }
+        Task {
+            // Rows far up are only estimated until they are near, so where
+            // it lands is put right once they have been laid out.
+            for wait in [80, 160] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                proxy.scrollTo(id, anchor: .center)
+            }
+            model.foundEntry = place
+            try? await Task.sleep(for: .milliseconds(1400))
+            if model.foundEntry == place { model.foundEntry = nil }
+        }
+    }
+
     private var covered: Bool {
-        !model.path.isEmpty || model.drawerOpen || model.showSettings || model.pickerStart != nil
+        !model.path.isEmpty || model.selection != sessionId || model.drawerOpen || model.showSettings || model.pickerStart != nil
             || allModels || showInfo || model.viewedImage != nil
     }
 
@@ -287,14 +326,18 @@ struct ChatView: View {
     @ToolbarContentBuilder
     private func toolbar(view: SessionView, summary: SessionSummary?, isDraft: Bool, title: (String, Bool), state: SessionState) -> some ToolbarContent {
         #if os(iOS)
-        ToolbarItem(placement: .barLeading) {
-            if docked {
+        if docked {
+            ToolbarItem(placement: .barLeading) {
                 Button { model.sidebarVisible.toggle() } label: { Image(systemName: "sidebar.left") }
-            } else {
+            }
+        } else if model.mode == .sessions {
+            ToolbarItem(placement: .barLeading) {
                 // Not a pop: the list slides over the chat, which stays put.
                 Button { model.drawerOpen = true } label: { Image(systemName: "chevron.left") }
             }
         }
+        #endif
+        #if os(iOS)
         ToolbarItem(placement: .principal) {
             let heading = HStack(spacing: 6) {
                 Text(title.0)
@@ -305,16 +348,29 @@ struct ChatView: View {
                     .truncationMode(title.1 ? .head : .tail)
                 StatusMark(state: state).font(.system(size: 13))
             }
-            if isDraft {
+            if isPilot, !docked {
+                MachineBar()
+            } else if isPilot {
+                HStack(spacing: 6) {
+                    CompassIcon(size: 15).foregroundStyle(Theme.text)
+                    heading
+                    Text(pilotMotto).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+            } else if isDraft {
                 heading
             } else {
                 // A tap on the name renames the session.
                 Button { newName = summary?.name ?? ""; renaming = true } label: { heading }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Renames the session")
+                    .accessibilityHint(project == nil ? "Renames the session" : "Renames the project")
             }
         }
         #endif
+        if !isPilot { projectToolbar(view: view, summary: summary, isDraft: isDraft) }
+    }
+
+    @ToolbarContentBuilder
+    private func projectToolbar(view: SessionView, summary: SessionSummary?, isDraft: Bool) -> some ToolbarContent {
         ToolbarItem(placement: .barTrailing) {
             JobsChip(sessionId: sessionId)
         }
@@ -358,6 +414,14 @@ struct ChatView: View {
                         .disabled(view.running)
                         Button { model.client.exportSession(sessionId) } label: {
                             Label("Export HTML", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    if project != nil {
+                        Section {
+                            #if os(iOS)
+                            Button { newName = summary?.name ?? ""; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                            #endif
+                            Button { model.archive(project: sessionId, true) } label: { Label("Archive project", systemImage: "archivebox") }
                         }
                     }
                     Section {
@@ -835,7 +899,86 @@ private func isUserMessage(_ item: ViewItem) -> Bool {
 private let bottomSlack: CGFloat = 48
 
 /// A screen over the chat. `files(nil)` is the project root.
+/// The open chat and the screens pushed over it. Every one is declared
+/// here, at the stack's root, so no destination depends on a pushed view
+/// staying alive.
+struct ChatStack: View {
+    let docked: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        #if os(iOS)
+        // Beside the chat, the tabs are at the foot of the sidebar instead.
+        if model.mode == .pilot, !docked { PilotTabView(tab: stack) } else { stack(model.pilotTab) }
+        #else
+        stack(model.pilotTab)
+        #endif
+    }
+
+    /// The open chat, or one of pilot's tabs, and what is pushed over it.
+    private func stack(_ tab: PilotTab) -> some View {
+        NavigationStack(path: Binding(
+            // A tab that is not on screen has nothing over it.
+            get: { tab == model.pilotTab ? model.stack : [] },
+            set: { if tab == model.pilotTab { model.stack = $0 } }
+        )) {
+            root(tab)
+                .navigationDestination(for: ChatRoute.self) { route in
+                    Group {
+                        if case let .session(id) = route {
+                            ChatView(sessionId: id, docked: docked).id(id)
+                        } else if let id = model.selection {
+                            screen(route, of: id)
+                        }
+                    }
+                    // A project's chat is one of pilot's own places; the rest take the whole screen.
+                    .hidesTabBar(!isProject(route))
+                }
+        }
+    }
+
+    private func isProject(_ route: ChatRoute) -> Bool {
+        if case let .session(id) = route { model.pilotProject(id) != nil } else { false }
+    }
+
+    @ViewBuilder
+    private func root(_ tab: PilotTab) -> some View {
+        if model.mode == .pilot, tab == .projects {
+            ProjectsScreen(docked: docked)
+        } else if model.mode == .pilot, tab == .tasks {
+            TasksScreen(docked: docked)
+        } else if model.mode == .pilot, tab == .todos {
+            TodosScreen(docked: docked)
+        } else if let chat = model.mode == .pilot ? model.pilot?.sessionId : model.selection {
+            ChatView(sessionId: chat, docked: docked).id(chat)
+        } else {
+            EmptyDetail(docked: docked)
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ route: ChatRoute, of sessionId: String) -> some View {
+        switch route {
+        case .session:
+            EmptyView()
+        case .git:
+            GitView(git: model.git(sessionId))
+        case let .gitDetail(subject):
+            GitDetailView(git: model.git(sessionId), subject: subject)
+        case let .files(path):
+            FilesView(project: model.project(sessionId), root: model.cwd(sessionId) ?? "", path: path)
+        case let .file(path):
+            FileEditorView(project: model.project(sessionId), path: path)
+        case .terminal:
+            // One shell per session, shared by every device.
+            TerminalScreen(terminalId: sessionId, cwd: model.cwd(sessionId) ?? "")
+        }
+    }
+}
+
 enum ChatRoute: Hashable {
+    /// A session, or a project's chat, over one of pilot's tabs.
+    case session(String)
     case git
     case gitDetail(GitDetailView.Subject)
     case files(String?)
