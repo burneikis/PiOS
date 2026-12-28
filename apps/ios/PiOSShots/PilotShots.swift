@@ -66,7 +66,7 @@ final class PilotShots: XCTestCase {
         print("STATE \(what) switch=\(all.map { "\($0.frame) \($0.isHittable)" }) stack=\(field.exists && field.isHittable)")
     }
 
-    func testVariants() throws {
+    func skipVariants() throws {
         for (n, variant) in ["none", "pop", "id", "idlate", "width"].enumerated() {
             app = XCUIApplication()
             app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "variants", "PIOS_VARIANT": variant]
@@ -92,7 +92,12 @@ final class PilotShots: XCTestCase {
         }
     }
 
-    func skipTabs() throws {
+    private func switchShows(_ on: String) {
+        let one = onScreen("Sessions")
+        check(one.exists && one.isHittable && one.frame.maxX < app.frame.maxX, "the switch, on \(on)")
+    }
+
+    func testTabs() throws {
         app = XCUIApplication()
         app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "tabs-\(UUID().uuidString)"]
         app.launch()
@@ -150,15 +155,19 @@ final class PilotShots: XCTestCase {
 
         guard barShows else { return }
         tab("Projects"); sleep(1); shot("19-projects")
-        check(app.buttons["New project"].firstMatch.isHittable, "Projects goes back to the list"); check(barShows, "tabs under the list")
+        check(app.buttons["New project"].firstMatch.isHittable, "Projects goes back to the list"); check(barShows, "tabs under the list"); switchShows("Projects, same tab")
         onScreen("Garden").tap(); sleep(2); shot("20-opened-again")
         check(field.isHittable && barShows, "opened from the list")
-        tab("Tasks"); sleep(1); shot("21-tasks"); check(!field.isHittable && barShows, "to Tasks from a project's chat")
-        tab("Projects"); sleep(1); shot("22-projects-again"); check(app.buttons["New project"].firstMatch.isHittable, "Projects after Tasks")
+        tab("Tasks"); sleep(1); shot("21-tasks"); check(!field.isHittable && barShows, "to Tasks from a project's chat"); switchShows("Tasks")
+        tab("Projects"); sleep(1); shot("22-projects-again"); check(app.buttons["New project"].firstMatch.isHittable, "Projects after Tasks"); switchShows("Projects after Tasks")
         tab("Chat"); send("PILOT_TELL Garden: water the roses"); sleep(2)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Passed on to its chat'")).firstMatch.tap(); sleep(3); shot("23-over-chat")
         check(field.isHittable && barShows, "opened from pilot's chat")
-        tab("Chat"); sleep(1); shot("24-chat"); check(!field.isHittable && barShows, "Chat goes back to pilot")
+        tab("Chat"); sleep(1); shot("24-chat"); check(!field.isHittable && barShows, "Chat goes back to pilot"); switchShows("Chat, same tab")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Passed on to its chat'")).firstMatch.tap(); sleep(2)
+        tab("Todos"); sleep(1); shot("25-todos"); check(barShows, "tabs on Todos"); switchShows("Todos")
+        tab("Chat"); sleep(1); shot("26-chat-again"); switchShows("Chat after Todos")
+        wait("Passed that on"); check(app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Message pilot'")).firstMatch.isHittable, "pilot's own message box")
         mark("end")
     }
 }

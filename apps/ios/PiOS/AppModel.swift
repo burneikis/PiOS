@@ -52,6 +52,8 @@ final class AppModel {
     private(set) var wantedMode: AppMode = .sessions
     /// Pilot's own screen, under any session opened from it.
     private(set) var pilotTab: PilotTab = .chat
+    /// How often each of pilot's tabs was left with something open over it.
+    private(set) var tabsLeftOpen: [PilotTab: Int] = [:]
     /// The session open in Sessions, and what was opened over pilot's tab,
     /// one on another: a project, a task of it, a session under that.
     /// Apart, so switching back finds the first where it was.
@@ -70,7 +72,6 @@ final class AppModel {
     /// popping the wrong screen. Belongs to the selection, so it resets
     /// with it.
     var path: [ChatRoute] = []
-    var fresh: [PilotTab: Int] = [:]
     /// What the navigation stack holds over its root: sessions opened from
     /// pilot are screens of their own, and the last one's screens lie over that.
     var stack: [ChatRoute] {
@@ -368,6 +369,7 @@ final class AppModel {
         let closed = pilotStack.last
         path = []
         pilotStack = []
+        if closed != nil, tab != pilotTab { tabsLeftOpen[pilotTab, default: 0] += 1 }
         pilotTab = tab
         if let closed { dropIfEmpty(closed) }
         landed(from: before)

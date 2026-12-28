@@ -935,7 +935,6 @@ struct ChatStack: View {
                     .hidesTabBar(!isProject(route))
                 }
         }
-        .id("\(tab)-\(model.fresh[tab] ?? 0)")
     }
 
     private func isProject(_ route: ChatRoute) -> Bool {
