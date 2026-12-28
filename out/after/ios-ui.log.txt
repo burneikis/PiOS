@@ -1,0 +1,567 @@
+Command line invocation:
+    /Applications/Xcode_27.1.app/Contents/Developer/usr/bin/xcodebuild -project PiOS.xcodeproj -scheme PiOSShots -destination id=F852F897-E237-4900-A00E-504F5C61EED1 -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation -resultBundlePath build/shots.xcresult test-without-building
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  PiOSCore: /Users/runner/work/PiOS/PiOS/apps/ios/PiOSCore
+  SwiftTerm: https://github.com/migueldeicaza/SwiftTerm @ 1.99.3
+  swift-png: https://github.com/tayloraswift/swift-png @ 4.5.3
+  h: https://github.com/rarestype/h @ 1.0.1
+  swift-argument-parser: https://github.com/apple/swift-argument-parser @ 1.8.2
+
+Writing result bundle at path:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+2026-12-28 10:34:31.331 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:34:54.748530+0000 PiOSShots-Runner[20630:62680] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-28 10:35:12.540.
+Test Suite 'PiOSShots.xctest' started at 2026-12-28 10:35:12.541.
+Test Suite 'PilotShots' started at 2026-12-28 10:35:12.542.
+Test Case '-[PiOSShots.PilotShots testTabs]' started.
+    t =     0.01s Start Test at 2026-12-28 10:35:12.551
+    t =     0.11s Set Up
+    t =     0.16s Open dev.pios.app
+    t =     0.16s     Launch dev.pios.app
+2026-12-28 10:35:13.572 xcodebuild[18740:57659] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-28 10:35:13.572 xcodebuild[18740:57659] [MT] IDELaunchParametersSnapshot: no debugger version
+objc[20630]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.ZT62nP/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x1067c0310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.ZT62nP/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10978c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+2026-12-28 10:35:13.802 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+    t =     5.11s         Setting up automation session
+    t =    13.63s         Wait for dev.pios.app to idle
+    t =    17.94s Waiting 40.0s for "Pilot" Button to exist
+    t =    18.99s     Checking `Expect predicate `existsNoRetry == 1` for object "Pilot" Button`
+    t =    18.99s         Checking existence of `"Pilot" Button`
+    t =    20.21s Tap "Pilot" Button
+    t =    20.21s     Wait for dev.pios.app to idle
+    t =    20.21s     Find the "Pilot" Button
+    t =    20.27s     Check for interrupting elements affecting "Pilot" Button
+    t =    20.44s     Synthesize event
+    t =    20.94s     Wait for dev.pios.app to idle
+    t =    22.77s Waiting 30.0s for Any (First Match) to exist
+    t =    23.79s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    23.79s         Checking existence of `Any (First Match)`
+    t =    24.61s Added attachment named '10-pilot'
+    t =    24.61s Tap "Projects" Button
+    t =    24.61s     Wait for dev.pios.app to idle
+    t =    24.61s     Find the "Projects" Button
+    t =    24.69s     Check for interrupting elements affecting "folder" Button
+    t =    24.94s     Synthesize event
+    t =    25.38s     Wait for dev.pios.app to idle
+    t =    28.33s Tap "New project" Button
+    t =    28.33s     Wait for dev.pios.app to idle
+    t =    28.33s     Find the "New project" Button
+    t =    28.66s     Check for interrupting elements affecting "New project" Button
+    t =    28.76s     Synthesize event
+    t =    29.07s     Wait for dev.pios.app to idle
+    t =    35.59s Waiting 5.0s for "project-name" TextField to exist
+    t =    36.66s     Checking `Expect predicate `existsNoRetry == 1` for object "project-name" TextField`
+    t =    36.66s         Checking existence of `"project-name" TextField`
+    t =    40.86s         Capturing element debug description
+    t =    40.86s     Checking existence of `"project-name" TextField`
+    t =    55.01s Tap "project-name" TextField
+    t =    55.01s     Wait for dev.pios.app to idle
+    t =    55.03s     Find the "project-name" TextField
+    t =    55.89s     Check for interrupting elements affecting "project-name" TextField
+    t =    56.10s     Synthesize event
+    t =    56.45s     Wait for dev.pios.app to idle
+    t =    56.46s Type 'Garden' into "project-name" TextField
+    t =    56.47s     Wait for dev.pios.app to idle
+    t =    56.74s     Find the "project-name" TextField
+    t =    58.76s     Check for interrupting elements affecting "project-name" TextField
+    t =    58.94s     Synthesize event
+    t =    59.32s     Wait for dev.pios.app to idle
+    t =    59.54s Tap "Create" Button
+    t =    59.54s     Wait for dev.pios.app to idle
+    t =    59.56s     Find the "Create" Button
+    t =    60.60s     Check for interrupting elements affecting "Create" Button
+    t =    60.72s     Synthesize event
+    t =    61.04s     Wait for dev.pios.app to idle
+    t =    61.85s Waiting 30.0s for Any (First Match) to exist
+    t =    62.85s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    62.85s         Checking existence of `Any (First Match)`
+    t =    64.74s         Capturing element debug description
+    t =    64.86s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    64.86s         Checking existence of `Any (First Match)`
+    t =    66.79s Waiting 10.0s for Any (First Match) to exist
+    t =    67.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    67.82s         Checking existence of `Any (First Match)`
+    t =    68.26s Tap Any (First Match)
+    t =    68.26s     Wait for dev.pios.app to idle
+    t =    68.27s     Find the Any (First Match)
+    t =    68.61s     Check for interrupting elements affecting "Message Garden" TextField
+    t =    68.77s     Synthesize event
+    t =    69.12s     Wait for dev.pios.app to idle
+    t =    69.77s Type 'PILOT_START -: bed...' into "Message Garden" TextField
+    t =    69.77s     Wait for dev.pios.app to idle
+    t =    70.11s     Find the "Message Garden" TextField
+    t =    71.40s     Check for interrupting elements affecting "Message Garden" TextField
+    t =    71.67s     Synthesize event
+    t =    72.49s     Wait for dev.pios.app to idle
+    t =    73.50s Get all elements bound by index for: Elements matching predicate 'label IN {"Arrow Up", "arrow.up", "Up"}'
+    t =    73.73s Tap Button (Element at index 0)
+    t =    73.73s     Wait for dev.pios.app to idle
+    t =    73.74s     Find the Button (Element at index 0)
+    t =    73.95s     Check for interrupting elements affecting "arrow.up" Button
+    t =    74.15s     Synthesize event
+    t =    74.48s     Wait for dev.pios.app to idle
+    t =    75.94s Press Target Application 'dev.pios.app'[0.50, 0.30] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.50, 0.97] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    75.94s     Wait for dev.pios.app to idle
+    t =    75.96s     Find the Target Application 'dev.pios.app'
+    t =    76.27s     Check for interrupting elements affecting "PiOS" Application
+    t =    76.62s     Synthesize event
+    t =    76.63s         Find the Target Application 'dev.pios.app'
+    t =    76.86s         Find the Target Application 'dev.pios.app'
+    t =    77.06s         Find the Target Application 'dev.pios.app'
+    t =    77.21s         Find the Target Application 'dev.pios.app'
+    t =    77.38s         Find the Target Application 'dev.pios.app'
+    t =    79.16s     Wait for dev.pios.app to idle
+    t =    80.48s Waiting 30.0s for Any (First Match) to exist
+    t =    81.55s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    81.55s         Checking existence of `Any (First Match)`
+    t =    84.37s Added attachment named '11-project'
+    t =    84.37s Checking existence of `TabBar (First Match)`
+    t =    84.46s Find the TabBar (First Match)
+    t =    84.58s Find the Any (First Match)
+    t =    85.03s Find the Target Application 'dev.pios.app'
+FRAMES bar=(0.0, 791.0, 402.0, 83.0) field=(28.0, 711.0, 346.0, 18.0) screen=(0.0, 0.0, 402.0, 874.0)
+    t =    85.16s Checking existence of `TabBar (First Match)`
+    t =    85.21s Find the TabBar (First Match)
+CHECK ok tabs under a project's chat
+    t =    85.30s Checking existence of `TabBar (First Match)`
+    t =    85.36s Find the Any (First Match)
+    t =    85.78s Find the TabBar (First Match)
+CHECK ok message box above the tabs
+    t =    85.85s Tap Any (First Match)
+    t =    85.85s     Wait for dev.pios.app to idle
+    t =    85.86s     Find the Any (First Match)
+    t =    86.21s     Check for interrupting elements affecting "Message Garden" TextField
+    t =    86.38s     Synthesize event
+    t =    86.70s     Wait for dev.pios.app to idle
+    t =    88.51s Added attachment named '12-typing'
+    t =    88.51s Find the Keyboard (First Match)
+    t =    88.55s Find the Any (First Match)
+    t =    89.12s Checking existence of `TabBar (First Match)`
+    t =    89.33s Find the TabBar (First Match)
+FRAMES typing keys=(0.0, 590.0, 402.0, 226.0) field=(68.0, 508.0, 254.0, 18.0) bar=(0.0, 791.0, 402.0, 83.0)
+    t =    89.50s Checking existence of `Keyboard at {{0.0, 590.0}, {402.0, 226.0}}`
+    t =    89.54s Find the Any (First Match)
+    t =    90.34s Find the Keyboard at {{0.0, 590.0}, {402.0, 226.0}}
+CHECK ok message box above the keyboard
+    t =    90.42s Press Target Application 'dev.pios.app'[0.50, 0.30] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.50, 0.97] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    90.42s     Wait for dev.pios.app to idle
+    t =    90.43s     Find the Target Application 'dev.pios.app'
+    t =    90.55s     Check for interrupting elements affecting "PiOS" Application
+    t =    90.69s     Synthesize event
+    t =    90.70s         Find the Target Application 'dev.pios.app'
+    t =    90.85s         Find the Target Application 'dev.pios.app'
+    t =    91.00s         Find the Target Application 'dev.pios.app'
+    t =    91.11s         Find the Target Application 'dev.pios.app'
+    t =    91.26s         Find the Target Application 'dev.pios.app'
+    t =    92.90s     Wait for dev.pios.app to idle
+    t =    95.48s Added attachment named '13-keyboard-away'
+    t =    95.48s Checking existence of `TabBar (First Match)`
+    t =    95.54s Find the TabBar (First Match)
+CHECK ok tabs after the keyboard
+    t =    95.60s Checking existence of `TabBar (First Match)`
+    t =    95.66s Find the Any (First Match)
+    t =    96.02s Find the TabBar (First Match)
+CHECK ok message box above the tabs again
+    t =    96.10s Checking existence of `TextView (First Match)`
+    t =    96.45s Press TextView (First Match)[0.30, 0.50] for 0.1 seconds, then drag to TextView (First Match)[0.30, 0.50] -> (150.0, 4.0) with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    96.45s     Wait for dev.pios.app to idle
+    t =    96.46s     Find the TextView (First Match)
+    t =    96.83s     Check for interrupting elements affecting "beds finished. Nothing is left for you there." TextView
+    t =    96.97s     Synthesize event
+    t =    96.97s         Find the "beds finished. Nothing is left for you there." TextView
+    t =    97.33s         Find the "beds finished. Nothing is left for you there." TextView
+    t =    97.79s         Find the "beds finished. Nothing is left for you there." TextView
+    t =    98.11s         Find the "beds finished. Nothing is left for you there." TextView
+    t =    98.38s         Find the "beds finished. Nothing is left for you there." TextView
+    t =    99.41s     Wait for dev.pios.app to idle
+    t =   100.88s Press Target Application 'dev.pios.app'[0.50, 0.30] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.50, 0.97] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   100.88s     Wait for dev.pios.app to idle
+    t =   100.89s     Find the Target Application 'dev.pios.app'
+    t =   101.10s     Check for interrupting elements affecting "PiOS" Application
+    t =   101.25s     Synthesize event
+    t =   101.26s         Find the Target Application 'dev.pios.app'
+    t =   101.46s         Find the Target Application 'dev.pios.app'
+    t =   101.60s         Find the Target Application 'dev.pios.app'
+    t =   101.75s         Find the Target Application 'dev.pios.app'
+    t =   101.99s         Find the Target Application 'dev.pios.app'
+    t =   103.64s     Wait for dev.pios.app to idle
+    t =   106.12s Added attachment named '14-reply'
+    t =   106.12s Checking existence of `"Cancel reply" Button`
+CHECK ok reply bar
+    t =   106.31s Checking existence of `"Cancel reply" Button`
+    t =   106.45s Find the "Cancel reply" Button
+    t =   106.62s Find the Any (First Match)
+FRAMES reply=(346.0, 663.0, 36.0, 36.0) field=(28.0, 711.0, 346.0, 18.0)
+    t =   107.02s Checking existence of `TabBar (First Match)`
+    t =   107.08s Find the "xmark" Button
+    t =   107.21s Find the TabBar (First Match)
+CHECK ok reply bar above the tabs
+    t =   107.29s Tap "xmark" Button
+    t =   107.29s     Wait for dev.pios.app to idle
+    t =   107.30s     Find the "xmark" Button
+    t =   107.57s     Check for interrupting elements affecting "xmark" Button
+    t =   107.72s     Synthesize event
+    t =   108.06s     Wait for dev.pios.app to idle
+    t =   109.12s Tap Button (First Match)
+    t =   109.12s     Wait for dev.pios.app to idle
+    t =   109.14s     Find the Button (First Match)
+    t =   109.72s     Check for interrupting elements affecting "beds, finished, 0:04" Button
+    t =   109.89s     Synthesize event
+    t =   110.21s     Wait for dev.pios.app to idle
+    t =   112.59s Added attachment named '15-task'
+    t =   112.59s Checking existence of `TabBar (First Match)`
+CHECK ok a task's session has the whole screen
+    t =   112.87s Press Target Application 'dev.pios.app'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.80, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   112.87s     Wait for dev.pios.app to idle
+    t =   112.88s     Find the Target Application 'dev.pios.app'
+    t =   112.99s     Check for interrupting elements affecting "PiOS" Application
+    t =   113.07s     Synthesize event
+    t =   113.08s         Find the Target Application 'dev.pios.app'
+    t =   113.17s         Find the Target Application 'dev.pios.app'
+    t =   113.27s         Find the Target Application 'dev.pios.app'
+    t =   113.37s         Find the Target Application 'dev.pios.app'
+    t =   113.45s         Find the Target Application 'dev.pios.app'
+    t =   114.48s     Wait for dev.pios.app to idle
+    t =   117.11s Added attachment named '16-back-in-project'
+    t =   117.12s Checking existence of `TabBar (First Match)`
+    t =   117.16s Find the TabBar (First Match)
+CHECK ok tabs once back from it
+    t =   117.24s Tap "More" Button
+    t =   117.24s     Wait for dev.pios.app to idle
+    t =   117.24s     Find the "More" Button
+    t =   117.50s     Check for interrupting elements affecting "More" Button
+    t =   117.72s     Synthesize event
+    t =   118.06s     Wait for dev.pios.app to idle
+    t =   120.48s Tap "Files" Button
+    t =   120.48s     Wait for dev.pios.app to idle
+    t =   120.49s     Find the "Files" Button
+    t =   120.57s     Check for interrupting elements affecting "Files" Button
+    t =   120.72s     Synthesize event
+    t =   121.04s     Wait for dev.pios.app to idle
+    t =   124.68s Added attachment named '17-files'
+    t =   124.68s Checking existence of `TabBar (First Match)`
+CHECK ok files have the whole screen
+    t =   125.24s Press Target Application 'dev.pios.app'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.80, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   125.24s     Wait for dev.pios.app to idle
+    t =   125.24s     Find the Target Application 'dev.pios.app'
+    t =   125.35s     Check for interrupting elements affecting "PiOS" Application
+    t =   125.46s     Synthesize event
+    t =   125.46s         Find the Target Application 'dev.pios.app'
+    t =   125.56s         Find the Target Application 'dev.pios.app'
+    t =   125.64s         Find the Target Application 'dev.pios.app'
+    t =   125.69s         Find the Target Application 'dev.pios.app'
+    t =   125.75s         Find the Target Application 'dev.pios.app'
+    t =   126.79s     Wait for dev.pios.app to idle
+    t =   129.34s Added attachment named '18-back-from-files'
+    t =   129.34s Checking existence of `TabBar (First Match)`
+    t =   129.49s Find the TabBar (First Match)
+CHECK ok tabs once back from files
+    t =   129.70s Checking existence of `TabBar (First Match)`
+    t =   129.80s Find the TabBar (First Match)
+    t =   129.93s Tap "Projects" Button
+    t =   129.93s     Wait for dev.pios.app to idle
+    t =   129.94s     Find the "Projects" Button
+    t =   130.04s     Check for interrupting elements affecting "folder" Button
+    t =   130.22s     Synthesize event
+    t =   130.63s     Wait for dev.pios.app to idle
+    t =   133.63s Added attachment named '19-projects'
+    t =   133.63s Find the "New project" Button
+CHECK ok Projects goes back to the list
+    t =   134.08s Checking existence of `TabBar (First Match)`
+    t =   134.14s Find the TabBar (First Match)
+CHECK ok tabs under the list
+    t =   134.21s Tap Button (First Match)
+    t =   134.21s     Wait for dev.pios.app to idle
+    t =   134.21s     Find the Button (First Match)
+    t =   134.46s     Check for interrupting elements affecting "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   134.57s     Synthesize event
+    t =   134.64s         Scroll element to visible
+    t =   134.65s         Find the "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   134.91s         Computed hit point {-1, -1} after scrolling to visible
+    t =   134.91s         Failed: Not hittable: Button, {{-345.7, 225.7}, {345.7, 57.7}}, label: 'Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+    t =   135.91s     Retrying `Tap Button (First Match)` (attempt #2)
+    t =   135.91s         Wait for dev.pios.app to idle
+    t =   135.93s         Find the "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   136.17s         Check for interrupting elements affecting "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   136.28s         Synthesize event
+    t =   136.32s             Scroll element to visible
+    t =   136.32s             Find the "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   136.58s             Computed hit point {-1, -1} after scrolling to visible
+    t =   136.58s             Failed: Not hittable: Button, {{-345.7, 225.7}, {345.7, 57.7}}, label: 'Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+    t =   137.59s     Retrying `Tap Button (First Match)` (attempt #3)
+    t =   137.59s         Wait for dev.pios.app to idle
+    t =   137.60s         Find the "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   137.80s         Check for interrupting elements affecting "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   137.86s         Synthesize event
+    t =   137.91s             Scroll element to visible
+    t =   137.91s             Find the "Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden" Button
+    t =   138.16s             Computed hit point {-1, -1} after scrolling to visible
+    t =   138.16s             Failed: Not hittable: Button, {{-345.7, 225.7}, {345.7, 57.7}}, label: 'Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+    t =   138.16s Requesting snapshot of accessibility hierarchy for app with pid 21394
+/Users/runner/work/PiOS/PiOS/apps/ios/PiOSShots/PilotShots.swift:123: error: -[PiOSShots.PilotShots testTabs] : Failed to not hittable: Button, {{-345.7, 225.7}, {345.7, 57.7}}, label: 'Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+    t =   138.78s Tear Down
+    t =   138.93s     Added attachment named 'failure-ios'
+    t =   138.94s     Requesting snapshot of accessibility hierarchy for app with pid 21394
+    t =   139.28s     Requesting snapshot of accessibility hierarchy for app with pid 21394
+Optional(Attributes: Application, 0x10a35da40, pid: 21394, label: 'PiOS'
+Element subtree:
+ →Application, 0x10a35da40, pid: 21394, label: 'PiOS'
+    Window (Main), 0x10a35db80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10a35dcc0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10a35de00, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10a35df40, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x10a35e080, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10a35e1c0, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x10a35e300, {{-345.7, 0.0}, {345.7, 874.0}}
+                NavigationBar, 0x10a35e440, {{-345.7, 62.0}, {345.7, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+                  Other, 0x10a35e580, {{-329.7, 63.0}, {313.7, 42.0}}
+                    Other, 0x10a35e6c0, {{-329.7, 63.0}, {313.7, 42.0}}
+                      Button, 0x10a35e800, {{-329.7, 63.0}, {100.3, 42.0}}, label: '127.0.0.1'
+                      SegmentedControl, 0x10a35e940, {{-174.0, 63.0}, {158.0, 42.0}}
+                        Button, 0x10a35ea80, {{-174.0, 63.0}, {79.0, 42.0}}, label: 'Sessions'
+                        Button, 0x10a35ebc0, {{-95.0, 63.0}, {79.0, 42.0}}, label: 'Pilot', Selected
+                Other, 0x10a35ed00, {{-345.7, 0.0}, {345.7, 874.0}}
+                  Other, 0x10a35ee40, {{-345.7, 0.0}, {345.7, 874.0}}
+                    Other, 0x10a35ef80, {{-345.7, 0.0}, {345.7, 874.0}}
+                      Other, 0x10a35f0c0, {{-345.7, 0.0}, {345.7, 874.0}}
+                        CollectionView, 0x10a35f200, {{-345.7, 0.0}, {345.7, 874.0}}
+                          Other, 0x10a35f340, {{-345.7, -1632.0}, {345.7, 3888.3}}
+                          Other, 0x10a35f480, {{-345.7, 0.0}, {345.7, 874.0}}
+                            Other, 0x10a35f5c0, {{-345.7, 0.0}, {345.7, 156.0}}
+                          Other, 0x10a35f700, {{-345.7, 0.0}, {345.7, 874.0}}
+                          Cell, 0x10a35f840, {{-345.7, 116.0}, {345.7, 57.7}}
+                            Other, 0x10a35f980, {{-345.7, 116.0}, {345.7, 57.7}}
+                              Other, 0x10a35fac0, {{-345.7, 116.0}, {345.7, 57.7}}
+                                Other, 0x10a35fc00, {{-345.7, 116.0}, {345.7, 57.7}}
+                                  Other, 0x10a35fd40, {{-345.7, 116.0}, {345.7, 57.7}}
+                            Other, 0x10a35fe80, {{-345.7, 116.0}, {345.7, 57.7}}
+                              Other, 0x10a608000, {{-345.7, 116.0}, {345.7, 57.7}}
+                                Other, 0x10a608140, {{-345.7, 116.0}, {345.7, 57.7}}
+                                  Button, 0x10a608280, {{-345.7, 116.0}, {345.7, 57.7}}, label: 'Pilot chat, 3 finished'
+                                    Other, 0x10a6083c0, {{-326.5, 130.2}, {11.7, 11.7}}
+                                    StaticText, 0x10a608500, {{-307.7, 127.0}, {66.0, 18.0}}, label: 'Pilot chat'
+                                    StaticText, 0x10a608640, {{-327.7, 147.0}, {59.7, 15.7}}, label: '3 finished'
+                          Cell, 0x10a608780, {{-345.7, 173.7}, {345.7, 52.0}}
+                            Other, 0x10a6088c0, {{-345.7, 173.7}, {345.7, 52.0}}
+                              Other, 0x10a608a00, {{-345.7, 173.7}, {345.7, 52.0}}
+                                Other, 0x10a608b40, {{-345.7, 173.7}, {345.7, 52.0}}
+                                  Other, 0x10a608c80, {{-345.7, 173.7}, {345.7, 52.0}}
+                            Other, 0x10a608dc0, {{-345.7, 173.7}, {345.7, 52.0}}
+                              Other, 0x10a608f00, {{-345.7, 173.7}, {345.7, 52.0}}
+                                Other, 0x10a609040, {{-345.7, 173.7}, {345.7, 52.0}}
+                                  StaticText, 0x10a609180, {{-345.7, 173.7}, {345.7, 52.0}}, label: 'PROJECTS'
+                          Cell, 0x10a6092c0, {{-345.7, 225.7}, {345.7, 57.7}}
+                            Other, 0x10a609400, {{-345.7, 225.7}, {345.7, 57.7}}
+                              Other, 0x10a609540, {{-345.7, 225.7}, {345.7, 57.7}}
+                                Other, 0x10a609680, {{-345.7, 225.7}, {345.7, 57.7}}
+                                  Other, 0x10a6097c0, {{-345.7, 225.7}, {345.7, 57.7}}
+                            Other, 0x10a609900, {{-345.7, 225.7}, {345.7, 57.7}}
+                              Other, 0x10a609a40, {{-345.7, 225.7}, {345.7, 57.7}}
+                                Other, 0x10a609b80, {{-345.7, 225.7}, {345.7, 57.7}}
+                                  Button, 0x10a609cc0, {{-345.7, 225.7}, {345.7, 57.7}}, label: 'Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+                                    StaticText, 0x10a609e00, {{-327.7, 236.7}, {51.3, 18.0}}, label: 'Garden'
+                                    StaticText, 0x10a609f40, {{-327.7, 256.7}, {292.3, 15.7}}, label: '~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+                          Cell, 0x10a60a080, {{-345.7, 283.3}, {345.7, 52.0}}
+                            Other, 0x10a60a1c0, {{-345.7, 283.3}, {345.7, 52.0}}
+                              Other, 0x10a60a300, {{-345.7, 283.3}, {345.7, 52.0}}
+                                Other, 0x10a60a440, {{-345.7, 283.3}, {345.7, 52.0}}
+                                  Other, 0x10a60a580, {{-345.7, 283.3}, {345.7, 52.0}}
+                            Other, 0x10a60a6c0, {{-345.7, 283.3}, {345.7, 52.0}}
+                              Other, 0x10a60a800, {{-345.7, 283.3}, {345.7, 52.0}}
+                                Other, 0x10a60a940, {{-345.7, 283.3}, {345.7, 52.0}}
+                                  StaticText, 0x10a60aa80, {{-345.7, 283.3}, {345.7, 52.0}}, label: 'FINISHED, UNREAD'
+                          Cell, 0x10a60abc0, {{-345.7, 335.3}, {345.7, 57.7}}
+                            Other, 0x10a60ad00, {{-345.7, 335.3}, {345.7, 57.7}}
+                              Other, 0x10a60ae40, {{-345.7, 335.3}, {345.7, 57.7}}
+                                Other, 0x10a60af80, {{-345.7, 335.3}, {345.7, 57.7}}
+                                  Other, 0x10a60b0c0, {{-345.7, 335.3}, {345.7, 57.7}}
+                            Other, 0x10a60b200, {{-345.7, 335.3}, {345.7, 57.7}}
+                              Other, 0x10a60b340, {{-345.7, 335.3}, {345.7, 57.7}}
+                                Other, 0x10a60b480, {{-345.7, 335.3}, {345.7, 57.7}}
+                                  Button, 0x10a60b5c0, {{-345.7, 335.3}, {345.7, 57.7}}, label: 'docs search, docs · 10:34 AM', Selected
+                                    StaticText, 0x10a60b700, {{-327.7, 346.3}, {85.3, 18.0}}, label: 'docs search'
+                                    StaticText, 0x10a60b840, {{-327.7, 366.3}, {96.3, 15.7}}, label: 'docs · 10:34 AM'
+                                    Image, 0x10a60b980, {{-29.3, 359.3}, {10.0, 9.7}}, identifier: 'checkmark', label: 'Selected', Selected
+                          Cell, 0x10a60bac0, {{-345.7, 393.0}, {345.7, 57.7}}
+                            Other, 0x10a60bc00, {{-345.7, 393.0}, {345.7, 57.7}}
+                              Other, 0x10a60bd40, {{-345.7, 393.0}, {345.7, 57.7}}
+                                Other, 0x10a60be80, {{-345.7, 393.0}, {345.7, 57.7}}
+                                  Other, 0x10a60c000, {{-345.7, 393.0}, {345.7, 57.7}}
+                            Other, 0x10a60c140, {{-345.7, 393.0}, {345.7, 57.7}}
+                              Other, 0x10a60c280, {{-345.7, 393.0}, {345.7, 57.7}}
+                                Other, 0x10a60c3c0, {{-345.7, 393.0}, {345.7, 57.7}}
+                                  Button, 0x10a60c500, {{-345.7, 393.0}, {345.7, 57.7}}, label: 'api rate limits, api · 10:34 AM', Selected
+                                    StaticText, 0x10a60c640, {{-327.7, 404.0}, {94.3, 18.0}}, label: 'api rate limits'
+                                    StaticText, 0x10a60c780, {{-327.7, 424.0}, {85.0, 15.7}}, label: 'api · 10:34 AM'
+                                    Image, 0x10a60c8c0, {{-29.3, 417.0}, {10.0, 9.7}}, identifier: 'checkmark', label: 'Selected', Selected
+                          Cell, 0x10a60ca00, {{-345.7, 450.7}, {345.7, 57.7}}
+                            Other, 0x10a60cb40, {{-345.7, 450.7}, {345.7, 57.7}}
+                              Other, 0x10a60cc80, {{-345.7, 450.7}, {345.7, 57.7}}
+                                Other, 0x10a60cdc0, {{-345.7, 450.7}, {345.7, 57.7}}
+                                  Other, 0x10a60cf00, {{-345.7, 450.7}, {345.7, 57.7}}
+                            Other, 0x10a60d040, {{-345.7, 450.7}, {345.7, 57.7}}
+                              Other, 0x10a60d180, {{-345.7, 450.7}, {345.7, 57.7}}
+                                Other, 0x10a60d2c0, {{-345.7, 450.7}, {345.7, 57.7}}
+                                  Button, 0x10a60d400, {{-345.7, 450.7}, {345.7, 57.7}}, label: 'desktop git folders, pios · 10:34 AM', Selected
+                                    StaticText, 0x10a60d540, {{-327.7, 461.7}, {132.0, 18.0}}, label: 'desktop git folders'
+                                    StaticText, 0x10a60d680, {{-327.7, 481.7}, {92.3, 15.7}}, label: 'pios · 10:34 AM'
+                                    Image, 0x10a60d7c0, {{-29.3, 474.7}, {10.0, 9.7}}, identifier: 'checkmark', label: 'Selected', Selected
+                          Other, 0x10a60d900, {{-33.0, 116.0}, {30.0, 724.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                            Other, 0x10a60da40, {{-6.0, 450.7}, {3.0, 386.3}}
+                          Other, 0x10a60db80, {{-33.0, 116.0}, {30.0, 724.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                            Other, 0x10a60dcc0, {{-6.0, 450.7}, {3.0, 386.3}}
+                Toolbar, 0x10a60de00, {{-345.7, 0.0}, {345.7, 874.0}}, identifier: 'Toolbar', label: 'Toolbar'
+                  Other, 0x10a60df40, {{-345.7, 0.0}, {345.7, 874.0}}
+              Other, 0x10a60e080, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a60e1c0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10a60e300, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x10a60e440, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10a60e580, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x10a60e6c0, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x10a60e800, {{0.0, 0.0}, {402.0, 874.0}}
+                            NavigationBar, 0x10a60e940, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+                              Other, 0x10a60ea80, {{16.0, 63.0}, {370.0, 42.0}}
+                                Other, 0x10a60ebc0, {{16.0, 63.0}, {370.0, 42.0}}
+                                  Button, 0x10a60ed00, {{16.0, 63.0}, {100.3, 42.0}}, label: '127.0.0.1'
+                                  SegmentedControl, 0x10a60ee40, {{228.0, 63.0}, {158.0, 42.0}}
+                                    Button, 0x10a60ef80, {{228.0, 63.0}, {79.0, 42.0}}, label: 'Sessions'
+                                    Button, 0x10a60f0c0, {{307.0, 63.0}, {79.0, 42.0}}, label: 'Pilot', Selected
+                            Other, 0x10a60f200, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x10a60f340, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x10a60f480, {{0.0, 0.0}, {402.0, 874.0}}
+                                  Other, 0x10a60f5c0, {{0.0, 0.0}, {402.0, 874.0}}
+                                    CollectionView, 0x10a60f700, {{0.0, 0.0}, {402.0, 874.0}}
+                                      Other, 0x10a60f840, {{-16.0, -1632.0}, {434.0, 1918.3}}
+                                      Other, 0x10a60f980, {{0.0, 0.0}, {402.0, 874.0}}
+                                        Other, 0x10a60fac0, {{0.0, 0.0}, {402.0, 156.0}}
+                                        Other, 0x10a60fc00, {{0.0, 741.0}, {402.0, 133.0}}
+                                      Other, 0x10a60fd40, {{0.0, 0.0}, {402.0, 874.0}}
+                                      Cell, 0x10a60fe80, {{16.0, 151.0}, {370.0, 65.7}}
+                                        Other, 0x10a614000, {{16.0, 151.0}, {370.0, 65.7}}
+                                          Other, 0x10a614140, {{16.0, 151.0}, {370.0, 65.7}}
+                                            Other, 0x10a614280, {{16.0, 151.0}, {370.0, 65.7}}
+                                              Other, 0x10a6143c0, {{16.0, 151.0}, {370.0, 65.7}}
+                                        Other, 0x10a614500, {{16.0, 151.0}, {370.0, 65.7}}
+                                          Other, 0x10a614640, {{16.0, 151.0}, {370.0, 65.7}}
+                                            Other, 0x10a614780, {{16.0, 151.0}, {370.0, 65.7}}
+                                              Button, 0x10a6148c0, {{16.0, 151.0}, {370.0, 65.7}}, label: 'Garden, ~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+                                                StaticText, 0x10a614a00, {{64.0, 166.0}, {50.3, 18.0}}, label: 'Garden'
+                                                Image, 0x10a614b40, {{37.3, 177.7}, {15.7, 12.7}}, identifier: 'folder', label: 'Move'
+                                                StaticText, 0x10a614c80, {{64.0, 186.0}, {269.0, 15.7}}, label: '~/.pios-shots.i9Vjmv/pios-sandbox-cTItLK/projects/garden'
+                                                Image, 0x10a614dc0, {{359.7, 179.0}, {5.7, 9.7}}, identifier: 'chevron.right', label: 'Forward'
+                                      Cell, 0x10a614f00, {{16.0, 216.7}, {370.0, 52.0}}
+                                        Other, 0x10a615040, {{16.0, 216.7}, {370.0, 52.0}}
+                                          Other, 0x10a615180, {{16.0, 216.7}, {370.0, 52.0}}
+                                            Other, 0x10a6152c0, {{16.0, 216.7}, {370.0, 52.0}}
+                                              Other, 0x10a615400, {{16.0, 216.7}, {370.0, 52.0}}
+                                        Other, 0x10a615540, {{16.0, 216.7}, {370.0, 52.0}}
+                                          Other, 0x10a615680, {{16.0, 216.7}, {370.0, 52.0}}
+                                            Other, 0x10a6157c0, {{16.0, 216.7}, {370.0, 52.0}}
+                                              Button, 0x10a615900, {{16.0, 216.7}, {370.0, 52.0}}, label: 'New project'
+                                                Image, 0x10a615a40, {{39.3, 237.0}, {11.7, 11.7}}, identifier: 'plus', label: 'Add'
+                                                StaticText, 0x10a615b80, {{64.0, 233.7}, {83.0, 18.0}}, label: 'New project'
+                                      Other, 0x10a615cc0, {{64.0, 215.7}, {302.0, 1.0}}
+                                      Other, 0x10a615e00, {{-16.0, 286.3}, {434.0, 1827.0}}
+                                      Cell, 0x10a615f40, {{16.0, 303.7}, {370.0, 61.7}}
+                                        Other, 0x10a616080, {{16.0, 303.7}, {370.0, 61.7}}
+                                        Other, 0x10a6161c0, {{16.0, 303.7}, {370.0, 61.7}}
+                                          Other, 0x10a616300, {{16.0, 303.7}, {370.0, 61.7}}
+                                            Other, 0x10a616440, {{16.0, 303.7}, {370.0, 61.7}}
+                                              StaticText, 0x10a616580, {{16.0, 303.7}, {370.0, 61.7}}, label: 'A project is a folder with a chat of its own, which starts its tasks and works through its todos. It sees nothing of your other projects.'
+                                      Other, 0x10a6166c0, {{369.0, 116.0}, {30.0, 675.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                        Other, 0x10a616800, {{396.0, 610.3}, {3.0, 177.7}}
+                                      Other, 0x10a616940, {{369.0, 116.0}, {30.0, 675.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                        Other, 0x10a616a80, {{396.0, 610.3}, {3.0, 177.7}}
+                            Toolbar, 0x10a616bc0, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'Toolbar', label: 'Toolbar'
+                              Other, 0x10a616d00, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a616e40, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10a616f80, {{0.0, 791.0}, {402.0, 83.0}}
+                    Other, 0x10a6170c0, {{0.0, 0.0}, {402.0, 874.0}}
+                      TabBar, 0x10a617200, {{0.0, 791.0}, {402.0, 83.0}}, label: 'Tab Bar'
+                        Other, 0x10a617340, {{21.0, 791.0}, {360.0, 62.0}}
+                          Other, 0x10a617480, {{21.0, 791.0}, {98.0, 54.0}}
+                          Other, 0x10a6175c0, {{21.0, 791.0}, {360.0, 62.0}}
+                            Button, 0x10a617700, {{25.0, 795.0}, {98.0, 54.0}}, identifier: 'bubble.left', label: 'Chat'
+                              Image, 0x10a617840, {{58.3, 801.7}, {31.3, 27.7}}, identifier: 'bubble.left.fill', label: 'comment left'
+                            Button, 0x10a617980, {{109.7, 795.0}, {98.0, 54.0}}, identifier: 'folder', label: 'Projects', Selected
+                              Image, 0x10a617ac0, {{142.7, 802.3}, {32.0, 25.0}}, identifier: 'folder.fill', label: 'move'
+                            Button, 0x10a617c00, {{194.3, 795.0}, {98.0, 54.0}}, identifier: 'checklist', label: 'Tasks'
+                              Image, 0x10a617d40, {{227.3, 801.3}, {32.0, 27.3}}, identifier: 'checklist', label: 'Checklist with checkmarks'
+                            Button, 0x10a617e80, {{279.0, 795.0}, {98.0, 54.0}}, identifier: 'checkmark.square', label: 'Todos'
+                              Image, 0x10a620000, {{314.7, 802.3}, {27.0, 25.0}}, identifier: 'checkmark.square.fill', label: 'selected'
+                          Other, 0x10a620140, {{21.0, 791.0}, {360.0, 62.0}}
+                          Other, 0x10a620280, {{109.7, 795.0}, {98.0, 54.0}}
+                            Other, 0x10a6203c0, {{109.7, 795.0}, {98.0, 54.0}}
+                              Other, 0x10a620500, {{109.7, 795.0}, {98.0, 54.0}}
+                              Other, 0x10a620640, {{109.7, 795.0}, {98.0, 54.0}}
+                                Other, 0x10a620780, {{109.7, 795.0}, {98.0, 54.0}}
+                                  Other, 0x10a6208c0, {{109.7, 795.0}, {98.0, 54.0}}
+                                    Other, 0x10a620a00, {{109.7, 795.0}, {98.0, 54.0}}
+                                  Other, 0x10a620b40, {{109.7, 795.0}, {98.0, 54.0}}
+                                Other, 0x10a620c80, {{109.7, 795.0}, {98.0, 54.0}}
+                    Other, 0x10a620dc0, {{0.0, 791.0}, {402.0, 83.0}}
+                      Other, 0x10a620f00, {{0.0, 791.0}, {402.0, 83.0}}
+                        Other, 0x10a621040, {{0.0, 791.0}, {402.0, 83.0}}
+                          Other, 0x10a621180, {{0.0, 791.0}, {402.0, 83.0}}
+                            Other, 0x10a6212c0, {{0.0, 791.0}, {402.0, 83.0}}
+                              Other, 0x10a621400, {{0.0, 791.0}, {402.0, 83.0}}
+                          Other, 0x10a621540, {{0.0, 791.0}, {402.0, 83.0}}
+                            Other, 0x10a621680, {{0.0, 791.0}, {402.0, 83.0}}
+    Window, 0x10a6217c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10a621900, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10a621a40, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x10a35da40, pid: 21394, label: 'PiOS'
+Query chain:
+ →Find: Target Application 'dev.pios.app'
+  Output: {
+    Application, 0x10a621b80, pid: 21394, label: 'PiOS'
+  }
+)
+Test Case '-[PiOSShots.PilotShots testTabs]' failed (139.562 seconds).
+2026-12-28 10:37:32.121427+0000 PiOSShots-Runner[20630:62680] [Default] Flushing outgoing messages to the IDE with timeout 600.00s
+2026-12-28 10:37:32.123132+0000 PiOSShots-Runner[20630:70065] [Default] Received confirmation that IDE processed remaining outgoing messages
+2026-12-28 10:37:32.344 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:32.348 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:32.384 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:32.880 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:32.880 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:32.881 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:32.884 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:35.650891+0000 PiOSShots-Runner[26314:77227] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+
+Test Suite 'Selected tests' started at 2026-12-28 10:37:45.787.
+Test Suite 'PiOSShots.xctest' started at 2026-12-28 10:37:45.793.
+Test Suite 'PilotShots' started at 2026-12-28 10:37:45.793.
+Test Suite 'PilotShots' passed at 2026-12-28 10:37:45.793.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'PiOSShots.xctest' passed at 2026-12-28 10:37:45.794.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'Selected tests' passed at 2026-12-28 10:37:45.794.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.007) seconds
+2026-12-28 10:37:45.878 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:45.878 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:45.880 xcodebuild[18740:57659] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:38:16.284 xcodebuild[18740:57659] [MT] IDETestOperationsObserverDebug: 226.846 elapsed -- Testing started completed.
+2026-12-28 10:38:16.285 xcodebuild[18740:57659] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-28 10:38:16.285 xcodebuild[18740:57659] [MT] IDETestOperationsObserverDebug: 226.846 sec, +226.846 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+Failing tests:
+	PilotShots.testTabs()
+
+** TEST EXECUTE FAILED **
+
+Testing started

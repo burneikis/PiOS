@@ -1,0 +1,5 @@
+Note: No display specified. Defaulting to display: 7A2FA7E6-92AD-4366-99C2-DA6ACA83B773 (screenID: 1, name: LCD)
+Recording started
+Recording completed. Writing to disk.
+
+Wrote video to: /Users/runner/work/PiOS/PiOS/apps/ios/build/reopen.mp4
