@@ -17,6 +17,19 @@ public enum VimRequest: Equatable, Sendable {
     case reload(force: Bool)
 }
 
+/// Where a character is drawn: its left edge, and the top and height of its row.
+public struct VimPlace: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var height: Double
+
+    public init(x: Double, y: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.height = height
+    }
+}
+
 /// Vim over a plain text, with no idea of what shows it. A view gives it keys
 /// and draws the text, cursor and selection it answers with.
 ///
@@ -30,7 +43,7 @@ public final class VimEditor {
     public var visibleRange: () -> Range<Int> = { 0 ..< 0 }
     /// Where a character is drawn, for the commands that go by rows on screen.
     /// Nil when nothing shows the text, and then a line is one row.
-    public var place: (Int) -> CGRect? = { _ in nil }
+    public var place: (Int) -> VimPlace? = { _ in nil }
     public var readClipboard: () -> String? = { nil }
     public var writeClipboard: (String) -> Void = { _ in }
     /// Answers with why it refuses, if it does.

@@ -165,9 +165,9 @@ extension VimEditor {
         let end = buffer.lineEnd(at)
         let at = at == end ? max(start, buffer.previous(at)) : at
         guard start < end, let here = place(at) else { return start ..< end }
-        func y(_ index: Int) -> CGFloat { place(index)?.midY ?? here.midY }
+        func y(_ index: Int) -> Double { place(index)?.y ?? here.y }
         let half = here.height / 2
-        return first(in: start ..< at) { y($0) > here.midY - half } ..< first(in: at ..< end) { y($0) > here.midY + half }
+        return first(in: start ..< at) { y($0) > here.y - half } ..< first(in: at ..< end) { y($0) > here.y + half }
     }
 
     /// The first index the test holds for, given that it holds from there on.
@@ -187,7 +187,7 @@ extension VimEditor {
             motion.kind = .exclusive
             return motion
         }
-        let across = goalIsAcross || goal == .max ? goal ?? Int(here.minX.rounded()) : Int(here.minX.rounded())
+        let across = (goalIsAcross || goal == .max ? goal : nil) ?? Int(here.x.rounded())
         var row = self.row(cursor)
         let from = row
         for _ in 0 ..< abs(by) {
@@ -200,7 +200,7 @@ extension VimEditor {
             }
         }
         if row == from { throw VimReader.Stop.invalid }
-        let past = across == .max ? row.upperBound : first(in: row) { (place($0)?.minX ?? 0) > CGFloat(across) + 0.5 }
+        let past = across == .max ? row.upperBound : first(in: row) { (place($0)?.x ?? 0) > Double(across) + 0.5 }
         return Motion(to: past > row.lowerBound ? buffer.previous(past) : row.lowerBound, goal: across, goalIsAcross: true)
     }
 

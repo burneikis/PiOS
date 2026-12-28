@@ -140,7 +140,7 @@ final class VimTests: XCTestCase {
                 let above = String(decoding: vim.units[..<at], as: UTF16.self).components(separatedBy: "\n")
                 let rows = above.dropLast().reduce(0) { $0 + max(1, ($1.utf16.count + 9) / 10) }
                 let column = above.last!.utf16.count
-                return CGRect(x: column % 10 * 8, y: (rows + column / 10) * 20, width: 8, height: 20)
+                return VimPlace(x: Double(column % 10 * 8), y: Double((rows + column / 10) * 20), height: 20)
             }
             press(keys, vim)
             XCTAssertEqual(marked(vim), after, keys, line: line)
