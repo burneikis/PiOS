@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
 import { isAnswered, type AskQuestion, type QuestionAnswer } from "@pios/protocol";
+import { ChangeNotifier, useChanges } from "./change-notifier.ts";
 
 /**
  * Answers to an `ask_user` card while they are being written, by request id.
@@ -54,10 +54,8 @@ export function finalAnswers(draft: QuestionDraft): (QuestionAnswer | null)[] {
   );
 }
 
-export class QuestionDrafts {
+export class QuestionDrafts extends ChangeNotifier {
   #drafts = new Map<string, QuestionDraft>();
-  #listeners = new Set<() => void>();
-  #version = 0;
 
   get(id: string, count: number): QuestionDraft {
     return this.#drafts.get(id) ?? emptyDraft(count);
@@ -65,23 +63,11 @@ export class QuestionDrafts {
 
   set(id: string, draft: QuestionDraft): void {
     this.#drafts.set(id, draft);
-    this.#changed();
+    this.changed();
   }
 
   forget(id: string): void {
-    if (this.#drafts.delete(id)) this.#changed();
-  }
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
-
-  version = (): number => this.#version;
-
-  #changed(): void {
-    this.#version += 1;
-    for (const listener of this.#listeners) listener();
+    if (this.#drafts.delete(id)) this.changed();
   }
 }
 
@@ -89,6 +75,5 @@ export const questionDrafts = new QuestionDrafts();
 
 /** Re-renders when any draft changes. */
 export function useQuestionDrafts(store: QuestionDrafts = questionDrafts): QuestionDrafts {
-  useSyncExternalStore(store.subscribe, store.version);
-  return store;
+  return useChanges(store);
 }
