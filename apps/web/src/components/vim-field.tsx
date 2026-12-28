@@ -63,6 +63,7 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
 
   /** A fresh editor on `doc`, with nothing to undo, ready to type at its end. */
   function start(instance: EditorView, doc: string) {
+    let replacing: Replacing | null = null;
     instance.setState(
       EditorState.create({
         doc,
@@ -72,7 +73,10 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
           Prec.highest(theme),
           // What a command had to say goes with the next key, as in vim.
           EditorView.domEventHandlers({
-            keydown: (_event, editor) => getCM(editor)?.state.currentNotificationClose?.(),
+            keydown: (event, editor) => {
+              getCM(editor)?.state.currentNotificationClose?.();
+              return changeLines(event, editor) || putBack(event, editor, replacing);
+            },
           }),
           vim(),
           history(),
@@ -91,7 +95,13 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
         ],
       }),
     );
-    getCM(instance)?.on("vim-mode-change", ({ mode, subMode }: { mode: string; subMode?: string }) => {
+    const editor = getCM(instance)!;
+    // The library asks past the end after a paste over the last line, which
+    // the editor answers with an exception, halfway through the command.
+    const position = editor.posFromIndex.bind(editor);
+    editor.posFromIndex = (at) => position(Math.min(at, instance.state.doc.length));
+    editor.on("vim-mode-change", ({ mode, subMode }: { mode: string; subMode?: string }) => {
+      replacing = mode === "replace" ? { text: instance.state.doc.toString(), from: instance.state.selection.main.head } : null;
       told.current.onMode(mode === "insert" ? null : subMode ? `${mode} ${subMode === "linewise" ? "line" : "block"}` : mode);
     });
     insertMode(instance);
@@ -133,6 +143,55 @@ function insertMode(view: EditorView): void {
   // Normal mode kept the caret on the last character, not after it.
   view.dispatch({ selection: { anchor: view.state.doc.length }, annotations: given.of(true) });
 }
+
+/**
+ * Change on whole lines leaves an empty one to type on. The library takes the
+ * line break too, except with `R`, which is otherwise the same command.
+ */
+function changeLines(event: KeyboardEvent, view: EditorView): boolean {
+  const editor = getCM(view);
+  const vim = editor?.state.vim;
+  if (!editor || !vim?.visualLine || !/^[csCS]$/.test(event.key) || event.ctrlKey || event.metaKey || event.altKey) return false;
+  // Partway through a command the key is that command's, unless all it has is a register.
+  if (!/^(".)?$/.test(vim.status ?? "")) return false;
+  Vim.handleKey(editor, "R", "user");
+  vim.status = "";
+  return true;
+}
+
+/** The text when replace mode began, and where. */
+interface Replacing {
+  text: string;
+  from: number;
+}
+
+/** Backspace in replace mode, which the library only moves left with. */
+function putBack(event: KeyboardEvent, view: EditorView, replacing: Replacing | null): boolean {
+  if (!replacing || event.key !== "Backspace") return false;
+  const { text, from } = replacing;
+  const rest = Array.from(text.slice(from).split("\n", 1)[0]!);
+  const after = (typed: string[]) => {
+    // A line break goes in between; anything else covers a character, if one is left.
+    const covered = rest.slice(0, typed.filter((one) => one !== "\n").length).join("").length;
+    return typed.join("") + text.slice(from + covered);
+  };
+  const now = view.state.doc.toString();
+  const typed = Array.from(now.slice(from, view.state.selection.main.head));
+  // Moved by hand, or changed some other way: there is no telling what was there.
+  if (typed.length === 0 || now !== text.slice(0, from) + after(typed)) return false;
+  const left = typed.slice(0, -1);
+  view.dispatch({
+    changes: { from, to: now.length, insert: after(left) },
+    selection: { anchor: from + left.join("").length },
+    userEvent: "delete.backward",
+  });
+  return true;
+}
+
+// `*` and `+` are both the clipboard. Over plain http there is none to be had,
+// and the library throws at `+`, so there both are a register like any other.
+const [missing, instead] = navigator.clipboard ? ["*", "+"] : ["+", "*"];
+for (const context of ["normal", "visual"]) Vim.noremap(`"${missing}`, `"${instead}`, context);
 
 /** In normal mode with no command begun, so Enter and Escape are free. */
 function idle(view: EditorView): boolean {
