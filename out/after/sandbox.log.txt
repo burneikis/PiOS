@@ -1,11 +1,11 @@
 
   scenario   pilot - Sessions in several folders, for the pilot chat to list, start and answer.
   daemon     http://127.0.0.1:4330
-  workdir    /Users/runner/.pios-shots.IMz0vQ/pios-sandbox-d3UbhF
-  session    desktop git folders /Users/runner/.pios-shots.IMz0vQ/pios-sandbox-d3UbhF/projects/pios
-  session    api rate limits  /Users/runner/.pios-shots.IMz0vQ/pios-sandbox-d3UbhF/projects/api
-  session    docs search      /Users/runner/.pios-shots.IMz0vQ/pios-sandbox-d3UbhF/projects/docs
+  workdir    /Users/runner/.pios-shots.poPFaN/pios-sandbox-iJ0aFx
+  session    desktop git folders /Users/runner/.pios-shots.poPFaN/pios-sandbox-iJ0aFx/projects/pios
+  session    api rate limits  /Users/runner/.pios-shots.poPFaN/pios-sandbox-iJ0aFx/projects/api
+  session    docs search      /Users/runner/.pios-shots.poPFaN/pios-sandbox-iJ0aFx/projects/docs
 
-  open       http://localhost:5173/?sandbox=1&token=w7tvYAW_Tu-cY55C2lBuHxceOFaYT9ZRxq8ScEsxQjw
-  native     http://127.0.0.1:4330/#pt=Pg9XO7ssJ97p30t_1avpqTzU9JuAH7w5FHQXIRiDcDo
+  open       http://localhost:5173/?sandbox=1&token=dXtqwYYmsreZ6dq7xYzaZ445EqITGc4m8nXmbyzyexE
+  native     http://127.0.0.1:4330/#pt=2BxboSshq-wn-GJ5ribl8Q2TOsWwyevBP7wh_OTK6HE
 
