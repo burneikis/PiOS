@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AgentEventSchema, ExtensionUiRequestSchema } from "./events.ts";
-import { AgentMessageSchema, ImageContentSchema, SessionEntrySchema } from "./messages.ts";
+import { ImageContentSchema, SessionEntrySchema } from "./messages.ts";
 
 /** Required on `prompt` while the agent is streaming; otherwise the command errors. */
 export const StreamingBehaviorSchema = z.enum(["steer", "followUp"]);
@@ -56,7 +56,6 @@ export const RpcCommandSchema = z.discriminatedUnion("type", [
   withId({ type: z.literal("clone") }),
 ]);
 export type RpcCommand = z.infer<typeof RpcCommandSchema>;
-export type RpcCommandType = RpcCommand["type"];
 
 export const ExtensionUiResponseSchema = z
   .object({
@@ -92,7 +91,6 @@ export type RpcOutbound = z.infer<typeof RpcOutboundSchema>;
 
 /** Everything a client can write to pi's stdin. */
 export const RpcInboundSchema = z.union([RpcCommandSchema, ExtensionUiResponseSchema]);
-export type RpcInbound = z.infer<typeof RpcInboundSchema>;
 
 // Typed payloads for the responses the client actually reads.
 
@@ -100,7 +98,6 @@ export const GetEntriesDataSchema = z.looseObject({
   entries: z.array(SessionEntrySchema),
   leafId: z.string().nullable(),
 });
-export type GetEntriesData = z.infer<typeof GetEntriesDataSchema>;
 
 /**
  * Token, cost and context accounting for one session.
@@ -153,10 +150,6 @@ export type BashResult = z.infer<typeof BashResultSchema>;
 
 export const ThinkingLevelsDataSchema = z.looseObject({
   levels: z.array(z.string()),
-});
-
-export const GetMessagesDataSchema = z.looseObject({
-  messages: z.array(AgentMessageSchema),
 });
 
 export const SessionStateSchema = z.looseObject({

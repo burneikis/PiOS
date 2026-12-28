@@ -190,12 +190,6 @@ export class SessionIndex {
     }
   }
 
-  /** Drops a cached record, for a file known to have changed underneath us. */
-  invalidate(path?: string): void {
-    if (path) this.records.delete(path);
-    else this.records.clear();
-  }
-
   private async candidates(): Promise<Candidate[]> {
     const dirs = [this.sessionDir, ...(await subdirectories(this.sessionDir))];
     const found: Candidate[] = [];

@@ -25,13 +25,6 @@ export class JobStore {
     return this.jobs.find((job) => job.jobId === jobId);
   }
 
-  /** A session's jobs, running ones first, then the newest. */
-  forSession(sessionId: string): BackgroundJob[] {
-    return this.jobs
-      .filter((job) => job.sessionId === sessionId)
-      .sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt);
-  }
-
   running(sessionId: string): number {
     return this.jobs.filter((job) => job.sessionId === sessionId && job.status === "running").length;
   }

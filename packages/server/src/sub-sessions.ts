@@ -101,10 +101,6 @@ export class SubSessionHost {
     this.load();
   }
 
-  isChild(sessionId: string): boolean {
-    return this.records.has(sessionId);
-  }
-
   /** Started by an ordinary session, so it is part of that one's work. */
   isNested(sessionId: string): boolean {
     const record = this.records.get(sessionId);

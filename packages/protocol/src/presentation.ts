@@ -33,8 +33,6 @@ export const SessionPresentationSchema = z.object({
   editorText: z.string().optional(),
 });
 
-export type StatusItem = z.infer<typeof StatusItemSchema>;
-export type WidgetItem = z.infer<typeof WidgetItemSchema>;
 export type SessionPresentation = z.infer<typeof SessionPresentationSchema>;
 
 export function emptyPresentation(): SessionPresentation {

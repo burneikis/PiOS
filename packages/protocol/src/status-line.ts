@@ -37,10 +37,6 @@ export const STATUS_LINE_LABELS: Record<StatusLineItem, string> = {
   weekly_reset: "Weekly reset",
 };
 
-export function isStatusLineItem(value: unknown): value is StatusLineItem {
-  return STATUS_LINE_ITEMS.includes(value as StatusLineItem);
-}
-
 /** Known items only, each once, in the line's own order. */
 export function normaliseStatusLine(items: readonly unknown[]): StatusLineItem[] {
   return STATUS_LINE_ITEMS.filter((item) => items.includes(item));

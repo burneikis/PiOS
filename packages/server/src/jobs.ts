@@ -217,16 +217,6 @@ export class JobHost {
     this.save();
   }
 
-  /** Stops every job of a session that is gone for good. */
-  forgetSession(sessionId: string): void {
-    for (const job of this.jobs.values()) {
-      if (job.sessionId !== sessionId) continue;
-      job.delivered = true;
-      if (this.running.has(job.id)) this.kill(job.id, "stopped");
-    }
-    this.save();
-  }
-
   /**
    * The daemon is stopping, and every job with it. Each is recorded as
    * interrupted and still owed to its session, which hears about it once the

@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import type {
-  GitAction,
   GitBranch,
   GitBranches,
   GitFile,
