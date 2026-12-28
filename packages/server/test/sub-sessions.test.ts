@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseSessionResult, type ServerFrame } from "@pios/protocol";
+import { parseSessionResult } from "@pios/protocol";
 import { activityOf, SubSessionHost, transcriptText } from "../src/sub-sessions.ts";
 import { HARNESS_PATH, hello, nextSessionId, startHarness, until, type Harness } from "./helpers.ts";
 
@@ -115,9 +115,13 @@ test("a sub-session starts beside its parent, and its answer comes back to the p
   assert.equal(parsed.status, "done");
   assert.equal(parsed.answer, "echo: look at the git view");
 
-  // The apps see which session started it.
-  const frames = client.received.filter((f): f is Extract<ServerFrame, { type: "sub_sessions" }> => f.type === "sub_sessions");
-  assert.ok(frames.some((f) => f.sessions.some((s) => s.sessionId === session.sessionId && s.parentId === parentId && s.status === "done")));
+  // The apps see which session started it. The answer above was read in this
+  // process, so it can be here before the frame has crossed the socket.
+  await client.waitFor(
+    (f) =>
+      f.type === "sub_sessions" &&
+      f.sessions.some((s) => s.sessionId === session.sessionId && s.parentId === parentId && s.status === "done"),
+  );
 
   const result = (await (await route("result", { sessionId: parentId, id: "s1" })).json()) as { session: { status: string; answer: string } };
   assert.equal(result.session.status, "done");
