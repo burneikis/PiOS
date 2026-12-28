@@ -5,21 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseJobResult, type ServerFrame } from "@pios/protocol";
 import { JobHost, resultMessage, type JobRecord } from "../src/jobs.ts";
-import { startHarness, hello, nextSessionId, type Harness } from "./helpers.ts";
+import { HARNESS_PATH, hello, nextSessionId, startHarness, until, type Harness } from "./helpers.ts";
 
 function host(extra: Partial<ConstructorParameters<typeof JobHost>[0]> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pios-jobs-"));
   const finished: JobRecord[] = [];
   const jobs = new JobHost({ dir, onFinish: (job) => finished.push(job), ...extra });
   return { dir, jobs, finished, done: () => rmSync(dir, { recursive: true, force: true }) };
-}
-
-async function until(check: () => boolean, ms = 10_000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error("timed out waiting");
-    await new Promise((r) => setTimeout(r, 25));
-  }
 }
 
 test("a job runs in the background, logs its output, and reports how it ended", async () => {
@@ -206,9 +198,8 @@ test("the result message reads back as a result, command and tail included", () 
 });
 
 let harness: Harness;
-const HARNESS = "/opt/pios/packages/harness/index.ts";
 before(async () => {
-  harness = await startHarness(undefined, { harnessPath: HARNESS });
+  harness = await startHarness(undefined, { harnessPath: HARNESS_PATH });
 });
 after(async () => {
   await harness.close();

@@ -1,3 +1,4 @@
+import "./clean-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encodeAnswers, questionsOf } from "@pios/protocol";
