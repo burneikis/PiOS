@@ -3534,7 +3534,7 @@ button.questions-chip {
   }
 
   /* The tab bar under it clears the home indicator. */
-  .workspace.piloting:not(:has(.over-pilot, .chat.composing)) > .chat {
+  .workspace.piloting:not(:has(.over-tabs, .chat.composing)) > .chat {
     --safe-bottom: 0px;
   }
 
@@ -3543,12 +3543,13 @@ button.questions-chip {
     padding-right: calc(4px + var(--safe-right));
   }
 
-  /* A session over a tab is a screen of its own, and typing needs the room. */
-  .workspace.piloting:has(.over-pilot, .chat.composing) > .pilot-tabs {
+  /* A session over a tab is a screen of its own, where a project's chat is one
+     of pilot's. Typing needs the room in either. */
+  .workspace.piloting:has(.over-tabs, .chat.composing) > .pilot-tabs {
     display: none;
   }
 
-  .workspace.piloting:has(.over-pilot, .chat.composing) > .chat {
+  .workspace.piloting:has(.over-tabs, .chat.composing) > .chat {
     grid-row: 1 / 3;
   }
 }

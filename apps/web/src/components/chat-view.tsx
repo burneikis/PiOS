@@ -487,7 +487,7 @@ export function ChatView({
 
   return (
     <FileAccessContext.Provider value={files}>
-    <section className={`chat${composing ? " composing" : ""}`} ref={pane} {...edgeSwipe}>
+    <section className={`chat${composing ? " composing" : ""}${overPilot && !project ? " over-tabs" : ""}`} ref={pane} {...edgeSwipe}>
       <header className="chat-header">
         {isPilot ? (
           <>
