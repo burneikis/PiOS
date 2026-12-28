@@ -1,0 +1,475 @@
+frontend -const-gather-protocols-file -Xfrontend /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests-generated-files.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests-own-target-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOS-10f6ecfdbe15447a4f4e9d8227a8fb84-VFS/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests-project-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/include -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests-Swift.h -working-directory /Users/runner/work/PiOS/PiOS/apps/ios -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling AppDelegate.swift, AppModel.swift, ChatView.swift, CodeTextView.swift, ComposerField.swift, ComposerView.swift, DialogSheet.swift, DirectoryPicker.swift, FileViews.swift, GitModel.swift, GitTabs.swift, GitView.swift, ImageViews.swift, JobViews.swift, MachineAPI.swift, MarkdownTableView.swift, MarkdownText.swift (in target 'PiOSMac' from project 'PiOS')
+
+SwiftDriver\ Compilation PiOSMac normal arm64 com.apple.xcode.tools.swift.compiler (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name PiOS -Onone @/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -target arm64-apple-macos14.0 -g -module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -F /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -F /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -F /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/SDKStatCaches.noindex/macosx26.5-25F70-688ef53f1462e2c8f657fdc38a81448fee0e6409aa6676c5e6c013d148225433.sdkstatcache -output-file-map /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOSMac-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/PiOS/PiOS/apps/ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOSMac_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-generated-files.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-own-target-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOS-10f6ecfdbe15447a4f4e9d8227a8fb84-VFS/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-project-headers.hmap -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/include -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS-Swift.h -working-directory /Users/runner/work/PiOS/PiOS/apps/ios -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS.debug.dylib normal (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-macos14.0 -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -O0 -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -filelist /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS.LinkFileList -install_name @rpath/PiOS.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -Xlinker -rpath -Xlinker @executable_path/../Frameworks -Xlinker -object_path_lto -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -dependency_info -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS.swiftmodule @/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS-linker-args.resp -Wl,-no_warn_duplicate_libraries -Wl,-no_warn_duplicate_libraries -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -Xlinker -no_adhoc_codesign -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS.debug.dylib -Xlinker -add_ast_path -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOSCore.build/Debug/PiOSCore.build/Objects-normal/arm64/PiOSCore.swiftmodule @/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOSCore.build/Debug/PiOSCore.build/Objects-normal/arm64/PiOSCore-linker-args.resp -Xlinker -add_ast_path -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/SwiftTerm.build/Debug/SwiftTerm.build/Objects-normal/arm64/SwiftTerm.swiftmodule @/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/SwiftTerm.build/Debug/SwiftTerm.build/Objects-normal/arm64/SwiftTerm-linker-args.resp
+
+ConstructStubExecutorLinkFileList /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-ExecutorLinkFileList-normal-arm64.txt (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    construct-stub-executor-link-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'PiOSMac' from project 'PiOS')
+
+Ld /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS normal (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-macos14.0 -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -O0 -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PackageFrameworks -Xlinker -rpath -Xlinker @executable_path/../Frameworks -rdynamic -Xlinker -no_deduplicate -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS-ExecutorLinkFileList-normal-arm64.txt /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS.debug.dylib -Xlinker -no_adhoc_codesign -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS
+
+CopySwiftLibs /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS.debug.dylib --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/Frameworks --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/PlugIns --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/Library/SystemExtensions --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/Extensions --platform macosx --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.IdAhNq/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os --back-deploy-swift-span
+
+ExtractAppIntentsMetadata (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.IdAhNq/Metal.xctoolchain --module-name PiOS --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk --xcode-version 17F113 --platform-family macOS --deployment-target 14.0 --bundle-identifier dev.pios.mac --output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/Resources --target-triple arm64-apple-macos14.0 --binary-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS --dependency-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS_dependency_info.dat --stringsdata-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS.SwiftFileList --metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/Objects-normal/arm64/PiOS.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-28 11:43:41.252 appintentsmetadataprocessor[5584:20018] Starting appintentsmetadataprocessor export
+2026-12-28 11:43:41.255 appintentsmetadataprocessor[5584:20018] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS.debug.dylib (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/PiOS.debug.dylib
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/__preview.dylib (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app/Contents/MacOS/__preview.dylib
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --entitlements /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMac.build/PiOS.app.xcent --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app
+
+RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app
+
+Validate /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-validationUtility /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app -no-validate-extension -infoplist-subpath Contents/Info.plist
+
+Touch /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /usr/bin/touch -c /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app
+
+RegisterWithLaunchServices /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app (in target 'PiOSMac' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister -f -R -trusted /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOS.app
+
+ProcessInfoPlistFile /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Info.plist /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/empty-PiOSMacUITests.plist (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-infoPlistUtility /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/empty-PiOSMacUITests.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -platform macosx -additionalcontentfile /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/ProductTypeInfoPlistAdditions.plist -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Info.plist
+
+Ld /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/MacOS/PiOSMacUITests normal (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-macos14.0 -bundle -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -O0 -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug -L/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -L/Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug -F/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks -filelist /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/../Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -object_path_lto -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -dependency_info -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests.swiftmodule @/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -no_adhoc_codesign -o /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/MacOS/PiOSMacUITests
+
+ExtractAppIntentsMetadata (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.IdAhNq/Metal.xctoolchain --module-name PiOSMacUITests --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk --xcode-version 17F113 --platform-family macOS --deployment-target 14.0 --bundle-identifier dev.pios.mac.uitests --output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Resources --target-triple arm64-apple-macos14.0 --binary-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/MacOS/PiOSMacUITests --dependency-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests_dependency_info.dat --stringsdata-file /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests.SwiftFileList --metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/Objects-normal/arm64/PiOSMacUITests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-28 11:43:42.117 appintentsmetadataprocessor[5646:20241] Starting appintentsmetadataprocessor export
+2026-12-28 11:43:42.120 appintentsmetadataprocessor[5646:20241] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CopySwiftLibs /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/MacOS/PiOSMacUITests --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Frameworks --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/PlugIns --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Library/SystemExtensions --scan-folder /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Extensions --platform macosx --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.IdAhNq/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os --back-deploy-swift-span
+
+MkDir /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /bin/mkdir -p /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app
+
+CopyPlistFile /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Info.plist /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Contents/Info.plist (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME PiOSMacUITests-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER dev.pios.mac.uitests.xctrunner --macro-expansion TESTPRODUCTNAME PiOSMacUITests --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER dev.pios.mac.uitests --copy-value UIDeviceFamily /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest/Contents/Info.plist --outdir /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents -- /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Contents/Info.plist
+
+CopyAndPreserveArchs /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/MacOS/PiOSMacUITests-Runner (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Contents/MacOS/XCTRunner -output /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/MacOS/PiOSMacUITests-Runner -extract arm64
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PkgInfo /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Contents/PkgInfo (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Contents/PkgInfo /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/libXCTestSwiftSupport.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUnit.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCUnit.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCUnit.framework /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUIAutomation.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/XCUIAutomation.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/XCUIAutomation.framework /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestCore.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTest.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/XCTest.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/XCTest.framework /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTAutomationSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+Copy /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/Testing.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/libXCTestSwiftSupport.dylib (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/libXCTestSwiftSupport.dylib
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/libXCTestSwiftSupport.dylib: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUnit.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUnit.framework
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUnit.framework: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUIAutomation.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUIAutomation.framework
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCUIAutomation.framework: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestSupport.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestSupport.framework
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestSupport.framework: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestCore.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestCore.framework
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTestCore.framework: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTest.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTest.framework
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTest.framework: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTAutomationSupport.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTAutomationSupport.framework
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/XCTAutomationSupport.framework: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/Testing.framework (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --preserve-metadata\=identifier,entitlements,flags --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/Testing.framework
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/Frameworks/Testing.framework: replacing existing signature
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --entitlements /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests.xctest.xcent --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest
+
+RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest
+
+Touch /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    /usr/bin/touch -c /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app/Contents/PlugIns/PiOSMacUITests.xctest
+
+CodeSign /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app (in target 'PiOSMacUITests' from project 'PiOS')
+    cd /Users/runner/work/PiOS/PiOS/apps/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --entitlements /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Intermediates.noindex/PiOS.build/Debug/PiOSMacUITests.build/PiOSMacUITests.xctest.xcent --timestamp\=none --generate-entitlement-der /Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app
+/Users/runner/work/PiOS/PiOS/apps/ios/build/Build/Products/Debug/PiOSMacUITests-Runner.app: replacing existing signature
+
+2026-12-28 11:43:43.960474+0000 PiOSMacUITests-Runner[5821:20647] [Default] Running tests...
+Test Suite 'Selected tests' started at 2026-12-28 11:43:44.340.
+Test Suite 'PiOSMacUITests.xctest' started at 2026-12-28 11:43:44.340.
+Test Suite 'TourTests' started at 2026-12-28 11:43:44.341.
+Test Case '-[PiOSMacUITests.TourTests testVim]' started.
+    t =     0.00s Start Test at 2026-12-28 11:43:44.341
+    t =     1.20s Set Up
+    t =     1.24s Open dev.pios.mac
+    t =     1.24s     Launch dev.pios.mac
+2026-12-28 11:43:46.516 xcodebuild[1727:8421] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-28 11:43:46.517 xcodebuild[1727:8421] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     3.63s         Wait for accessibility to load
+    t =     6.22s         Setting up automation session
+    t =     6.38s         Wait for dev.pios.mac to idle
+    t =     6.39s Open dev.pios.mac
+    t =     6.39s     Activate dev.pios.mac
+    t =     6.42s         Wait for dev.pios.mac to idle
+    t =     6.42s Waiting 30.0s for Button (First Match) to exist
+    t =     7.49s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     7.49s         Checking existence of `Button (First Match)`
+    t =     7.94s Click Button (First Match)
+    t =     7.94s     Wait for dev.pios.mac to idle
+    t =     7.95s     Find the Button (First Match)
+    t =     8.21s     Check for interrupting elements affecting "api, .../projects/sbx-chat · 11:41 AM, COMPLETE" Button
+    t =     8.26s     Synthesize event
+    t =     9.44s     Wait for dev.pios.mac to idle
+    t =     9.47s Waiting 10.0s for "composer" TextView to exist
+    t =    10.49s     Checking `Expect predicate `existsNoRetry == 1` for object "composer" TextView`
+    t =    10.50s         Checking existence of `"composer" TextView`
+    t =    11.84s Checking existence of `StaticText (First Match)`
+    t =    11.98s Checking existence of `TextView (First Match)`
+    t =    12.02s Type 'first draft' into Target Application 'dev.pios.mac'
+    t =    12.02s     Wait for dev.pios.mac to idle
+    t =    12.02s     Find the Target Application 'dev.pios.mac'
+    t =    12.09s     Check for interrupting elements affecting "PiOS" Application
+    t =    12.09s     Synthesize event
+    t =    12.58s     Wait for dev.pios.mac to idle
+    t =    12.58s Checking existence of `"vim-mode" StaticText`
+    t =    12.67s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    12.67s     Wait for dev.pios.mac to idle
+    t =    12.68s     Find the Target Application 'dev.pios.mac'
+    t =    12.74s     Check for interrupting elements affecting "PiOS" Application
+    t =    12.74s     Synthesize event
+    t =    12.76s     Wait for dev.pios.mac to idle
+    t =    13.80s Checking `Expect predicate `value CONTAINS "normal" OR label CONTAINS "normal"` for object "vim-mode" StaticText`
+    t =    13.81s     Find the "vim-mode" StaticText
+    t =    14.13s Added attachment named '80-vim-normal'
+    t =    14.14s Type '0cwbetter' into Target Application 'dev.pios.mac'
+    t =    14.14s     Wait for dev.pios.mac to idle
+    t =    14.14s     Find the Target Application 'dev.pios.mac'
+    t =    14.25s     Check for interrupting elements affecting "PiOS" Application
+    t =    14.26s     Synthesize event
+    t =    14.57s     Wait for dev.pios.mac to idle
+    t =    14.57s Find the "composer" TextView
+    t =    14.68s Checking existence of `"vim-mode" StaticText`
+    t =    14.77s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    14.77s     Wait for dev.pios.mac to idle
+    t =    14.77s     Find the Target Application 'dev.pios.mac'
+    t =    14.85s     Check for interrupting elements affecting "PiOS" Application
+    t =    14.85s     Synthesize event
+    t =    14.89s     Wait for dev.pios.mac to idle
+    t =    14.89s Type 'z' key with modifiers '⌘' (0x10)
+    t =    14.89s     Wait for dev.pios.mac to idle
+    t =    14.90s     Find the Target Application 'dev.pios.mac'
+    t =    15.01s     Check for interrupting elements affecting "PiOS" Application
+    t =    15.01s     Synthesize event
+    t =    15.11s     Wait for dev.pios.mac to idle
+    t =    15.12s Find the "composer" TextView
+    t =    15.26s Type 'viw' into Target Application 'dev.pios.mac'
+    t =    15.27s     Wait for dev.pios.mac to idle
+    t =    15.27s     Find the Target Application 'dev.pios.mac'
+    t =    15.38s     Check for interrupting elements affecting "PiOS" Application
+    t =    15.38s     Synthesize event
+    t =    15.52s     Wait for dev.pios.mac to idle
+    t =    16.54s Checking `Expect predicate `value CONTAINS "visual" OR label CONTAINS "visual"` for object "vim-mode" StaticText`
+    t =    16.54s     Find the "vim-mode" StaticText
+    t =    16.90s Added attachment named '81-vim-visual'
+    t =    16.90s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    16.90s     Wait for dev.pios.mac to idle
+    t =    16.91s     Find the Target Application 'dev.pios.mac'
+    t =    16.98s     Check for interrupting elements affecting "PiOS" Application
+    t =    16.98s     Synthesize event
+    t =    17.04s     Wait for dev.pios.mac to idle
+    t =    17.12s Type ':s/first/second/' into Target Application 'dev.pios.mac'
+    t =    17.12s     Wait for dev.pios.mac to idle
+    t =    17.13s     Find the Target Application 'dev.pios.mac'
+    t =    17.24s     Check for interrupting elements affecting "PiOS" Application
+    t =    17.24s     Synthesize event
+    t =    17.80s     Wait for dev.pios.mac to idle
+    t =    18.83s Checking `Expect predicate `value CONTAINS ":s/first/second/" OR label CONTAINS ":s/first/second/"` for object "vim-mode" StaticText`
+    t =    18.83s     Find the "vim-mode" StaticText
+    t =    19.03s Added attachment named '82-vim-command'
+    t =    19.03s Type '↩' key (XCUIKeyboardKeyReturn) with no modifiers
+    t =    19.03s     Wait for dev.pios.mac to idle
+    t =    19.03s     Find the Target Application 'dev.pios.mac'
+    t =    19.12s     Check for interrupting elements affecting "PiOS" Application
+    t =    19.12s     Synthesize event
+    t =    19.15s     Wait for dev.pios.mac to idle
+    t =    19.16s Find the "composer" TextView
+    t =    19.26s Type 'o' into Target Application 'dev.pios.mac'
+    t =    19.26s     Wait for dev.pios.mac to idle
+    t =    19.26s     Find the Target Application 'dev.pios.mac'
+    t =    19.32s     Check for interrupting elements affecting "PiOS" Application
+    t =    19.32s     Synthesize event
+    t =    19.41s     Wait for dev.pios.mac to idle
+    t =    19.41s Type 'one more line' into Target Application 'dev.pios.mac'
+    t =    19.41s     Wait for dev.pios.mac to idle
+    t =    19.42s     Find the Target Application 'dev.pios.mac'
+    t =    19.52s     Check for interrupting elements affecting "PiOS" Application
+    t =    19.52s     Synthesize event
+    t =    19.96s     Wait for dev.pios.mac to idle
+    t =    19.96s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    19.96s     Wait for dev.pios.mac to idle
+    t =    19.97s     Find the Target Application 'dev.pios.mac'
+    t =    20.03s     Check for interrupting elements affecting "PiOS" Application
+    t =    20.03s     Synthesize event
+    t =    20.05s     Wait for dev.pios.mac to idle
+    t =    20.05s Type '↩' key (XCUIKeyboardKeyReturn) with no modifiers
+    t =    20.05s     Wait for dev.pios.mac to idle
+    t =    20.06s     Find the Target Application 'dev.pios.mac'
+    t =    20.14s     Check for interrupting elements affecting "PiOS" Application
+    t =    20.14s     Synthesize event
+    t =    20.28s     Wait for dev.pios.mac to idle
+    t =    20.29s Checking existence of `StaticText (First Match)`
+    t =    20.42s Checking existence of `TextView (First Match)`
+    t =    20.82s Checking existence of `StaticText (First Match)`
+    t =    20.90s Checking existence of `TextView (First Match)`
+    t =    20.93s Find the "composer" TextView
+    t =    21.02s Checking existence of `"vim-mode" StaticText`
+    t =    21.19s Type 'sent while inserti...' into Target Application 'dev.pios.mac'
+    t =    21.20s     Wait for dev.pios.mac to idle
+    t =    21.20s     Find the Target Application 'dev.pios.mac'
+    t =    21.28s     Check for interrupting elements affecting "PiOS" Application
+    t =    21.28s     Synthesize event
+    t =    21.97s     Wait for dev.pios.mac to idle
+    t =    21.97s Type '↩' key (XCUIKeyboardKeyReturn) with no modifiers
+    t =    21.97s     Wait for dev.pios.mac to idle
+    t =    21.97s     Find the Target Application 'dev.pios.mac'
+    t =    22.04s     Check for interrupting elements affecting "PiOS" Application
+    t =    22.04s     Synthesize event
+    t =    22.22s     Wait for dev.pios.mac to idle
+    t =    22.23s Checking existence of `StaticText (First Match)`
+    t =    22.43s Checking existence of `TextView (First Match)`
+    t =    22.83s Checking existence of `StaticText (First Match)`
+    t =    22.94s Checking existence of `TextView (First Match)`
+    t =    22.98s Type '/thinki' into Target Application 'dev.pios.mac'
+    t =    22.98s     Wait for dev.pios.mac to idle
+    t =    22.98s     Find the Target Application 'dev.pios.mac'
+    t =    23.06s     Check for interrupting elements affecting "PiOS" Application
+    t =    23.06s     Synthesize event
+    t =    23.61s     Wait for dev.pios.mac to idle
+    t =    24.61s Type '⇥' key (XCUIKeyboardKeyTab) with no modifiers
+    t =    24.61s     Wait for dev.pios.mac to idle
+    t =    24.62s     Find the Target Application 'dev.pios.mac'
+    t =    24.75s     Check for interrupting elements affecting "PiOS" Application
+    t =    24.75s     Synthesize event
+    t =    24.83s     Wait for dev.pios.mac to idle
+    t =    24.83s Find the "composer" TextView
+    t =    24.97s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    24.97s     Wait for dev.pios.mac to idle
+    t =    24.97s     Find the Target Application 'dev.pios.mac'
+    t =    25.04s     Check for interrupting elements affecting "PiOS" Application
+    t =    25.05s     Synthesize event
+    t =    25.09s     Wait for dev.pios.mac to idle
+    t =    25.09s Type 'dd' into Target Application 'dev.pios.mac'
+    t =    25.09s     Wait for dev.pios.mac to idle
+    t =    25.10s     Find the Target Application 'dev.pios.mac'
+    t =    25.19s     Check for interrupting elements affecting "PiOS" Application
+    t =    25.19s     Synthesize event
+    t =    25.24s     Wait for dev.pios.mac to idle
+    t =    25.24s Find the "composer" TextView
+    t =    26.43s Checking `Expect predicate `value CONTAINS "normal" OR label CONTAINS "normal"` for object "vim-mode" StaticText`
+    t =    26.43s     Find the "vim-mode" StaticText
+    t =    26.59s Type 'iword word word wo...' into Target Application 'dev.pios.mac'
+    t =    26.59s     Wait for dev.pios.mac to idle
+    t =    26.59s     Find the Target Application 'dev.pios.mac'
+    t =    26.68s     Check for interrupting elements affecting "PiOS" Application
+    t =    26.68s     Synthesize event
+    t =    35.39s     Wait for dev.pios.mac to idle
+    t =    35.39s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    35.39s     Wait for dev.pios.mac to idle
+    t =    35.40s     Find the Target Application 'dev.pios.mac'
+    t =    35.48s     Check for interrupting elements affecting "PiOS" Application
+    t =    35.48s     Synthesize event
+    t =    35.52s     Wait for dev.pios.mac to idle
+    t =    35.53s Type '0ji1' into Target Application 'dev.pios.mac'
+    t =    35.53s     Wait for dev.pios.mac to idle
+    t =    35.53s     Find the Target Application 'dev.pios.mac'
+    t =    35.61s     Check for interrupting elements affecting "PiOS" Application
+    t =    35.61s     Synthesize event
+    t =    35.74s     Wait for dev.pios.mac to idle
+    t =    35.74s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    35.74s     Wait for dev.pios.mac to idle
+    t =    35.75s     Find the Target Application 'dev.pios.mac'
+    t =    35.83s     Check for interrupting elements affecting "PiOS" Application
+    t =    35.83s     Synthesize event
+    t =    35.86s     Wait for dev.pios.mac to idle
+    t =    35.87s Find the "composer" TextView
+    t =    36.01s Type 'gji2' into Target Application 'dev.pios.mac'
+    t =    36.01s     Wait for dev.pios.mac to idle
+    t =    36.01s     Find the Target Application 'dev.pios.mac'
+    t =    36.10s     Check for interrupting elements affecting "PiOS" Application
+    t =    36.10s     Synthesize event
+    t =    36.24s     Wait for dev.pios.mac to idle
+    t =    36.25s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    36.25s     Wait for dev.pios.mac to idle
+    t =    36.25s     Find the Target Application 'dev.pios.mac'
+    t =    36.34s     Check for interrupting elements affecting "PiOS" Application
+    t =    36.34s     Synthesize event
+    t =    36.37s     Wait for dev.pios.mac to idle
+    t =    36.38s Find the "composer" TextView
+    t =    36.51s Find the "composer" TextView
+    t =    36.63s Find the "composer" TextView
+    t =    36.76s Added attachment named '84-vim-rows'
+    t =    36.76s Type 'gki3' into Target Application 'dev.pios.mac'
+    t =    36.76s     Wait for dev.pios.mac to idle
+    t =    36.76s     Find the Target Application 'dev.pios.mac'
+    t =    36.82s     Check for interrupting elements affecting "PiOS" Application
+    t =    36.82s     Synthesize event
+    t =    36.95s     Wait for dev.pios.mac to idle
+    t =    36.95s Type '⎋' key (XCUIKeyboardKeyEscape) with no modifiers
+    t =    36.95s     Wait for dev.pios.mac to idle
+    t =    36.96s     Find the Target Application 'dev.pios.mac'
+    t =    37.05s     Check for interrupting elements affecting "PiOS" Application
+    t =    37.05s     Synthesize event
+    t =    37.11s     Wait for dev.pios.mac to idle
+    t =    37.11s Find the "composer" TextView
+    t =    37.24s Type 'dd' into Target Application 'dev.pios.mac'
+    t =    37.24s     Wait for dev.pios.mac to idle
+    t =    37.24s     Find the Target Application 'dev.pios.mac'
+    t =    37.32s     Check for interrupting elements affecting "PiOS" Application
+    t =    37.32s     Synthesize event
+    t =    37.41s     Wait for dev.pios.mac to idle
+    t =    37.41s Find the "composer" TextView
+    t =    37.52s Added attachment named '83-vim-empty'
+    t =    37.52s Tear Down
+    t =    37.53s     Terminate dev.pios.mac:5841
+Test Case '-[PiOSMacUITests.TourTests testVim]' passed (38.716 seconds).
+Test Suite 'TourTests' passed at 2026-12-28 11:44:23.057.
+	 Executed 1 test, with 0 failures (0 unexpected) in 38.716 (38.717) seconds
+Test Suite 'PiOSMacUITests.xctest' passed at 2026-12-28 11:44:23.057.
+	 Executed 1 test, with 0 failures (0 unexpected) in 38.716 (38.717) seconds
+Test Suite 'Selected tests' passed at 2026-12-28 11:44:23.058.
+	 Executed 1 test, with 0 failures (0 unexpected) in 38.716 (38.718) seconds
+2026-12-28 11:44:27.622 xcodebuild[1727:8421] [MT] IDETestOperationsObserverDebug: 45.139 elapsed -- Testing started completed.
+2026-12-28 11:44:27.622 xcodebuild[1727:8421] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-28 11:44:27.622 xcodebuild[1727:8421] [MT] IDETestOperationsObserverDebug: 45.140 sec, +45.140 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/mac-ui.xcresult
+
+** TEST SUCCEEDED **
+
+Testing started
