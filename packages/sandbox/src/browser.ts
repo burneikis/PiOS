@@ -132,23 +132,21 @@ export class Browser {
 
   /** Resolves once a selector matches, so screenshots are not of a blank app. */
   async waitFor(selector: string, timeoutMs = 10_000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const found = await this.eval<boolean>(`!!document.querySelector(${JSON.stringify(selector)})`);
-      if (found) return;
-      await this.sleep(100);
-    }
-    throw new Error(`timed out waiting for ${selector}`);
+    if (!(await this.reaches(selector, true, timeoutMs))) throw new Error(`timed out waiting for ${selector}`);
   }
 
   async waitGone(selector: string, timeoutMs = 10_000): Promise<void> {
+    if (!(await this.reaches(selector, false, timeoutMs))) throw new Error(`timed out waiting for ${selector} to go`);
+  }
+
+  private async reaches(selector: string, present: boolean, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       const found = await this.eval<boolean>(`!!document.querySelector(${JSON.stringify(selector)})`);
-      if (!found) return;
+      if (found === present) return true;
       await this.sleep(100);
     }
-    throw new Error(`timed out waiting for ${selector} to go`);
+    return false;
   }
 
   /** Taps the innermost clickable element whose text or label contains `text`. */
