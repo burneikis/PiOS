@@ -233,16 +233,22 @@ export function Composer({
     else browserStorage.remove(key);
   }
 
+  // With the completed text, not a frame later: a letter typed in between would
+  // have the caret put back before it.
+  const completed = useRef<{ text: string; caret: number } | null>(null);
+  useLayoutEffect(() => {
+    if (completed.current?.text === text) field.current?.setCaret(completed.current.caret);
+    completed.current = null;
+  }, [text]);
+
   /** Runs a native command, or completes a pi one: most take arguments. */
   function choose(entry: MenuEntry) {
     if (entry.badge === "file") {
       if (!mention) return;
       const next = applyMention(text, mention, entry.name);
+      completed.current = { text: next, caret: mention.start + entry.name.length + 2 };
       edit(next);
-      const caret = mention.start + entry.name.length + 2;
       field.current?.focus();
-      // After React has written the new value, or the caret snaps to the end.
-      requestAnimationFrame(() => field.current?.setCaret(caret));
       return;
     }
     if (!entry.run) {
