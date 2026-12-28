@@ -26,6 +26,7 @@ extension VimEditor {
         if motion.jumps { marks["'"] = from }
         cursor = motion.to
         goal = motion.goal
+        goalIsAcross = motion.goalIsAcross
         return false
     }
 
@@ -157,7 +158,10 @@ extension VimEditor {
         case "g":
             // The rest of the g commands are motions, which read it themselves.
             let start = reader.index
-            let second = try reader.character()
+            guard case let .char(second) = try reader.next() else {
+                reader.index = start
+                return nil
+            }
             switch second {
             case "u", "U", "~":
                 let change: Operator = second == "u" ? .lower : second == "U" ? .upper : .toggle

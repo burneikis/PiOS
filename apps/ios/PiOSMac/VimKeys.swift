@@ -26,6 +26,7 @@ final class VimKeys {
         editor.readClipboard = { Clipboard.string }
         editor.writeClipboard = { Clipboard.copy($0) }
         editor.visibleRange = { [weak self] in self?.visibleRange() ?? 0 ..< 0 }
+        editor.place = { [weak self] in self?.rect(at: $0) }
         view.addSubview(block)
         // Undo is vim's own: it takes back a whole command, not a key.
         view.allowsUndo = false

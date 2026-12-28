@@ -132,6 +132,36 @@ final class VimTests: XCTestCase {
         check("one |two three", "diw", "one | three")
     }
 
+    func testRowsOnScreen() {
+        /// Shown ten characters wide.
+        func check(_ before: String, _ keys: String, _ after: String, line: UInt = #line) {
+            let vim = editor(before)
+            vim.place = { [unowned vim] at in
+                let above = String(decoding: vim.units[..<at], as: UTF16.self).components(separatedBy: "\n")
+                let rows = above.dropLast().reduce(0) { $0 + max(1, ($1.utf16.count + 9) / 10) }
+                let column = above.last!.utf16.count
+                return CGRect(x: column % 10 * 8, y: (rows + column / 10) * 20, width: 8, height: 20)
+            }
+            press(keys, vim)
+            XCTAssertEqual(marked(vim), after, keys, line: line)
+        }
+        let text = "0123456789abcdefghijklmno\nxy"
+        check("012|3456789abcdefghijklmno\nxy", "gj", "0123456789abc|defghijklmno\nxy")
+        check("012|3456789abcdefghijklmno\nxy", "2gj", "0123456789abcdefghijklm|no\nxy")
+        // Past a short row it comes back to where it was across.
+        check("0123456|789abcdefghijklmno\nxy", "gjgjgjgkgk", "0123456789abcdefg|hijklmno\nxy")
+        check("0123456789abcdefghijklmno\nx|y", "gk", "0123456789abcdefghijk|lmno\nxy")
+        check("0123456789abc|defghijklmno\nxy", "gk", "012|3456789abcdefghijklmno\nxy")
+        check("|" + text, "gk", "|" + text)
+        check("012|3456789abcdefghijklmno\nxy", "j", "0123456789abcdefghijklmno\nx|y")
+        check("0123456789abc|defghijklmno\nxy", "g0", "0123456789|abcdefghijklmno\nxy")
+        check("0123456789abc|defghijklmno\nxy", "g$", "0123456789abcdefghi|jklmno\nxy")
+        check("012|3456789abcdefghijklmno\nxy", "dgj", "012|defghijklmno\nxy")
+        check("one\n\nt|wo", "gkgk", "o|ne\n\ntwo")
+        // Nothing shows it, so a line is one row.
+        self.check("a|b\ncd", "gj", "ab\nc|d")
+    }
+
     func testRegisters() {
         check("|one two", "dwP", "one| two")
         check("|one\ntwo", "yyp", "one\n|one\ntwo")

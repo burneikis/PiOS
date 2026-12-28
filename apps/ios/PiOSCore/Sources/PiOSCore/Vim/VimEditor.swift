@@ -28,6 +28,9 @@ public final class VimEditor {
 
     /// Where the page is, for `H`, `L`, Control D and their like.
     public var visibleRange: () -> Range<Int> = { 0 ..< 0 }
+    /// Where a character is drawn, for the commands that go by rows on screen.
+    /// Nil when nothing shows the text, and then a line is one row.
+    public var place: (Int) -> CGRect? = { _ in nil }
     public var readClipboard: () -> String? = { nil }
     public var writeClipboard: (String) -> Void = { _ in }
     /// Answers with why it refuses, if it does.
@@ -43,6 +46,8 @@ public final class VimEditor {
     var anchor = 0
     /// The column `j` and `k` try to keep; the largest number follows line ends.
     var goal: Int? = nil
+    /// The goal is how far across the screen `gj` and `gk` keep, not a column.
+    var goalIsAcross = false
     var message: String? = nil
     /// The last key led nowhere, which ends a macro.
     var failed = false
