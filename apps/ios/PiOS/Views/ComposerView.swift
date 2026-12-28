@@ -628,12 +628,17 @@ struct ComposerView: View {
         onSent()
     }
 
-    /// The text view commits a pending autocorrection, prediction or marked
-    /// text after the binding is cleared, writing the sent text back (maybe
-    /// corrected, so not comparable). Clear again once that has landed; no
+    /// After dictation, SwiftUI's text field ignores being set to "": the text
+    /// goes out but stays on screen, and goes out again with the next message.
+    /// Any other value gets through, and "" gets through after that. The second
+    /// step also clears what a pending autocorrection wrote back meanwhile; no
     /// one types within a single run loop turn.
     private func clearInput() {
+        #if os(iOS)
+        text = " "
+        #else
         text = ""
+        #endif
         DispatchQueue.main.async { text = "" }
     }
 
