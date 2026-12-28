@@ -34,6 +34,12 @@ struct ToastView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        // The animation is out here: on the toast itself it would not cover its coming and going.
+        ZStack { toast }.animation(Motion.move, value: model.toast)
+    }
+
+    @ViewBuilder
+    private var toast: some View {
         if let toast = model.toast {
             Text(toast)
                 .font(.system(size: 13))
@@ -43,11 +49,11 @@ struct ToastView: View {
                 .glassSurface(cornerRadius: 18)
                 .padding(.top, 8)
                 .padding(.horizontal)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(Motion.slide(.top))
                 .onTapGesture { model.toast = nil }
                 .task(id: toast) {
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
-                    if model.toast == toast { withAnimation { model.toast = nil } }
+                    if model.toast == toast { model.toast = nil }
                 }
         }
     }

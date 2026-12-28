@@ -21,7 +21,8 @@ describe("motion and layout shift in the web app", () => {
     await waitForWeb(WEB_PORT);
     browser = await Browser.launch();
     await browser.goto(appUrl(sandbox, WEB_PORT));
-    await browser.waitFor(".sessions .list-row.session");
+    // Not the placeholder rows, which are there before the sessions.
+    await browser.waitFor(".sessions .session:not(.static)");
   });
 
   after(async () => {
@@ -75,14 +76,15 @@ describe("motion and layout shift in the web app", () => {
     await send("ASK_QUESTIONS 1");
     await browser.waitFor(".question-card");
     await browser.sleep(400);
-    const heights = await frames(
+    // Whether it is folding, not how far it is: on a busy machine no frame may fall in between.
+    const folding = await frames(
       `document.querySelector(".question-card > header .decline").click()`,
-      `document.querySelector(".question-card")?.closest(".fold").offsetHeight ?? 0`,
-      600,
+      `document.querySelector(".question-card")?.closest(".fold").getAnimations().length ?? -1`,
+      800,
     );
-    assert.ok(heights[0]! > 200);
-    assert.equal(heights.at(-1), 0);
-    assert.ok(heights.some((height) => height > 0 && height < heights[0]!), "it was gone in one frame");
+    assert.equal(folding[0], 0);
+    assert.ok(folding.includes(1), "it was gone at once");
+    assert.equal(folding.at(-1), -1);
   });
 
   it("keeps a card the reader opened open when its turn is over", async () => {

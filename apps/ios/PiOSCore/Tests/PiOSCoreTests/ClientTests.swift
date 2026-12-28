@@ -207,10 +207,12 @@ final class ClientTests: XCTestCase {
         var view = client.view("s")
         XCTAssertTrue(view.running)
         guard case .streaming = view.items.last else { return XCTFail("expected a streaming bubble") }
+        let live = view.items.first?.id
 
         pool.last.emit(["type": "entries", "sessionId": "s", "entries": [userEntry("e1", "hi", ts: 10)], "leafId": "e1"])
         view = client.view("s")
         XCTAssertEqual(view.items.filter { if case .message = $0 { return true } else { return false } }.count, 1)
+        XCTAssertEqual(view.items.first?.id, live, "the same row, or a card opened in it would fold")
     }
 
     func testIdenticalPersistedRepliesAreNotCollapsed() async {

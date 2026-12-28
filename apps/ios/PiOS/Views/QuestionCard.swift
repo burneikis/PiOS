@@ -111,7 +111,7 @@ struct QuestionCardView: View {
         .padding(.leading, 14)
         .padding(.trailing, 4)
         .frame(height: 44)
-        .animation(.snappy(duration: 0.18), value: step)
+        .animation(Motion.move, value: step)
     }
 
     private func footer(_ asker: Asker) -> some View {
@@ -265,7 +265,7 @@ struct QuestionCardView: View {
     }
 
     private func go(_ index: Int) {
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(Motion.move) {
             update { $0.step = max(0, min(last, index)) }
         }
     }

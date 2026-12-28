@@ -31,7 +31,7 @@ struct ReplyRow<Content: View>: View {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(Theme.link.opacity(found ? 0.16 : 0))
                     .padding(-6)
-                    .animation(.easeOut(duration: 0.4), value: found)
+                    .animation(Motion.fade, value: found)
             }
             .modifier(SwipeToReply(reply: reply))
             .accessibilityActions {

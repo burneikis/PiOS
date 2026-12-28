@@ -93,32 +93,40 @@ struct ChatView: View {
                     if let bash = view.bash {
                         BashRunView(run: bash) { model.client.abortBash(sessionId) }
                     }
-                    // ask_user's questions are a card in the chat, not a sheet over it.
-                    if let ask = view.dialogs.first(where: { $0.questions != nil }), let questions = ask.questions {
-                        QuestionCardView(request: ask, questions: questions) { value in
-                            model.client.answerDialog(sessionId, requestId: ask.id, value: value)
-                        } decline: {
-                            model.client.answerDialog(sessionId, requestId: ask.id, cancelled: true)
+                    // One row of the stack, with the space between them inside
+                    // the folds: closed they take none, spacing included.
+                    VStack(alignment: .leading, spacing: 0) {
+                        let ask = view.dialogs.first { $0.questions != nil }
+                        // ask_user's questions are a card in the chat, not a sheet over it.
+                        Fold(item: ask) { ask in
+                            QuestionCardView(request: ask, questions: ask.questions ?? []) { value in
+                                model.client.answerDialog(sessionId, requestId: ask.id, value: value)
+                            } decline: {
+                                model.client.answerDialog(sessionId, requestId: ask.id, cancelled: true)
+                            }
+                            .id(ask.id)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                let hidden = frame.maxY < transcriptTop + 72 || frame.minY > composerTop - 72
+                                if hidden != cardHidden { cardHidden = hidden }
+                            }
+                            .onDisappear { cardHidden = false }
+                            .padding(.bottom, Theme.turnGap)
                         }
-                        .id(ask.id)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                            let hidden = frame.maxY < transcriptTop + 72 || frame.minY > composerTop - 72
-                            if hidden != cardHidden { cardHidden = hidden }
+                        Fold(open: ask == nil && isIdle(view)) {
+                            WorkingIndicator(interrupting: view.interrupting, blocked: !view.dialogs.isEmpty)
+                                .padding(.bottom, Theme.turnGap)
                         }
-                        .onDisappear { cardHidden = false }
-                    } else if view.running, view.items.last.map({ isIdleTail($0) }) ?? true {
-                        WorkingIndicator(interrupting: view.interrupting, blocked: !view.dialogs.isEmpty)
+                        // Also the bottom padding, so its bottom edge is the
+                        // content's end and scrolling to it reaches the end.
+                        Color.clear.frame(height: 8).id(bottomId)
+                            // Measured on screen against the dock rather than
+                            // from scroll geometry, so the dock's inset and the
+                            // keyboard need no accounting.
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
+                                place.update(atBottom: y <= composerTop + bottomSlack, items: view.items)
+                            }
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { tail.update(bottom: $0) }
                     }
-                    // Also the bottom padding, so its bottom edge is the
-                    // content's end and scrolling to it reaches the end.
-                    Color.clear.frame(height: 8).id(bottomId)
-                        // Measured on screen against the dock rather than
-                        // from scroll geometry, so the dock's inset and the
-                        // keyboard need no accounting.
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
-                            place.update(atBottom: y <= composerTop + bottomSlack, items: view.items)
-                        }
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { tail.update(bottom: $0) }
                 }
                 .coordinateSpace(.named(transcriptSpace))
                 .background(ScrollViewFinder(onUserScroll: { tail.userScrolled() }) { tail.scrollView = $0 })
@@ -259,8 +267,10 @@ struct ChatView: View {
     /// first, one at a time, as a scroll up to it would.
     private func seek(in view: SessionView, proxy: ScrollViewProxy) {
         guard let place = model.seekingEntry, place.sessionId == sessionId else { return }
-        let id = "e:\(place.entryId)"
-        guard view.items.contains(where: { $0.id == id }) else {
+        let row = view.items.first {
+            if case let .message(_, _, entryId, _) = $0 { entryId == place.entryId } else { false }
+        }
+        guard let id = row?.id else {
             if !model.client.loadOlderEntries(sessionId) { model.seekingEntry = nil }
             return
         }
@@ -290,9 +300,18 @@ struct ChatView: View {
         resignKeyboard()
     }
 
-    private func isIdleTail(_ item: ViewItem) -> Bool {
-        if case .streaming = item { return false }
-        return true
+    /// At work with nothing on screen to show for it. A tool that runs says
+    /// so on its own row, and a line under it would come and go with each.
+    private func isIdle(_ view: SessionView) -> Bool {
+        guard view.running, let last = view.items.last else { return view.running }
+        switch last {
+        case .streaming: return false
+        case let .message(_, message, _, _) where message.role == .assistant && !view.interrupting && view.dialogs.isEmpty:
+            return !message.content.contains {
+                if case let .toolCall(call) = $0 { view.tools[call.id]?.status == .running } else { false }
+            }
+        default: return true
+        }
     }
 
     /// The chip's words while the question card is scrolled out of sight, else nil.
@@ -339,15 +358,20 @@ struct ChatView: View {
         #endif
         #if os(iOS)
         ToolbarItem(placement: .principal) {
-            let heading = HStack(spacing: 6) {
-                Text(title.0)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    // A path is cut at the front: its end tells two apart.
-                    .truncationMode(title.1 ? .head : .tail)
-                StatusMark(state: state).font(.system(size: 13))
-            }
+            let heading = Text(title.0)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                // A path is cut at the front: its end tells two apart.
+                .truncationMode(title.1 ? .head : .tail)
+                // The mark's place is kept on both sides, so the name neither
+                // moves nor sits off centre as turns come and go.
+                .padding(.horizontal, 20)
+                .overlay(alignment: .trailing) {
+                    StatusMark(state: state).font(.system(size: 13)).frame(width: 16)
+                        .transition(.opacity)
+                        .animation(Motion.fade, value: state.tone)
+                }
             if isPilot, !docked {
                 MachineBar()
             } else if isPilot {
@@ -506,11 +530,11 @@ private struct ScrollButton: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Scroll to latest")
                 .position(position)
-                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                .transition(Motion.pop)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: place.atBottom)
-        .animation(.easeOut(duration: 0.15), value: questionsLeft)
+        .animation(Motion.fade, value: place.atBottom)
+        .animation(Motion.fade, value: questionsLeft)
     }
 }
 
@@ -524,7 +548,7 @@ extension View {
             modifier(EdgeScroll(request: request, tail: tail, target: id))
         } else {
             defaultScrollAnchor(.bottom)
-                .onChange(of: request) { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                .onChange(of: request) { withAnimation(Motion.scroll) { proxy.scrollTo(id, anchor: .bottom) } }
         }
     }
 }
@@ -702,7 +726,7 @@ private struct EdgeScroll: ViewModifier {
             .onChange(of: request) {
                 following = true
                 burst = Burst()
-                withAnimation { position.scrollTo(id: target, anchor: .bottom) }
+                withAnimation(Motion.scroll) { position.scrollTo(id: target, anchor: .bottom) }
             }
             .onAppear {
                 tail.changed = { schedule() }
@@ -1043,7 +1067,7 @@ struct Dock: View {
         // under it reads as a stray one.
         .background(alignment: .bottom) { Theme.bg.frame(height: dockBottomPadding + 24) }
         #endif
-        .animation(.snappy(duration: 0.18), value: composing.wrappedValue)
+        .animation(Motion.move, value: composing.wrappedValue)
     }
 }
 
@@ -1136,8 +1160,13 @@ struct StatusPill: View {
                 .glassSurface(cornerRadius: 14)
                 .accessibilityElement(children: .combine)
                 .padding(.bottom, 8)
+                .transition(.opacity)
+            } else if !model.statusLineItems.isEmpty, !isDraft {
+                // Its place until the numbers are in, or the chat would move up then.
+                Color.clear.frame(height: 36)
             }
         }
+        .animation(Motion.fade, value: parts.isEmpty)
         .task { await model.loadStatusLine() }
         .task(id: running) { await model.refreshPlanUsage(force: !running) }
         .task {

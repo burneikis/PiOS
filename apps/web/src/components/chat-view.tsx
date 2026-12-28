@@ -175,7 +175,9 @@ export function ChatView({
     if (!seeking) return;
     const row = pane.current?.querySelector(`[data-entry="${CSS.escape(seeking)}"]`);
     // Loaded a page at a time, as a scroll up to it would.
-    if (!row && hasOlder && client.loadOlderEntries(sessionId)) return;
+    // The last page can be in the store a render before it is on screen, when
+    // there is nothing left to ask for and still something to wait for.
+    if (!row && hasOlder && (client.loadOlderEntries(sessionId) || !client.sessions.hasOlder(sessionId))) return;
     setSeeking(null);
     if (!row) return;
     reveal(row);

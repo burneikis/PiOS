@@ -80,11 +80,11 @@ struct ComposerView: View {
 
         VStack(spacing: 6) {
             suggestions
-            VStack(alignment: .leading, spacing: 4) {
-                if let agent = model.agentName(sessionId), let to = model.replies[sessionId] {
-                    ReplyBar(quote: QuotedMessage(to: to, agent: agent, sessionId: sessionId)) { model.setReply(sessionId, nil) }
+            VStack(alignment: .leading, spacing: 0) {
+                Fold(item: quote) { quote in
+                    ReplyBar(quote: quote) { model.setReply(sessionId, nil) }.padding(.bottom, 4)
                 }
-                if !images.isEmpty || !files.isEmpty { attachments }
+                Fold(open: !images.isEmpty || !files.isEmpty) { attachments.padding(.bottom, 4) }
                 layout {
                     // Attaching is part of writing, so it stays while typing.
                     if typing { attachMenu }
@@ -118,7 +118,7 @@ struct ComposerView: View {
             }
             .padding(8)
             .glassSurface(cornerRadius: 20)
-            .animation(.snappy(duration: 0.18), value: wrapAt == nil)
+            .animation(Motion.move, value: wrapAt == nil)
         }
         .onAppear {
             text = model.client.takeRewoundText(sessionId) ?? model.composerText(sessionId)
@@ -157,6 +157,12 @@ struct ComposerView: View {
         }
         #endif
         .task(id: mentionQuery) { await searchFiles() }
+    }
+
+    /// The message being replied to, in a chat that steers.
+    private var quote: QuotedMessage? {
+        guard let agent = model.agentName(sessionId), let to = model.replies[sessionId] else { return nil }
+        return QuotedMessage(to: to, agent: agent, sessionId: sessionId)
     }
 
     private var isEmpty: Bool {

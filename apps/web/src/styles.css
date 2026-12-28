@@ -3606,6 +3606,10 @@ button.questions-chip {
   background: none;
 }
 
+.session-question .sub-card {
+  margin: 0;
+}
+
 /* Pilot's tabs. One bar, placed by the grid: under the sidebar's column on a
    wide window, under whatever tab is on screen on a phone. */
 .workspace.piloting {

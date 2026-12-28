@@ -60,7 +60,7 @@ public func sessionView(store: SessionStore, outbox: [OutboxEntry], sessionId: S
     var seen: Set<String> = []
     var tools: [String: ToolExecution] = [:]
 
-    func add(_ message: AgentMessage, renderKey: String, entryId: String?) {
+    func add(_ message: AgentMessage, entryId: String?) {
         // pi's assembled prompt is transcript data, not conversation.
         guard message.role != .system else { return }
         let key = messageKey(message)
@@ -72,7 +72,11 @@ public func sessionView(store: SessionStore, outbox: [OutboxEntry], sessionId: S
         if message.role == .assistant { recordToolCalls(&tools, message) }
         // Tool results belong on their card, not as a bubble of their own.
         if message.role == .toolResult { return recordToolResult(&tools, message) }
-        items.append(.message(key: renderKey, message: message, entryId: entryId, failedAttempts: 0))
+        // A live message is the same row once it is persisted: as another one
+        // it would be built again, and a card the reader opened would fold.
+        // Only its timestamp makes its content its own.
+        let id = entryId.flatMap { fresh && message.timestamp != nil ? nil : "e:\($0)" } ?? key
+        items.append(.message(key: id, message: message, entryId: entryId, failedAttempts: 0))
     }
 
     for entry in cached {
@@ -81,9 +85,9 @@ public func sessionView(store: SessionStore, outbox: [OutboxEntry], sessionId: S
             continue
         }
         guard let message = entry.message else { continue }
-        add(message, renderKey: "e:\(entry.id)", entryId: entry.id)
+        add(message, entryId: entry.id)
     }
-    for message in transcript.messages { add(message, renderKey: messageKey(message), entryId: nil) }
+    for message in transcript.messages { add(message, entryId: nil) }
 
     // Live state wins: it has args and partial output a persisted result lacks.
     for tool in transcript.toolExecutions {
