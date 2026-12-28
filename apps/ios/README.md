@@ -192,5 +192,5 @@ Different by necessity:
 - **The editor** is a plain monospaced text view: no syntax highlighting or
   line numbers, which CodeMirror gives the PWA.
 - **Vim keys** in the Mac's message field are the app's own, in
-  `PiOSCore/Vim`. Missing next to the web app's: block selection, moving by
-  wrapped row, highlighted matches, `=`, `gq`, `:g`, `:sort` and mappings.
+  `PiOSCore/Vim`. Missing next to the web app's: block selection, highlighted
+  matches, `=`, `gq`, `:g`, `:sort` and mappings.

@@ -47,7 +47,8 @@ All of them talk to the same daemon and see the same sessions.
   steer and follow-up messages, retry and error banners, and a stop button.
 - **Composer:** slash commands (`/model`, `/thinking`, `/compact`, ...),
   `@path` file mentions with fuzzy search, and images from the camera, the
-  photo library or the clipboard.
+  photo library or the clipboard. Vim keys on a computer, off until you turn
+  them on in Settings.
 - **Status line:** session cost, context used, and Claude plan usage with when
   each window resets. Settings picks the parts, for every device at once.
 - **Extension dialogs:** `select`, `confirm`, `input` and `editor` from pi
