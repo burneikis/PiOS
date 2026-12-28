@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { SessionIndex } from "@pios/pi-host";
 import { startSandbox, type Sandbox } from "../src/sandbox.ts";
 
 describe("sandbox", () => {
@@ -121,5 +123,34 @@ describe("cold sessions", () => {
     await session.listModels({ all: false });
     assert.equal(session.info.status !== "cold", true, "the command brought it back");
     assert.equal((await session.getEntries()).entries.length, 2);
+  });
+});
+
+describe("the showcase scenario", () => {
+  let sandbox: Sandbox;
+
+  before(async () => {
+    sandbox = await startSandbox({ scenario: "showcase" });
+  });
+  after(async () => {
+    await sandbox.close();
+  });
+
+  it("answers its prompts as scripted, and is left with a question open", async () => {
+    const cache = sandbox.server.registry.get("trailmap-api")!;
+    assert.equal(cache.pendingDialogs.length, 1);
+
+    const { entries } = await sandbox.server.registry.get("e2e")!.getEntries();
+    const said = entries.map((entry) => JSON.stringify(entry.message?.content ?? ""));
+    assert.ok(said.some((text) => text.includes("Run them all in the background")));
+    assert.ok(!said.some((text) => /echo:|BACKGROUND/.test(text)), "no magic words in the chat");
+  });
+
+  it("keeps a session that is only on disk listed, dated and unstarted", async () => {
+    assert.equal(sandbox.server.registry.get("handbook"), undefined);
+    const store = new SessionIndex({ sessionDir: join(sandbox.dir, "sessions") });
+    const record = await store.find("handbook");
+    assert.equal(record?.name, "release checklist");
+    assert.ok(Date.now() - record!.activeAt > 25 * 3_600_000);
   });
 });

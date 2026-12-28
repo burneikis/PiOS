@@ -7,7 +7,7 @@
  *
  * Behaviour is pinned to what the Phase 0 traces actually showed.
  */
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { typedText } from "@pios/protocol";
@@ -214,6 +214,11 @@ async function rateLimited(failures: number): Promise<boolean> {
   return true;
 }
 
+/** Prompts with an answer of their own, from a file the sandbox writes: `{ prompt, acts?, says }[]`. */
+const turns: { prompt: string; acts?: string; says: string }[] = process.env.FAKE_PI_TURNS
+  ? JSON.parse(readFileSync(process.env.FAKE_PI_TURNS, "utf8"))
+  : [];
+
 async function runTurn(text: string) {
   streaming = true;
   aborted = false;
@@ -225,6 +230,8 @@ async function runTurn(text: string) {
   write({ type: "message_end", message: user });
   // A reply is acted on by its own words, not by what it quotes.
   text = typedText(text);
+  const scripted = turns.find((turn) => turn.prompt === text);
+  if (scripted) text = scripted.acts ?? "";
 
   if (text.includes("SHOW_STATUS")) {
     // Extensions share pi's stdout and ring the terminal bell without a
@@ -377,7 +384,9 @@ async function runTurn(text: string) {
       ? await askQuestion(`${sessionId}-question`)
       : null;
   const relayed = process.env.PIOS_PILOT === "1" || process.env.PIOS_PROJECT === "1" ? pilotReply(text) : null;
-  const reply = relayed
+  const reply = scripted
+    ? scripted.says
+    : relayed
     ? relayed
     : answer
     ? `dialog: ${JSON.stringify(answer)}`
