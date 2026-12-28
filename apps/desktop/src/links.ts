@@ -37,13 +37,10 @@ export function readDestination(text: string): Destination | null {
   let input = text.trim();
   if (!input) return null;
   if (/^pios:\/\//i.test(input)) {
-    const rest = input.slice("pios://".length);
-    const host = rest.split(/[/#?]/, 1)[0]?.replace(/:\d+$/, "") ?? "";
-    input = `${isLoopback(host) ? "http" : "https"}://${rest}`;
+    input = withScheme(input.slice("pios://".length));
   } else if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(input)) {
     // A bare host or host:port, typed by hand.
-    const host = input.split(/[/#?]/, 1)[0]?.replace(/:\d+$/, "") ?? "";
-    input = `${isLoopback(host) ? "http" : "https"}://${input}`;
+    input = withScheme(input);
   }
   let url: URL;
   try {
@@ -61,6 +58,11 @@ export function readDestination(text: string): Destination | null {
   const pairing = new URLSearchParams(url.hash.slice(1)).has("pt");
   const machineUrl = `${url.origin}/`;
   return { machineUrl, load: pairing ? `${machineUrl}${url.hash}` : machineUrl, pairing };
+}
+
+function withScheme(address: string): string {
+  const host = address.split(/[/#?]/, 1)[0]?.replace(/:\d+$/, "") ?? "";
+  return `${isLoopback(host) ? "http" : "https"}://${address}`;
 }
 
 /** Whether a navigation stays on the machine the window belongs to. */

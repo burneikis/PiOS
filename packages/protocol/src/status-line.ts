@@ -37,10 +37,6 @@ export const STATUS_LINE_LABELS: Record<StatusLineItem, string> = {
   weekly_reset: "Weekly reset",
 };
 
-export function isStatusLineItem(value: unknown): value is StatusLineItem {
-  return STATUS_LINE_ITEMS.includes(value as StatusLineItem);
-}
-
 /** Known items only, each once, in the line's own order. */
 export function normaliseStatusLine(items: readonly unknown[]): StatusLineItem[] {
   return STATUS_LINE_ITEMS.filter((item) => items.includes(item));
@@ -67,42 +63,56 @@ export function statusLineParts(
   now = Date.now(),
 ): StatusLinePart[] {
   const parts: StatusLinePart[] = [];
-  const shows = (item: StatusLineItem) => items.includes(item);
-
-  if (shows("cost") && stats?.cost !== undefined) parts.push({ text: `$${stats.cost.toFixed(3)}`, tone: "plain" });
-  if (shows("tokens") && stats?.tokens?.total !== undefined) {
+  if (items.includes("cost") && stats?.cost !== undefined) parts.push({ text: `$${stats.cost.toFixed(3)}`, tone: "plain" });
+  if (items.includes("tokens") && stats?.tokens?.total !== undefined) {
     parts.push({ text: `${compact(stats.tokens.total)} tok`, tone: "plain" });
   }
-  const context = stats?.contextUsage;
-  if (shows("context") && context?.contextWindow) {
-    const percent = context.percent;
-    parts.push({
-      text: `${percent == null ? "?" : percent.toFixed(1)}%/${compact(context.contextWindow)}`,
-      tone: percent != null && percent > 90 ? "danger" : percent != null && percent > 70 ? "warn" : "plain",
-    });
-  }
-
-  const usageTexts: string[] = [];
-  let worst = 0;
-  const windowPart = (key: string, label: string, percentItem: StatusLineItem, resetItem: StatusLineItem) => {
-    const window = readWindow(usage, key, now);
-    if (!window) return;
-    if (shows(percentItem)) {
-      const percent = Math.floor(window.percent);
-      worst = Math.max(worst, percent);
-      usageTexts.push(`${label}:${percent}%`);
-    }
-    if (shows(resetItem) && window.resetsAt) {
-      const left = untilReset(window.resetsAt, now);
-      if (left) usageTexts.push(`↺${left}`);
-    }
-  };
-  windowPart("session", "5h", "session", "session_reset");
-  windowPart("weekly_all", "7d", "weekly", "weekly_reset");
-  if (usageTexts.length) {
-    parts.push({ text: usageTexts.join(" "), tone: worst >= 80 ? "danger" : worst >= 50 ? "warn" : "plain" });
-  }
+  const context = items.includes("context") ? contextPart(stats?.contextUsage) : null;
+  if (context) parts.push(context);
+  const plan = planUsagePart(items, usage, now);
+  if (plan) parts.push(plan);
   return parts;
+}
+
+function contextPart(context: SessionStats["contextUsage"]): StatusLinePart | null {
+  if (!context?.contextWindow) return null;
+  const { percent } = context;
+  return {
+    text: `${percent == null ? "?" : percent.toFixed(1)}%/${compact(context.contextWindow)}`,
+    tone: contextTone(percent ?? 0),
+  };
+}
+
+function contextTone(percent: number): StatusLineTone {
+  if (percent > 90) return "danger";
+  return percent > 70 ? "warn" : "plain";
+}
+
+const PLAN_WINDOWS = [
+  { key: "session", label: "5h", percentItem: "session", resetItem: "session_reset" },
+  { key: "weekly_all", label: "7d", percentItem: "weekly", resetItem: "weekly_reset" },
+] as const;
+
+function planUsagePart(items: readonly StatusLineItem[], usage: UsageReport | null, now: number): StatusLinePart | null {
+  const texts: string[] = [];
+  let highest = 0;
+  for (const { key, label, percentItem, resetItem } of PLAN_WINDOWS) {
+    const window = readWindow(usage, key, now);
+    if (!window) continue;
+    if (items.includes(percentItem)) {
+      const percent = Math.floor(window.percent);
+      highest = Math.max(highest, percent);
+      texts.push(`${label}:${percent}%`);
+    }
+    const left = items.includes(resetItem) && window.resetsAt ? untilReset(window.resetsAt, now) : null;
+    if (left) texts.push(`↺${left}`);
+  }
+  return texts.length ? { text: texts.join(" "), tone: planTone(highest) } : null;
+}
+
+function planTone(percent: number): StatusLineTone {
+  if (percent >= 80) return "danger";
+  return percent >= 50 ? "warn" : "plain";
 }
 
 /** A window past its reset has restarted: near zero until read again. */

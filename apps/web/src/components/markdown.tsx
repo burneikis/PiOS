@@ -202,18 +202,14 @@ function renderBlocks(text: string): ReactNode[] {
       }
       case "rule":
         return <hr key={index} className="md-rule" />;
-      case "list":
-        return block.ordered
-          ? (
-            <ol key={index} className="md-list">
-              {block.items.map((item, n) => <li key={n}>{renderInline(item)}</li>)}
-            </ol>
-          )
-          : (
-            <ul key={index} className="md-list">
-              {block.items.map((item, n) => <li key={n}>{renderInline(item)}</li>)}
-            </ul>
-          );
+      case "list": {
+        const List = block.ordered ? "ol" : "ul";
+        return (
+          <List key={index} className="md-list">
+            {block.items.map((item, n) => <li key={n}>{renderInline(item)}</li>)}
+          </List>
+        );
+      }
       case "table":
         return (
           <div key={index} className="md-table-wrap">

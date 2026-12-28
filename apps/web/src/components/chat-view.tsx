@@ -48,7 +48,6 @@ import { ReplyQuote, type SteeringTurns } from "./replies.tsx";
 import { useReplyDraft } from "../reply-draft.ts";
 import { SessionInfo } from "./session-info.tsx";
 import { StatusLine } from "./status-line.tsx";
-import { useSettings } from "../settings.ts";
 import type { Draft } from "../drafts.ts";
 
 // xterm.js is most of a megabyte; a chat that never opens a shell skips it.
@@ -134,7 +133,6 @@ export function ChatView({
 }) {
   const client = useClient();
   const view = useSessionView(sessionId);
-  const settings = useSettings();
   const isPilot = pilotTop !== undefined;
   const steers = isPilot || project !== undefined;
   const pane = useRef<HTMLElement>(null);

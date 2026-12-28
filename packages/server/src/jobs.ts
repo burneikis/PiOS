@@ -2,7 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createWriteStream, mkdirSync, readFileSync, type WriteStream } from "node:fs";
 import { join } from "node:path";
-import { JOB_RESULT_TAG, type BackgroundJob, type JobStatus } from "@pios/protocol";
+import { JOB_RESULT_TAG, taggedMessage, type BackgroundJob, type JobStatus } from "@pios/protocol";
+import { formatDuration } from "./duration.ts";
 import { writePrivateJson } from "./private-file.ts";
 
 /**
@@ -106,16 +107,7 @@ export class JobHost {
   }
 
   start(input: { sessionId: string; command: string; cwd: string; timeoutMinutes?: number }): JobRecord {
-    const live = [...this.running.keys()].map((id) => this.jobs.get(id)!);
-    const perSession = this.options.maxPerSession ?? DEFAULT_PER_SESSION;
-    if (live.filter((job) => job.sessionId === input.sessionId).length >= perSession) {
-      throw new JobLimitError(`${perSession} background jobs are already running in this session; wait for one or stop one`);
-    }
-    const total = this.options.maxTotal ?? DEFAULT_TOTAL;
-    if (live.length >= total) {
-      throw new JobLimitError(`${total} background jobs are already running on this machine`);
-    }
-
+    this.checkLimits(input.sessionId);
     const id = this.nextId();
     const job: JobRecord = {
       id,
@@ -165,6 +157,18 @@ export class JobHost {
     this.save();
     this.changed(true);
     return job;
+  }
+
+  private checkLimits(sessionId: string): void {
+    const live = [...this.running.keys()].map((id) => this.jobs.get(id)!);
+    const perSession = this.options.maxPerSession ?? DEFAULT_PER_SESSION;
+    if (live.filter((job) => job.sessionId === sessionId).length >= perSession) {
+      throw new JobLimitError(`${perSession} background jobs are already running in this session; wait for one or stop one`);
+    }
+    const total = this.options.maxTotal ?? DEFAULT_TOTAL;
+    if (live.length >= total) {
+      throw new JobLimitError(`${total} background jobs are already running on this machine`);
+    }
   }
 
   /** Stops a running job; false when there is none by that id. */
@@ -217,16 +221,6 @@ export class JobHost {
     this.save();
   }
 
-  /** Stops every job of a session that is gone for good. */
-  forgetSession(sessionId: string): void {
-    for (const job of this.jobs.values()) {
-      if (job.sessionId !== sessionId) continue;
-      job.delivered = true;
-      if (this.running.has(job.id)) this.kill(job.id, "stopped");
-    }
-    this.save();
-  }
-
   /**
    * The daemon is stopping, and every job with it. Each is recorded as
    * interrupted and still owed to its session, which hears about it once the
@@ -255,7 +249,7 @@ export class JobHost {
       const room = MAX_LOG_BYTES - state.logBytes;
       state.log.write(chunk.length <= room ? chunk : chunk.subarray(0, room));
       state.logBytes += chunk.length;
-      if (state.logBytes >= MAX_LOG_BYTES) state.log.write("\n[pios: log cut at 50 MB; the end is in the result]\n");
+      if (state.logBytes >= MAX_LOG_BYTES) state.log.write(`\n[pios: log cut at ${MAX_LOG_BYTES / 1024 / 1024} MB; the end is in the result]\n`);
     }
     // Carriage returns redraw a line in place, as progress bars do; only the
     // last drawing of each line is worth keeping.
@@ -390,15 +384,6 @@ function signalNumber(signal: NodeJS.Signals): number {
   return numbers[signal] ?? 0;
 }
 
-/** Minutes and seconds, as a person reads a run time. */
-export function formatDuration(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
 /**
  * What the session is told when a job ends. A marker the apps recognise,
  * so they can show it as a result rather than as something the user typed.
@@ -413,18 +398,16 @@ export function resultMessage(job: JobRecord, tail: string[]): string {
     timed_out: "was stopped because it ran past its time limit",
     interrupted: "was stopped because pios restarted; run it again if you still need it",
   };
-  const attrs = [
-    `id="${job.id}"`,
-    `status="${job.status}"`,
-    job.exitCode !== undefined ? `exit="${job.exitCode}"` : "",
-    `duration="${duration}"`,
-  ].filter(Boolean).join(" ");
+  const attrs: Record<string, string> = {
+    id: job.id,
+    status: job.status,
+    ...(job.exitCode !== undefined ? { exit: String(job.exitCode) } : {}),
+    duration,
+  };
   const lines = [
-    `<${JOB_RESULT_TAG} ${attrs}>`,
     `Background job ${job.id} ${headline[job.status]} after ${duration}: ${job.command}`,
     `Full log: ${job.logPath}`,
   ];
   if (tail.length) lines.push(`Last ${tail.length} lines:`, ...tail);
-  lines.push(`</${JOB_RESULT_TAG}>`);
-  return lines.join("\n");
+  return taggedMessage(JOB_RESULT_TAG, attrs, lines);
 }

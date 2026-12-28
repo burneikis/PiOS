@@ -1,3 +1,5 @@
+import { parseTagged } from "./tagged.ts";
+
 /**
  * Background jobs: commands an agent in a Full session runs on the machine
  * while it carries on, whose result comes back to the session as a message.
@@ -39,11 +41,10 @@ export interface JobResult {
  * than as something the user typed.
  */
 export function parseJobResult(text: string): JobResult | null {
-  const open = new RegExp(`^<${JOB_RESULT_TAG} ([^>]*)>\\n`).exec(text);
-  if (!open || !text.trimEnd().endsWith(`</${JOB_RESULT_TAG}>`)) return null;
-  const attrs = Object.fromEntries([...open[1]!.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
-  if (!attrs.id || !attrs.status) return null;
-  const body = text.slice(open[0].length, text.trimEnd().length - `</${JOB_RESULT_TAG}>`.length).split("\n");
+  const tagged = parseTagged(JOB_RESULT_TAG, text);
+  if (!tagged?.attrs.id || !tagged.attrs.status) return null;
+  const { attrs } = tagged;
+  const body = tagged.body.split("\n");
   if (body.at(-1) === "") body.pop();
   const headline = body[0] ?? "";
   // A command can run over several lines (a heredoc, a loop): it ends where
@@ -56,7 +57,7 @@ export function parseJobResult(text: string): JobResult | null {
   const command = [headline.slice(headline.indexOf(": ") + 2), ...body.slice(1, logLine > 0 ? logLine : 1)].join("\n");
   const tailStart = body.findIndex((line, i) => i > logLine && isTailHeader(line));
   return {
-    jobId: attrs.id,
+    jobId: attrs.id!,
     status: attrs.status as JobStatus,
     exitCode: attrs.exit !== undefined ? Number(attrs.exit) : undefined,
     duration: attrs.duration ?? "",

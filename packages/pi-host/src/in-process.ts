@@ -23,12 +23,6 @@ import type {
   QueuedMessages,
 } from "./types.ts";
 
-/**
- * The slice of pi's `AgentSession` this host uses.
- *
- * Structural rather than imported so the host can be driven by a stub in
- * tests. The real `AgentSession` satisfies it as-is.
- */
 /** The parts of a pi-ai `Model` this host reads. */
 export interface AgentModelLike {
   id: string;
@@ -45,6 +39,12 @@ export interface CommandSourceLike {
   sourceInfo?: { path?: string; scope?: string };
 }
 
+/**
+ * The slice of pi's `AgentSession` this host uses.
+ *
+ * Structural rather than imported so the host can be driven by a stub in
+ * tests. The real `AgentSession` satisfies it as-is.
+ */
 export interface AgentSessionLike {
   readonly isStreaming: boolean;
   readonly model?: AgentModelLike;

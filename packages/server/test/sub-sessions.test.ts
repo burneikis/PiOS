@@ -5,15 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSessionResult, type ServerFrame } from "@pios/protocol";
 import { activityOf, SubSessionHost, transcriptText } from "../src/sub-sessions.ts";
-import { startHarness, hello, nextSessionId, type Harness } from "./helpers.ts";
-
-async function until(check: () => boolean | Promise<boolean>, ms = 15_000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error("timed out waiting");
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
+import { HARNESS_PATH, hello, nextSessionId, startHarness, until, type Harness } from "./helpers.ts";
 
 test("a sub-session's activity reads as the tool and what it is on", () => {
   assert.equal(activityOf("edit", { path: "apps/ios/PiOS/Views/Git/GitTabs.swift" }), "edit GitTabs.swift");
@@ -55,7 +47,7 @@ test("one level only, a few at a time, and a restart leaves them owed to their p
 
 let harness: Harness;
 before(async () => {
-  harness = await startHarness(undefined, { harnessPath: "/opt/pios/packages/harness/index.ts" });
+  harness = await startHarness(undefined, { harnessPath: HARNESS_PATH });
 });
 after(async () => {
   await harness.close();

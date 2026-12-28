@@ -1,4 +1,5 @@
 import type { DaemonSettings, SessionMode } from "@pios/protocol";
+import { bearer } from "./http.ts";
 
 /** The three ways a session can start, lightest first, as the row shows them. */
 export const SESSION_MODES: { mode: SessionMode; label: string; blurb: string }[] = [
@@ -16,7 +17,7 @@ export const FALLBACK_MODE: SessionMode = "plain";
 
 export async function fetchDaemonSettings(baseUrl: string, token: string): Promise<DaemonSettings> {
   const response = await fetch(new URL("/settings", baseUrl), {
-    headers: { authorization: `Bearer ${token}` },
+    headers: bearer(token),
   });
   if (!response.ok) throw new Error(`settings failed (${response.status})`);
   return ((await response.json()) as { settings: DaemonSettings }).settings;
@@ -29,7 +30,7 @@ export async function saveDaemonSettings(
 ): Promise<DaemonSettings> {
   const response = await fetch(new URL("/settings", baseUrl), {
     method: "PUT",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    headers: { ...bearer(token), "content-type": "application/json" },
     body: JSON.stringify(patch),
   });
   if (!response.ok) throw new Error(`saving settings failed (${response.status})`);

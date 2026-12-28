@@ -1,8 +1,8 @@
 import PiOSCore
 import SwiftUI
 
-/// Sub-sessions in the chat: the sessions an agent started, with what each
-/// is doing now, and the answer each sent back. A row opens its session.
+// Sub-sessions in the chat: the sessions an agent started, with what each
+// is doing now, and the answer each sent back. A row opens its session.
 
 /// One or more `session_start` calls in a row, as one card. A call that
 /// failed, or has not answered yet, keeps its plain tool row.

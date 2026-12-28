@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { bearer } from "./http.ts";
+
 /**
  * Web Push registration for the PWA.
  *
@@ -28,11 +30,15 @@ function pushSupported(): boolean {
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
+async function currentSubscription(): Promise<PushSubscription | null | undefined> {
+  const registration = await navigator.serviceWorker.getRegistration();
+  return await registration?.pushManager.getSubscription();
+}
+
 export async function pushState(): Promise<PushState> {
   if (!pushSupported()) return isStandalone() ? "unsupported" : "needs-install";
   if (Notification.permission === "denied") return "denied";
-  const registration = await navigator.serviceWorker.getRegistration();
-  const subscription = await registration?.pushManager.getSubscription();
+  const subscription = await currentSubscription();
   return subscription ? "on" : "off";
 }
 
@@ -46,8 +52,7 @@ export async function enablePush(baseUrl: string, token: string): Promise<PushSt
 }
 
 export async function disablePush(baseUrl: string, token: string): Promise<PushState> {
-  const registration = await navigator.serviceWorker.getRegistration();
-  const subscription = await registration?.pushManager.getSubscription();
+  const subscription = await currentSubscription();
   if (!subscription) return "off";
   // The daemon is told first: a subscription it still holds after the browser
   // dropped it is a push that can never be delivered.
@@ -66,16 +71,13 @@ export async function disablePush(baseUrl: string, token: string): Promise<PushS
  */
 async function refreshPush(baseUrl: string, token: string): Promise<void> {
   if (!pushSupported() || Notification.permission !== "granted") return;
-  const registration = await navigator.serviceWorker.getRegistration();
-  if (!registration) return;
-  if (!(await registration.pushManager.getSubscription())) return;
-  await subscribe(baseUrl, token);
+  if (await currentSubscription()) await subscribe(baseUrl, token);
 }
 
 async function subscribe(baseUrl: string, token: string): Promise<void> {
   const registration = await navigator.serviceWorker.ready;
   const response = await fetch(new URL("/push/key", baseUrl), {
-    headers: { authorization: `Bearer ${token}` },
+    headers: bearer(token),
   });
   if (!response.ok) throw new Error(`push unavailable (${response.status})`);
   const { publicKey } = (await response.json()) as { publicKey: string };
@@ -116,7 +118,7 @@ async function post(
 ): Promise<void> {
   const response = await fetch(new URL(path, baseUrl), {
     method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    headers: { ...bearer(token), "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${path} failed (${response.status})`);

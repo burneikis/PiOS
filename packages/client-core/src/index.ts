@@ -3,6 +3,7 @@ export * from "./backoff.ts";
 export * from "./transport.ts";
 export * from "./supervisor.ts";
 export * from "./storage.ts";
+export * from "./session-create.ts";
 export * from "./outbox.ts";
 export * from "./session-store.ts";
 export * from "./app-state.ts";

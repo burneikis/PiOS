@@ -6,15 +6,13 @@ import { join } from "node:path";
 import type { SessionMode } from "@pios/protocol";
 import { BARE_FLAGS, modeArgs, SessionModes } from "../src/session-modes.ts";
 import { DaemonSettingsStore } from "../src/daemon-settings.ts";
-import { startHarness, hello, nextSessionId, type Harness } from "./helpers.ts";
-
-const HARNESS = "/opt/pios/packages/harness/index.ts";
+import { HARNESS_PATH, hello, nextSessionId, startHarness, type Harness } from "./helpers.ts";
 
 test("full adds the harness, plain adds nothing, bare strips pi down to the model", () => {
-  assert.deepEqual(modeArgs("full", HARNESS), ["-e", HARNESS]);
+  assert.deepEqual(modeArgs("full", HARNESS_PATH), ["-e", HARNESS_PATH]);
   assert.deepEqual(modeArgs("full", null), []);
-  assert.deepEqual(modeArgs("plain", HARNESS), []);
-  assert.deepEqual(modeArgs("bare", HARNESS), BARE_FLAGS);
+  assert.deepEqual(modeArgs("plain", HARNESS_PATH), []);
+  assert.deepEqual(modeArgs("bare", HARNESS_PATH), BARE_FLAGS);
   for (const flag of ["--no-extensions", "--no-context-files", "--no-skills", "--no-tools"]) {
     assert.ok(BARE_FLAGS.includes(flag), flag);
   }
@@ -52,7 +50,7 @@ test("a file that doesn't read leaves every session full", () => {
 
 let harness: Harness;
 before(async () => {
-  harness = await startHarness(undefined, { harnessPath: HARNESS });
+  harness = await startHarness(undefined, { harnessPath: HARNESS_PATH });
 });
 after(async () => {
   await harness.close();
@@ -90,7 +88,7 @@ function project(name: string): string {
 
 test("a new session takes the mode its first prompt asks for", async () => {
   const full = await argvOf(nextSessionId(), "full", project("mode-full"));
-  assert.match(full, new RegExp(`-e ${HARNESS}`));
+  assert.match(full, new RegExp(`-e ${HARNESS_PATH}`));
 
   const plain = await argvOf(nextSessionId(), "plain", project("mode-plain"));
   assert.doesNotMatch(plain, /-e \//);
@@ -142,7 +140,7 @@ test("a new session that names no mode starts in the machine's default", async (
   await settings("PUT", { defaultMode: "full" });
   try {
     const full = await argvOf(nextSessionId(), undefined, project("mode-default-full"));
-    assert.match(full, new RegExp(`-e ${HARNESS}`));
+    assert.match(full, new RegExp(`-e ${HARNESS_PATH}`));
   } finally {
     await settings("PUT", { defaultMode: "plain" });
   }

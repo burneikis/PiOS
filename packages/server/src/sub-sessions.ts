@@ -8,7 +8,7 @@ import {
   type SubSession,
   type SubSessionStatus,
 } from "@pios/protocol";
-import { formatDuration } from "./jobs.ts";
+import { formatDuration } from "./duration.ts";
 import { writePrivateJson } from "./private-file.ts";
 
 /**
@@ -99,10 +99,6 @@ export class SubSessionHost {
     this.options = options;
     this.now = options.now ?? Date.now;
     this.load();
-  }
-
-  isChild(sessionId: string): boolean {
-    return this.records.has(sessionId);
   }
 
   /** Started by an ordinary session, so it is part of that one's work. */

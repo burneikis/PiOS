@@ -1,7 +1,10 @@
+import "./clean-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encodeAnswers, questionsOf } from "@pios/protocol";
-import piosHarness, { askTimeoutMs, askTitle, ASK_USER_DESCRIPTION } from "../index.ts";
+import { askTimeoutMs, askTitle } from "../ask-user.ts";
+import piosHarness from "../index.ts";
+import { ASK_USER_DESCRIPTION } from "../tool-specs.ts";
 
 interface Tool {
   name: string;

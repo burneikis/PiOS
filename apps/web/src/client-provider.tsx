@@ -90,57 +90,43 @@ export function useLiveTerminals(): ReadonlySet<string> {
 
 /** Background jobs on the machine, running and recently ended. */
 export function useJobs(): readonly BackgroundJob[] {
-  const client = useClient();
-  const [jobs, setJobs] = useState<readonly BackgroundJob[]>(() => client.jobs.all());
-  useEffect(() => {
-    setJobs(client.jobs.all());
-    return client.jobs.subscribe(setJobs);
-  }, [client]);
-  return jobs;
+  const { jobs } = useClient();
+  return useStore(jobs, () => jobs.all());
 }
 
 /** Sessions other sessions started, and what each is doing. */
 export function useSubSessions(): readonly SubSession[] {
-  const client = useClient();
-  const [sessions, setSessions] = useState<readonly SubSession[]>(() => client.subSessions.all());
-  useEffect(() => {
-    setSessions(client.subSessions.all());
-    return client.subSessions.subscribe(setSessions);
-  }, [client]);
-  return sessions;
+  const { subSessions } = useClient();
+  return useStore(subSessions, () => subSessions.all());
 }
 
 /** The user's todo list on the machine. */
 export function useTodos(): readonly Todo[] {
-  const client = useClient();
-  const [todos, setTodos] = useState<readonly Todo[]>(() => client.todos.all());
-  useEffect(() => {
-    setTodos(client.todos.all());
-    return client.todos.subscribe(setTodos);
-  }, [client]);
-  return todos;
+  const { todos } = useClient();
+  return useStore(todos, () => todos.all());
 }
 
 /** The machine's pilot chat, or null when it has none. */
 export function usePilot(): Pilot | null {
-  const client = useClient();
-  const [pilot, setPilot] = useState<Pilot | null>(() => client.pilot.get());
-  useEffect(() => {
-    setPilot(client.pilot.get());
-    return client.pilot.subscribe(setPilot);
-  }, [client]);
-  return pilot;
+  const { pilot } = useClient();
+  return useStore(pilot, () => pilot.get());
 }
 
 /** The machine's projects, archived ones too, or null when it keeps none. */
 export function useProjects(): readonly Project[] | null {
-  const client = useClient();
-  const [projects, setProjects] = useState<readonly Project[] | null>(() => client.projects.all());
+  const { projects } = useClient();
+  return useStore(projects, () => projects.all());
+}
+
+/** What one of the client's stores holds, kept up with it. */
+function useStore<T>(store: { subscribe(handler: (value: T) => void): () => void }, read: () => T): T {
+  const [value, setValue] = useState(read);
   useEffect(() => {
-    setProjects(client.projects.all());
-    return client.projects.subscribe(setProjects);
-  }, [client]);
-  return projects;
+    // It may have changed between the first render and this effect.
+    setValue(read);
+    return store.subscribe((next) => setValue(() => next));
+  }, [store]);
+  return value;
 }
 
 function useOutbox(): OutboxEntry[] {

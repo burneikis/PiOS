@@ -232,27 +232,7 @@ public final class ConnectionSupervisor {
 
         switch frame.body {
         case let .welcome(serverVersion, piVersion, sessions):
-            connecting = false
-            patch {
-                $0.transport = .connected
-                $0.reason = nil
-                $0.hostOffline = false
-                $0.serverVersion = serverVersion
-                $0.piVersion = piVersion
-                $0.attempts = self.backoff.attempts
-                // The welcome lists live processes only; keep a seeded list
-                // until the first page arrives rather than flashing it empty.
-                if !sessions.isEmpty { $0.sessions = merge($0.sessions, sessions) }
-            }
-            // From here on a drop is news, unless the app is still off the screen.
-            if settleTimer != nil { endSettling() }
-            // The ladder resets only once the connection proves it can hold.
-            stableTimer = scheduler.after(Self.stableAfterMs) { [weak self] in
-                guard let self else { return }
-                self.stableTimer = nil
-                self.backoff.reset()
-                self.patch { $0.attempts = 0 }
-            }
+            onWelcome(serverVersion: serverVersion, piVersion: piVersion, sessions: sessions)
         case let .sessions(page, offset, total, hasMore):
             patch {
                 $0.sessions = offset == 0 ? page : merge($0.sessions, page)
@@ -267,6 +247,30 @@ public final class ConnectionSupervisor {
             break
         }
         frames.emit(frame)
+    }
+
+    private func onWelcome(serverVersion: String?, piVersion: String?, sessions: [SessionSummary]) {
+        connecting = false
+        patch {
+            $0.transport = .connected
+            $0.reason = nil
+            $0.hostOffline = false
+            $0.serverVersion = serverVersion
+            $0.piVersion = piVersion
+            $0.attempts = self.backoff.attempts
+            // The welcome lists live processes only; keep a seeded list
+            // until the first page arrives rather than flashing it empty.
+            if !sessions.isEmpty { $0.sessions = merge($0.sessions, sessions) }
+        }
+        // From here on a drop is news, unless the app is still off the screen.
+        if settleTimer != nil { endSettling() }
+        // The ladder resets only once the connection proves it can hold.
+        stableTimer = scheduler.after(Self.stableAfterMs) { [weak self] in
+            guard let self else { return }
+            self.stableTimer = nil
+            self.backoff.reset()
+            self.patch { $0.attempts = 0 }
+        }
     }
 
     private func closed(_ generation: Int, _ code: Int, _ reason: String) {

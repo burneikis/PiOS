@@ -401,9 +401,7 @@ public struct UsageReport: Decodable, Hashable, Sendable {
 
 /// "resets in 4h 22m": the only part of the timestamp worth reading.
 public func resetsIn(_ iso: String, now: Date = Date()) -> String? {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    guard let at = formatter.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return nil }
+    guard let at = parseISODate(iso) else { return nil }
     let minutes = Int((at.timeIntervalSince(now) / 60).rounded())
     if minutes <= 0 { return "resets now" }
     if minutes < 60 { return "resets in \(minutes)m" }

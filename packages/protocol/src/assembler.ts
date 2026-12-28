@@ -19,6 +19,10 @@ export type PartialContent =
       done: boolean;
     };
 
+type TextBlock = Extract<PartialContent, { type: "text" }>;
+type ThinkingBlock = Extract<PartialContent, { type: "thinking" }>;
+type ToolCallBlock = Extract<PartialContent, { type: "toolCall" }>;
+
 export interface PartialMessage {
   role: "assistant";
   content: PartialContent[];
@@ -47,7 +51,7 @@ export class MessageAssembler {
   applyDelta(event: AssistantMessageEvent): void {
     switch (event.type) {
       case "text_start":
-        this.blocks.set(event.contentIndex, { type: "text", text: "", done: false });
+        this.blocks.set(event.contentIndex, emptyText());
         break;
       case "text_delta": {
         const block = this.textBlock(event.contentIndex);
@@ -62,7 +66,7 @@ export class MessageAssembler {
         break;
       }
       case "thinking_start":
-        this.blocks.set(event.contentIndex, { type: "thinking", thinking: "", done: false });
+        this.blocks.set(event.contentIndex, emptyThinking());
         break;
       case "thinking_delta": {
         const block = this.thinkingBlock(event.contentIndex);
@@ -76,13 +80,7 @@ export class MessageAssembler {
         break;
       }
       case "toolcall_start":
-        this.blocks.set(event.contentIndex, {
-          type: "toolCall",
-          id: null,
-          name: null,
-          argsText: "",
-          done: false,
-        });
+        this.blocks.set(event.contentIndex, emptyToolCall());
         break;
       case "toolcall_delta": {
         const block = this.toolCallBlock(event.contentIndex);
@@ -120,41 +118,45 @@ export class MessageAssembler {
   /** Concatenated visible text, excluding thinking and tool calls. */
   text(): string {
     return this.snapshot()
-      .content.filter((c): c is Extract<PartialContent, { type: "text" }> => c.type === "text")
+      .content.filter((c): c is TextBlock => c.type === "text")
       .map((c) => c.text)
       .join("");
   }
 
-  private textBlock(index: number) {
+  // A delta without a preceding start still has to land somewhere, so each of
+  // these makes the block when it is missing.
+
+  private textBlock(index: number): TextBlock {
     const block = this.blocks.get(index);
-    if (block?.type === "text") return block;
-    // A delta without a preceding start still has to land somewhere.
-    const created: PartialContent = { type: "text", text: "", done: false };
-    this.blocks.set(index, created);
-    return created as Extract<PartialContent, { type: "text" }>;
+    return block?.type === "text" ? block : this.open(index, emptyText());
   }
 
-  private thinkingBlock(index: number) {
+  private thinkingBlock(index: number): ThinkingBlock {
     const block = this.blocks.get(index);
-    if (block?.type === "thinking") return block;
-    const created: PartialContent = { type: "thinking", thinking: "", done: false };
-    this.blocks.set(index, created);
-    return created as Extract<PartialContent, { type: "thinking" }>;
+    return block?.type === "thinking" ? block : this.open(index, emptyThinking());
   }
 
-  private toolCallBlock(index: number) {
+  private toolCallBlock(index: number): ToolCallBlock {
     const block = this.blocks.get(index);
-    if (block?.type === "toolCall") return block;
-    const created: PartialContent = {
-      type: "toolCall",
-      id: null,
-      name: null,
-      argsText: "",
-      done: false,
-    };
-    this.blocks.set(index, created);
-    return created as Extract<PartialContent, { type: "toolCall" }>;
+    return block?.type === "toolCall" ? block : this.open(index, emptyToolCall());
   }
+
+  private open<T extends PartialContent>(index: number, block: T): T {
+    this.blocks.set(index, block);
+    return block;
+  }
+}
+
+function emptyText(): TextBlock {
+  return { type: "text", text: "", done: false };
+}
+
+function emptyThinking(): ThinkingBlock {
+  return { type: "thinking", thinking: "", done: false };
+}
+
+function emptyToolCall(): ToolCallBlock {
+  return { type: "toolCall", id: null, name: null, argsText: "", done: false };
 }
 
 /**
@@ -184,6 +186,12 @@ export interface RetryStatus {
   maxAttempts?: number;
   delayMs?: number;
   error?: string;
+}
+
+type RetryEvent = Extract<AgentEvent, { type: "auto_retry_start" | "summarization_retry_scheduled" }>;
+
+function retryStatus({ attempt, maxAttempts, delayMs, errorMessage }: RetryEvent): RetryStatus {
+  return { attempt, maxAttempts, delayMs, error: errorMessage };
 }
 
 /** Long-running conditions the user has to be told about, not just logged. */
@@ -298,23 +306,13 @@ export class TranscriptAssembler {
         }
         break;
       case "auto_retry_start":
-        this.status.retry = {
-          attempt: event.attempt,
-          maxAttempts: event.maxAttempts,
-          delayMs: event.delayMs,
-          error: event.errorMessage,
-        };
+        this.status.retry = retryStatus(event);
         break;
       case "auto_retry_end":
         this.status.retry = null;
         break;
       case "summarization_retry_scheduled":
-        this.status.summarizationRetry = {
-          attempt: event.attempt,
-          maxAttempts: event.maxAttempts,
-          delayMs: event.delayMs,
-          error: event.errorMessage,
-        };
+        this.status.summarizationRetry = retryStatus(event);
         break;
       case "summarization_retry_finished":
         this.status.summarizationRetry = null;

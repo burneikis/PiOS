@@ -1,20 +1,13 @@
+import "./clean-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { listedSessions, shownTodos } from "@pios/protocol";
 import { PILOT_TOOLS, PROJECT_TOOLS } from "../../server/src/pilot.ts";
-import piosHarness, {
-  describeListing,
-  describeProjects,
-  describeSession,
-  registerNotesTool,
-  registerPilotTools,
-  registerSessionTools,
-  sessionsClient,
-  type SessionListing,
-  type SubSessionView,
-} from "../index.ts";
+import { sessionsClient, type SubSessionView } from "../daemon.ts";
+import { describeListing, describeProjects, describeSession, type SessionListing } from "../describe.ts";
+import piosHarness, { registerNotesTool, registerPilotTools, registerSessionTools } from "../index.ts";
 
 type Tool = { name: string; execute: (...args: unknown[]) => Promise<{ content: { text: string }[]; details: unknown }> };
 

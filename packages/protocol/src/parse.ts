@@ -14,13 +14,7 @@ export type ParseResult<T> =
  * `unknown_shape` and keeps reading.
  */
 export function parseRpcOutbound(record: string): ParseResult<RpcOutbound> {
-  let json: unknown;
-  try {
-    json = JSON.parse(record);
-  } catch (error) {
-    return { ok: false, reason: "invalid_json", raw: record, error: String(error) };
-  }
-  return validate(RpcOutboundSchema, json, record);
+  return parseWith(RpcOutboundSchema, record);
 }
 
 export function parseWith<S extends z.ZodType>(
@@ -33,14 +27,6 @@ export function parseWith<S extends z.ZodType>(
   } catch (error) {
     return { ok: false, reason: "invalid_json", raw: record, error: String(error) };
   }
-  return validate(schema, json, record);
-}
-
-function validate<S extends z.ZodType>(
-  schema: S,
-  json: unknown,
-  record: string,
-): ParseResult<z.infer<S>> {
   const result = schema.safeParse(json);
   if (result.success) return { ok: true, value: result.data };
   return {
