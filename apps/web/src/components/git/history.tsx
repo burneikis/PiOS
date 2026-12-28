@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { relativeTime } from "../../format.ts";
+import { messageOf, relativeTime } from "../../format.ts";
 import type { GitLogEntry } from "@pios/protocol";
 import type { Git } from "../../git.ts";
 import { Empty, Loading, lastSeen } from "./parts.tsx";
@@ -43,7 +43,7 @@ export function HistoryTab({ git, onOpenCommit }: {
         setCommits(page);
         setEnd(page.length < PAGE);
       })
-      .catch((cause: unknown) => !cancelled && setError(String((cause as Error)?.message ?? cause)));
+      .catch((cause: unknown) => !cancelled && setError(messageOf(cause)));
     return () => {
       cancelled = true;
     };
@@ -58,7 +58,7 @@ export function HistoryTab({ git, onOpenCommit }: {
       setCommits([...commits, ...page]);
       setEnd(page.length < PAGE);
     } catch (cause) {
-      setError(String((cause as Error)?.message ?? cause));
+      setError(messageOf(cause));
     } finally {
       setLoadingMore(false);
     }

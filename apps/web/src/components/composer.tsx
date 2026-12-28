@@ -88,6 +88,7 @@ export function Composer({
 }) {
   const client = useClient();
   const steeringMode = useSettings().steeringMode;
+  const draftKey = COMPOSER_TEXT_PREFIX + sessionId;
   const [text, setText] = useState("");
   const [images, setImages] = useState<ImageContent[]>([]);
   const [files, setFiles] = useState<FileAttachment[]>([]);
@@ -157,7 +158,7 @@ export function Composer({
   }, [text, wrapAt, focused]);
 
   useEffect(() => {
-    setText(browserStorage.get(COMPOSER_TEXT_PREFIX + sessionId) ?? "");
+    setText(browserStorage.get(draftKey) ?? "");
     setImages([]);
     setFiles([]);
   }, [sessionId]);
@@ -167,14 +168,14 @@ export function Composer({
   useEffect(() => {
     if (editorText === undefined) return;
     setText(editorText);
-    browserStorage.set(COMPOSER_TEXT_PREFIX + sessionId, editorText);
+    browserStorage.set(draftKey, editorText);
   }, [editorText, editorTextKey, sessionId]);
 
   useEffect(() => {
     if (!insertText) return;
     setText((typed) => {
       const next = typed.trim() ? `${insertText.text}\n\n${typed}` : insertText.text;
-      browserStorage.set(COMPOSER_TEXT_PREFIX + sessionId, next);
+      browserStorage.set(draftKey, next);
       return next;
     });
     onInserted?.();
@@ -184,9 +185,8 @@ export function Composer({
     setText(value);
     setActive(0);
     setMention(caret === undefined ? null : mentionAt(value, caret));
-    const key = COMPOSER_TEXT_PREFIX + sessionId;
-    if (value) browserStorage.set(key, value);
-    else browserStorage.remove(key);
+    if (value) browserStorage.set(draftKey, value);
+    else browserStorage.remove(draftKey);
   }
 
   /** Runs a native command, or completes a pi one: most take arguments. */
@@ -236,11 +236,7 @@ export function Composer({
     }
     // Mandatory while the agent streams, ignored otherwise; sending it always
     // is simpler than tracking who won the race with `agent_settled`.
-    // The model only sees text and images, so a file is handed over as a
-    // path it can read with its own tools.
-    const listed = uploaded.map((path) => `- ${path}`).join("\n");
-    const message = listed ? `${trimmed}${trimmed ? "\n\n" : ""}Attached files:\n${listed}` : trimmed;
-    onSend(message, images, running ? steeringMode : undefined);
+    onSend(withFiles(trimmed, uploaded), images, running ? steeringMode : undefined);
     edit("");
     setImages([]);
     setFiles([]);
@@ -432,6 +428,12 @@ export function Composer({
       </div>
     </div>
   );
+}
+
+/** The model only sees text and images, so a file is handed over as a path it can read with its own tools. */
+function withFiles(text: string, paths: string[]): string {
+  if (!paths.length) return text;
+  return [...(text ? [text] : []), `Attached files:\n${paths.map((path) => `- ${path}`).join("\n")}`].join("\n\n");
 }
 
 /** Splits pi's `!` / `!!` prefix off a line, if it has one. */

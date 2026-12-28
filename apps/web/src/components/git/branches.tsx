@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { relativeTime } from "../../format.ts";
+import { messageOf, relativeTime } from "../../format.ts";
 import type { GitAction, GitBranch, GitBranches } from "@pios/protocol";
 import type { Git } from "../../git.ts";
 import type { GitRun } from "../git-view.tsx";
@@ -38,7 +38,7 @@ export function BranchesTab({ git, run }: { git: Git; run: GitRun }) {
         cache.set(stamp, result);
         setData(result);
       })
-      .catch((cause: unknown) => !cancelled && setError(String((cause as Error)?.message ?? cause)));
+      .catch((cause: unknown) => !cancelled && setError(messageOf(cause)));
     return () => {
       cancelled = true;
     };
