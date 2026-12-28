@@ -240,6 +240,8 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
     setPilotTab(tab);
     setPilotStack([]);
     setPilotList(false);
+    // Its history entry goes with it, or the next system back would do nothing.
+    if (pilotStack.length) leaveChat();
   };
   const switchMode = (next: AppMode) => {
     setPilotList(false);

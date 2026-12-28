@@ -931,9 +931,14 @@ struct ChatStack: View {
                             screen(route, of: id)
                         }
                     }
-                    .hidesTabBar()
+                    // A project's chat is one of pilot's own places; the rest take the whole screen.
+                    .hidesTabBar(!isProject(route))
                 }
         }
+    }
+
+    private func isProject(_ route: ChatRoute) -> Bool {
+        if case let .session(id) = route { model.pilotProject(id) != nil } else { false }
     }
 
     @ViewBuilder
