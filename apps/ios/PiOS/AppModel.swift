@@ -70,6 +70,7 @@ final class AppModel {
     /// popping the wrong screen. Belongs to the selection, so it resets
     /// with it.
     var path: [ChatRoute] = []
+    var fresh: [PilotTab: Int] = [:]
     /// What the navigation stack holds over its root: sessions opened from
     /// pilot are screens of their own, and the last one's screens lie over that.
     var stack: [ChatRoute] {

@@ -170,9 +170,29 @@ struct Workspace: View {
 struct PilotTabView<Tab: View>: View {
     let tab: (PilotTab) -> Tab
     @Environment(AppModel.self) private var model
+    static var variant: String { ProcessInfo.processInfo.environment["PIOS_VARIANT"] ?? "none" }
+
+    private func choose(_ next: PilotTab) {
+        let before = model.pilotTab
+        guard next != before, !model.stack.isEmpty else { return model.show(tab: next) }
+        switch Self.variant {
+        case "pop":
+            var still = Transaction(); still.disablesAnimations = true
+            withTransaction(still) { model.show(tab: before) }
+            DispatchQueue.main.async { model.show(tab: next) }
+        case "id":
+            model.show(tab: next)
+            model.fresh[before, default: 0] += 1
+        case "idlate":
+            model.show(tab: next)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.fresh[before, default: 0] += 1 }
+        default:
+            model.show(tab: next)
+        }
+    }
 
     var body: some View {
-        TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0) })) {
+        TabView(selection: Binding(get: { model.pilotTab }, set: { choose($0) })) {
             tab(.chat)
                 .tabItem { Label("Chat", systemImage: "bubble.left") }
                 // Blank, so it reads as the dot the switch has.
@@ -224,7 +244,7 @@ struct MachineBar: View {
         }
         // Asks for more than any bar has, so the bar gives it all
         // the room it has and the button sits at the leading edge.
-        .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
+        .frame(idealWidth: ProcessInfo.processInfo.environment["PIOS_VARIANT"] == "width" ? 370 : 2000, maxWidth: .infinity, alignment: .leading)
     }
 }
 

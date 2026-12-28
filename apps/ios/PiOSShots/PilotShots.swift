@@ -61,7 +61,38 @@ final class PilotShots: XCTestCase {
         if ProcessInfo.processInfo.environment["PIOS_OLD"] == nil { XCTAssertTrue(ok, what, line: line) }
     }
 
-    func testTabs() throws {
+    private func state(_ what: String) {
+        let all = app.buttons.matching(NSPredicate(format: "label == 'Sessions'")).allElementsBoundByIndex
+        print("STATE \(what) switch=\(all.map { "\($0.frame) \($0.isHittable)" }) stack=\(field.exists && field.isHittable)")
+    }
+
+    func testVariants() throws {
+        for (n, variant) in ["none", "pop", "id", "idlate", "width"].enumerated() {
+            app = XCUIApplication()
+            app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "variants", "PIOS_VARIANT": variant]
+            app.launch()
+            XCTAssertTrue(app.buttons["Pilot"].firstMatch.waitForExistence(timeout: 40), "no switch"); sleep(1)
+            if !bar.exists { onScreen("Pilot").tap(); sleep(1) }
+            tab("Projects")
+            if n == 0 {
+                app.buttons["New project"].firstMatch.tap()
+                let name = app.textFields["project-name"].firstMatch
+                XCTAssertTrue(name.waitForExistence(timeout: 5)); sleep(1)
+                name.tap(); name.typeText("Garden")
+                app.buttons["Create"].firstMatch.tap(); wait("This chat runs Garden"); sleep(1)
+                tab("Projects"); sleep(1)
+            }
+            onScreen("Garden").tap(); sleep(2); state("\(variant) in Garden")
+            tab("Tasks"); shot("\(n)1-\(variant)-tasks"); state("\(variant) tasks")
+            tab("Projects"); shot("\(n)2-\(variant)-projects"); state("\(variant) projects")
+            sleep(1); onScreen("Garden").tap(); sleep(2)
+            tab("Chat"); shot("\(n)3-\(variant)-chat"); state("\(variant) chat")
+            tab("Projects"); shot("\(n)4-\(variant)-projects-again"); state("\(variant) projects again")
+            onScreen("Garden").tap(); sleep(2); tab("Projects"); shot("\(n)5-\(variant)-same-tab"); state("\(variant) same tab")
+        }
+    }
+
+    func skipTabs() throws {
         app = XCUIApplication()
         app.launchEnvironment = ["PIOS_PAIR_LINK": ProcessInfo.processInfo.environment["PIOS_LINK"] ?? "", "PIOS_STORAGE": "tabs-\(UUID().uuidString)"]
         app.launch()
