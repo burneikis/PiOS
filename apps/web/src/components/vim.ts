@@ -1,4 +1,4 @@
-import { type Extension } from "@codemirror/state";
+import { Prec, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, ViewPlugin } from "@codemirror/view";
 import { getCM, Vim, vim } from "@replit/codemirror-vim";
 
@@ -82,6 +82,8 @@ Vim.mapCommand("ZQ", "action", "discardAndClose", {}, { context: "normal" });
 /** Goes ahead of every other keymap: what vim does not take falls through. */
 export function vimKeys(host: { current: VimHost }): Extension {
   return [
+    // Before vim's own theme, which claims the same precedence for its colours.
+    Prec.highest(theme),
     vim({ status: true }),
     // Visual mode is drawn, not selected, so the block cursor can sit in it.
     drawSelection(),
@@ -90,7 +92,6 @@ export function vimKeys(host: { current: VimHost }): Extension {
       if (editor) hosts.set(editor, host);
       return {};
     }),
-    theme,
   ];
 }
 
