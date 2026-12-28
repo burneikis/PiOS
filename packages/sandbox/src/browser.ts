@@ -26,7 +26,12 @@ export const PHONE_VIEWPORT = { width: 390, height: 844, scale: 2 };
 export interface BrowserOptions {
   headless?: boolean;
   viewport?: { width: number; height: number; scale?: number };
+  /** Report a mouse, as a computer has: headless Chrome may find none. */
+  mouse?: boolean;
 }
+
+/** Blink's own numbers for `hover: hover` and `pointer: fine`. */
+const MOUSE = "primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
 
 /** The keys a press can name that are not a character, with their codes. */
 const NAMED_KEYS: Record<string, number> = { Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowUp: 38, ArrowDown: 40 };
@@ -72,6 +77,7 @@ export class Browser {
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-gpu",
+        ...(options.mouse ? [`--blink-settings=${MOUSE}`] : []),
         `--window-size=${viewport.width},${viewport.height}`,
         "about:blank",
       ],

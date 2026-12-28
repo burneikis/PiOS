@@ -20,7 +20,7 @@ describe("vim keys in the composer", () => {
     sandbox = await startSandbox({ scenario: "files", port: API_PORT });
     web = startWeb(sandbox.baseUrl, WEB_PORT, "ignore");
     await waitForWeb(WEB_PORT);
-    browser = await Browser.launch({ viewport: { width: 1200, height: 800, scale: 1 } });
+    browser = await Browser.launch({ viewport: { width: 1200, height: 800, scale: 1 }, mouse: true });
     await browser.goto(appUrl(sandbox, WEB_PORT));
     await browser.waitFor("#root *");
     await until(() => browser.tapText("editor"), "the scenario's session to be listed");
