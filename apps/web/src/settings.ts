@@ -18,6 +18,8 @@ export interface Settings {
   /** Pixels; also decides how many columns the shell gets. */
   terminalFontSize: number;
   editorFontSize: number;
+  /** Vim keys in the file editor, where there is a keyboard to press them on. */
+  vimKeys: boolean;
 }
 
 export const FONT_SIZES = [6, 8, 10, 12, 14, 16, 18] as const;
@@ -29,6 +31,7 @@ const DEFAULT_SETTINGS: Settings = {
   directorySort: "recent",
   terminalFontSize: 12,
   editorFontSize: 12,
+  vimKeys: false,
 };
 
 /**
@@ -59,6 +62,7 @@ export function loadSettings(): Settings {
         : DEFAULT_SETTINGS.directorySort,
     terminalFontSize: fontSize(record.terminalFontSize, DEFAULT_SETTINGS.terminalFontSize),
     editorFontSize: fontSize(record.editorFontSize, DEFAULT_SETTINGS.editorFontSize),
+    vimKeys: bool(record.vimKeys, DEFAULT_SETTINGS.vimKeys),
   };
 }
 
@@ -77,6 +81,11 @@ function fontSize(value: unknown, fallback: number): number {
 const SettingsContext = createContext<Settings>(DEFAULT_SETTINGS);
 
 export const SettingsProvider = SettingsContext.Provider;
+
+/** A computer rather than a phone or tablet: its main pointer is a mouse. */
+export function isComputer(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
 
 /** Read-only view for the components that only obey the preferences. */
 export function useSettings(): Settings {

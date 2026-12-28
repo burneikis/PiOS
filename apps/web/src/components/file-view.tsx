@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from "react";
 import type { TextFile } from "@pios/protocol";
 import { accessKey, uploadFile, type FileAccess } from "../files.ts";
 import {
@@ -17,7 +17,8 @@ import {
   type TreeListing,
 } from "../file-edit.ts";
 import { basename, isolate, messageOf } from "../format.ts";
-import type { EditorHandle } from "./code-editor.tsx";
+import { isComputer, useSettings } from "../settings.ts";
+import type { CodeEditor as Editor, EditorHandle } from "./code-editor.tsx";
 import {
   ChevronLeftIcon,
   CloseIcon,
@@ -31,10 +32,22 @@ import {
 } from "./icons.tsx";
 import { SaveSheet } from "./save-sheet.tsx";
 import { ListRowButton, SearchField, SkeletonLines } from "./ui.tsx";
+import type { VimHost } from "./vim.ts";
 
 const CodeEditor = lazy(() =>
   import("./code-editor.tsx").then((module) => ({ default: module.CodeEditor })),
 );
+
+const VimEditor = lazy(async () => {
+  const [{ CodeEditor }, { vimKeys }] = await Promise.all([import("./code-editor.tsx"), import("./vim.ts")]);
+  return {
+    default: function VimEditor({ host, ...editor }: ComponentProps<typeof Editor> & { host: { current: VimHost } }) {
+      // One extension for the editor's life: a new one would rebuild it.
+      const [keys] = useState(() => vimKeys(host));
+      return <CodeEditor {...editor} keys={keys} />;
+    },
+  };
+});
 
 const REFUSALS: Record<NonNullable<TextFile["reason"]>, string> = {
   too_large: "Too large to edit. Showing the start of the file.",
@@ -242,9 +255,15 @@ function FileEditor({ access, path, onBrowse, onClose }: {
   const [wrap, setWrap] = useState(loadWrapLines);
   const [savingToDevice, setSavingToDevice] = useState(false);
   const handle = useRef<EditorHandle | null>(null);
+  const latest = useRef(text);
+  latest.current = text;
   const at = useRef(access);
   at.current = access;
   const key = accessKey(access);
+  const vim = useSettings().vimKeys && isComputer();
+  // Normal mode is already a mode for reading, so vim needs no Edit first.
+  const opensEditing = useRef(vim);
+  opensEditing.current = vim;
 
   useEffect(() => {
     let live = true;
@@ -266,7 +285,7 @@ function FileEditor({ access, path, onBrowse, onClose }: {
         setText(draft ? draft.text : loaded.text);
         setDirty(Boolean(draft));
         setRestored(Boolean(draft));
-        if (draft) setEditing(true);
+        if (draft || opensEditing.current) setEditing(true);
       } catch (cause) {
         if (live) setError(cause instanceof Error ? cause.message : "Unavailable");
       }
@@ -284,26 +303,34 @@ function FileEditor({ access, path, onBrowse, onClose }: {
     }
   }
 
-  async function save(force = false): Promise<void> {
-    if (!file) return;
+  /** Resolves to whether the file was written. */
+  async function save(force = false): Promise<boolean> {
+    if (!file) return false;
     setSaving(true);
     setError(null);
     const result = await saveTextFile(access, path, text, {
       ...file,
       etag: force ? "*" : file.etag,
-    });
+    }).catch((cause: unknown) => ({ ok: false, conflict: false, message: messageOf(cause) }) as const);
     setSaving(false);
 
     if (result.ok) {
       setFile({ ...file, etag: result.etag });
-      setDirty(false);
       setRestored(false);
       setConflict(null);
-      void dropDraft(access.sessionId, path);
-      return;
+      const now = latest.current;
+      if (now === text) {
+        setDirty(false);
+        void dropDraft(access.sessionId, path);
+      } else {
+        // Typed while it was saving: still unsaved, on top of what was.
+        void saveDraft({ sessionId: access.sessionId, path, text: now, etag: result.etag });
+      }
+      return true;
     }
     if (result.conflict) setConflict({ etag: result.etag });
     else setError(result.message);
+    return false;
   }
 
   async function reload(): Promise<void> {
@@ -321,7 +348,19 @@ function FileEditor({ access, path, onBrowse, onClose }: {
     setWrap(!wrap);
   }
 
+  const vimHost = useRef<VimHost>(null!);
+  vimHost.current = {
+    dirty: () => dirty,
+    save,
+    reload,
+    close(discard) {
+      if (discard) void dropDraft(access.sessionId, path);
+      onClose();
+    },
+  };
+
   const readOnly = !editing || !file?.editable;
+  const editor = { text, path, readOnly, wrap, handle, onChange: edited };
   return (
     <section className="subview file-view">
       <header className="subview-head">
@@ -396,14 +435,7 @@ function FileEditor({ access, path, onBrowse, onClose }: {
         // The same placeholder as while the file is read, so fetching the
         // file and then the editor reads as one wait, not two.
         <Suspense fallback={<SkeletonLines count={14} />}>
-          <CodeEditor
-            text={text}
-            path={path}
-            readOnly={readOnly}
-            wrap={wrap}
-            handle={handle}
-            onChange={edited}
-          />
+          {vim ? <VimEditor {...editor} host={vimHost} /> : <CodeEditor {...editor} />}
         </Suspense>
       ) : error ? null : (
         <SkeletonLines count={14} />

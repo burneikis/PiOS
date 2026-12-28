@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { httpBase, type Machine } from "../machine.ts";
 import { disablePush, enablePush, pushState, type PushState } from "../push.ts";
 import { desktopBridge } from "../desktop.ts";
-import { FONT_SIZES, type Settings } from "../settings.ts";
+import { FONT_SIZES, isComputer, type Settings } from "../settings.ts";
 import type { UsageReport } from "@pios/protocol";
 import { fetchUsage, formatSpend, resetsIn } from "../usage.ts";
 import { ModalCard, PickerHeader, SkeletonText } from "./ui.tsx";
@@ -93,6 +93,13 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
           value={settings.terminalFontSize}
           onChange={(terminalFontSize) => patch({ terminalFontSize })}
         />
+        {isComputer() ? (
+          <Toggle
+            label="Vim keys in the file editor"
+            checked={settings.vimKeys}
+            onChange={(vimKeys) => patch({ vimKeys })}
+          />
+        ) : null}
       </div>
 
       <div className="settings-group">

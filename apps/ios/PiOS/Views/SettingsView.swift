@@ -12,6 +12,9 @@ struct SettingsView: View {
     @AppStorage("pios.directorySort") private var directorySort = "recent"
     @AppStorage("pios.editorFontSize") private var editorFontSize = 12.0
     @AppStorage("pios.terminalFontSize") private var terminalFontSize = 12.0
+    #if os(macOS)
+    @AppStorage("pios.editor.vimKeys") private var vimKeys = false
+    #endif
     @State private var confirmForget: Machine? = nil
     @State private var pairing = false
 
@@ -82,6 +85,9 @@ struct SettingsView: View {
                 Picker("Terminal font size", selection: $terminalFontSize) {
                     ForEach(fontSizes, id: \.self) { Text("\(Int($0)) pt").tag($0) }
                 }
+                #if os(macOS)
+                Toggle("Vim keys in the file editor", isOn: $vimKeys)
+                #endif
             }
             .listRowBackground(Theme.panel)
 

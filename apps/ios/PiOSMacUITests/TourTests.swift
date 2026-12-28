@@ -21,17 +21,17 @@ final class TourTests: XCTestCase {
     }
 
     /// Pairs with the scenario's sandbox, in a storage folder of its own.
-    private func launch(_ scenario: String) throws {
+    private func launch(_ scenario: String, _ arguments: [String] = []) throws {
         let name = "PIOS_LINK_\(scenario)"
         guard let link = ProcessInfo.processInfo.environment[name] else { throw XCTSkip("\(name) is not set") }
-        start(["PIOS_PAIR_LINK": link])
+        start(["PIOS_PAIR_LINK": link], arguments)
     }
 
-    private func start(_ environment: [String: String]) {
+    private func start(_ environment: [String: String], _ arguments: [String] = []) {
         app = XCUIApplication()
         app.launchEnvironment = environment
         app.launchEnvironment["PIOS_STORAGE"] = "pios-uitest-\(UUID().uuidString)"
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
         app.launch()
         app.activate()
     }
@@ -410,6 +410,65 @@ final class TourTests: XCTestCase {
         sleep(1)
         XCTAssertFalse(button(".github").exists, "still shows hidden files")
         shot("53-hidden-off")
+    }
+
+    func testVim() throws {
+        try launch("VIM", ["-pios.editor.vimKeys", "YES"])
+        open("editor")
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(button("README.md").waitForExistence(timeout: 10))
+        button("README.md").click()
+        let editor = app.textViews["editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        func text() -> String { editor.value as? String ?? "" }
+        func waitForStatus(_ containing: String, line: UInt = #line) {
+            let label = app.staticTexts["vim-status"]
+            let holds = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", containing, containing)
+            XCTAssertTrue(expect(holds, label), "no \(containing)", line: line)
+        }
+        func expect(_ holds: NSPredicate, _ element: XCUIElement) -> Bool {
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: holds, object: element)], timeout: 5) == .completed
+        }
+        // No click and no Edit: the file has the keyboard, in normal mode.
+        waitForStatus("NORMAL")
+        let original = text()
+        XCTAssertTrue(original.hasPrefix("# sandbox"), original)
+        shot("80-vim-normal")
+        app.typeText("dd")
+        XCTAssertFalse(text().hasPrefix("# sandbox"), "dd left the line")
+        app.typeText("u")
+        XCTAssertEqual(text(), original)
+        app.typeText("Oadded in vim")
+        waitForStatus("INSERT")
+        shot("81-vim-insert")
+        app.typeKey(.escape, modifierFlags: [])
+        waitForStatus("NORMAL")
+        XCTAssertEqual(text(), "added in vim\n" + original)
+        app.typeText("jviw")
+        waitForStatus("VISUAL")
+        shot("82-vim-visual")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeText("dd")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(text(), "added in vim\n" + original, "Command Z takes back a whole command")
+        app.typeText(":q\n")
+        waitForStatus("Unsaved changes")
+        shot("83-vim-refuses")
+        app.typeText(":s/vim/VIM/\n:wq\n")
+        XCTAssertTrue(button("README.md").waitForExistence(timeout: 10), "still in the file")
+        button("README.md").click()
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        XCTAssertEqual(text(), "added in VIM\n" + original)
+        // The Mac's own shortcut saves too.
+        editor.click()
+        app.typeText("x")
+        app.typeKey("s", modifierFlags: .command)
+        sleep(2)
+        XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled, "still unsaved")
+
+        app.typeKey(",", modifierFlags: .command)
+        sleep(2)
+        shot("84-vim-setting")
     }
 
     func testMarkdown() throws {

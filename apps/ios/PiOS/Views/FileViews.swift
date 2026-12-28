@@ -239,6 +239,7 @@ struct FileEditorView: View {
     let project: Project
     let path: String
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @AppStorage("pios.editorFontSize") private var fontSize = 12.0
     @AppStorage("pios.editor.wrap") private var wrap = true
     @State private var file: TextFile? = nil
@@ -250,6 +251,10 @@ struct FileEditorView: View {
     @State private var saving = false
     @State private var error: String? = nil
     @State private var image: PlatformImage? = nil
+    #if os(macOS)
+    @AppStorage("pios.editor.vimKeys") private var vimKeys = false
+    @State private var vimStatus = ""
+    #endif
 
     private var isImage: Bool { imageExtensions.contains((path as NSString).pathExtension.lowercased()) }
 
@@ -281,13 +286,7 @@ struct FileEditorView: View {
                     Spacer()
                 }
             } else if file != nil {
-                CodeTextView(
-                    text: $text,
-                    editable: editing && file?.editable == true,
-                    wrap: wrap,
-                    fontSize: fontSize,
-                    onEdit: edited
-                )
+                editor
             } else if error == nil {
                 Spacer()
                 ProgressView()
@@ -300,6 +299,59 @@ struct FileEditorView: View {
         .toolbar { toolbar }
         .task(id: path) { await load() }
     }
+
+    private var editor: some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            CodeTextView(
+                text: $text, editable: canEdit, wrap: wrap, fontSize: fontSize, onEdit: edited,
+                vim: vimKeys ? VimHost(status: $vimStatus, perform: perform) : nil
+            )
+            if vimKeys {
+                Text(vimStatus)
+                    .font(Theme.mono(12))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 5)
+                    .overlay(alignment: .top) { Theme.line.frame(height: 1) }
+                    .accessibilityIdentifier("vim-status")
+            }
+        }
+        #else
+        CodeTextView(text: $text, editable: canEdit, wrap: wrap, fontSize: fontSize, onEdit: edited)
+        #endif
+    }
+
+    private var canEdit: Bool { editing && file?.editable == true }
+
+    #if os(macOS)
+    /// What `:w`, `:q` and the rest do. Answers with why not, if not.
+    private func perform(_ request: VimRequest) -> String? {
+        let unsaved = "Unsaved changes. :w saves them, or add ! to drop them."
+        switch request {
+        case let .write(force):
+            if dirty { Task { await save(force: force) } }
+        case let .writeAndClose(force):
+            Task {
+                if dirty {
+                    guard await save(force: force) else { return }
+                }
+                dismiss()
+            }
+        case let .close(discard):
+            if dirty, !discard { return unsaved }
+            if discard { model.storage.remove(draftKey) }
+            dismiss()
+        case let .reload(force):
+            if dirty, !force { return unsaved }
+            Task { await reload() }
+        }
+        return nil
+    }
+    #endif
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -357,6 +409,10 @@ struct FileEditorView: View {
                 editing = true
             } else {
                 text = loaded.text
+                // Normal mode is already a mode for reading, so vim needs no Edit first.
+                #if os(macOS)
+                if vimKeys, loaded.editable { editing = true }
+                #endif
             }
             error = nil
         } catch {
@@ -369,19 +425,28 @@ struct FileEditorView: View {
         if let file { writeVersioned(model.storage, draftKey, version: 1, FileDraft(text: text, etag: file.etag)) }
     }
 
-    private func save(force: Bool) async {
-        guard let api = model.api, let current = file else { return }
+    /// Whether the file was written.
+    @discardableResult
+    private func save(force: Bool) async -> Bool {
+        guard let api = model.api, let current = file else { return false }
         saving = true
         defer { saving = false }
         error = nil
+        let sent = text
         do {
-            switch try await api.saveText(project, path: path, text: text, file: current, force: force) {
+            switch try await api.saveText(project, path: path, text: sent, file: current, force: force) {
             case let .saved(etag):
                 file?.etag = etag
-                dirty = false
                 restored = false
                 conflict = false
-                model.storage.remove(draftKey)
+                if text == sent {
+                    dirty = false
+                    model.storage.remove(draftKey)
+                } else {
+                    // Typed while it was saving: still unsaved, on top of what was.
+                    edited()
+                }
+                return true
             case .conflict:
                 conflict = true
             case let .failed(message):
@@ -390,6 +455,7 @@ struct FileEditorView: View {
         } catch {
             self.error = error.localizedDescription
         }
+        return false
     }
 
     private func reload() async {

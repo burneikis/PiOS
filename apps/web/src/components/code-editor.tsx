@@ -1,7 +1,7 @@
 import { indentWithTab, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { defaultKeymap, indentLess, indentMore } from "@codemirror/commands";
 import { HighlightStyle, indentUnit, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
 import { tags } from "@lezer/highlight";
 import { EditorView, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { useEffect, useRef } from "react";
@@ -21,7 +21,10 @@ export interface EditorHandle {
   outdent(): void;
 }
 
-export function CodeEditor({ text, path, readOnly, wrap, handle, onChange }: {
+/** On a document put in from outside, which is not the user editing it. */
+const loaded = Annotation.define<boolean>();
+
+export function CodeEditor({ text, path, readOnly, wrap, handle, keys, onChange }: {
   text: string;
   wrap: boolean;
   /** Only its extension is used, to pick a language. */
@@ -29,6 +32,8 @@ export function CodeEditor({ text, path, readOnly, wrap, handle, onChange }: {
   readOnly: boolean;
   /** Filled in with the commands the accessory row drives. */
   handle: { current: EditorHandle | null };
+  /** Another way to edit, like vim's: it sees every key first. */
+  keys?: Extension;
   onChange: (text: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -48,6 +53,7 @@ export function CodeEditor({ text, path, readOnly, wrap, handle, onChange }: {
     const state = EditorState.create({
       doc: text,
       extensions: [
+        keys ?? [],
         lineNumbers(),
         history(),
         // Nothing is being edited in read-only mode, so nothing is active.
@@ -59,16 +65,19 @@ export function CodeEditor({ text, path, readOnly, wrap, handle, onChange }: {
         language.current.of([]),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         EditorState.readOnly.of(readOnly),
-        // A read-only file should not raise the software keyboard at all.
-        EditorView.editable.of(!readOnly),
+        // A read-only file should not raise the software keyboard at all, but
+        // vim still moves around in one.
+        EditorView.editable.of(!readOnly || keys !== undefined),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) emit.current(update.state.doc.toString());
+          const typed = update.transactions.some((tr) => tr.docChanged && !tr.annotation(loaded));
+          if (typed) emit.current(update.state.doc.toString());
         }),
       ],
     });
 
     const instance = new EditorView({ state, parent });
     view.current = instance;
+    if (keys) instance.focus();
     handle.current = {
       undo: () => undo(instance),
       redo: () => redo(instance),
@@ -88,7 +97,7 @@ export function CodeEditor({ text, path, readOnly, wrap, handle, onChange }: {
       instance.destroy();
     };
     // `text` is the initial document only; later edits come from the editor.
-  }, [path, readOnly]);
+  }, [path, readOnly, keys]);
 
   useEffect(() => {
     view.current?.dispatch({
@@ -102,6 +111,7 @@ export function CodeEditor({ text, path, readOnly, wrap, handle, onChange }: {
     if (!instance || instance.state.doc.toString() === text) return;
     instance.dispatch({
       changes: { from: 0, to: instance.state.doc.length, insert: text },
+      annotations: loaded.of(true),
     });
   }, [text]);
 
