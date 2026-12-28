@@ -1,3 +1,4 @@
+import { hostilePage } from "../hostile-page.ts";
 import { scenario } from "../scenario.ts";
 import { say, user } from "../transcript.ts";
 
@@ -90,7 +91,11 @@ export default scenario("artifacts", {
       name: "checkout",
       repo: {
         base: { "src/checkout.ts": 'export function pages(): string[] {\n  return ["cart", "address", "card", "review"];\n}\n' },
-        untracked: { "out/plan.md": PLAN, "out/mockup.html": MOCKUP, "out/chart.svg": CHART, "out/one-page.patch": PATCH },
+        untracked: {
+          "out/plan.md": PLAN, "out/mockup.html": MOCKUP, "out/chart.svg": CHART, "out/one-page.patch": PATCH,
+          // Not shown until asked for. It calls the daemon the Mac's UI tests run, which would answer.
+          "out/hostile.html": hostilePage("http://127.0.0.1:4332"),
+        },
       },
       entries: [user("How could checkout be shorter? Show me."), say("One page instead of four. I'll put a plan and a mockup together.")],
       say: ["SHOW_ARTIFACT out/plan.md | out/mockup.html | out/chart.svg | out/one-page.patch: One page, as a patch | src/checkout.ts"],

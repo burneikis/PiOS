@@ -65,6 +65,9 @@ struct MacRoot: View {
         .sheet(item: $model.viewedImage) { viewed in
             ImageViewer(image: viewed.image).sheetSize(width: 960, height: 680)
         }
+        .sheet(item: $model.openArtifact) { open in
+            ArtifactViewer(open: open).sheetSize(width: 960, height: 680)
+        }
         // Shared views ask for settings and exports through the model, as
         // they do on iOS; here one is a window and the other a save panel.
         .onChange(of: model.showSettings) { _, show in

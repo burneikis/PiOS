@@ -500,6 +500,50 @@ final class TourTests: XCTestCase {
         shot("53-hidden-off")
     }
 
+    func testArtifacts() throws {
+        try launch("ARTIFACTS")
+        open("checkout")
+        XCTAssertTrue(button("Checkout mockup").waitForExistence(timeout: 15))
+        sleep(1)
+        shot("90-artifacts")
+
+        // The document, then the page, which runs: its button counts.
+        button("Checkout in one page").click()
+        waitForText("Three steps become one", timeout: 10)
+        shot("91-artifact-document")
+        app.typeKey(.escape, modifierFlags: [])
+        button("Checkout mockup").click()
+        let more = app.webViews.buttons["+"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "the page is not drawn")
+        more.click()
+        XCTAssertTrue(app.webViews.staticTexts["$54.00"].waitForExistence(timeout: 5), "its script doesn't run")
+        shot("92-artifact-page")
+
+        // A link asks first, with where it goes.
+        app.webViews.links.firstMatch.click()
+        waitForText("example.com/returns", timeout: 5)
+        shot("93-artifact-link")
+        app.buttons["Cancel"].firstMatch.click()
+        sleep(1)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+
+        composer.click()
+        app.typeText("SHOW_ARTIFACT out/hostile.html: Hostile")
+        app.typeKey(.return, modifierFlags: [])
+        let hostile = app.windows.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hostile")).firstMatch
+        XCTAssertTrue(hostile.waitForExistence(timeout: 15))
+        hostile.click()
+        let verdict = app.webViews.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "got out", "got out"))
+        let failed = app.webViews.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "Got out:", "Got out:"))
+        XCTAssertTrue(verdict.firstMatch.waitForExistence(timeout: 15) || failed.firstMatch.exists, "it never said")
+        // Its last try, to send its own window away, comes after that.
+        sleep(2)
+        shot("94-artifact-hostile")
+        XCTAssertFalse(failed.firstMatch.exists, "\(failed.firstMatch.label) \(failed.firstMatch.value ?? "")")
+        XCTAssertTrue(verdict.firstMatch.exists, "it went somewhere else")
+    }
+
     func testMarkdown() throws {
         try launch("MARKDOWN")
         open("markdown")

@@ -58,6 +58,9 @@ struct RootView: View {
         .fullScreenCover(item: $model.viewedImage) { viewed in
             ImageViewer(image: viewed.image)
         }
+        .fullScreenCover(item: $model.openArtifact) { open in
+            ArtifactViewer(open: open)
+        }
         .overlay(alignment: .top) { ToastView() }
     }
 }

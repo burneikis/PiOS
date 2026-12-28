@@ -89,6 +89,8 @@ public struct SubSessionResult: Hashable, Sendable {
     /// "6m 10s", as the daemon wrote it.
     public var duration: String
     public var answer: String
+    /// What it made for the user to look at, each at its latest version.
+    public var artifacts: [ArtifactRef]
 
     public init?(text: String) {
         guard let message = TaggedMessage(tag: Self.tag, text: text), let handle = message.attrs["handle"],
@@ -99,6 +101,7 @@ public struct SubSessionResult: Hashable, Sendable {
         self.status = status
         duration = message.attrs["duration"] ?? ""
         answer = message.text(after: Self.answerMark)
+        artifacts = ArtifactRef.list(message.attrs["artifacts"])
     }
 
     /// "done · 6m 10s", as the card's status reads.

@@ -87,6 +87,17 @@ extension View {
     func sheetSize(width: CGFloat, height: CGFloat) -> some View { self }
 }
 
+/// Hands a file on from a screen that covers the app, which a sheet of the
+/// app's own could not be shown over.
+struct ShareFileButton: View {
+    let file: URL
+    var onFailure: (String) -> Void = { _ in }
+
+    var body: some View {
+        ShareLink(item: file) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share")
+    }
+}
+
 let saveImageLabel = "Save to Photos"
 let shareFileLabel = "Share file"
 let saveFileLabel = "Save to Device"
