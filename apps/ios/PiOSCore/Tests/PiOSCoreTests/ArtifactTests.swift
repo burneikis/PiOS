@@ -26,12 +26,12 @@ final class ArtifactTests: XCTestCase {
 
     func testAnAnswerBringsWhatWasMade() throws {
         let text = """
-        <pios-session handle="s1" name="design" status="done" duration="6m 10s" artifacts="[{&quot;id&quot;:&quot;a1b2c3d4&quot;,&quot;version&quot;:2,&quot;title&quot;:&quot;The \\&quot;new&quot; cart &amp; card&quot;,&quot;name&quot;:&quot;cart.svg&quot;,&quot;kind&quot;:&quot;page&quot;,&quot;bytes&quot;:12}]">
+        <pios-session handle="s1" name="design" status="done" duration="6m 10s" artifacts="[{&quot;id&quot;:&quot;a1b2c3d4&quot;,&quot;version&quot;:2,&quot;title&quot;:&quot;The \\&quot;new\\&quot; cart &amp; card&quot;,&quot;name&quot;:&quot;cart.svg&quot;,&quot;kind&quot;:&quot;page&quot;,&quot;bytes&quot;:12}]">
         Session s1 finished.
         Its last answer:
         Two mockups.
         </pios-session>
-        """.replacingOccurrences(of: "new&quot; cart", with: "new\\&quot; cart")
+        """
         let result = try XCTUnwrap(SubSessionResult(text: text))
         XCTAssertEqual(result.answer, "Two mockups.")
         XCTAssertEqual(result.artifacts.map(\.title), [#"The "new" cart & card"#])

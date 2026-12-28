@@ -525,7 +525,12 @@ and the chat.
    Background bash came first - DONE. `bash_background` and
    `background_job` in the harness; the daemon runs the command, keeps the
    log, and sends the result back as a steer or a new turn.
-5. Artifacts: the panel tool as a chat card that opens a viewer.
+5. Artifacts: the panel tool as a chat card that opens a viewer - DONE.
+   `artifact` in the harness hands the daemon a file; it keeps a copy per
+   version by content hash, and the card in the call's details opens it.
+   Pages an agent wrote run in an empty document the daemon serves under a
+   policy of its own, in an origin of its own, and in a sealed web view on
+   iPhone and Mac. `packages/sandbox/test/artifacts.smoke.ts` attacks it.
 6. Desktop shortcuts and polish: about ten accelerators, no modes.
 7. Side panel: artifacts, on wide desktop windows only.
 8. Side panel: files, git, terminal, one kind per release.

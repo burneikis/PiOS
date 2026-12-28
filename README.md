@@ -59,6 +59,14 @@ catches up when it comes back.
   In the list they sit folded under that session. `session_result` checks
   on one or waits for it, and `session_read` reads any session's last
   messages. One level only: a sub-session can't start its own.
+- **Artifacts:** Full sessions show you what they make to be looked at, such
+  as a plan, a mockup, a chart or a patch, as a card in the chat that opens it
+  on any of your devices. Showing the same file again adds a version, the
+  newest ten are kept, and each card opens the one it was made for. A web page
+  runs with no network, no storage and no way to your login, and a link in it
+  asks before it opens. The daemon keeps its copies in `~/.pios/artifacts`,
+  and a device can open again what it has opened with the machine away. What a
+  task makes comes back to pilot's or the project's chat with its answer.
 - **Pilot:** one chat per machine that runs your sessions for you. The
   Sessions / Pilot switch at the top opens it. Ask it what is waiting on
   you, have it start a session in any folder pios knows, or tell it what to
@@ -134,7 +142,9 @@ coding agent, so treat a paired phone like an SSH key:
   revoke devices with `pios-server revoke`.
 - The daemon binds to `127.0.0.1` by default. Only the machine that holds the
   enrolled key can act as the daemon behind your relay.
-- File serving is limited to the session's directory.
+- File serving is limited to the session's directory, and to copies of what
+  its agent shows you as an artifact. A web page among those runs sealed off:
+  it can't load or send anything, or reach the app around it.
 
 There is no approval or permission layer on top of pi. Whatever pi may do,
 the phone may ask it to do.

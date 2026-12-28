@@ -107,7 +107,7 @@ export function ArtifactView({ artifact, seen, access, onClose }: {
       </header>
       {failure || error ? <p className="banner error">{failure ?? error}</p> : null}
       {file ? (
-        <Contents key={`${shown.id} ${shown.version}`} artifact={shown} file={file} access={access} wrap={wrap} />
+        <Contents key={`${shown.id} ${shown.version}`} artifact={shown} file={file} wrap={wrap} />
       ) : failure ? null : (
         <SkeletonLines count={14} />
       )}
@@ -115,7 +115,7 @@ export function ArtifactView({ artifact, seen, access, onClose }: {
   );
 }
 
-function Contents({ artifact, file, access, wrap }: { artifact: ArtifactRef; file: File; access: FileAccess; wrap: boolean }) {
+function Contents({ artifact, file, wrap }: { artifact: ArtifactRef; file: File; wrap: boolean }) {
   const text = useText(artifact.kind === "image" ? null : file);
   const handle = useRef<EditorHandle | null>(null);
   if (artifact.kind === "image") return <Picture file={file} alt={artifact.title} />;
@@ -128,7 +128,7 @@ function Contents({ artifact, file, access, wrap }: { artifact: ArtifactRef; fil
         </div>
       );
     case "page":
-      return <PageFrame url={artifactFrameUrl(access)} title={artifact.title} page={framedPage(artifact.name, text)} />;
+      return <PageFrame url={artifactFrameUrl} title={artifact.title} page={framedPage(artifact.name, text)} />;
     case "diff":
       return (
         <div className="scroll-y git-view">

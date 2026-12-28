@@ -192,3 +192,31 @@ test("a sub-session's answer brings what it made along", async () => {
   assert.ok(answer.includes(`(artifact ${artifact!.id})`), "the agent can hand it on");
   assert.equal((await get(`/artifact?id=${artifact!.id}&v=1`)).status, 200);
 });
+
+test("a project's sessions can't change what was made outside it, nor find out that it exists", async () => {
+  const [inside, outside] = ["garden", "elsewhere"].map((name) => join(harness.dir, name)) as [string, string];
+  for (const cwd of [inside, outside]) {
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, "a.md"), `# From ${cwd.split("/").at(-1)}`);
+  }
+  const project = nextSessionId();
+  assert.ok(!("error" in harness.server.projects!.create({ id: project, name: "Garden", cwd: inside })));
+  const started = await fetch(`${harness.baseUrl}/agent/sessions/start`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${harness.server.jobs.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ sessionId: project, prompt: "hello" }),
+  });
+  const { session: task } = (await started.json()) as { session: { sessionId: string } };
+  const other = await openSession(harness, outside);
+  const third = await openSession(harness, outside);
+
+  const { artifact } = (await (await show(other, { path: "a.md" })).json()) as { artifact: ArtifactRef };
+  const refused = await show(task.sessionId, { path: "a.md", update: artifact.id });
+  const unknown = await show(task.sessionId, { path: "a.md", update: "00000000" });
+  assert.deepEqual([refused.status, unknown.status], [409, 409]);
+  assert.equal(((await refused.json()) as { message: string }).message, `There is no artifact ${artifact.id}.`);
+
+  writeFileSync(join(outside, "b.md"), "# Carried on");
+  const next = (await (await show(third, { path: "b.md", update: artifact.id })).json()) as { artifact: ArtifactRef };
+  assert.deepEqual([next.artifact.id, next.artifact.version], [artifact.id, 2]);
+});

@@ -17,9 +17,8 @@ export function useOpenArtifact(): (artifact: ArtifactRef) => void {
   return useContext(OpenArtifactContext);
 }
 
-export function artifactFrameUrl(access: FileAccess): string {
-  return `${access.baseUrl}${ARTIFACT_FRAME_PATH}?v=${ARTIFACT_FRAME_VERSION}`;
-}
+/** From where the app itself came, which may not be the machine it is on now: the app frames nothing else. */
+export const artifactFrameUrl = `${ARTIFACT_FRAME_PATH}?v=${ARTIFACT_FRAME_VERSION}`;
 
 /** Why an artifact can't be shown, in words for the user. */
 class ArtifactError extends Error {}
