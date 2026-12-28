@@ -456,6 +456,11 @@ final class TourTests: XCTestCase {
         shot("83-vim-refuses")
         app.typeText(":s/vim/VIM/\n:wq\n")
         XCTAssertTrue(expect(NSPredicate(format: "exists == false"), editor), "still in the file")
+        // A list of files made afresh: the row just come back from is still
+        // selected in the old one, and does not open again on a click.
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        app.typeKey("3", modifierFlags: .command)
         XCTAssertTrue(button("README.md").waitForExistence(timeout: 10))
         button("README.md").click()
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
