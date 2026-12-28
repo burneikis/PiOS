@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { WebSocket } from "ws";
@@ -58,12 +58,12 @@ export class Browser {
   static async launch(options: BrowserOptions = {}): Promise<Browser> {
     const binary = chromeBinary();
     const profileDir = mkdtempSync(join(tmpdir(), "pios-chrome-"));
-    const port = 9333 + Math.floor(Math.random() * 500);
     const viewport = options.viewport ?? PHONE_VIEWPORT;
     const proc = spawn(
       binary,
       [
-        `--remote-debugging-port=${port}`,
+        // Chrome picks a free one. Two suites on one port would drive one page.
+        "--remote-debugging-port=0",
         `--user-data-dir=${profileDir}`,
         ...(options.headless === false ? [] : ["--headless=new"]),
         "--no-first-run",
@@ -75,7 +75,7 @@ export class Browser {
       { stdio: "ignore" },
     );
 
-    const target = await waitForTarget(port);
+    const target = await waitForTarget(profileDir);
     const socket = new WebSocket(target);
     await new Promise((resolve, reject) => {
       socket.once("open", resolve);
@@ -245,10 +245,11 @@ function chromeBinary(): string {
   );
 }
 
-async function waitForTarget(port: number, timeoutMs = 15_000): Promise<string> {
+async function waitForTarget(profileDir: string, timeoutMs = 15_000): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
+      const [port] = readFileSync(join(profileDir, "DevToolsActivePort"), "utf8").split("\n");
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);
       const targets = (await response.json()) as { type: string; webSocketDebuggerUrl?: string }[];
       const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
