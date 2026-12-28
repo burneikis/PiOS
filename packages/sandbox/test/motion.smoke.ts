@@ -89,7 +89,8 @@ describe("motion and layout shift in the web app", () => {
 
   it("keeps a card the reader opened open when its turn is over", async () => {
     await send("TOOL_STORM 2");
-    await shown("Running step 2 of 2.");
+    // In the second card's own command: the text before it is there first.
+    await shown("step 2 line");
     await browser.eval(`(() => { const tools = [...document.querySelectorAll(".tool-head")]; tools.at(-2).click(); return true; })()`);
     await shown("echo: TOOL_STORM 2");
     await browser.sleep(800);
