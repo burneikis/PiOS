@@ -14,7 +14,14 @@ it comes back.
   <img src="docs/screenshots/iphone-question.png" width="200" alt="A question from the agent, answered from a card in the chat">
   <img src="docs/screenshots/iphone-pilot.png" width="200" alt="The pilot chat, reporting on a session it started">
 </p>
-<p align="center"><sub>The iPhone app, on demo data.</sub></p>
+<p align="center">
+  <img src="docs/screenshots/mac-chat.png" width="812" alt="The Mac app: the session list beside a chat with tool calls and a table">
+</p>
+<p align="center">
+  <img src="docs/screenshots/mac-git.png" width="404" alt="The Mac app's git view, with staged and changed files by folder">
+  <img src="docs/screenshots/mac-question.png" width="404" alt="A question from the agent in the Mac app">
+</p>
+<p align="center"><sub>The iPhone and Mac apps, on demo data.</sub></p>
 
 > **Status:** early. The daemon runs on Linux and macOS. Expect rough edges.
 
@@ -169,7 +176,7 @@ only. It costs no tokens and never touches your real sessions or
 repositories. See [packages/sandbox/README.md](packages/sandbox/README.md),
 and [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 
-The screenshots above are real captures of the native app on the sandbox's
+The screenshots above are real captures of the native apps on the sandbox's
 `showcase` scenario. To retake them after a UI change, see
 [apps/ios/README.md](apps/ios/README.md#readme-screenshots).
 
