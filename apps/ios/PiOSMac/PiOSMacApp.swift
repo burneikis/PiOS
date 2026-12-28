@@ -107,12 +107,28 @@ private struct SidebarFrame: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if model.pilot != nil { ModeSwitch(wide: true).padding(.horizontal, 12).padding(.vertical, 6) }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .sidebarFooter {
                 VStack(spacing: 0) {
                     if model.mode == .pilot { PilotTabBar() }
                     MachineFooter()
                 }
             }
+    }
+}
+
+private extension View {
+    /// Under the list, whose rows must not show through it as they scroll by.
+    @ViewBuilder
+    func sidebarFooter(@ViewBuilder _ footer: () -> some View) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            safeAreaBar(edge: .bottom, spacing: 0, content: footer).scrollEdgeEffectStyle(.hard, for: .bottom)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) { footer().background(.bar) }
+        }
+        #else
+        safeAreaInset(edge: .bottom, spacing: 0) { footer().background(.bar) }
+        #endif
     }
 }
 

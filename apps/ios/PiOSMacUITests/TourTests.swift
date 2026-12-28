@@ -465,11 +465,8 @@ final class TourTests: XCTestCase {
     /// stays there instead of snapping back to its end.
     func testWheelScrollHolds() throws {
         try launch("LONG")
-        let row = app.outlines.buttons.firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30))
-        row.click()
-        XCTAssertTrue(composer.waitForExistence(timeout: 10))
-        sleep(2)
+        open("paged")
+        sleep(1)
         shot("30-long")
         XCTAssertFalse(button("Scroll to latest").exists, "did not open at the end")
         // One event moves a few lines at most, however large its delta.
