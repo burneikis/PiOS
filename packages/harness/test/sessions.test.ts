@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import piosHarness, { describeSession, registerSessionTools, sessionsClient, type SubSessionView } from "../index.ts";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { listedSessions, shownTodos } from "@pios/protocol";
+import { PILOT_TOOLS, PROJECT_TOOLS } from "../../server/src/pilot.ts";
+import piosHarness, {
+  describeListing,
+  describeProjects,
+  describeSession,
+  registerNotesTool,
+  registerPilotTools,
+  registerSessionTools,
+  sessionsClient,
+  type SessionListing,
+  type SubSessionView,
+} from "../index.ts";
 
 type Tool = { name: string; execute: (...args: unknown[]) => Promise<{ content: { text: string }[]; details: unknown }> };
 
@@ -24,6 +38,122 @@ test("a session pios started gets the session tools, and a sub-session does not"
   assert.ok(!child.includes("session_start") && !child.includes("session_read"));
   assert.ok(child.includes("bash_background"), "it keeps its other tools");
   assert.equal(sessionsClient({}), null);
+});
+
+test("pilot gets its own tools, the ones its pi is told to offer, and no others", () => {
+  const names = toolNames({ PIOS_JOBS_URL: "http://127.0.0.1:1", PIOS_JOBS_TOKEN: "t", PIOS_PILOT: "1" });
+  assert.deepEqual([...names].sort(), [...PILOT_TOOLS].sort());
+});
+
+const listing: SessionListing = {
+  sessions: [
+    { sessionId: "5f3a2b1c-0000", handle: "s2", name: "git folders", cwd: `${homedir()}/code/pios`, state: "needs_you", detail: "Collapsed? (Yes, No)", at: 0 },
+    { sessionId: "aaaaaaaa-0000", name: "api limits", cwd: "/srv/api", state: "unread", detail: "Done.", at: 0 },
+  ],
+  moreIdle: 0,
+  folders: [`${homedir()}/code/pios`, "/srv/api"],
+};
+
+test("pilot reads the list as text, and the apps find the rows in the call's details", async () => {
+  assert.equal(
+    describeListing(listing, 5 * 60_000),
+    [
+      "Waiting on the user:",
+      '- "git folders" [s2, 5f3a2b1c] in ~/code/pios, 5 min ago; asks: Collapsed? (Yes, No)',
+      "Finished, not read by the user yet:",
+      '- "api limits" [aaaaaaaa] in /srv/api, 5 min ago; last said: Done.',
+      "Folders you can start a session in: ~/code/pios, /srv/api",
+    ].join("\n"),
+  );
+  const calls: Record<string, unknown>[] = [];
+  const client = {
+    call: async (path: string, body: Record<string, unknown>) => {
+      calls.push({ path, ...body });
+      return path === "list" ? listing : path === "start" ? { session: view } : { session: { id: "c1abcdef", handle: "s1", name: "ios port" } };
+    },
+  };
+  const tools = new Map<string, Tool>();
+  registerPilotTools({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "pilot-id" } };
+
+  const listed = await tools.get("sessions_list")!.execute("t1", { show: true }, undefined, undefined, ctx);
+  assert.deepEqual(listedSessions(listed), listing.sessions);
+  const lookedUp = await tools.get("sessions_list")!.execute("t1", {}, undefined, undefined, ctx);
+  assert.equal(listedSessions(lookedUp), null, "no card for a list the user didn't ask for");
+  assert.equal(lookedUp.content[0]!.text, listed.content[0]!.text);
+  await tools.get("session_start")!.execute("t2", { folder: "pios", prompt: "go" }, undefined, undefined, ctx);
+  await tools.get("session_answer")!.execute("t3", { session: "s1", answers: ["Yes"] }, undefined, undefined, ctx);
+  assert.deepEqual(calls, [
+    { path: "list", sessionId: "pilot-id", folder: undefined },
+    { path: "list", sessionId: "pilot-id", folder: undefined },
+    { path: "start", sessionId: "pilot-id", prompt: "go", name: undefined, cwd: "pios", worktree: undefined, todo: undefined, project: undefined },
+    { path: "answer", sessionId: "pilot-id", target: "s1", answers: ["Yes"] },
+  ]);
+});
+
+test("a project's chat is offered pilot's tools but for the projects, and starts in its own folder", () => {
+  const names = toolNames({ PIOS_JOBS_URL: "http://127.0.0.1:1", PIOS_JOBS_TOKEN: "t", PIOS_PROJECT: "1" });
+  assert.deepEqual([...names].sort(), [...PROJECT_TOOLS].sort());
+  assert.ok(!names.includes("projects") && !names.includes("project_message") && names.includes("project_notes"));
+});
+
+test("a project's tasks are offered its notes, and read and write them whole", async () => {
+  const env = { PIOS_JOBS_URL: "http://127.0.0.1:1", PIOS_JOBS_TOKEN: "t" };
+  assert.ok(toolNames({ ...env, PIOS_PROJECT_NOTES: "1" }).includes("project_notes"));
+  assert.ok(toolNames({ ...env, PIOS_PROJECT_NOTES: "1", PIOS_SUB_SESSION: "1" }).includes("project_notes"));
+  assert.ok(!toolNames(env).includes("project_notes"));
+
+  const calls: Record<string, unknown>[] = [];
+  let kept = "";
+  const client = {
+    call: async (path: string, body: Record<string, unknown>) => {
+      calls.push({ path, ...body });
+      if (typeof body.write === "string") kept = body.write;
+      return { notes: kept };
+    },
+  };
+  const tools = new Map<string, Tool>();
+  registerNotesTool({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "beds-id" } };
+  const run = async (params: unknown) => (await tools.get("project_notes")!.execute("t", params, undefined, undefined, ctx)).content[0]!.text;
+  assert.equal(await run({}), "(nothing written yet)");
+  assert.equal(await run({ write: "roses" }), "Saved.");
+  assert.equal(await run({}), "roses");
+  assert.equal(await run({ write: "" }), "Saved.", "empty is a way to clear them");
+  assert.deepEqual(calls[1], { path: "notes", sessionId: "beds-id", write: "roses" });
+});
+
+test("pilot reads how the projects stand, and hears whose chat a task for one answers to", async () => {
+  const text = describeProjects([
+    { projectId: "a", name: "Garden", cwd: join(homedir(), "code", "garden"), archived: false, waiting: 1, running: 2 },
+    { projectId: "b", name: "Quiet", cwd: "/srv/quiet", archived: false, waiting: 0, running: 0 },
+    { projectId: "c", name: "Old", cwd: "/srv/old", archived: true, waiting: 0, running: 0 },
+  ]);
+  assert.equal(text, "- Garden, in ~/code/garden: 1 waiting on the user, 2 running\n- Quiet, in /srv/quiet\nArchived: Old");
+
+  const tools = new Map<string, Tool>();
+  const client = { call: async () => ({ session: { ...view, project: "Garden" } }) };
+  registerPilotTools({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "pilot-id" } };
+  const started = await tools.get("session_start")!.execute("t", { project: "Garden", prompt: "go" }, undefined, undefined, ctx);
+  assert.equal(started.content[0]!.text, 'Started session "ios port" in /p. Its answer goes to the chat of the project "Garden".');
+});
+
+test("pilot reads every todo, and the apps show the ones it changed, or all when asked", async () => {
+  const todos = [{ number: 1, text: "pick a date", done: true }, { number: 2, text: "tidy branches", done: false }];
+  const calls: Record<string, unknown>[] = [];
+  const client = { call: async (path: string, body: Record<string, unknown>) => (calls.push({ path, ...body }), { todos, changed: body.update ? [todos[0]] : [] }) };
+  const tools = new Map<string, Tool>();
+  registerPilotTools({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "pilot-id" } };
+  const run = (params: unknown) => tools.get("todos")!.execute("t", params, undefined, undefined, ctx);
+
+  const read = await run({});
+  assert.equal(read.content[0]!.text, "1. [x] pick a date\n2. [ ] tidy branches");
+  assert.equal(shownTodos(read), null, "no card for a look of its own");
+  assert.deepEqual(shownTodos(await run({ show: true })), todos);
+  assert.deepEqual(shownTodos(await run({ update: [{ number: 1, done: true }] })), [todos[0]]);
+  assert.deepEqual(calls.at(-1), { path: "todos", sessionId: "pilot-id", update: [{ number: 1, done: true }] });
 });
 
 const view: SubSessionView = { handle: "s1", sessionId: "c1-full-id", name: "ios port", cwd: "/p", status: "running", activity: "edit GitTabs.swift", startedAt: Date.now() - 3_000 };

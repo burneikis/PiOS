@@ -59,6 +59,33 @@ catches up when it comes back.
   In the list they sit folded under that session. `session_result` checks
   on one or waits for it, and `session_read` reads any session's last
   messages. One level only: a sub-session can't start its own.
+- **Pilot:** one chat per machine that runs your sessions for you. The
+  Sessions / Pilot switch at the top opens it. Ask it what is waiting on
+  you, have it start a session in any folder pios knows, or tell it what to
+  answer one. Its sessions are ordinary ones, tagged "from pilot", and what
+  they finish with or ask comes back into its chat, where a question can be
+  answered on the spot. Each session it starts is a task: the Tasks tab
+  shows what waits on you, what is moving and what finished this week, and
+  work that belongs to no folder gets one of its own. The Todos tab is your
+  list, which pilot can read, start on and tick off. It has no other tools,
+  so it never edits or runs anything itself. After half an hour of quiet your next message starts it
+  over with an empty context. You still see one chat, and it can search and
+  read back all of it. The chat shows what was said, not the thinking or the
+  look-ups behind it. Reply to any message in it, however old: swipe it to the
+  right on a phone, or use the arrow beside it on a computer. Pilot is told
+  which message you mean and can read what was said around it.
+- **Projects:** a folder with a name, and with a chat, tasks and todos of its
+  own. Make one in the Projects tab, or ask pilot to, in a folder you have or
+  a new one under `~/pios-projects` (`PIOS_PROJECTS_DIR` moves that). Its chat
+  works as pilot's does, for that project alone: it and its tasks see nothing
+  of your other projects. What pilot starts in a project's folder is that
+  project's task, and its answer goes to the project's chat. Pilot can also
+  pass a message on to that chat, and sees how the tasks there stand but not
+  what is in them. A task can work in another folder, or on a branch in a git
+  worktree, which pios keeps under `~/.pios/worktrees` and uses again.
+  Its chat and tasks can keep short notes for each other, in `notes.md` under
+  `~/.pios/projects/<id>`.
+  Archiving a project hides it and leaves its folder alone.
 - **Session modes:** Bare, Normal or Full, picked in one row on the new
   session screen. Bare is just the model, with no AGENTS.md, extensions,
   skills or tools, for a quick question; Normal is your pi setup as usual;

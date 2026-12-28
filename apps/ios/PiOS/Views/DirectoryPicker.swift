@@ -4,8 +4,10 @@ import SwiftUI
 /// Where a new session runs. Rooted at home on the daemon, ordered by the
 /// most recent pi work below each directory; opens on the current session's
 /// directory, since a second agent on the same project is the common case.
+/// With `onChoose` it picks a folder for something else, which has no mode.
 struct DirectoryPicker: View {
     let start: String?
+    var onChoose: ((_ cwd: String, _ trust: Bool) -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var listing: DirectoryListing? = nil
@@ -34,11 +36,13 @@ struct DirectoryPicker: View {
                     Text("Trusted projects load their own extensions, settings and packages.")
                         .foregroundStyle(Theme.muted)
                 }
-                Section {
-                    ModeRow(selection: Binding(get: { mode }, set: { mode = $0; picked = true }))
-                        .listRowBackground(Theme.panel)
-                } footer: {
-                    Text(mode.blurb).foregroundStyle(Theme.muted)
+                if onChoose == nil {
+                    Section {
+                        ModeRow(selection: Binding(get: { mode }, set: { mode = $0; picked = true }))
+                            .listRowBackground(Theme.panel)
+                    } footer: {
+                        Text(mode.blurb).foregroundStyle(Theme.muted)
+                    }
                 }
                 Section {
                     if let parent = listing.parent {
@@ -68,14 +72,18 @@ struct DirectoryPicker: View {
         }
         .themedList()
         .foregroundStyle(Theme.text)
-        .navigationTitle(listing?.name ?? "New session")
+        .navigationTitle(listing?.name ?? (onChoose == nil ? "New session" : "Project folder"))
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Start here") {
+                Button(onChoose == nil ? "Start here" : "Use this") {
                     guard let listing else { return }
-                    model.newDraft(cwd: listing.path, trustProject: trust, mode: mode)
+                    if let onChoose {
+                        onChoose(listing.path, trust)
+                    } else {
+                        model.newDraft(cwd: listing.path, trustProject: trust, mode: mode)
+                    }
                     dismiss()
                 }
                 .disabled(listing == nil)

@@ -56,6 +56,20 @@ export function relativeTime(at: number): string {
   return `${days}d ago`;
 }
 
+/** Where a session another one started works. A folder made for one task has no name worth reading. */
+export function folderOf(session: { cwd?: string; scratch?: boolean }): string | undefined {
+  if (session.scratch) return "scratch folder";
+  return session.cwd ? basename(session.cwd) : undefined;
+}
+
+/** The time today, the date before that: when something ended, looked back on over a week. */
+export function dayOrTime(at: number, now = Date.now()): string {
+  const when = new Date(at);
+  return when.toDateString() === new Date(now).toDateString()
+    ? when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : when.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 export function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }

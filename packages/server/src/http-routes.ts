@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve as resolvePath, sep } from "node:path";
 import { readTranscript, sessionDirName, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
-import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
+import { FILE_SIZE_HEADER, TodoChangeSchema, WIRE_VERSION } from "@pios/protocol";
 import { AuthStore, bearerToken } from "./auth.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
@@ -20,6 +20,7 @@ import type { ClaudeUsage } from "./usage.ts";
 import { JobLimitError, type JobHost } from "./jobs.ts";
 import { SubSessionLimitError, transcriptText, type SubSessionHost, type SubSessionRecord } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
+import type { AgentChats, SubSessionRequest } from "./server.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -73,6 +74,11 @@ const API_PATHS = new Set([
   "/agent/sessions/start",
   "/agent/sessions/result",
   "/agent/sessions/read",
+  "/agent/sessions/list",
+  "/agent/sessions/answer",
+  "/agent/sessions/history",
+  "/agent/sessions/todos",
+  "/agent/sessions/notes",
   "/jobs/status",
   "/jobs/stop",
 ]);
@@ -88,8 +94,11 @@ export interface RouteContext {
   usage: ClaudeUsage;
   jobs?: JobHost;
   /** Starts a session for another session's agent. */
-  startSubSession?: (parentId: string, request: { prompt: string; name?: string; cwd?: string }) => Promise<SubSessionRecord>;
+  startSubSession?: (askerId: string, request: SubSessionRequest) => Promise<SubSessionRecord>;
   subSessions?: SubSessionHost;
+  /** The chats that may list and answer other sessions: pilot, and the projects'. */
+  chats?: AgentChats;
+  answerSession?: (sessionId: string, answers: string[]) => { ok: true } | { error: string };
   settings: DaemonSettingsStore;
 }
 
@@ -772,16 +781,26 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
   if (!ctx.jobs.checkToken(bearerToken(req.headers.authorization))) return json(res, 401, { error: "unauthorized" });
   if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
   const body = await readJson(req, GIT_ACTION_BYTES);
-  const sessionId = typeof body?.sessionId === "string" ? body.sessionId : "";
-  if (!sessionId) return json(res, 400, { error: "bad_request", message: "sessionId is required" });
+  const asker = typeof body?.sessionId === "string" ? body.sessionId : "";
+  if (!asker) return json(res, 400, { error: "bad_request", message: "sessionId is required" });
+  const runner = ctx.chats?.find(asker);
+  const sessionId = runner?.chat.id ?? asker;
   const text = (key: string) => (typeof body?.[key] === "string" ? (body[key] as string).trim() : "");
 
   if (url.pathname === "/agent/sessions/start") {
     const prompt = text("prompt");
     if (!prompt) return json(res, 400, { error: "bad_request", message: "prompt is required" });
     try {
-      const record = await ctx.startSubSession(sessionId, { prompt, name: text("name") || undefined, cwd: text("cwd") || undefined });
-      return json(res, 200, { session: subSessionView(host, record.id) });
+      const record = await ctx.startSubSession(sessionId, {
+        prompt,
+        name: text("name") || undefined,
+        cwd: text("cwd") || undefined,
+        worktree: text("worktree") || undefined,
+        todo: typeof body?.todo === "number" ? body.todo : undefined,
+        project: text("project") || undefined,
+      });
+      const project = record.byPilot ? ctx.chats?.projectOf(record.id) : undefined;
+      return json(res, 200, { session: { ...subSessionView(host, record.id), project } });
     } catch (error) {
       if (error instanceof SubSessionLimitError) return json(res, 429, { error: "refused", message: error.message });
       throw error;
@@ -816,7 +835,101 @@ async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage
       text: transcriptText(entries, last),
     });
   }
+
+  if (url.pathname === "/agent/sessions/notes") {
+    const notes = ctx.chats?.notes(sessionId);
+    if (!notes) return json(res, 403, { error: "forbidden", message: "this session is part of no project" });
+    if (typeof body?.write !== "string") return json(res, 200, { notes: await notes.read(sessionId) });
+    const result = await notes.write(sessionId, body.write);
+    return json(res, "error" in result ? 409 : 200, "error" in result ? { error: "refused", message: result.error } : result);
+  }
+
+  if (["projects", "message"].some((path) => url.pathname === `/agent/sessions/${path}`)) {
+    if (!ctx.chats || sessionId !== ctx.chats.pilotId) return json(res, 403, { error: "forbidden", message: "only pilot can do that" });
+    const result = await (url.pathname.endsWith("/message")
+      ? messageProject(ctx.chats, text("project"), text("text"))
+      : changeProjects(ctx.chats, host, { action: text("action"), project: text("project"), name: text("name"), folder: text("folder") }));
+    return json(res, "error" in result ? 409 : 200, "error" in result ? { error: "refused", message: result.error } : result);
+  }
+
+  if (["list", "answer", "history", "todos"].some((path) => url.pathname === `/agent/sessions/${path}`)) {
+    if (!ctx.chats || !runner || !ctx.answerSession) {
+      return json(res, 403, { error: "forbidden", message: "only pilot and a project's chat can do that" });
+    }
+    const { chat } = runner;
+    if (url.pathname === "/agent/sessions/todos") {
+      const change = TodoChangeSchema.safeParse(body);
+      if (!change.success) return json(res, 400, { error: "bad_request", message: "that is not a change to the todos" });
+      const { add, update, remove } = change.data;
+      const todos = ctx.chats.todos(chat);
+      const result = add?.length || update?.length || remove?.length ? todos.apply(change.data) : { changed: [] };
+      if ("error" in result) return json(res, 404, { error: "unknown_todo", message: result.error });
+      return json(res, 200, { todos: todos.list(), changed: result.changed });
+    }
+    if (url.pathname === "/agent/sessions/history") {
+      const number = (key: string) => (typeof body?.[key] === "number" ? (body[key] as number) : undefined);
+      return json(res, 200, { text: await runner.history({ query: text("query"), before: number("before"), around: number("around"), limit: number("limit") }) });
+    }
+    if (url.pathname === "/agent/sessions/list") {
+      const listing = await ctx.chats.list(chat, { folder: text("folder") || undefined });
+      if ("error" in listing) return json(res, 404, { error: "unknown_folder", message: listing.error });
+      return json(res, 200, listing);
+    }
+    const answers = Array.isArray(body?.answers) ? body.answers.filter((a): a is string => typeof a === "string") : [];
+    if (!answers.some((a) => a.trim())) return json(res, 400, { error: "bad_request", message: "answers is required" });
+    const found = await findSession(ctx, host, sessionId, text("target"));
+    if ("error" in found) return json(res, 404, { error: "unknown_session", message: found.error });
+    const result = ctx.answerSession(found.id, answers);
+    if ("error" in result) return json(res, 409, { error: "not_answered", message: result.error });
+    return json(res, 200, { session: { id: shortId(found.id), handle: host.find(sessionId, found.id)?.handle, name: found.name } });
+  }
   return json(res, 404, { error: "not_found" });
+}
+
+/** Pilot's hand on the projects: it makes and names them, and is told how each stands. */
+async function changeProjects(
+  chats: AgentChats,
+  host: SubSessionHost,
+  request: { action: string; project: string; name: string; folder: string },
+): Promise<{ projects: unknown[] } | { error: string }> {
+  const { action, name, folder } = request;
+  if (action === "create") {
+    const made = await chats.createProject({ name, folder: folder || undefined });
+    if ("error" in made) return made;
+  } else if (action && action !== "list") {
+    const wanted = request.project.toLowerCase();
+    const found =
+      action === "restore"
+        ? chats.projects.list().find((p) => p.archivedAt && p.name.toLowerCase() === wanted) ?? { error: "No archived project has that name." }
+        : chats.projects.find(request.project);
+    if ("error" in found) return found;
+    const change = { rename: { name }, archive: { archived: true }, restore: { archived: false } }[action];
+    if (!change) return { error: `There is no action "${action}".` };
+    const result = chats.projects.update(found.id, change);
+    if ("error" in result) return result;
+  }
+  const tasks = host.list();
+  return {
+    projects: chats.projects.list().map((project) => {
+      const own = tasks.filter((task) => task.parentId === project.id);
+      return {
+        projectId: project.id,
+        name: project.name,
+        cwd: project.cwd,
+        archived: project.archivedAt !== undefined,
+        waiting: own.filter((task) => task.waiting).length,
+        running: own.filter((task) => task.busy && !task.waiting).length,
+      };
+    }),
+  };
+}
+
+async function messageProject(chats: AgentChats, name: string, text: string): Promise<{ project: { projectId: string; name: string } } | { error: string }> {
+  if (!text) return { error: "There is no message to pass on." };
+  const project = chats.projects.find(name);
+  if ("error" in project) return project;
+  const result = await chats.passOn(project, text);
+  return "error" in result ? result : { project: { projectId: project.id, name: project.name } };
 }
 
 /**
@@ -832,35 +945,54 @@ async function findSession(
   target: string,
 ): Promise<{ id: string; name?: string; cwd: string; file?: string } | { error: string }> {
   if (!target) return { error: "name a session: s1, the start of its id, or its name" };
+  const found = await matchSession(ctx, host, askerId, target);
+  if ("error" in found || ctx.chats?.sight(askerId, found) !== "state") return found;
+  return { error: `that is a task of the project "${ctx.chats.projectOf(found.id)}", whose own chat knows what is in it` };
+}
+
+async function matchSession(
+  ctx: RouteContext,
+  host: SubSessionHost,
+  askerId: string,
+  target: string,
+): Promise<{ id: string; name?: string; cwd: string; file?: string } | { error: string }> {
+  const visible = (id: string, cwd: string) => ctx.chats?.sight(askerId, { id, cwd }) !== "none";
   const sub = host.find(askerId, target);
   const exact = sub?.id ?? target;
   const one = async (id: string) => {
     const live = ctx.registry.get(id);
     const record = await ctx.index.find(id);
-    if (!live && !record) return null;
-    return { id, name: live?.info.name ?? record?.name, cwd: live?.info.cwd || record?.cwd || "", file: live?.info.sessionFile ?? record?.path };
+    const cwd = live?.info.cwd || record?.cwd || "";
+    // Not there, as far as the one asking may know.
+    if ((!live && !record) || !visible(id, cwd)) return null;
+    return { id, name: live?.info.name ?? record?.name, cwd, file: live?.info.sessionFile ?? record?.path };
   };
   const direct = await one(exact);
   if (direct) return direct;
-  const all = await allSessions(ctx);
-  if (/^[0-9a-f-]{4,}$/i.test(target)) {
-    const prefixed = all.filter((s) => s.id.toLowerCase().startsWith(target.toLowerCase()));
-    if (prefixed.length === 1) return (await one(prefixed[0]!.id)) ?? { error: `no session ${target}` };
-    if (prefixed.length > 1) return { error: `${prefixed.length} sessions start with ${target}; give more of the id` };
-  }
-  const named = all.filter((s) => s.name?.toLowerCase() === target.toLowerCase());
-  if (named.length === 1) return (await one(named[0]!.id)) ?? { error: `no session ${target}` };
+  const all = (await allSessions(ctx)).filter((s) => visible(s.id, s.cwd));
+  const wanted = target.toLowerCase();
+  // Not only hex: the apps make ids of their own for the sessions they start.
+  const prefixed = wanted.length >= 4 ? all.filter((s) => s.id.toLowerCase().startsWith(wanted)) : [];
+  if (prefixed.length > 1) return { error: `${prefixed.length} sessions start with ${target}; give more of the id` };
+  const named = all.filter((s) => s.name?.toLowerCase() === wanted);
+  const fits = new Set([...prefixed, ...named].map((s) => s.id));
+  if (fits.size === 1) return (await one([...fits][0]!)) ?? { error: `no session ${target}` };
+  if (prefixed.length) return { error: `"${target}" is the start of one session's id and the name of another; give more of the id` };
   if (named.length > 1) return { error: `${named.length} sessions are named "${target}"; give the start of its id instead` };
   return { error: `no session matches "${target}"` };
 }
 
 /** Every session the daemon knows: those on disk and those not written yet. */
-async function allSessions(ctx: RouteContext): Promise<{ id: string; name?: string }[]> {
-  const page = await ctx.index.list({ limit: Number.MAX_SAFE_INTEGER });
+async function allSessions(ctx: RouteContext): Promise<{ id: string; name?: string; cwd: string }[]> {
+  const page = await ctx.index.list({
+    limit: Number.MAX_SAFE_INTEGER,
+    // A chat goes by one id, whichever pi sessions are behind it.
+    exclude: (id) => (ctx.chats?.find(id)?.chat.id ?? id) !== id,
+  });
   const seen = new Set(page.sessions.map((s) => s.id));
-  const live = ctx.registry.list().filter((info) => !seen.has(info.id)).map((info) => ({ id: info.id, name: info.name }));
+  const live = ctx.registry.list().filter((info) => !seen.has(info.id)).map((info) => ({ id: info.id, name: info.name, cwd: info.cwd }));
   // A running session's name is its pi's, which a rename reaches first.
-  const named = page.sessions.map((s) => ({ id: s.id, name: ctx.registry.get(s.id)?.info.name ?? s.name }));
+  const named = page.sessions.map((s) => ({ id: s.id, name: ctx.registry.get(s.id)?.info.name ?? s.name, cwd: s.cwd }));
   return [...named, ...live];
 }
 

@@ -9,6 +9,9 @@ private struct NativeCommand {
     var hint: String
 }
 
+/// Commands about a session's project or its name, which pilot's chat has no say in.
+private let projectCommands: Set<String> = ["name", "trust"]
+
 private let nativeCommands = [
     NativeCommand(name: "model", hint: "Switch model"),
     NativeCommand(name: "thinking", hint: "Thinking level [level]"),
@@ -83,13 +86,17 @@ struct ComposerView: View {
         VStack(spacing: 6) {
             suggestions
             VStack(alignment: .leading, spacing: 4) {
+                if let agent = model.agentName(sessionId), let to = model.replies[sessionId] {
+                    ReplyBar(quote: QuotedMessage(to: to, agent: agent, sessionId: sessionId)) { model.setReply(sessionId, nil) }
+                }
                 if !images.isEmpty || !files.isEmpty { attachments }
                 layout {
                     // Attaching is part of writing, so it stays while typing.
                     if typing { attachMenu }
                     #if os(macOS)
                     ComposerField(
-                        placeholder: "Message pi", text: $text, monospaced: isShell,
+                        placeholder: placeholder, text: $text, monospaced: isShell,
+                        focusRequest: model.composerFocus[sessionId] ?? 0,
                         onSubmit: { submitFromKeyboard() },
                         onKey: { handleKey($0) },
                         onImages: { data in images += data.compactMap { encodeForPrompt($0) } },
@@ -99,7 +106,7 @@ struct ComposerView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     #else
-                    TextField("Message pi", text: $text, axis: .vertical)
+                    TextField(placeholder, text: $text, axis: .vertical)
                         .lineLimit(1 ... 10)
                         .font(isShell ? Theme.mono(14) : Theme.body)
                         .foregroundStyle(Theme.text)
@@ -186,7 +193,11 @@ struct ComposerView: View {
     /// A file still on its way would be missing from the prompt.
     private var canSend: Bool { !isEmpty && !uploading }
 
-    private var isShell: Bool { text.hasPrefix("!") }
+    /// Pilot sits in no project, so it takes no shell commands and has no
+    /// files to name.
+    private var isPilot: Bool { model.isPilot(sessionId) }
+    private var placeholder: String { "Message \(isPilot ? "pilot" : model.pilotProject(sessionId)?.name ?? "pi")" }
+    private var isShell: Bool { !isPilot && text.hasPrefix("!") }
 
     #if os(iOS)
     /// More than one line at the field's own font, less its vertical padding.
@@ -420,7 +431,7 @@ struct ComposerView: View {
 
     /// The `@path` being typed at the end of the input.
     private var mentionQuery: String? {
-        guard !commanding, let last = text.split(separator: " ", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
+        guard !isPilot, !commanding, let last = text.split(separator: " ", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
         return String(last.dropFirst())
     }
 
@@ -508,7 +519,7 @@ struct ComposerView: View {
         let pi = model.commandsFor(sessionId).map {
             CommandEntry(name: $0.name, detail: $0.description, badge: $0.source ?? "pi")
         }
-        let native = nativeCommands.map { CommandEntry(name: $0.name, detail: $0.hint, badge: "app") }
+        let native = nativeCommands.filter { !isPilot || !projectCommands.contains($0.name) }.map { CommandEntry(name: $0.name, detail: $0.hint, badge: "app") }
         let matches = (pi + native).filter { query.isEmpty || $0.name.lowercased().contains(query) }
         let prefixed = matches.filter { $0.name.lowercased().hasPrefix(query) }
         return Array((prefixed + matches.filter { !$0.name.lowercased().hasPrefix(query) }).prefix(40))
@@ -594,7 +605,7 @@ struct ComposerView: View {
         }
         // `!` runs a shell command into the conversation, `!!` for the reader
         // alone. Never queued: replayed later it would hit a tree that moved.
-        if trimmed.hasPrefix("!"), bare {
+        if !isPilot, trimmed.hasPrefix("!"), bare {
             guard !isDraft else {
                 model.toast = "Send a prompt first: a draft has no shell yet."
                 return
@@ -633,6 +644,7 @@ struct ComposerView: View {
         guard let name = parts.first?.lowercased() else { return false }
         let args = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
         let client = model.client
+        if isPilot, projectCommands.contains(name) { return false }
         switch name {
         case "model":
             onAllModels()
@@ -667,6 +679,7 @@ struct ComposerView: View {
         case "settings":
             model.showSettings = true
         case "sessions":
+            model.show(.sessions)
             model.open(nil)
         case "trust":
             client.setSessionTrust(sessionId, true)

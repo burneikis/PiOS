@@ -28,7 +28,9 @@ export const QuestionCard = forwardRef<HTMLElement, {
   questions: AskQuestion[];
   onAnswer: (value: string) => void;
   onDecline: () => void;
-}>(function QuestionCard({ request, questions, onAnswer, onDecline }, ref) {
+  /** Another session's question, shown in pilot's chat: who asks, and the way there. */
+  asker?: { name: string; onOpen?: () => void };
+}>(function QuestionCard({ request, questions, onAnswer, onDecline, asker }, ref) {
   const drafts = useQuestionDrafts();
   const draft = drafts.get(request.id, questions.length);
   const single = questions.length === 1;
@@ -64,7 +66,7 @@ export const QuestionCard = forwardRef<HTMLElement, {
     event.preventDefault();
   };
 
-  const label = single ? "Question" : step === last ? "Check before sending" : `Question ${step + 1} of ${questions.length}`;
+  const label = asker && step === 0 ? `${asker.name} asks` : single ? "Question" : step === last ? "Check before sending" : `Question ${step + 1} of ${questions.length}`;
   const sendLabel = single
     ? "Send"
     : answered === questions.length
@@ -146,6 +148,16 @@ export const QuestionCard = forwardRef<HTMLElement, {
           </div>
         )}
       </div>
+      {asker ? (
+        <footer className="muted">
+          <span>{`Your answer goes straight to ${asker.name}.`}</span>
+          {asker.onOpen ? (
+            <button type="button" className="ghost link" onClick={asker.onOpen}>
+              Open
+            </button>
+          ) : null}
+        </footer>
+      ) : null}
     </section>
   );
 });

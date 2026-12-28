@@ -1,18 +1,20 @@
 import type {
   ExtensionUiRequest,
   ImageContent,
+  ReplyTarget,
   SessionSummary,
   StreamingBehavior,
 } from "@pios/protocol";
-import { isDaemonReport, questionsOf, stripAnsi } from "@pios/protocol";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isDaemonReport, parseReply, questionsOf, stripAnsi, typedText } from "@pios/protocol";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, Fragment, type ReactNode } from "react";
 import { useClient, useSessionView } from "../client-provider.tsx";
 import { useEdgeSwipe } from "../edge-swipe.ts";
 import { copyText } from "../clipboard.ts";
 import { downloadFile, FileAccessContext } from "../files.ts";
 import { collapseHome, compactCount, isolate, messageOf, sessionTitle } from "../format.ts";
 import { useStickToBottom } from "../scroll.ts";
-import { lastAssistantText, type SessionView, type SupervisorState } from "@pios/client-core";
+import { lastAssistantText, type SessionView, type SupervisorState, type ViewItem } from "@pios/client-core";
+import { gapText } from "../pilot-mode.ts";
 import { Banners } from "./banners.tsx";
 import { Composer } from "./composer.tsx";
 import type { NativeCommand } from "./native-commands.ts";
@@ -29,15 +31,21 @@ import { useGitStatus } from "../git.ts";
 import { FileView } from "./file-view.tsx";
 import { recallOpenFile, rememberOpenFile } from "../file-edit.ts";
 import {
+  ArchiveIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   FileIcon,
+  FolderIcon,
   PauseIcon,
+  PencilIcon,
+  PilotIcon,
   TerminalIcon,
   WarningIcon,
 } from "./icons.tsx";
 import type { SessionState } from "../session-status.ts";
-import { BashCard, MessageBubble, StreamingBubble } from "./message.tsx";
+import { BashCard, MessageBubble, spokenParts, StreamingBubble, StreamingReply, TypingBubble } from "./message.tsx";
+import { ReplyQuote, type SteeringTurns } from "./replies.tsx";
+import { useReplyDraft } from "../reply-draft.ts";
 import { SessionInfo } from "./session-info.tsx";
 import { StatusLine } from "./status-line.tsx";
 import { useSettings } from "../settings.ts";
@@ -98,6 +106,9 @@ export function ChatView({
   onTrust,
   onBack,
   nativeCommands,
+  pilotTop,
+  project,
+  overPilot,
 }: {
   sessionId: string;
   session: SessionSummary | null;
@@ -111,10 +122,21 @@ export function ChatView({
   onBack: () => void;
   /** Commands this client runs itself, offered beside pi's own. */
   nativeCommands: NativeCommand[];
+  /**
+   * Set when this is pilot's chat: what a phone shows in place of the title.
+   * Pilot sits in no project, so the git, file and shell controls go with it.
+   */
+  pilotTop?: ReactNode;
+  /** Set when this is a project's chat, which steers as pilot does, but in a folder of its own. */
+  project?: { name: string; onArchive: () => void };
+  /** Opened from pilot, so back leads to where it was opened, on a wide window too. */
+  overPilot?: boolean;
 }) {
   const client = useClient();
   const view = useSessionView(sessionId);
   const settings = useSettings();
+  const isPilot = pilotTop !== undefined;
+  const steers = isPilot || project !== undefined;
   const pane = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const transcript = useStickToBottom(view, sessionId);
@@ -123,6 +145,39 @@ export function ChatView({
     (entryId: string) => client.rewind(sessionId, entryId),
     [client, sessionId],
   );
+  const [replyingTo, setReplyingTo] = useReplyDraft(sessionId);
+  // A message a quote leads to, while the pages up to it are fetched.
+  const [seeking, setSeeking] = useState<string | null>(null);
+  const agentName = isPilot ? "pilot" : project?.name;
+  const chat = useMemo<SteeringTurns | undefined>(
+    () =>
+      agentName === undefined
+        ? undefined
+        : {
+            agent: agentName,
+            jump: setSeeking,
+            reply: (target: ReplyTarget) => {
+              setReplyingTo(target);
+              dock.current?.querySelector<HTMLElement>("textarea, .vim-field .cm-content")?.focus();
+            },
+          },
+    [agentName, setReplyingTo],
+  );
+  const { reveal } = transcript;
+  const hasOlder = view?.hasOlder;
+  const firstHeld = client.sessions.firstHeldIndex(sessionId);
+  useEffect(() => {
+    if (!seeking) return;
+    const row = pane.current?.querySelector(`[data-entry="${CSS.escape(seeking)}"]`);
+    // Loaded a page at a time, as a scroll up to it would.
+    if (!row && hasOlder && client.loadOlderEntries(sessionId)) return;
+    setSeeking(null);
+    if (!row) return;
+    reveal(row);
+    row.classList.add("found");
+    setTimeout(() => row.classList.remove("found"), 1600);
+  }, [seeking, firstHeld, hasOlder, client, sessionId, reveal]);
+
   // Typing collapses the chrome around the field, so the keyboard leaves as
   // much transcript on screen as possible.
   const [composing, setComposing] = useState(false);
@@ -165,11 +220,13 @@ export function ChatView({
       sessionId,
       text,
       images,
+      replyTo: (steers && replyingTo) || undefined,
       streamingBehavior: behavior,
       // The first prompt of a draft is what creates the session, so the
       // directory travels with it rather than ahead of it.
       create,
     });
+    if (replyingTo) setReplyingTo(null);
   }
 
   // A branched session opens with the turn it was cut before already typed.
@@ -189,9 +246,12 @@ export function ChatView({
   useEffect(
     () =>
       client.onDequeued((id, texts) => {
-        if (id === sessionId && texts.length) setDequeued({ sessionId: id, text: texts.join("\n\n") });
+        if (id !== sessionId || !texts.length) return;
+        setDequeued({ sessionId: id, text: texts.map(typedText).join("\n\n") });
+        const reply = texts.map(parseReply).findLast((reply) => reply !== null);
+        if (reply) setReplyingTo(reply.to);
       }),
-    [client, sessionId],
+    [client, sessionId, setReplyingTo],
   );
 
   // One at a time, oldest first: an extension chains its questions, and a
@@ -347,7 +407,7 @@ export function ChatView({
   // Re-read when a turn settles, because that is when the agent has stopped
   // writing files. Held here rather than in the git view, so the header chip
   // and the view show the same read.
-  const git = useGitStatus(files, view?.running ?? false);
+  const git = useGitStatus(isPilot ? null : files, view?.running ?? false);
 
   // The open file survives the app being backgrounded, so coming back lands
   // where the work was, and the header icon reopens it in one tap.
@@ -386,6 +446,12 @@ export function ChatView({
       ? [{ label: "Terminal", icon: <TerminalIcon />, onSelect: () => setSubview("terminal") }]
       : []),
   ];
+  const projectItems: MenuItem[] = project
+    ? [
+        { label: "Rename", icon: <PencilIcon />, onSelect: () => setNaming(true) },
+        { label: "Archive", detail: "its folder stays", icon: <ArchiveIcon />, onSelect: project.onArchive },
+      ]
+    : [];
 
   if (subview === "git" && baseUrl) {
     return <GitView git={git} onClose={() => setSubview(null)} />;
@@ -421,14 +487,30 @@ export function ChatView({
 
   return (
     <FileAccessContext.Provider value={files}>
-    <section className={`chat${composing ? " composing" : ""}`} ref={pane} {...edgeSwipe}>
+    <section className={`chat${composing ? " composing" : ""}${overPilot && !project ? " over-tabs" : ""}`} ref={pane} {...edgeSwipe}>
       <header className="chat-header">
-        <button type="button" className="back icon ghost" onClick={onBack} aria-label="back to sessions">
-          <ChevronLeftIcon />
-        </button>
+        {isPilot ? (
+          <>
+            <div className="pilot-top">{pilotTop}</div>
+            <div className="title pilot-title wide-only">
+              <PilotIcon width={16} height={16} />
+              pilot
+              <span className="muted line">steers your sessions, never edits</span>
+            </div>
+          </>
+        ) : (
+          <button
+            type="button"
+            className={`${overPilot ? "over-pilot" : "back"} icon ghost`}
+            onClick={onBack}
+            aria-label={overPilot ? "back to pilot" : "back to sessions"}
+          >
+            <ChevronLeftIcon />
+          </button>
+        )}
         {/* A path falls back to the directory it names, and is cut at the
             front: the end of a path is what tells two of them apart. */}
-        {naming ? (
+        {isPilot ? null : naming ? (
           <input
             className="title title-input"
             aria-label="session name"
@@ -458,6 +540,8 @@ export function ChatView({
         )}
         <StatusMark state={rowState} />
         <JobsChip sessionId={sessionId} />
+        {isPilot ? null : (
+        <>
         <GitChip git={git} onOpen={() => setSubview("git")} />
         {/* Wide windows have room for both in the bar; a phone keeps them
             in the menu. */}
@@ -482,8 +566,15 @@ export function ChatView({
           </button>
         ) : null}
         <span className="narrow-only">
-          <Menu label="session menu" items={menuItems} disabled={composing} />
+          <Menu label="session menu" items={[...menuItems, ...projectItems]} disabled={composing} />
         </span>
+        {projectItems.length ? (
+          <span className="wide-only">
+            <Menu label="project menu" items={projectItems} />
+          </span>
+        ) : null}
+        </>
+        )}
       </header>
 
       <div
@@ -507,9 +598,11 @@ export function ChatView({
           </button>
         ) : null}
         <ParentBanner sessionId={sessionId} />
-        {view?.items.map((item) => {
+        {steers && view?.empty ? <SteeringIntro project={project?.name} /> : null}
+        {view?.items.map((item, index) => {
           if (item.kind === "message") {
-            return (
+            const gap = steers ? gapText(stampOf(view.items[index - 1]), stampOf(item)) : null;
+            const bubble = (
               <MessageBubble
                 from={item.key === firstPromptKey ? parentLabel : undefined}
                 key={item.key}
@@ -519,8 +612,16 @@ export function ChatView({
                 cwd={session?.cwd}
                 blocked={view.dialogs.length > 0}
                 entryId={item.entryId}
-                onRewind={rewind}
+                onRewind={steers ? undefined : rewind}
+                chat={chat}
               />
+            );
+            if (!gap) return bubble;
+            return (
+              <Fragment key={item.key}>
+                <Divider>{gap}</Divider>
+                {bubble}
+              </Fragment>
             );
           }
           if (item.kind === "compaction") {
@@ -533,10 +634,12 @@ export function ChatView({
             );
           }
           if (item.kind === "streaming") {
+            if (chat) return spokenParts(item.partial).length ? <StreamingReply key={item.key} partial={item.partial} /> : null;
             return <StreamingBubble key={item.key} partial={item.partial} tools={view.tools} cwd={session?.cwd} blocked={view.dialogs.length > 0} />;
           }
           return (
             <div key={item.key} className={`bubble user pending ${item.entry.status}`}>
+              {chat && item.entry.replyTo ? <ReplyQuote to={item.entry.replyTo} chat={chat} /> : null}
               {item.entry.text}
               <span className="muted">
                 {item.entry.status === "failed" ? (item.entry.lastError ?? "failed") : "queued"}
@@ -563,6 +666,7 @@ export function ChatView({
             </div>
           );
         })}
+        {chat && view?.running && !view.dialogs.length && !answering(view) ? <TypingBubble /> : null}
         {/* Held until pi's own entry for the run arrives, so the output does
             not blink out between the last delta and the transcript. */}
         {view?.bash ? (
@@ -632,12 +736,12 @@ export function ChatView({
           <div className="queue-list">
             {view.queue.steering.map((text, index) => (
               <div key={`s${index}`} className="queued steer">
-                steering: {text}
+                steering: {typedText(text)}
               </div>
             ))}
             {view.queue.followUp.map((text, index) => (
               <div key={`f${index}`} className="queued follow">
-                follow-up: {text}
+                follow-up: {typedText(text)}
               </div>
             ))}
           </div>
@@ -700,10 +804,17 @@ export function ChatView({
           editorTextKey={rewound?.at}
           insertText={dequeued?.sessionId === sessionId ? dequeued : undefined}
           onInserted={clearDequeued}
-          nativeCommands={[...nativeCommands, ...sessionCommands]}
+          nativeCommands={[
+            ...nativeCommands,
+            ...(isPilot ? sessionCommands.filter((c) => !PROJECT_COMMANDS.has(c.name)) : sessionCommands),
+          ]}
+          recipient={isPilot ? "pilot" : project?.name}
+          replyingTo={chat && replyingTo ? { to: replyingTo, chat, onCancel: () => setReplyingTo(null) } : undefined}
           onSend={send}
-          onBash={(command, excludeFromContext) =>
-            client.runBash(sessionId, command, excludeFromContext)
+          onBash={
+            steers
+              ? undefined
+              : (command, excludeFromContext) => client.runBash(sessionId, command, excludeFromContext)
           }
           onInterrupt={() => client.interrupt(sessionId)}
           onComposingChange={setComposing}
@@ -720,6 +831,47 @@ export function ChatView({
       </div>
     </section>
     </FileAccessContext.Provider>
+  );
+}
+
+/** Commands about a session's project or its name, which pilot's chat has no say in. */
+const PROJECT_COMMANDS = new Set(["name", "terminal"]);
+
+/** Whether the agent's words are coming in, so nothing need stand in for them. */
+function answering(view: SessionView): boolean {
+  return view.items.some((item) => item.kind === "streaming" && spokenParts(item.partial).length > 0);
+}
+
+/** When a message was sent or said, for the pauses pilot's chat marks. */
+function stampOf(item: ViewItem | undefined): number | undefined {
+  if (item?.kind !== "message") return undefined;
+  return "timestamp" in item.message ? (item.message.timestamp ?? undefined) : undefined;
+}
+
+/** An empty chat that steers says what it is for, in the things it answers. */
+function SteeringIntro({ project }: { project?: string }) {
+  if (project !== undefined) {
+    return (
+      <div className="pilot-intro">
+        <FolderIcon width={26} height={26} />
+        <p>{`This chat runs ${project}: it starts its tasks, works through its todos and tells you what came of them.`}</p>
+        <ul className="muted">
+          <li>“Start on todo 1 in a worktree.”</li>
+          <li>“What’s left to do here?”</li>
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <div className="pilot-intro">
+      <PilotIcon width={26} height={26} />
+      <p>Pilot starts sessions, watches them and tells you what came of them.</p>
+      <ul className="muted">
+        <li>“What’s waiting on me?”</li>
+        <li>“Start a session in pios to fix the flaky test.”</li>
+        <li>“Tell the api session to go with SQLite.”</li>
+      </ul>
+    </div>
   );
 }
 

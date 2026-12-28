@@ -123,7 +123,7 @@ public struct SessionSummary: Hashable, Sendable, Codable, Identifiable {
 }
 
 /// Token, cost and context accounting for one session.
-public struct SessionStats: Hashable, Sendable {
+public struct SessionStats: Hashable, Sendable, Codable {
     public var userMessages: Int?
     public var assistantMessages: Int?
     public var toolCalls: Int?
@@ -258,7 +258,7 @@ public enum ClientCommand: Sendable {
     case getEntries(sessionId: String, since: String?, limit: Int?, before: Int?)
     case prompt(
         sessionId: String, messageId: String, text: String, images: [ImageContent],
-        streamingBehavior: StreamingBehavior?, create: SessionCreate?
+        replyTo: String? = nil, streamingBehavior: StreamingBehavior?, create: SessionCreate?
     )
     case interrupt(sessionId: String)
     case runBash(sessionId: String, command: String, excludeFromContext: Bool)
@@ -276,6 +276,11 @@ public enum ClientCommand: Sendable {
     /// Hangs up the shell for every device.
     case terminalClose(terminalId: String)
     case jobStop(jobId: String)
+    /// Without a project it is pilot's list.
+    case todosChange(TodoChange, projectId: String? = nil)
+    /// Under an id this app picked, which its chat goes by too.
+    case projectCreate(projectId: String, name: String, cwd: String?, trust: Bool)
+    case projectUpdate(projectId: String, name: String?, archived: Bool?)
 
     /// The full frame, envelope included.
     public func frame(commandId: String) -> JSON {
@@ -321,10 +326,10 @@ public enum ClientCommand: Sendable {
             return ["type": "dequeue", "sessionId": .string(id)]
         case let .getEntries(id, since, limit, before):
             return ["type": "get_entries", "sessionId": .string(id), "since": since.json, "limit": limit.json, "before": before.json]
-        case let .prompt(id, messageId, text, images, behavior, create):
+        case let .prompt(id, messageId, text, images, replyTo, behavior, create):
             return [
                 "type": "prompt", "sessionId": .string(id), "messageId": .string(messageId), "text": .string(text),
-                "images": .array(images.map(\.json)), "streamingBehavior": behavior.map { .string($0.rawValue) },
+                "images": .array(images.map(\.json)), "replyTo": replyTo.json, "streamingBehavior": behavior.map { .string($0.rawValue) },
                 "create": create?.json,
             ]
         case let .interrupt(id):
@@ -362,6 +367,17 @@ public enum ClientCommand: Sendable {
             return ["type": "terminal_close", "terminalId": .string(id)]
         case let .jobStop(id):
             return ["type": "job_stop", "jobId": .string(id)]
+        case let .todosChange(change, projectId):
+            return ["type": "todos_change", "change": change.json, "projectId": projectId.json]
+        case let .projectCreate(id, name, cwd, trust):
+            return [
+                "type": "project_create", "projectId": .string(id), "name": .string(name), "cwd": cwd.json,
+                "trustProject": cwd == nil ? nil : .bool(trust),
+            ]
+        case let .projectUpdate(id, name, archived):
+            return [
+                "type": "project_update", "projectId": .string(id), "name": name.json, "archived": archived.map(JSON.bool),
+            ]
         }
     }
 }
@@ -413,6 +429,12 @@ public struct ServerFrame: Sendable {
         case jobs([BackgroundJob])
         /// Sessions other sessions started, after `welcome` and on any change.
         case subSessions([SubSession])
+        /// The machine's pilot chat, after `welcome` and on any change.
+        case pilot(Pilot)
+        /// The user's todo list, after `welcome` and on any change.
+        case todos([Todo])
+        /// The machine's projects, after `welcome` and on any change.
+        case projects([PilotProject])
         /// Terminal frames and anything newer than this build.
         case unhandled(String)
     }
@@ -535,6 +557,13 @@ public struct ServerFrame: Sendable {
         case "sub_sessions":
             let skew = json["now"]?.double.map { Date().timeIntervalSince1970 * 1000 - $0 } ?? 0
             body = .subSessions(json["sessions"]?.array?.compactMap { SubSession(json: $0, skew: skew) } ?? [])
+        case "pilot":
+            guard let pilot = Pilot(json: json) else { throw ParseError.malformed }
+            body = .pilot(pilot)
+        case "projects":
+            body = .projects(json["projects"]?.array?.compactMap(PilotProject.init(json:)) ?? [])
+        case "todos":
+            body = .todos(json["todos"]?.array?.compactMap(Todo.init(json:)) ?? [])
         default:
             body = .unhandled(type)
         }

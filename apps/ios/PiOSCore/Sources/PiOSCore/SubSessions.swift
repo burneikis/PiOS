@@ -1,12 +1,14 @@
 import Foundation
 
 /// Sub-sessions: sessions an agent in a Full session starts to work beside
-/// it, one level deep. Matches `protocol/src/sub-sessions.ts`.
-public enum SubSessionStatus: String, Hashable, Sendable {
+/// it, one level deep. Pilot and a project's chat start sessions the same way;
+/// those are tasks, top-level ones that may start sub-sessions. Matches
+/// `protocol/src/sub-sessions.ts`.
+public enum SubSessionStatus: String, Hashable, Sendable, Codable {
     case running, done, failed, stopped, interrupted
 }
 
-public struct SubSession: Hashable, Sendable, Identifiable {
+public struct SubSession: Hashable, Sendable, Codable, Identifiable {
     public var sessionId: String
     public var parentId: String
     /// What the agent calls it: "s1", "s2", numbered per parent.
@@ -20,6 +22,21 @@ public struct SubSession: Hashable, Sendable, Identifiable {
     public var endedAt: Double?
     /// What it is doing now, as "edit GitTabs.swift", while it runs.
     public var activity: String?
+    public var cwd: String?
+    /// The question it is stopped on. Only for tasks, whose questions their
+    /// chat shows.
+    public var dialog: ExtensionUiRequest?
+    /// At work now, on a later message too. Only for tasks, as are the ones
+    /// below.
+    public var busy: Bool?
+    /// In a folder made for it alone, as the work was for no project.
+    public var scratch: Bool?
+    /// The branch it is on, when it was started in a git worktree.
+    public var branch: String?
+    /// The todo it was started for.
+    public var todo: Int?
+    /// The first line of its last answer.
+    public var outcome: String?
 
     public var id: String { sessionId }
     public var isRunning: Bool { status == .running }
@@ -37,6 +54,13 @@ public struct SubSession: Hashable, Sendable, Identifiable {
         startedAt = (json["startedAt"]?.double ?? 0) + skew
         endedAt = json["endedAt"]?.double.map { $0 + skew }
         activity = json["activity"]?.string
+        cwd = json["cwd"]?.string
+        dialog = json["dialog"].flatMap(ExtensionUiRequest.init(json:))
+        busy = json["busy"]?.bool
+        scratch = json["scratch"]?.bool
+        branch = json["branch"]?.string
+        todo = json["todo"]?.int
+        outcome = json["outcome"]?.string
     }
 
     /// The second line of its row: what it is doing, or how it ended.
@@ -67,29 +91,14 @@ public struct SubSessionResult: Hashable, Sendable {
     public var answer: String
 
     public init?(text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let close = "</\(Self.tag)>"
-        guard trimmed.hasPrefix("<\(Self.tag) "), trimmed.hasSuffix(close),
-              let headEnd = trimmed.firstIndex(of: "\n")
+        guard let message = TaggedMessage(tag: Self.tag, text: text), let handle = message.attrs["handle"],
+              let status = message.attrs["status"].flatMap(SubSessionStatus.init(rawValue:))
         else { return nil }
-        let head = String(trimmed[trimmed.startIndex ..< headEnd])
-        var attrs: [String: String] = [:]
-        let pattern = try! NSRegularExpression(pattern: #"(\w+)="([^"]*)""#)
-        for match in pattern.matches(in: head, range: NSRange(head.startIndex..., in: head)) {
-            guard let key = Range(match.range(at: 1), in: head), let value = Range(match.range(at: 2), in: head) else { continue }
-            attrs[String(head[key])] = String(head[value])
-        }
-        guard let handle = attrs["handle"], let status = attrs["status"].flatMap(SubSessionStatus.init(rawValue:)) else { return nil }
-        let body = String(trimmed[trimmed.index(after: headEnd) ..< trimmed.index(trimmed.endIndex, offsetBy: -close.count)])
         self.handle = handle
-        name = (attrs["name"] ?? "").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
+        name = message.attrs["name"] ?? ""
         self.status = status
-        duration = attrs["duration"] ?? ""
-        if let range = body.range(of: "\n\(Self.answerMark)\n") {
-            answer = String(body[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        } else {
-            answer = ""
-        }
+        duration = message.attrs["duration"] ?? ""
+        answer = message.text(after: Self.answerMark)
     }
 
     /// "done · 6m 10s", as the card's status reads.
@@ -120,10 +129,28 @@ extension ToolExecution {
 /// Sessions that other sessions started, as the daemon last reported them.
 @MainActor
 public final class SubSessionStore {
-    public private(set) var all: [SubSession] = []
+    private static let key = "pios.subSessions"
+    private static let version = 1
+
+    public private(set) var all: [SubSession]
     public let changed = Listeners<[SubSession]>()
 
-    init() {}
+    private let storage: StorageAdapter
+
+    /// Remembered across launches: the cards in a chat are drawn from these,
+    /// and without them it opens on other rows and jumps once the socket is up.
+    init(storage: StorageAdapter) {
+        self.storage = storage
+        all = readVersioned(storage, Self.key, version: Self.version, fallback: [])
+    }
+
+    func forget() { set([]) }
+
+    private func set(_ list: [SubSession]) {
+        if list != all { writeVersioned(storage, Self.key, version: Self.version, list) }
+        all = list
+        changed.emit(all)
+    }
 
     /// One of a parent's sub-sessions, by the handle its agent knows it by.
     public func child(of parentId: String, handle: String) -> SubSession? {
@@ -141,8 +168,7 @@ public final class SubSessionStore {
 
     func onFrame(_ frame: ServerFrame) -> Bool {
         guard case let .subSessions(list) = frame.body else { return false }
-        all = list
-        changed.emit(all)
+        set(list)
         return true
     }
 }

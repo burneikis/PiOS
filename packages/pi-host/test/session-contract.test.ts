@@ -81,6 +81,7 @@ for (const harness of harnesses) {
       assert.equal(session.info.status, "idle");
       const page = await session.getEntries();
       assert.deepEqual(page.entries, []);
+      assert.equal(session.info.updatedAt, 0);
       assert.equal(page.leafId, null);
       assert.equal(page.reset, false);
     });
@@ -153,6 +154,24 @@ for (const harness of harnesses) {
       await session.setModel(target.provider, target.modelId);
       assert.equal(session.info.model?.modelId, target.modelId);
       assert.equal(session.info.model?.provider, target.provider);
+    });
+
+    test("only a turn or a shell command moves its time, not a model or a reload", async () => {
+      const { updatedAt } = session.info;
+      assert.ok(updatedAt > 0);
+      await new Promise((r) => setTimeout(r, 5));
+      await session.setModel("acme", "deep-1");
+      await session.setModel("acme", "fast-1");
+      await session.reload();
+      assert.equal(session.info.updatedAt, updatedAt);
+      let told = 0;
+      const off = session.subscribe(({ event }) => {
+        if (event.type === "status") told = session.info.updatedAt;
+      });
+      await session.runBash("echo hi");
+      off();
+      assert.ok(session.info.updatedAt > updatedAt);
+      assert.equal(told, session.info.updatedAt, "and whoever watches hears of the last move");
     });
 
     test("slash commands are listed with their provenance", async () => {

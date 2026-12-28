@@ -32,8 +32,11 @@ const usesHistory = !(
  * history entry above the list, so system back from it reveals the list rather
  * than leaving; a drawer opened from the chat is one more above that, so back
  * closes it and leaves the chat, its scroll and its draft in place.
+ *
+ * `leave` goes back to what is under the chat for good, as system back does,
+ * for a screen that has no use for a drawer.
  */
-export function useDrawer(chatting: boolean): [boolean, (open: boolean) => void] {
+export function useDrawer(chatting: boolean): [open: boolean, setOpen: (open: boolean) => void, leave: () => void] {
   // A reload keeps the history state, so the entry says whether it was open.
   const [open, setOpenState] = useState(() => currentEntry() === "drawer");
   const chattingNow = useRef(chatting);
@@ -49,7 +52,7 @@ export function useDrawer(chatting: boolean): [boolean, (open: boolean) => void]
   // A launch straight into a session has no entry to go back to, and may not
   // push one until the first tap; capture runs before the tap's own handler.
   useLayoutEffect(() => {
-    if (!usesHistory || !chatting || currentEntry() !== null) return;
+    if (!usesHistory || !chatting || open || currentEntry() !== null) return;
     const ensure = () => {
       if (!chattingNow.current || currentEntry() !== null || !activated()) return false;
       push("chat");
@@ -66,7 +69,8 @@ export function useDrawer(chatting: boolean): [boolean, (open: boolean) => void]
     window.addEventListener("pointerup", onInput, true);
     window.addEventListener("keydown", onInput, true);
     return disarm;
-  }, [chatting]);
+    // Back from one chat to another under it uses the entry up, so that one arms again.
+  }, [chatting, open]);
 
   const setOpen = useCallback((next: boolean) => {
     if (!usesHistory) {
@@ -90,5 +94,11 @@ export function useDrawer(chatting: boolean): [boolean, (open: boolean) => void]
     setOpenState(false);
   }, []);
 
-  return [chatting && open, setOpen];
+  const leave = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (usesHistory && currentEntry() === "chat") window.history.back();
+    else setOpenState(true);
+  }, []);
+
+  return [chatting && open, setOpen, leave];
 }

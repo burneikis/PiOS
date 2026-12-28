@@ -26,6 +26,8 @@ export interface ListQuery {
   query?: string;
   limit?: number;
   offset?: number;
+  /** The pilot chat's, which has its own way in and is not one of the list's. */
+  exclude?: (sessionId: string) => boolean;
 }
 
 export async function listSessions(
@@ -35,7 +37,9 @@ export async function listSessions(
   query: ListQuery = {},
 ): Promise<SessionPage> {
   const page = await index.list(query);
-  const live = new Map(registry.list().map((info) => [info.id, info]));
+  const live = new Map(
+    registry.list().filter((info) => !query.exclude?.(info.id)).map((info) => [info.id, info]),
+  );
 
   const rows = page.sessions.map((record) => {
     const info = live.get(record.id);
@@ -68,17 +72,21 @@ function matchesQuery(info: SessionInfo, query: ListQuery): boolean {
   return `${info.cwd} ${info.name ?? ""} ${info.preview ?? ""}`.toLowerCase().includes(needle);
 }
 
-/** One session, live or cold, for a reply about a single id. */
+/**
+ * One session, live or cold, for a reply about a single id. `fileId` is for
+ * one whose latest file is under another.
+ */
 export function summaryFor(
   index: SessionIndex,
   registry: SessionRegistry,
   isTrusted: TrustLookup,
   sessionId: string,
+  fileId = sessionId,
 ): SessionSummary | undefined {
   const info = registry.get(sessionId)?.info;
-  const record = index.recordFor(sessionId);
+  const record = index.recordFor(fileId);
   if (info) return liveSummary(info, record);
-  return record ? coldSummary(record, isTrusted) : undefined;
+  return record ? { ...coldSummary(record, isTrusted), sessionId } : undefined;
 }
 
 export function liveSummary(info: SessionInfo, record?: SessionRecord): SessionSummary {
@@ -93,10 +101,10 @@ export function liveSummary(info: SessionInfo, record?: SessionRecord): SessionS
     trusted: info.trusted,
     leafId: info.leafId,
     lastSeq: info.lastSeq,
-    updatedAt: Math.max(info.updatedAt, record?.modifiedAt ?? 0),
+    updatedAt: Math.max(info.updatedAt, record?.saidAt ?? 0),
     // A woken session has done nothing new until it is prompted, so waking
     // one must not move it up the list.
-    activeAt: Math.max(info.userActiveAt ?? 0, record?.activeAt ?? 0) || undefined,
+    activeAt: Math.max(info.userActiveAt ?? 0, record?.activeAt ?? 0) || info.startedAt,
     preview: info.preview ?? record?.preview,
     messageCount: record?.messageCount,
     model: info.model,
@@ -118,7 +126,7 @@ function coldSummary(record: SessionRecord, isTrusted: TrustLookup): SessionSumm
     // A cold session's cursor lives in its file; `get_entries` reads it there.
     leafId: null,
     lastSeq: 0,
-    updatedAt: record.modifiedAt,
+    updatedAt: record.saidAt,
     activeAt: record.activeAt,
     preview: record.preview || undefined,
     messageCount: record.messageCount,

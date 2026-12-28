@@ -1,21 +1,31 @@
 import {
   messageText,
   parseJobResult,
+  parsePilotMessage,
+  parseReply,
+  parseSessionQuestion,
   parseSessionResult,
+  listedSessions,
+  shownTodos,
   parsePartialJson,
+  spoken,
   turnFailure,
   type AgentMessage,
   type ImageContent,
   type PartialMessage,
+  type ReplyTarget,
   type ToolExecution,
 } from "@pios/protocol";
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { useLongPress } from "../long-press.ts";
 import { useSettings } from "../settings.ts";
 import { PartImage } from "./image-view.tsx";
 import { Markdown } from "./markdown.tsx";
 import { ToolCard } from "./tool-card.tsx";
 import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
+import { PassedOnCard, projectOf, SessionListCard, SessionQuestionCard } from "./pilot-cards.tsx";
+import { MessageRow, ReplyQuote, type SteeringTurns } from "./replies.tsx";
+import { TodosCard } from "./todos-view.tsx";
 import { SessionResultCard, SessionStartGroup } from "./sub-session-cards.tsx";
 
 type MessageBubbleProps = {
@@ -32,6 +42,8 @@ type MessageBubbleProps = {
   onRewind?: (entryId: string) => void;
   /** Set on the first prompt of a sub-session: the session that sent it. */
   from?: string;
+  /** Set in a chat that steers, which shows what was said and not the work behind it. */
+  chat?: SteeringTurns;
 };
 
 /**
@@ -47,6 +59,7 @@ export const MessageBubble = memo(MessageBubbleImpl, (before, after) =>
   before.entryId === after.entryId &&
   before.onRewind === after.onRewind &&
   before.from === after.from &&
+  before.chat === after.chat &&
   sameTools(after.message, before.tools, after.tools),
 );
 
@@ -81,10 +94,14 @@ function resultContent(result: unknown): unknown {
   return result && typeof result === "object" && "content" in result ? result.content : result;
 }
 
-function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entryId, onRewind, from }: MessageBubbleProps) {
+function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entryId, onRewind, from, chat }: MessageBubbleProps) {
   const rewind = onRewind && entryId ? () => onRewind(entryId) : undefined;
   // Hooks run for every role, so the gesture is bound before the role branch.
   const press = useLongPress(message.role === "user" ? rewind : undefined);
+  const said = chat && entryId ? spoken(message) : null;
+  const target: ReplyTarget | undefined = said && entryId ? { entryId, ...said } : undefined;
+  const row = (side: "user" | "agent", content: ReactNode, key?: number) =>
+    chat ? <MessageRow key={key} side={side} target={target} chat={chat}>{content}</MessageRow> : content;
   if (message.role === "user") {
     const text = messageText(message);
     // The daemon's word that a background job ended, not something typed.
@@ -92,21 +109,30 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
     if (job) return <JobResultCard result={job} />;
     // Likewise a sub-session's answer coming back.
     const answer = parseSessionResult(text);
-    if (answer) return <SessionResultCard result={answer} />;
+    if (answer) return row("agent", <SessionResultCard result={answer} cwd={cwd} />);
+    // And, in pilot, a question one of its sessions asked.
+    const question = parseSessionQuestion(text);
+    if (question) return row("agent", <SessionQuestionCard question={question} />);
+    // What the user told pilot, in a project's chat.
+    const passedOn = parsePilotMessage(text);
+    const reply = chat ? parseReply(text) : null;
     const bubble = (
       <div className={`bubble user${rewind ? " pressable" : ""}`} {...press}>
+        {chat && reply ? <ReplyQuote to={reply.to} chat={chat} /> : null}
         {userImages(message).map((image, index) => (
           <PartImage key={index} alt="attachment" image={image} />
         ))}
-        {text}
+        {passedOn ?? reply?.text ?? text}
       </div>
     );
-    if (!from) return bubble;
-    return (
+    const sender = passedOn === null ? from : "pilot";
+    if (!sender) return row("user", bubble);
+    return row(
+      "user",
       <div className="from-parent">
-        <span className="muted">from {from}</span>
+        <span className="muted">from {sender}</span>
         {bubble}
-      </div>
+      </div>,
     );
   }
   if (message.role === "bashExecution") {
@@ -134,31 +160,71 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
       isError: false,
       status: "running" as const,
     };
+  const parts = message.content.map((part, index) => {
+    if (part.type === "text") {
+      if (!chat) return <Markdown key={index} text={part.text} />;
+      return part.text.trim() ? row("agent", <AgentBubble text={part.text} />, index) : null;
+    }
+    if (part.type === "thinking") return chat ? null : <Thinking key={index} text={part.thinking} />;
+    if (part.type === "image") {
+      return <PartImage key={index} alt="" image={part} />;
+    }
+    const tool = toolOf(part);
+    if (tool.toolName === "bash_background") return <BackgroundToolCard key={part.id} tool={tool} cwd={cwd} />;
+    if (tool.toolName === "sessions_list") {
+      const listed = listedSessions(tool.result);
+      if (listed) return <SessionListCard key={part.id} sessions={listed} />;
+    }
+    if (tool.toolName === "project_message") {
+      const project = projectOf(tool.result);
+      if (project) return <PassedOnCard key={part.id} {...project} />;
+    }
+    if (tool.toolName === "todos") {
+      const todos = shownTodos(tool.result);
+      if (todos) return <TodosCard key={part.id} todos={todos} />;
+    }
+    if (tool.toolName === "session_start") {
+      // Sessions started together read as one card, drawn at the first.
+      const previous = message.content[index - 1];
+      if (previous?.type === "toolCall" && previous.name === "session_start") return null;
+      const run = [];
+      for (let i = index; i < message.content.length; i++) {
+        const next = message.content[i]!;
+        if (next.type !== "toolCall" || next.name !== "session_start") break;
+        run.push(toolOf(next));
+      }
+      return <SessionStartGroup key={part.id} tools={run} cwd={cwd} />;
+    }
+    // What it looked up is not an answer; what it asked the user, and heard, is part of the chat.
+    if (chat && tool.toolName !== "ask_user") return null;
+    return <ToolCard key={part.id} tool={tool} cwd={cwd} blocked={blocked} />;
+  });
+  const note = stopNote(message, failedAttempts ?? 0);
+  // A turn of nothing but look-ups leaves no gap in the chat either.
+  if (chat && !note && parts.every((part) => part === null)) return null;
   return (
-    <div className="bubble assistant">
-      {message.content.map((part, index) => {
-        if (part.type === "text") return <Markdown key={index} text={part.text} />;
-        if (part.type === "thinking") return <Thinking key={index} text={part.thinking} />;
-        if (part.type === "image") {
-          return <PartImage key={index} alt="" image={part} />;
-        }
-        const tool = toolOf(part);
-        if (tool.toolName === "bash_background") return <BackgroundToolCard key={part.id} tool={tool} cwd={cwd} />;
-        if (tool.toolName === "session_start") {
-          // Sessions started together read as one card, drawn at the first.
-          const previous = message.content[index - 1];
-          if (previous?.type === "toolCall" && previous.name === "session_start") return null;
-          const run = [];
-          for (let i = index; i < message.content.length; i++) {
-            const next = message.content[i]!;
-            if (next.type !== "toolCall" || next.name !== "session_start") break;
-            run.push(toolOf(next));
-          }
-          return <SessionStartGroup key={part.id} tools={run} cwd={cwd} />;
-        }
-        return <ToolCard key={part.id} tool={tool} cwd={cwd} blocked={blocked} />;
-      })}
-      <StopNote message={message} failedAttempts={failedAttempts ?? 0} />
+    <div className={chat ? "steering-turn" : "bubble assistant"}>
+      {parts}
+      {note}
+    </div>
+  );
+}
+
+function AgentBubble({ text }: { text: string }) {
+  return (
+    <div className="bubble agent">
+      <Markdown text={text} />
+    </div>
+  );
+}
+
+/** Dots where the answer will be: the thinking and look-ups that come first are not shown. */
+export function TypingBubble() {
+  return (
+    <div className="bubble agent typing" role="status" aria-label="working">
+      <span />
+      <span />
+      <span />
     </div>
   );
 }
@@ -169,10 +235,7 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
  * A failed turn often has no content at all, so without this it renders as
  * nothing and the transcript just stops, with no hint that it will not go on.
  */
-function StopNote({ message, failedAttempts }: {
-  message: Extract<AgentMessage, { role: "assistant" }>;
-  failedAttempts: number;
-}) {
+function stopNote(message: Extract<AgentMessage, { role: "assistant" }>, failedAttempts: number): ReactNode {
   const failure = turnFailure(message);
   if (failure) {
     const attempts = failedAttempts > 0 ? ` (after ${failedAttempts + 1} attempts)` : "";
@@ -240,6 +303,24 @@ function bashFooter(state: {
   }
   if (state.excludeFromContext) parts.push("not in context");
   return parts.join(" \u00b7 ");
+}
+
+/** The words of an answer on its way, in a chat that steers. */
+export function StreamingReply({ partial }: { partial: PartialMessage }) {
+  const texts = spokenParts(partial);
+  return (
+    <div className="steering-turn">
+      {texts.map((text, index) => (
+        <div key={index} className="message-row agent">
+          <AgentBubble text={text} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function spokenParts(partial: PartialMessage): string[] {
+  return partial.content.flatMap((part) => (part.type === "text" && part.text.trim() ? [part.text] : []));
 }
 
 /** The in-flight assistant message: same shapes, none of them final. */

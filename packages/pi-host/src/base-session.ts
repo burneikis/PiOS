@@ -43,7 +43,13 @@ export abstract class BaseSession {
   protected model: ModelOption | undefined;
   protected thinkingLevel: string | undefined;
   protected thinkingLevels: string[] = [];
-  protected updatedAt = Date.now();
+  private readonly startedAt = Date.now();
+  /**
+   * When a turn or a shell command last began or ended here. A device marks a
+   * session unread on it, so nothing else may move it: not a process starting
+   * or stopping, a model switch, or an extension's status line.
+   */
+  private updatedAt = 0;
   /**
    * Last moment the agent did work, which is what the idle sweep reaps on.
    * Only prompts and agent events move it: a client polling for models or
@@ -143,6 +149,8 @@ export abstract class BaseSession {
       throw error;
     } finally {
       this.bashRunning = false;
+      this.updatedAt = Date.now();
+      this.publish({ type: "status", status: this.status });
     }
   }
 
@@ -192,6 +200,7 @@ export abstract class BaseSession {
       sessionFile: this.sessionFile,
       leafId: this.leafId,
       lastSeq: this.buffer.lastSeq,
+      startedAt: this.startedAt,
       updatedAt: this.updatedAt,
       preview: this.preview,
       model: this.model,
@@ -261,7 +270,6 @@ export abstract class BaseSession {
     // device that joins mid-turn is sent all of it.
     if (event.type === "agent_event") event = { ...event, event: slimEvent(event.event) };
     const buffered = this.buffer.push(event);
-    this.updatedAt = buffered.at;
     for (const listener of [...this.listeners]) {
       // One bad subscriber must not stop delivery to the others or kill the
       // agent that is emitting.
@@ -328,6 +336,7 @@ export abstract class BaseSession {
 
   protected setStatus(status: SessionStatus): void {
     if (this.status === status) return;
+    if (this.status === "running" || status === "running") this.updatedAt = Date.now();
     this.status = status;
     // A replaced agent took its compaction with it; no end event will come.
     if (status === "starting" || status === "crashed") this.compacting = false;

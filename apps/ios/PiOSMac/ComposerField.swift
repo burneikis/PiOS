@@ -11,6 +11,8 @@ struct ComposerField: NSViewRepresentable {
     let placeholder: String
     @Binding var text: String
     let monospaced: Bool
+    /// A change puts the cursor in the field.
+    let focusRequest: Int
     let onSubmit: () -> Void
     /// True when the key was used.
     let onKey: (ComposerKey) -> Bool
@@ -63,6 +65,10 @@ struct ComposerField: NSViewRepresentable {
         guard let view = scroll.documentView as? ComposerTextView else { return }
         view.onImages = onImages
         view.onFiles = onFiles
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        }
         if view.font != font { view.font = font }
         // Not while an input method is composing: its text is not in the
         // binding yet, and replacing the string would end it.
@@ -92,8 +98,12 @@ struct ComposerField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerField
         let measure = TextMeasure()
+        var focusRequest: Int
 
-        init(parent: ComposerField) { self.parent = parent }
+        init(parent: ComposerField) {
+            self.parent = parent
+            focusRequest = parent.focusRequest
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }

@@ -11,9 +11,17 @@ import SwiftUI
 struct QuestionCardView: View {
     let request: ExtensionUiRequest
     let questions: [AskQuestion]
+    /// Set when it is another session's question, shown in pilot's chat.
+    var asker: Asker?
     let send: (String) -> Void
     let decline: () -> Void
     @Environment(AppModel.self) private var model
+
+    /// Who asks, and the way there.
+    struct Asker {
+        var name: String
+        var open: () -> Void
+    }
 
     /// Room for a question and four rows.
     static let bodyHeight: CGFloat = 228
@@ -43,6 +51,7 @@ struct QuestionCardView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: Self.bodyHeight)
             #endif
+            if let asker { footer(asker) }
         }
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line))
@@ -105,7 +114,26 @@ struct QuestionCardView: View {
         .animation(.snappy(duration: 0.18), value: step)
     }
 
+    private func footer(_ asker: Asker) -> some View {
+        HStack(spacing: 8) {
+            Text("Your answer goes straight to \(asker.name).")
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Open", action: asker.open)
+                .iconButton()
+                .foregroundStyle(Theme.link)
+                .frame(minWidth: 44, minHeight: 40)
+                .contentShape(Rectangle())
+        }
+        .font(.system(size: 13))
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .overlay(alignment: .top) { Divider().overlay(Theme.line) }
+    }
+
     private var label: String {
+        if let asker, step == 0 { return "\(asker.name) asks" }
         if single { return "Question" }
         return step == last ? "Check before sending" : "Question \(step + 1) of \(questions.count)"
     }
@@ -155,7 +183,7 @@ struct QuestionCardView: View {
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TapButtonStyle())
                         .accessibilityAddTraits(answer.picks.contains(option) ? .isSelected : [])
                     }
                     Divider().overlay(Theme.line)
@@ -202,22 +230,30 @@ struct QuestionCardView: View {
                             .iconButton()
                             .font(.system(size: 14))
                             .foregroundStyle(Theme.link)
+                            .buttonStyle(TapButtonStyle())
                     }
                     .padding(.vertical, 12)
                 }
                 Button { finish() } label: {
-                    Text(sendLabel).font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                    Text(sendLabel)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Theme.accent, in: Capsule())
+                        .opacity(draft.answeredCount == 0 ? 0.4 : 1)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .tint(Theme.accent)
-                .foregroundStyle(Theme.onAccent)
+                .buttonStyle(TapButtonStyle())
                 .disabled(draft.answeredCount == 0)
                 .padding(.top, 6)
-                Button("Don't answer", role: .destructive) { decline() }
-                    .iconButton()
-                    .font(.system(size: 13))
-                    .frame(minHeight: 36)
+                Button(role: .destructive) { decline() } label: {
+                    Text("Don't answer")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.error)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                }
+                .iconButton()
+                .buttonStyle(TapButtonStyle())
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 12)
@@ -261,5 +297,21 @@ struct QuestionCardView: View {
     private func finish() {
         send(QuestionCard.encode(draft.answers))
         model.forgetQuestionDraft(request.id)
+    }
+}
+
+/// For buttons in the card's own scroll view. Nested in the transcript's, a
+/// slow drag scrolls the list and still presses a standard button under the
+/// finger; a tap fails as soon as the finger moves.
+private struct TapButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        #if os(macOS)
+        // Dragging a mouse doesn't scroll, and a real button keeps the keyboard.
+        Button(configuration).buttonStyle(.plain)
+        #else
+        configuration.label
+            .contentShape(Rectangle())
+            .onTapGesture { configuration.trigger() }
+        #endif
     }
 }

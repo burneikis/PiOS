@@ -3,6 +3,7 @@ import type {
   CreateSessionOptions,
   PiSession,
   SessionInfo,
+  StartOverOptions,
 } from "./types.ts";
 import { InProcessSession, type AgentSessionFactory } from "./in-process.ts";
 import { SubprocessSession, type SubprocessOptions } from "./subprocess.ts";
@@ -184,6 +185,15 @@ export class SessionRegistry {
     const session = this.sessions.get(id);
     if (!session || session.info.status === "disposed") return false;
     await session.reload();
+    this.countAsFreshStart(id);
+    return true;
+  }
+
+  /** Goes on in a new file, counted as a fresh start for the same reason. */
+  async startOver(id: string, next: StartOverOptions): Promise<boolean> {
+    const session = this.sessions.get(id);
+    if (!session?.startOver || session.info.status === "disposed") return false;
+    if (!(await session.startOver(next))) return false;
     this.countAsFreshStart(id);
     return true;
   }

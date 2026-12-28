@@ -49,6 +49,9 @@ struct RootView: View {
         )) { start in
             NavigationStack { DirectoryPicker(start: start.path.isEmpty ? nil : start.path) }
         }
+        .sheet(isPresented: $model.showNewProject) {
+            NavigationStack { NewProjectView() }
+        }
         .sheet(item: $model.sharedFile) { file in
             ShareSheet(items: [file.url]).ignoresSafeArea()
         }
@@ -84,36 +87,32 @@ struct Workspace: View {
     private var docked: some View {
         HStack(spacing: 0) {
             if model.sidebarVisible {
-                Sidebar()
+                Sidebar(docked: true)
                     .frame(width: 320)
                     .transition(.move(edge: .leading))
                 Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
             }
-            detail(docked: true)
+            ChatStack(docked: true)
         }
         .animation(.snappy, value: model.sidebarVisible)
     }
 
     @ViewBuilder
     private func narrow(width: CGFloat) -> some View {
-        if model.selection == nil {
+        if model.mode == .sessions, model.selection == nil {
             Sidebar()
         } else {
             let drawerWidth = min(width * 0.86, 360)
             let progress = min(max((model.drawerOpen ? 1 : 0) + drag / drawerWidth, 0), 1)
             ZStack(alignment: .leading) {
-                detail(docked: false)
+                ChatStack(docked: false)
 
                 // Pulled from the leading edge, as the PWA's edge swipe.
                 // Below the bar, so it never covers the back button, and
                 // only on the chat itself: over a pushed screen the edge
                 // belongs to the system's swipe back.
-                if model.path.isEmpty {
-                    Color.clear
-                        .frame(width: 16)
-                        .frame(maxHeight: .infinity)
-                        .padding(.top, 110)
-                        .contentShape(Rectangle())
+                if model.stack.isEmpty, model.selection != nil {
+                    edge
                         .gesture(dragGesture(width: drawerWidth))
                         .allowsHitTesting(!model.drawerOpen)
                 }
@@ -138,6 +137,15 @@ struct Workspace: View {
         }
     }
 
+    /// The strip a drag from the leading edge starts in, below the bar.
+    private var edge: some View {
+        Color.clear
+            .frame(width: 16)
+            .frame(maxHeight: .infinity)
+            .padding(.top, 110)
+            .contentShape(Rectangle())
+    }
+
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { value in
@@ -156,16 +164,107 @@ struct Workspace: View {
     private func close() {
         model.drawerOpen = false
     }
+}
 
-    @ViewBuilder
-    private func detail(docked: Bool) -> some View {
-        @Bindable var model = model
-        NavigationStack(path: $model.path) {
-            if let id = model.selection {
-                ChatView(sessionId: id, docked: docked).id(id)
-            } else {
-                EmptyDetail(docked: docked)
+/// Pilot's tabs along the foot of a phone, each with a stack of its own.
+struct PilotTabView<Tab: View>: View {
+    let tab: (PilotTab) -> Tab
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0) })) {
+            screen(.chat)
+                .tabItem { Label("Chat", systemImage: "bubble.left") }
+                // Blank, so it reads as the dot the switch has.
+                .badge(model.pilotHasNews ? Text(" ") : nil)
+                .tag(PilotTab.chat)
+            if model.projects != nil {
+                screen(.projects)
+                    .tabItem { Label("Projects", systemImage: "folder") }
+                    .badge(model.projectsHaveNews ? Text(" ") : nil)
+                    .tag(PilotTab.projects)
+            }
+            screen(.tasks)
+                .tabItem { Label("Tasks", systemImage: "checklist") }
+                .badge(model.tasks.needsYou.count)
+                .tag(PilotTab.tasks)
+            screen(.todos)
+                .tabItem { Label("Todos", systemImage: "checkmark.square") }
+                .tag(PilotTab.todos)
+        }
+    }
+
+    /// Made anew once left with something open: closed off screen, that leaves
+    /// the bar under it laid out at its ideal width, its switch out of sight.
+    private func screen(_ name: PilotTab) -> some View {
+        tab(name).id(model.tabsLeftOpen[name] ?? 0)
+    }
+}
+
+/// The bar's title slot: the machine, whose name opens settings, and beside
+/// it the switch to pilot when the machine has one.
+struct MachineBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        // Machine and link state are one subject, so one control.
+        // The title slot, not a leading item: the bar shrinks its
+        // title to fit, but moves an item that does not fit into an
+        // overflow menu.
+        MachineBarLayout(spacing: 8) {
+            Button { model.showSettings = true } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(model.connection.transport.color).frame(width: 9, height: 9)
+                    Text(model.activeMachine?.label ?? "PiOS")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.vertical, 5)
+            }
+            .glassButton()
+            if model.pilot != nil {
+                ModeSwitch()
             }
         }
+        // Asks for more than any bar has, so the bar gives it all
+        // the room it has and the button sits at the leading edge.
+        .frame(idealWidth: 2000, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The machine's button at the leading edge and the switch at the trailing
+/// one, as tall as the button: a segmented control in a bar is taller than a
+/// glass button if left to itself. Taking the button's measured height keeps the
+/// two equal whatever the system makes of either.
+private struct MachineBarLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = measure(width: proposal.width, subviews)
+        let ideal = sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(sizes.count - 1, 0))
+        return CGSize(width: proposal.width ?? ideal, height: sizes.first?.height ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = measure(width: bounds.width, subviews)
+        for (index, (subview, size)) in zip(subviews, sizes).enumerated() {
+            subview.place(
+                at: CGPoint(x: index == 0 ? bounds.minX : bounds.maxX, y: bounds.midY),
+                anchor: index == 0 ? .leading : .trailing,
+                proposal: ProposedViewSize(size)
+            )
+        }
+    }
+
+    /// The switch keeps its width; the button's name gives way.
+    private func measure(width: CGFloat?, _ subviews: Subviews) -> [CGSize] {
+        guard let button = subviews.first else { return [] }
+        guard subviews.count > 1 else { return [button.sizeThatFits(ProposedViewSize(width: width, height: nil))] }
+        let height = button.sizeThatFits(.unspecified).height
+        let mode = subviews[1].sizeThatFits(ProposedViewSize(width: nil, height: height))
+        let room = width.map { max($0 - mode.width - spacing, 0) }
+        return [button.sizeThatFits(ProposedViewSize(width: room, height: nil)), CGSize(width: mode.width, height: height)]
     }
 }

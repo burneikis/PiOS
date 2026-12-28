@@ -5,6 +5,7 @@ import {
   type ImageContent,
   type CommandOption,
   type ModelOption,
+  type ReplyTarget,
   type SessionStats,
   type ServerFrame,
   type SessionMode,
@@ -19,6 +20,9 @@ import { SessionStore } from "./session-store.ts";
 import { TerminalChannel } from "./terminal.ts";
 import { JobStore } from "./jobs.ts";
 import { SubSessionStore } from "./sub-sessions.ts";
+import { TodoStore } from "./todos.ts";
+import { PilotStore } from "./pilot.ts";
+import { ProjectStore } from "./projects.ts";
 import { systemScheduler, type Scheduler } from "./scheduler.ts";
 import {
   MemoryStorage,
@@ -77,6 +81,10 @@ export interface SessionCreate {
 const ENTRY_PAGE = 200;
 const SESSIONS_KEY = "pios.sessions";
 const SESSIONS_VERSION = 1;
+const STATS_KEY = "pios.stats";
+const STATS_VERSION = 1;
+/** How many sessions' stats are kept for the next launch: the few it may open on. */
+const STATS_KEPT = 10;
 
 export interface PiosClientOptions extends Omit<SupervisorOptions, "scheduler"> {
   storage?: StorageAdapter;
@@ -105,7 +113,10 @@ export class PiosClient {
   /** Interactive shells on the machine, over the same socket. */
   readonly terminals: TerminalChannel;
   readonly jobs: JobStore;
-  readonly subSessions = new SubSessionStore();
+  readonly subSessions: SubSessionStore;
+  readonly pilot: PilotStore;
+  readonly todos: TodoStore;
+  readonly projects: ProjectStore;
 
   private readonly scheduler: Scheduler;
   private readonly storage: StorageAdapter;
@@ -124,6 +135,8 @@ export class PiosClient {
    * sync" sends the user looking for a problem that is not there.
    */
   private readonly syncCommands = new Set<string>();
+  /** The subscription asked for and not yet answered, by session. */
+  private readonly subscribing = new Map<string, string>();
   /** Backfill requests, whose reply prepends history instead of appending. */
   private readonly olderRequests = new Set<string>();
   /** Model lists by session, from the last `listModels`. */
@@ -136,7 +149,7 @@ export class PiosClient {
   /** Slash commands by session, from the last `listCommands`. Never persisted. */
   private readonly commands = new Map<string, CommandOption[]>();
   private readonly commandHandlers = new Listeners<[sessionId: string, commands: CommandOption[]]>();
-  /** Session accounting by session, from the last `requestStats`. */
+  /** Session accounting by session, from the last `requestStats`, oldest first. */
   private readonly stats = new Map<string, SessionStats>();
   /** Sessions whose stats were asked for, re-asked on reconnect. */
   private readonly statsWanted = new Set<string>();
@@ -163,6 +176,13 @@ export class PiosClient {
       readVersioned<SessionSummary[]>(storage, SESSIONS_KEY, SESSIONS_VERSION, []),
     );
     this.sessions = new SessionStore(storage);
+    this.pilot = new PilotStore(storage);
+    this.subSessions = new SubSessionStore(storage);
+    this.todos = new TodoStore(storage, (change) => this.send({ type: "todos_change", change }));
+    this.projects = new ProjectStore(storage, (command) => this.send(command), this.generateId);
+    for (const [id, stats] of readVersioned<[string, SessionStats][]>(storage, STATS_KEY, STATS_VERSION, [])) {
+      this.stats.set(id, stats);
+    }
     this.outbox = new ThreadOutbox({
       storage,
       scheduler: this.scheduler,
@@ -181,6 +201,7 @@ export class PiosClient {
   }
 
   start(credentials: Credentials): void {
+    this.supervisor.settle();
     this.supervisor.setCredentials(credentials);
     this.supervisor.start();
   }
@@ -199,6 +220,7 @@ export class PiosClient {
     sessionId: string;
     text: string;
     images?: ImageContent[];
+    replyTo?: ReplyTarget;
     streamingBehavior?: StreamingBehavior;
     /**
      * Starts the session, for the first prompt of a draft. The session takes
@@ -212,6 +234,7 @@ export class PiosClient {
       sessionId: args.sessionId,
       text: args.text,
       images: args.images ?? [],
+      replyTo: args.replyTo,
       streamingBehavior: args.streamingBehavior,
       create: args.create,
     });
@@ -570,13 +593,13 @@ export class PiosClient {
       .getState()
       .sessions.find((s) => s.sessionId === sessionId);
     const diverged = summary ? this.sessions.needsFullRefetch(sessionId, summary.leafId) : false;
-    const cursor = diverged ? null : this.sessions.cursor(sessionId);
-    if (diverged) this.sessions.clear(sessionId);
+    if (diverged) this.sessions.refetch(sessionId);
 
     this.supervisor.setSyncStatus("syncing");
     const subscribeId = this.generateId();
     this.syncCommands.add(subscribeId);
-    this.fetchEntries(sessionId, cursor);
+    this.subscribing.set(sessionId, subscribeId);
+    this.fetchEntries(sessionId, this.sessions.cursor(sessionId));
     this.send(
       { type: "subscribe", sessionId, sinceSeq: this.sessions.lastSeq(sessionId) },
       subscribeId,
@@ -620,6 +643,13 @@ export class PiosClient {
     );
   }
 
+  /** Kept across launches too, so the line over the composer is there from the start. */
+  private keepStats(sessionId: string, stats: SessionStats): void {
+    this.stats.delete(sessionId);
+    this.stats.set(sessionId, stats);
+    writeVersioned(this.storage, STATS_KEY, STATS_VERSION, [...this.stats].slice(-STATS_KEPT));
+  }
+
   private persistSessions(): void {
     writeVersioned(
       this.storage,
@@ -633,6 +663,9 @@ export class PiosClient {
     if (this.terminals.onFrame(frame)) return;
     if (this.jobs.onFrame(frame)) return;
     if (this.subSessions.onFrame(frame)) return;
+    if (this.todos.onFrame(frame)) return;
+    this.pilot.onFrame(frame);
+    this.projects.onFrame(frame);
     switch (frame.type) {
       case "ack":
         this.outbox.acknowledge(frame.commandId);
@@ -645,6 +678,7 @@ export class PiosClient {
         break;
       case "subscribed":
         if (frame.commandId) this.syncCommands.delete(frame.commandId);
+        if (this.subscribing.get(frame.sessionId) === frame.commandId) this.subscribing.delete(frame.sessionId);
         // Buffered events were evicted, so the live transcript is missing a
         // middle. Rebuild it from entries instead of pretending it is whole.
         if (frame.gap) this.sessions.resetLiveTranscript(frame.sessionId);
@@ -660,6 +694,12 @@ export class PiosClient {
         if (frame.event.type === "agent_settled" || frame.event.type === "compaction_end") {
           this.fetchNewEntries(frame.sessionId);
         }
+        break;
+      case "pilot":
+        if (frame.summary) this.trackStatus([frame.summary]);
+        break;
+      case "projects":
+        this.trackStatus(frame.projects.flatMap((project) => project.summary ?? []));
         break;
       case "session_state":
         this.trackStatus([frame.summary]);
@@ -682,7 +722,7 @@ export class PiosClient {
         this.commandHandlers.emit(frame.sessionId, frame.commands);
         break;
       case "session_stats":
-        this.stats.set(frame.sessionId, frame.stats);
+        this.keepStats(frame.sessionId, frame.stats);
         this.statsHandlers.emit(frame.sessionId, frame.stats);
         break;
       case "models": {
@@ -722,10 +762,12 @@ export class PiosClient {
         // The process behind the session was replaced, by a crash, a trust
         // change, a reload, or a wake. Whether the transcript moved is decided
         // by the leaf it came back with, not by assuming either way.
-        if (this.sessions.needsFullRefetch(frame.sessionId, frame.leafId)) {
-          this.sessions.clear(frame.sessionId);
+        // One replayed to a new subscription is old news to it. Answering it
+        // with another subscription would have it replayed again, for good.
+        if (!this.subscribing.has(frame.sessionId)) {
+          if (this.sessions.needsFullRefetch(frame.sessionId, frame.leafId)) this.sessions.refetch(frame.sessionId);
+          if (this.subscribed.has(frame.sessionId)) this.resync(frame.sessionId);
         }
-        if (this.subscribed.has(frame.sessionId)) this.resync(frame.sessionId);
         // A new agent may have loaded different extensions, templates, skills.
         if (this.commandsWanted.has(frame.sessionId)) {
           this.send({ type: "list_commands", sessionId: frame.sessionId });

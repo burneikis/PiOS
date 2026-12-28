@@ -26,10 +26,13 @@ struct SelectableText: UIViewRepresentable {
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.attributedText = text
+        view.delegate = view
+        view.onReply = context.environment.replyAction
         return view
     }
 
     func updateUIView(_ view: DecoratedTextView, context: Context) {
+        view.onReply = context.environment.replyAction
         // Reassigning identical text would drop a selection mid-stream.
         if !view.attributedText.isEqual(to: text) {
             view.attributedText = text
@@ -45,7 +48,9 @@ struct SelectableText: UIViewRepresentable {
         let proposed = proposal.width ?? .infinity
         let width = proposed.isFinite ? proposed : CGFloat.greatestFiniteMagnitude
         let fitted = context.coordinator.size(of: text, width: width)
-        return CGSize(width: proposed.isFinite ? proposed : ceil(fitted.width), height: ceil(fitted.height))
+        // A point over, or the rounding can wrap the last word.
+        let hugged = min(ceil(fitted.width) + 1, width)
+        return CGSize(width: proposed.isFinite && !context.environment.hugsText ? proposed : hugged, height: ceil(fitted.height))
     }
 
     func makeCoordinator() -> TextMeasure { TextMeasure() }
@@ -55,7 +60,9 @@ struct SelectableText: UIViewRepresentable {
 /// every code block. TextKit 2 sizes a text view by walking the caret
 /// positions of its whole text whenever the text is set, which takes
 /// seconds for a long reply.
-final class DecoratedTextView: UITextView {
+final class DecoratedTextView: UITextView, UITextViewDelegate {
+    /// Replies to the message this is, in a chat where that can be done.
+    var onReply: (() -> Void)?
     private var copyButtons: [CopyButton] = []
 
     static func make() -> DecoratedTextView {
@@ -66,6 +73,16 @@ final class DecoratedTextView: UITextView {
         container.widthTracksTextView = true
         layout.addTextContainer(container)
         return DecoratedTextView(frame: .zero, textContainer: container)
+    }
+
+    /// A long press selects, so replying is in the menu that comes with it.
+    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard let onReply else { return nil }
+        let reply = UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
+            self?.selectedTextRange = nil
+            onReply()
+        }
+        return UIMenu(children: [reply] + suggestedActions)
     }
 
     /// The buttons sit inside the text view so that a tap reaches them

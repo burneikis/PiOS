@@ -34,6 +34,15 @@ export function CopyIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function ReplyIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M10 6 4.5 11.5 10 17" />
+      <path d="M4.5 11.5H14a5.5 5.5 0 0 1 5.5 5.5v1.5" />
+    </Svg>
+  );
+}
+
 export function CheckIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Svg {...props}>
@@ -324,11 +333,54 @@ export function ToolIcon({ name, ...rest }: { name: string } & SVGProps<SVGSVGEl
   );
 }
 
+/** A compass: pilot steers. */
+export function PilotIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15.5 8.5l-2 5-5 2 2-5z" />
+    </Svg>
+  );
+}
+
+export function ListIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+    </Svg>
+  );
+}
+
 export function PencilIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Svg {...props}>
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </Svg>
+  );
+}
+
+export function ChatIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M4 5h16v11H10l-4.5 3.5V16H4Z" />
+    </Svg>
+  );
+}
+
+export function TasksIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 6.5 5 8l3-3.5M3.5 13 5 14.5 8 11M4.5 19h2M12 6.5h8.5M12 13h8.5M12 19h8.5" />
+    </Svg>
+  );
+}
+
+export function TodoIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M8.5 12.5l2.5 2.5 4.5-5.5" />
     </Svg>
   );
 }

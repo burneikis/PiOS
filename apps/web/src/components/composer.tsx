@@ -1,4 +1,4 @@
-import type { ImageContent, ModelOption, StreamingBehavior } from "@pios/protocol";
+import type { ImageContent, ModelOption, ReplyTarget, StreamingBehavior } from "@pios/protocol";
 import type { SessionCreate } from "@pios/client-core";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -14,6 +14,7 @@ import { PlusIcon, SendIcon, StopIcon } from "./icons.tsx";
 import { nativeCommandFor, openSelect, type NativeCommand } from "./native-commands.ts";
 import { ModelDialog } from "./model-dialog.tsx";
 import { ModelPicker } from "./model-picker.tsx";
+import { ReplyBar, type SteeringTurns } from "./replies.tsx";
 import { ThinkingPicker } from "./thinking-picker.tsx";
 import type VimFieldComponent from "./vim-field.tsx";
 
@@ -76,6 +77,8 @@ export function Composer({
   insertText,
   onInserted,
   nativeCommands = [],
+  recipient = "pi",
+  replyingTo,
   onSend,
   onBash,
   onInterrupt,
@@ -102,9 +105,13 @@ export function Composer({
   interrupting: boolean;
   /** App-level commands, e.g. `/new`. The dock's own are added here. */
   nativeCommands?: NativeCommand[];
+  /** Who the empty field says it writes to. */
+  recipient?: string;
+  /** The message this one answers, in a chat that steers. */
+  replyingTo?: { to: ReplyTarget; chat: SteeringTurns; onCancel: () => void };
   onSend: (text: string, images: ImageContent[], behavior?: StreamingBehavior) => void;
   /** A `!` line: one shell command in the session cwd, not a prompt. */
-  onBash: (command: string, excludeFromContext: boolean) => void;
+  onBash?: (command: string, excludeFromContext: boolean) => void;
   onInterrupt: () => void;
   /** Focus of the field, so the pane can give the keyboard more room. */
   onComposingChange?: (composing: boolean) => void;
@@ -156,7 +163,8 @@ export function Composer({
   const localCommands = [...nativeCommands, ...dockCommands];
   const query = slashQuery(text);
   const commandMatches = useSlashCommands(sessionId, query, localCommands);
-  const fileMatches = useFileMatches(mention);
+  // A chat with no project, as pilot's is, has no files to name.
+  const fileMatches = useFileMatches(onBash ? mention : null);
   // A line can only be completing one thing at a time, and a slash command is
   // always at the very start, so it wins when both somehow match.
   // Nothing is being completed while vim takes the keys for commands.
@@ -265,8 +273,8 @@ export function Composer({
     // pi's own shell prefixes: `!` runs a command and keeps the output in the
     // conversation, `!!` runs it for the reader alone. Images are ignored
     // rather than silently dropped into a shell that has no use for them.
-    const bash = bashCommand(trimmed);
-    if (bash) {
+    const bash = onBash ? bashCommand(trimmed) : null;
+    if (bash && onBash) {
       onBash(bash.command, bash.excludeFromContext);
       edit("");
       return;
@@ -348,16 +356,21 @@ export function Composer({
         return;
       }
     }
+    if (e.key === "Escape" && replyingTo) {
+      e.preventDefault();
+      replyingTo.onCancel();
+    }
   }
 
   /**
-   * The same keys, ahead of vim. Escape is always vim's, as nothing is being
-   * completed in normal mode, where Enter has no line to break and sends.
+   * The same keys, ahead of vim. Escape is vim's until normal mode has no
+   * command begun: then it leaves a reply, and Enter, with no line to break,
+   * sends.
    */
   function onVimKey(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement || e.nativeEvent.isComposing) return;
     const idle = field.current?.idle?.() ?? false;
-    if (e.key === "Escape") return;
+    if (e.key === "Escape" && !idle) return;
     if (e.key === "Enter" && idle && !e.shiftKey) {
       e.preventDefault();
       send();
@@ -379,6 +392,8 @@ export function Composer({
       ) : null}
 
       <CommandMenu entries={matches} active={highlighted} onPick={choose} />
+
+      {replyingTo ? <ReplyBar {...replyingTo} /> : null}
 
       {images.length > 0 ? (
         <div className="attachments">
@@ -430,7 +445,7 @@ export function Composer({
           <VimField
             key={sessionId}
             text={text}
-            placeholder="Message pi"
+            placeholder={`Message ${recipient}`}
             focus={focused}
             field={field}
             onEdit={edit}
@@ -443,7 +458,7 @@ export function Composer({
           ref={area}
           value={text}
           rows={1}
-          placeholder="Message pi"
+          placeholder={`Message ${recipient}`}
           onChange={(e) => edit(e.target.value, e.target.selectionStart ?? undefined)}
           // The caret can move without the text changing, which opens or closes
           // the picker just as much as typing does.

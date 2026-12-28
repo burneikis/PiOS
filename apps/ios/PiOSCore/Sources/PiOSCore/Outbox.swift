@@ -16,6 +16,8 @@ public struct OutboxEntry: Hashable, Codable, Sendable, Identifiable {
     public var text: String
     /// Inlined, not a file reference: the file may be gone by send time.
     public var images: [ImageContent]
+    /// What it replies to, whole, so it shows while it waits.
+    public var replyTo: ReplyTarget?
     public var streamingBehavior: StreamingBehavior?
     /// Starts the session at delivery, not at composition, so composing
     /// offline and sending later still creates it.
@@ -30,7 +32,7 @@ public struct OutboxEntry: Hashable, Codable, Sendable, Identifiable {
     var command: ClientCommand {
         .prompt(
             sessionId: sessionId, messageId: messageId, text: text, images: images,
-            streamingBehavior: streamingBehavior, create: create
+            replyTo: replyTo?.entryId, streamingBehavior: streamingBehavior, create: create
         )
     }
 }
@@ -73,12 +75,12 @@ public final class ThreadOutbox {
     @discardableResult
     public func enqueue(
         messageId: String, commandId: String, sessionId: String, text: String, images: [ImageContent],
-        streamingBehavior: StreamingBehavior?, create: SessionCreate?
+        replyTo: ReplyTarget? = nil, streamingBehavior: StreamingBehavior?, create: SessionCreate?
     ) -> OutboxEntry {
         if let existing = entries.first(where: { $0.commandId == commandId }) { return existing }
         let entry = OutboxEntry(
             messageId: messageId, commandId: commandId, sessionId: sessionId, text: text, images: images,
-            streamingBehavior: streamingBehavior, create: create, createdAt: scheduler.now(), attempts: 0,
+            replyTo: replyTo, streamingBehavior: streamingBehavior, create: create, createdAt: scheduler.now(), attempts: 0,
             status: .queued
         )
         entries.append(entry)

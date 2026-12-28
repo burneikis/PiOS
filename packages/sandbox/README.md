@@ -83,4 +83,11 @@ The stub echoes prompts and reacts to magic words: `ASK_DIALOG`,
 `RATE_LIMIT_ONCE` (one retry, then an answer), `TOOL_STORM 12` (a working turn:
 twelve steps that each think, call bash and stream its output, for scroll and
 render behaviour while tools run), `LONG_THINKING 6 1` (six paragraphs of
-thinking, then a wide table and prose, once over). See `packages/pi-host/test/fake-pi.ts`.
+thinking, then a wide table and prose, once over). In the pilot chat (scenario
+`pilot`): `LIST_SESSIONS`, `PILOT_START pios: flaky test: ASK_QUESTIONS 1`
+(folder, name, prompt; `-` for no folder, `pios #2` for todo 2, `@Garden` for
+a project, `pios +fix-1` for a worktree), `PILOT_TODOS {"add":["buy milk"]}`
+(alone, it shows the list), `PILOT_ANSWER s1: SQLite`, `PILOT_RECALL some
+words` (`PILOT_RECALL #3` for what is around message 3), `PILOT_PROJECTS {"action":"create","name":"Garden"}` and
+`PILOT_TELL Garden: water it`. A project's chat takes the same words, but for
+the last two. See `packages/pi-host/test/fake-pi.ts`.
