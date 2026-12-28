@@ -2,7 +2,6 @@ import {
   messageText,
   type AgentMessage,
   type ExtensionUiRequest,
-  type SessionEntry,
   type SessionPresentation,
   type PartialMessage,
   type ToolExecution,
@@ -64,9 +63,53 @@ export function sessionView(
   sessionId: string,
 ): SessionView {
   const transcript = store.transcript(sessionId);
+  const cached = store.get(sessionId).entries;
 
-  const { items, tools } = history(store.get(sessionId).entries, transcript.messages);
-  addLiveTools(tools, transcript.toolExecutions);
+  const items: ViewItem[] = [];
+  const seen = new Set<string>();
+  const tools = new Map<string, ToolExecution>();
+
+  const addMessage = (message: AgentMessage, renderKey: string, entryId?: string) => {
+    // Deduped on content, keyed for rendering on whichever source arrived
+    // first, so a persisted entry and its live event collapse into one item.
+    // pi's assembled prompt is transcript data, not conversation.
+    if (message.role === "system") return;
+    const key = messageKey(message);
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (message.role === "assistant") recordToolCalls(tools, message);
+    // Tool results belong on their tool card, not as a bubble of their own.
+    if (message.role === "toolResult") return recordToolResult(tools, message);
+    items.push({ kind: "message", key: renderKey, message, entryId });
+  };
+
+  for (const entry of cached) {
+    if (entry.type === "compaction") {
+      const tokens = (entry as { tokensBefore?: unknown }).tokensBefore;
+      items.push({
+        kind: "compaction",
+        key: `e:${entry.id}`,
+        tokensBefore: typeof tokens === "number" ? tokens : undefined,
+      });
+      continue;
+    }
+    if (!entry.message) continue;
+    addMessage(entry.message, `e:${entry.id}`, entry.id);
+  }
+  for (const message of transcript.messages) addMessage(message, messageKey(message));
+  // Live state wins over anything reconstructed from history: it has args and
+  // partial output that a persisted tool result does not.
+  for (const tool of transcript.toolExecutions) {
+    const historic = tools.get(tool.toolCallId);
+    tools.set(tool.toolCallId, {
+      ...tool,
+      args: tool.args ?? historic?.args,
+      result: tool.result ?? historic?.result,
+      isError: tool.isError || (historic?.isError ?? false),
+      startedAt: tool.startedAt ?? historic?.startedAt,
+      durationMs: tool.durationMs ?? historic?.durationMs,
+    });
+  }
 
   // The daemon is authoritative about the agent being busy, both ways. An
   // aborted turn can end without `agent_settled`, and a client that joins a
@@ -77,7 +120,11 @@ export function sessionView(
 
   // A call left mid-flight by a restart has no result and never will. Left as
   // "running" it spins forever in a session the daemon reports as idle.
-  if (!running) abandonRunning(tools);
+  if (!running) {
+    for (const [id, tool] of tools) {
+      if (tool.status === "running") tools.set(id, { ...tool, status: "abandoned" });
+    }
+  }
 
   if (transcript.streaming) {
     items.push({ kind: "streaming", key: "streaming", partial: transcript.streaming });
@@ -101,67 +148,6 @@ export function sessionView(
     empty: store.isLoaded(sessionId) && items.length === 0 && !store.hasOlder(sessionId),
     status: transcript.status,
   };
-}
-
-/** Everything said, durable entries first, and the tool calls made along the way. */
-function history(entries: SessionEntry[], live: AgentMessage[]): Pick<SessionView, "items" | "tools"> {
-  const items: ViewItem[] = [];
-  const tools = new Map<string, ToolExecution>();
-  const seen = new Set<string>();
-
-  const addMessage = (message: AgentMessage, renderKey: string, entryId?: string) => {
-    // pi's assembled prompt is transcript data, not conversation.
-    if (message.role === "system") return;
-    // Deduped on content, keyed for rendering on whichever source arrived
-    // first, so a persisted entry and its live event collapse into one item.
-    const key = messageKey(message);
-    if (seen.has(key)) return;
-    seen.add(key);
-    if (message.role === "assistant") recordToolCalls(tools, message);
-    // Tool results belong on their tool card, not as a bubble of their own.
-    if (message.role === "toolResult") return recordToolResult(tools, message);
-    items.push({ kind: "message", key: renderKey, message, entryId });
-  };
-
-  for (const entry of entries) {
-    if (entry.type === "compaction") items.push(compactionItem(entry));
-    else if (entry.message) addMessage(entry.message, `e:${entry.id}`, entry.id);
-  }
-  for (const message of live) addMessage(message, messageKey(message));
-  return { items, tools };
-}
-
-function compactionItem(entry: SessionEntry): ViewItem {
-  const { tokensBefore } = entry as { tokensBefore?: unknown };
-  return {
-    kind: "compaction",
-    key: `e:${entry.id}`,
-    tokensBefore: typeof tokensBefore === "number" ? tokensBefore : undefined,
-  };
-}
-
-/**
- * Live state wins over anything reconstructed from history: it has args and
- * partial output that a persisted tool result does not.
- */
-function addLiveTools(tools: Map<string, ToolExecution>, live: ToolExecution[]): void {
-  for (const tool of live) {
-    const historic = tools.get(tool.toolCallId);
-    tools.set(tool.toolCallId, {
-      ...tool,
-      args: tool.args ?? historic?.args,
-      result: tool.result ?? historic?.result,
-      isError: tool.isError || (historic?.isError ?? false),
-      startedAt: tool.startedAt ?? historic?.startedAt,
-      durationMs: tool.durationMs ?? historic?.durationMs,
-    });
-  }
-}
-
-function abandonRunning(tools: Map<string, ToolExecution>): void {
-  for (const [id, tool] of tools) {
-    if (tool.status === "running") tools.set(id, { ...tool, status: "abandoned" });
-  }
 }
 
 /**
