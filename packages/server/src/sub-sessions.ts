@@ -8,7 +8,7 @@ import {
   type SubSession,
   type SubSessionStatus,
 } from "@pios/protocol";
-import { formatDuration } from "./jobs.ts";
+import { formatDuration } from "./duration.ts";
 import { writePrivateJson } from "./private-file.ts";
 
 /**

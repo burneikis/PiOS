@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 import { WebSocketServer } from "ws";
 import { SessionIndex, SessionRegistry, type PiSession, type SessionHost } from "@pios/pi-host";
-import { encodeAnswers, pilotMessage, questionsOf, sessionQuestionMessage, type ExtensionUiRequest } from "@pios/protocol";
+import { encodeAnswers, pilotMessage, questionsOf, type ExtensionUiRequest } from "@pios/protocol";
 import { AuthStore } from "./auth.ts";
 import { CommandLedger } from "./dedupe.ts";
-import { Connection } from "./connection.ts";
-import { handleRequest } from "./http-routes.ts";
+import { Connection, type ConnectionDeps } from "./connection.ts";
+import { Deliveries } from "./deliveries.ts";
+import { handleRequest, type RouteContext } from "./http-routes.ts";
 import { ImageStore } from "./image-store.ts";
 import { advertisedEndpoint, type Endpoint } from "./endpoints.ts";
 import { MAX_WS_MESSAGE_BYTES } from "@pios/relay/codec";
@@ -18,6 +18,7 @@ import { RelayKey } from "./relay-key.ts";
 import { createSessionHost } from "./session-host.ts";
 import { pushFor, SettleNotifier, type Notification } from "./notifier.ts";
 import { ExternalTurnNotifier } from "./external-turns.ts";
+import { untilde } from "./paths.ts";
 import { PushStore } from "./push.ts";
 import { SessionStoreWatcher } from "./store-watcher.ts";
 import { TerminalHost, type TerminalHostOptions } from "./terminals.ts";
@@ -32,7 +33,7 @@ import type { SteeringChat } from "./steering-chat.ts";
 import { Worktrees } from "./worktrees.ts";
 import { matchAnswers } from "./pilot-answers.ts";
 import { UnreadSessions } from "./unread.ts";
-import { JobHost, resultMessage, type JobRecord } from "./jobs.ts";
+import { JobHost } from "./jobs.ts";
 import { SubSessionHost, SubSessionLimitError, type SubSessionRecord } from "./sub-sessions.ts";
 import { TodoStore } from "./todos.ts";
 import { DaemonSettingsStore } from "./daemon-settings.ts";
@@ -91,6 +92,7 @@ export class PiosServer {
   private readonly watcher: SessionStoreWatcher;
   private readonly notifier: SettleNotifier;
   private readonly externalTurns: ExternalTurnNotifier;
+  private readonly deliveries: Deliveries;
   private relayConnector: RelayConnector | null = null;
   private revocationTimer: ReturnType<typeof setInterval> | null = null;
   private stateTimer: ReturnType<typeof setTimeout> | null = null;
@@ -110,10 +112,8 @@ export class PiosServer {
     this.modes = new SessionModes(join(this.config.dataDir, "session-modes.json"));
     this.jobs = new JobHost({
       dir: join(this.config.dataDir, "jobs"),
-      onChange: () => {
-        for (const connection of this.connections) connection.sendJobs();
-      },
-      onFinish: (job) => void this.deliverJob(job),
+      onChange: () => this.broadcast((connection) => connection.sendJobs()),
+      onFinish: (job) => this.deliveries.jobResult(job),
     });
     this.pilot =
       this.config.harnessPath && this.config.sessionHostMode === "subprocess"
@@ -122,9 +122,7 @@ export class PiosServer {
     this.trust = new TrustStore(this.config.agentDir, this.pilot?.scratchDir);
     this.todos = this.pilot
       ? new TodoStore(join(this.config.dataDir, "todos.json"), {
-          onChange: () => {
-            for (const connection of this.connections) connection.sendTodos();
-          },
+          onChange: () => this.broadcast((connection) => connection.sendTodos()),
         })
       : undefined;
     this.projects = this.pilot
@@ -138,11 +136,9 @@ export class PiosServer {
     this.subSessions = new SubSessionHost({
       isChat: (sessionId) => this.chat(sessionId) !== undefined,
       path: join(this.config.dataDir, "sub-sessions.json"),
-      onChange: () => {
-        for (const connection of this.connections) connection.sendSubSessions();
-      },
-      onAnswer: (record, answer) => void this.deliverAnswer(record, answer),
-      onQuestion: (record, request) => void this.deliverQuestion(record, request),
+      onChange: () => this.broadcast((connection) => connection.sendSubSessions()),
+      onAnswer: (record, answer) => this.deliveries.answer(record, answer),
+      onQuestion: (record, request) => this.askUser(record, request),
       dialog: (sessionId) => this.registry.get(sessionId)?.pendingDialogs[0],
       busy: (sessionId) => this.registry.get(sessionId)?.info.status === "running",
     });
@@ -150,21 +146,17 @@ export class PiosServer {
       ? new Scope({ subSessions: this.subSessions, pilot: this.pilot, project: (id) => this.projects?.list().find((p) => p.owns(id)) })
       : undefined;
     this.settings = new DaemonSettingsStore(join(this.config.dataDir, "settings.json"));
-    // A change on disk invalidates what was skimmed for it and nudges every
-    // client; the TUI writes to the same store this daemon reads.
-    // Records are checked against mtime and size on every read, so a change
-    // only needs the nudge; a turn that ended in the TUI needs a push.
+    // The TUI writes to the same store this daemon reads, so a change on disk
+    // nudges every client. The nudge is enough, since records are checked
+    // against mtime and size on every read; a turn that ended needs a push.
     this.watcher = new SessionStoreWatcher(this.config.sessionDir, (files) => {
       this.announceSessions();
       this.externalTurns.changed(files);
     });
     this.push = new PushStore(pushStorePath(this.config), this.config.pushSubject);
     this.images = new ImageStore(join(this.config.dataDir, "images"));
-    this.terminals = new TerminalHost(
-      { idleMs: this.config.terminalIdleMs, ...options.terminals },
-      () => {
-        for (const connection of this.connections) connection.sendTerminals();
-      },
+    this.terminals = new TerminalHost({ idleMs: this.config.terminalIdleMs, ...options.terminals }, () =>
+      this.broadcast((connection) => connection.sendTerminals()),
     );
     this.usage = new ClaudeUsage({
       authPath: join(this.config.agentDir, "auth.json"),
@@ -188,47 +180,17 @@ export class PiosServer {
       watchers: (sessionId) => this.watchers(sessionId),
       send: (notification) => this.sendPush(notification),
     });
-    this.registry = new SessionRegistry(
-      options.sessionHost ?? createSessionHost(this.config),
-      {
-        idleMs: this.config.sessionIdleMs,
-        onCreate: (session) => {
-          this.notifier.attach(session);
-          this.subSessions.attach(session);
-          this.followState(session);
-          const chat = this.chat(session.id);
-          if (chat) this.followChat(chat, session);
-          for (const connection of this.connections) connection.attachPending(session);
-        },
-        onDispose: (id) => {
-          this.notifier.release(id);
-          this.subSessions.release(id);
-        },
-      },
-    );
+    this.deliveries = new Deliveries({
+      jobs: this.jobs,
+      subSessions: this.subSessions,
+      session: (sessionId) => this.liveSession(sessionId),
+      isAsking: (sessionId, requestId) =>
+        this.registry.get(sessionId)?.pendingDialogs.some((dialog) => dialog.id === requestId) ?? false,
+    });
+    this.registry = this.createRegistry(options.sessionHost ?? createSessionHost(this.config));
 
-    this.http = createServer((req, res) =>
-      void handleRequest(
-        {
-          config: this.config,
-          auth: this.auth,
-          registry: this.registry,
-          index: this.index,
-          push: this.push,
-          images: this.images,
-          usage: this.usage,
-          jobs: this.jobs,
-          settings: this.settings,
-          startSubSession: (parentId, request) => this.startSubSession(parentId, request),
-          chats: this.agentChats(),
-          answerSession: (sessionId, answers) => this.answerSession(sessionId, answers),
-          subSessions: this.subSessions,
-        },
-        req,
-        res,
-      ),
-    );
-
+    const routes = this.routeContext();
+    this.http = createServer((req, res) => void handleRequest(routes, req, res));
     // No automatic upgrade handling: every socket must reach `hello` before
     // it can do anything, and that check lives in Connection.
     this.wss = new WebSocketServer({
@@ -237,41 +199,82 @@ export class PiosServer {
       // Applies before `hello`, so it bounds what a stranger can make us buffer.
       maxPayload: MAX_WS_MESSAGE_BYTES,
     });
+    const deps = this.connectionDeps(options.piVersion ?? "unknown");
     this.wss.on("connection", (socket) => {
-      const connection = new Connection(socket, {
-        auth: this.auth,
-        registry: this.registry,
-        ledger: this.ledger,
-        piVersion: options.piVersion ?? "unknown",
-        helloTimeoutMs: this.config.helloTimeoutMs,
-        index: this.index,
-        trust: this.trust,
-        modes: this.modes,
-        jobs: this.jobs,
-        chats:
-          this.pilot && this.projects
-            ? {
-                pilot: this.pilot,
-                projects: this.projects,
-                runner: (sessionId) => this.runner(sessionId),
-                isChat: (sessionId) => this.chatBehind(sessionId) !== undefined,
-                createProject: (request) => this.createProject(request),
-              }
-            : undefined,
-        launchExtras: (sessionId) => this.launchExtras(sessionId),
-        sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
-        onSeen: (sessionIds) => this.unread.read(sessionIds),
-        subSessions: this.subSessions,
-        todos: this.todos,
-        settings: this.settings,
-        harnessPath: this.config.harnessPath,
-        announceSessions: () => this.announceSessions(),
-        images: this.images,
-        terminals: this.terminals,
-      });
+      const connection = new Connection(socket, deps);
       this.connections.add(connection);
       socket.on("close", () => this.connections.delete(connection));
     });
+  }
+
+  private createRegistry(host: SessionHost): SessionRegistry {
+    return new SessionRegistry(host, {
+      idleMs: this.config.sessionIdleMs,
+      onCreate: (session) => {
+        this.notifier.attach(session);
+        this.subSessions.attach(session);
+        this.followState(session);
+        const chat = this.chat(session.id);
+        if (chat) this.followChat(chat, session);
+        this.broadcast((connection) => connection.attachPending(session));
+      },
+      onDispose: (id) => {
+        this.notifier.release(id);
+        this.subSessions.release(id);
+      },
+    });
+  }
+
+  private routeContext(): RouteContext {
+    return {
+      config: this.config,
+      auth: this.auth,
+      registry: this.registry,
+      index: this.index,
+      push: this.push,
+      images: this.images,
+      usage: this.usage,
+      jobs: this.jobs,
+      settings: this.settings,
+      startSubSession: (parentId, request) => this.startSubSession(parentId, request),
+      chats: this.agentChats(),
+      answerSession: (sessionId, answers) => this.answerSession(sessionId, answers),
+      subSessions: this.subSessions,
+    };
+  }
+
+  private connectionDeps(piVersion: string): ConnectionDeps {
+    return {
+      auth: this.auth,
+      registry: this.registry,
+      ledger: this.ledger,
+      piVersion,
+      helloTimeoutMs: this.config.helloTimeoutMs,
+      index: this.index,
+      trust: this.trust,
+      modes: this.modes,
+      jobs: this.jobs,
+      chats:
+        this.pilot && this.projects
+          ? {
+              pilot: this.pilot,
+              projects: this.projects,
+              runner: (sessionId) => this.runner(sessionId),
+              isChat: (sessionId) => this.chatBehind(sessionId) !== undefined,
+              createProject: (request) => this.createProject(request),
+            }
+          : undefined,
+      launchExtras: (sessionId) => this.launchExtras(sessionId),
+      sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
+      onSeen: (sessionIds) => this.unread.read(sessionIds),
+      subSessions: this.subSessions,
+      todos: this.todos,
+      settings: this.settings,
+      harnessPath: this.config.harnessPath,
+      announceSessions: () => this.announceSessions(),
+      images: this.images,
+      terminals: this.terminals,
+    };
   }
 
   async listen(): Promise<number> {
@@ -293,11 +296,7 @@ export class PiosServer {
     }, REVOCATION_CHECK_MS);
     this.revocationTimer.unref();
     this.startRelay();
-    // Results owed from before a restart: the jobs were stopped with the
-    // daemon, and their sessions are told so now.
-    for (const job of this.jobs.undelivered()) void this.deliverJob(job);
-    // Sub-sessions stopped with the daemon: their parents are told likewise.
-    for (const record of this.subSessions.undelivered()) void this.deliverAnswer(record, record.answer ?? "");
+    this.deliveries.sendOwed();
     return this.port;
   }
 
@@ -308,11 +307,10 @@ export class PiosServer {
   private startRelay(): void {
     const relayUrl = this.config.relayUrl;
     if (!relayUrl) return;
-    const wildcard = this.config.host === "0.0.0.0" || this.config.host === "::";
     this.relayConnector = new RelayConnector({
       relayUrl,
       key: RelayKey.loadOrCreate(relayKeyPath(this.config)),
-      local: { host: wildcard ? "127.0.0.1" : this.config.host, port: this.port },
+      local: { host: this.localHost, port: this.port },
       onKeyReplaced: () =>
         void this.push
           .send({
@@ -329,6 +327,12 @@ export class PiosServer {
   get port(): number {
     const address = this.http.address();
     return typeof address === "object" && address ? address.port : this.config.port;
+  }
+
+  /** Where a process on this machine reaches the daemon. */
+  private get localHost(): string {
+    const { host } = this.config;
+    return host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
   }
 
   /** Devices whose client is watching the session right now. */
@@ -378,8 +382,7 @@ export class PiosServer {
    */
   private sessionEnv(mode: LaunchMode, sessionId?: string): Record<string, string> {
     if (mode === "plain" || mode === "bare" || !this.config.harnessPath) return {};
-    const wildcard = this.config.host === "0.0.0.0" || this.config.host === "::";
-    const host = wildcard ? "127.0.0.1" : this.config.host.includes(":") ? `[${this.config.host}]` : this.config.host;
+    const host = this.localHost.includes(":") ? `[${this.localHost}]` : this.localHost;
     const env: Record<string, string> = { PIOS_JOBS_URL: `http://${host}:${this.port}`, PIOS_JOBS_TOKEN: this.jobs.token };
     if (mode === "pilot") env.PIOS_PILOT = "1";
     else if (mode === "project") env.PIOS_PROJECT = "1";
@@ -417,15 +420,8 @@ export class PiosServer {
 
     const scratch = chat !== undefined && chat === this.pilot && !folder;
     if (scratch && request.worktree) throw new SubSessionLimitError("Name the folder of the repository to make the worktree from.");
-    let cwd = scratch ? this.pilot!.makeScratch(name) : await this.startFolder(parentId, folder);
-    let branch: string | undefined;
-    if (chat && request.worktree) {
-      const tree = await this.worktrees.open(cwd, request.worktree);
-      if ("error" in tree) throw new SubSessionLimitError(tree.error);
-      // The same code as in the folder the user already answered about.
-      if (this.trust.isTrusted(cwd)) this.trust.set(tree.cwd, true);
-      ({ cwd, branch } = tree);
-    }
+    const start = scratch ? this.pilot!.makeScratch(name) : await this.startFolder(parentId, folder);
+    const { cwd, branch } = chat && request.worktree ? await this.openWorktree(start, request.worktree) : { cwd: start };
 
     const id = randomUUID();
     const record = this.subSessions.register({
@@ -456,6 +452,14 @@ export class PiosServer {
       this.subSessions.forget(id);
       throw error;
     }
+  }
+
+  private async openWorktree(folder: string, branch: string): Promise<{ cwd: string; branch?: string }> {
+    const tree = await this.worktrees.open(folder, branch);
+    if ("error" in tree) throw new SubSessionLimitError(tree.error);
+    // The same code as in the folder the user already answered about.
+    if (this.trust.isTrusted(folder)) this.trust.set(tree.cwd, true);
+    return tree;
   }
 
   /** Where work of pilot's goes: the project it names or whose folder it names, if either, and the folder. */
@@ -646,95 +650,34 @@ export class PiosServer {
   }
 
   private announceProjects(): void {
-    for (const connection of this.connections) connection.sendProjects();
+    this.broadcast((connection) => connection.sendProjects());
   }
 
   private announcePilot(): void {
-    for (const connection of this.connections) connection.sendPilot();
+    this.broadcast((connection) => connection.sendPilot());
   }
 
   /**
-   * Tells a session one of its jobs ended: a steer when the agent is mid-turn,
-   * a new turn when it is not, and a wake first when its pi was stopped.
+   * Notifies the user of a task's question at once, and passes it on to the
+   * chat, whose own turn says nothing the question doesn't.
    */
-  private async deliverJob(job: JobRecord, attempt = 1): Promise<void> {
-    try {
-      const session = await this.liveSession(job.sessionId);
-      if (!session) {
-        // The session is gone: nobody is left to tell.
-        this.jobs.markDelivered(job.id);
-        return;
-      }
-      const result = await session.prompt(resultMessage(job, this.jobs.tail(job.id)), { streamingBehavior: "steer" });
-      if (!result.accepted) throw new Error(result.error ?? "prompt refused");
-      this.jobs.markDelivered(job.id);
-    } catch (error) {
-      console.warn(`[pios] job ${job.id} result not delivered (try ${attempt})`, error);
-      if (attempt < 3) setTimeout(() => void this.deliverJob(job, attempt + 1), 10_000 * attempt).unref();
-    }
-  }
-
-  /**
-   * Gives a parent its sub-session's answer: a steer when the parent is
-   * mid-turn, a new turn when it is not, a wake first when it has to.
-   */
-  private async deliverAnswer(record: SubSessionRecord, answer: string, attempt = 1): Promise<void> {
-    try {
-      const parent = await this.liveSession(record.parentId);
-      if (!parent) {
-        this.subSessions.markDelivered(record.id);
-        return;
-      }
-      const result = await parent.prompt(this.subSessions.message(record, answer), { streamingBehavior: "steer" });
-      if (!result.accepted) throw new Error(result.error ?? "prompt refused");
-      this.subSessions.markDelivered(record.id);
-    } catch (error) {
-      console.warn(`[pios] sub-session ${record.id} answer not delivered (try ${attempt})`, error);
-      if (attempt < 3) setTimeout(() => void this.deliverAnswer(record, answer, attempt + 1), 10_000 * attempt).unref();
-    }
-  }
-
-  /**
-   * Passes a task's question on to its chat, and notifies the user of it at
-   * once: the chat's own turn says nothing the question doesn't.
-   */
-  private async deliverQuestion(record: SubSessionRecord, request: ExtensionUiRequest, attempt = 1): Promise<void> {
+  private askUser(record: SubSessionRecord, request: ExtensionUiRequest): void {
     const chat = this.chat(record.parentId);
     if (!chat) return;
-    if (attempt === 1) {
-      void this.sendPush({
-        sessionId: chat.id,
-        message: {
-          ...pushFor(
-            { id: chat.id, name: chat.name, cwd: chat.cwd },
-            { text: `${record.name} is asking you: ${questionText(request)}`, fallback: "Needs input" },
-          ),
-          // Its own, not the chat's: it neither replaces what the chat said,
-          // which would make no sound, nor is replaced while unanswered.
-          tag: `question:${record.id}:${request.id}`,
-        },
-        skipDeviceIds: new Set([...this.watchers(chat.id), ...this.watchers(record.id)]),
-      });
-    }
-    try {
-      const session = await this.liveSession(chat.id);
-      const text = sessionQuestionMessage({
-        handle: record.handle,
-        name: record.name,
-        requestId: request.id,
-        text: questionText(request, "\n"),
-      });
-      const result = await session?.prompt(text, { streamingBehavior: "steer" });
-      if (!result?.accepted) throw new Error(result?.error ?? "the chat could not be started");
-    } catch (error) {
-      console.warn(`[pios] question from ${record.id} not passed on (try ${attempt})`, error);
-      const again = () => {
-        // Answered in the meantime: there is nothing left to pass on.
-        const open = this.registry.get(record.id)?.pendingDialogs.some((d) => d.id === request.id);
-        if (open) void this.deliverQuestion(record, request, attempt + 1);
-      };
-      if (attempt < 3) setTimeout(again, 10_000 * attempt).unref();
-    }
+    void this.sendPush({
+      sessionId: chat.id,
+      message: {
+        ...pushFor(
+          { id: chat.id, name: chat.name, cwd: chat.cwd },
+          { text: `${record.name} is asking you: ${questionText(request)}`, fallback: "Needs input" },
+        ),
+        // Its own, not the chat's: it neither replaces what the chat said,
+        // which would make no sound, nor is replaced while unanswered.
+        tag: `question:${record.id}:${request.id}`,
+      },
+      skipDeviceIds: new Set([...this.watchers(chat.id), ...this.watchers(record.id)]),
+    });
+    this.deliveries.question(record, request);
   }
 
   /** The session's pi, started from its file if it is not running. */
@@ -772,8 +715,12 @@ export class PiosServer {
     });
   }
 
+  private broadcast(send: (connection: Connection) => void): void {
+    for (const connection of this.connections) send(connection);
+  }
+
   private announceSessions(): void {
-    for (const connection of this.connections) connection.sendSessions();
+    this.broadcast((connection) => connection.sendSessions());
   }
 
   endpoint(): Endpoint {
@@ -836,8 +783,4 @@ function projectName(chat: SteeringChat | undefined): string | undefined {
 
 function isFolder(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
-}
-
-function untilde(path: string): string {
-  return path.replace(/^~(?=\/|$)/, homedir());
 }
