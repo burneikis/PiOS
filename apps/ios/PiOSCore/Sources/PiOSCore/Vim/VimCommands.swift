@@ -459,7 +459,12 @@ extension VimEditor {
         switch name {
         case "_": return
         case "+", "*": writeClipboard(String(decoding: register.units, as: UTF16.self))
-        case nil, "\"": registers[yanked ? "0" : "1"] = register
+        case nil, "\"":
+            if !yanked {
+                // Each delete moves the ones before it along, up to the ninth.
+                for older in (1 ... 8).reversed() { registers[Character("\(older + 1)")] = registers[Character("\(older)")] }
+            }
+            registers[yanked ? "0" : "1"] = register
         case let name?:
             let small = Character(name.lowercased())
             if small != name, let old = registers[small] {

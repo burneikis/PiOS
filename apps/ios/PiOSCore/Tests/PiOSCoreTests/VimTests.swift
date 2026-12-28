@@ -145,6 +145,8 @@ final class VimTests: XCTestCase {
         // A delete does not take what was yanked.
         check("|one\ntwo", "yyjdd\"0p", "one\n|one")
         check("|ab", "yl3p", "aaa|ab")
+        // The deletes before the last are kept, the newest first.
+        check("|a\nb\nc", "dddd\"2p", "c\n|a")
     }
 
     func testTheClipboardIsItsOwnRegister() {

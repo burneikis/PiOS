@@ -139,6 +139,27 @@ describe("vim keys in the composer", () => {
     await browser.press("i");
   });
 
+  it("changes and pastes over whole lines, the last one too, and takes back what it typed over", async () => {
+    await browser.pressAll("one");
+    await browser.press("Enter");
+    await browser.pressAll("two");
+    await browser.press("Escape");
+    await browser.pressAll("yyVp");
+    await holds("one\ntwo");
+    await modeIs("normal");
+    await browser.pressAll("ggVcnew");
+    await holds("new\ntwo");
+    await browser.press("Escape");
+    await browser.pressAll("0RXY");
+    await holds("XYw\ntwo");
+    await browser.press("Backspace");
+    await holds("Xew\ntwo");
+    await browser.press("Escape");
+    await browser.pressAll("ggdG");
+    await holds("");
+    await browser.press("i");
+  });
+
   it("does not send on the Enter that ends a search or a replacement", async () => {
     await browser.pressAll("red green red");
     await browser.press("Escape");
