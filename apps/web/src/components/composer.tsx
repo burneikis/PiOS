@@ -1,6 +1,7 @@
 import type { ImageContent, ModelOption, StreamingBehavior } from "@pios/protocol";
 import type { SessionCreate } from "@pios/client-core";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { useClient } from "../client-provider.tsx";
 import { COMPOSER_TEXT_PREFIX } from "../drafts.ts";
 import { uploadFile, useFileAccess } from "../files.ts";
@@ -230,11 +231,11 @@ export function Composer({
     if (entry.badge === "file") {
       if (!mention) return;
       const next = applyMention(text, mention, entry.name);
-      edit(next);
-      const caret = mention.start + entry.name.length + 2;
+      // Written at once: the caret goes in the new text, and it has to be there
+      // before the next key, which does not wait for a frame.
+      flushSync(() => edit(next.text));
       field.current?.focus();
-      // After React has written the new value, or the caret snaps to the end.
-      requestAnimationFrame(() => field.current?.setCaret(caret));
+      field.current?.setCaret(next.caret);
       return;
     }
     if (!entry.run) {

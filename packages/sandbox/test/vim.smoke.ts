@@ -52,6 +52,43 @@ describe("vim keys in the composer", () => {
   const said = (text: string) => until(async () => (await browser.text(".chat")).includes(`echo: ${text}`), `an answer to ${text}`);
   const focus = () => browser.eval(`(document.querySelector(${JSON.stringify(FIELD)}).focus(), true)`);
 
+  /**
+   * Picks README.md for what follows an `@`, and types on before the page draws
+   * again: a page that is busy draws late, and the keys must not wait for it.
+   */
+  async function pickFileAndType(next: string): Promise<void> {
+    await browser.pressAll("@READ");
+    await until(async () => (await browser.text(".command-menu")).includes("README.md"), "the files");
+    await browser.eval(`(() => {
+      const draw = window.requestAnimationFrame;
+      const held = [];
+      window.requestAnimationFrame = (callback) => held.push(callback);
+      window.drawAgain = () => {
+        window.requestAnimationFrame = draw;
+        for (const callback of held) callback(performance.now());
+      };
+      return true;
+    })()`);
+    await browser.press("Enter");
+    // Each side of the late frame, as it may come between any two keys.
+    await browser.press(next[0]!);
+    await browser.eval("(window.drawAgain(), true)");
+    await browser.pressAll(next.slice(1));
+  }
+
+  it("goes on after a file picked in the plain field", async () => {
+    await browser.type(".composer textarea", "look at , please");
+    await browser.eval(`(() => {
+      const box = document.querySelector(".composer textarea");
+      box.focus();
+      box.setSelectionRange(8, 8);
+      return true;
+    })()`);
+    await pickFileAndType("now");
+    const value = () => browser.eval<string>(`document.querySelector(".composer textarea").value`);
+    assert.equal(await value(), "look at @README.md now, please");
+  });
+
   it("is off until it is turned on in settings, and keeps what was typed", async () => {
     await browser.type(".composer textarea", "half a thought");
     assert.ok(await browser.tap(".sidebar header button"), "the machine's button, which opens settings");
@@ -137,12 +174,15 @@ describe("vim keys in the composer", () => {
     await modeIs("normal");
     await until(async () => !(await has(".command-menu")), "the list to go");
     await browser.pressAll("cc");
-    await browser.pressAll("look at @READ");
-    await until(async () => (await browser.text(".command-menu")).includes("README.md"), "the files");
-    await browser.press("Enter");
-    await holds("look at @README.md ");
-    await browser.pressAll("now");
+    await browser.pressAll("look at ");
+    await pickFileAndType("now");
     await holds("look at @README.md now");
+    await browser.press("Escape");
+    await browser.pressAll("cclook at , please");
+    await browser.press("Escape");
+    await browser.pressAll("0f,i");
+    await pickFileAndType("now");
+    await holds("look at @README.md now, please");
     await browser.press("Escape");
     await browser.pressAll("dd");
     await browser.press("i");
