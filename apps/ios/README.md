@@ -173,4 +173,7 @@ Different by necessity:
   needs the daemon to speak it and a paid developer account's entitlement;
   a free SideStore signature cannot carry it.
 - **The editor** is a plain monospaced text view: no syntax highlighting or
-  line numbers, which CodeMirror gives the PWA.
+  line numbers, which CodeMirror gives the PWA. On the Mac it has vim keys
+  when they are turned on in Settings, from the app's own vim in
+  `PiOSCore/Vim`. Missing next to the web app's: block selection, moving by
+  wrapped row, highlighted matches, `=`, `gq`, `:g`, `:sort` and mappings.
