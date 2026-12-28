@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        which: [after, before]
+        which: [after]
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -51,3 +51,31 @@ jobs:
             sleep 5
           done
           exit 1
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [new, pilot]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git checkout ${{ matrix.which == 'pilot' && '8c2eee0' || '70864c3' }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: brew install xcodegen
+      - name: Replies, six times
+        run: |
+          f=apps/ios/scripts/mac-ui-test.sh
+          sed -i '' -e 's/-skipMacroValidation test/-skipMacroValidation -only-testing:PiOSMacUITests\/TourTests\/testReplies test/' -e '/^start [A-QS-Z]/d' $f
+          grep -E "^start|only-testing" $f
+          failed=0
+          for i in 1 2 3 4 5 6; do echo "RUN $i"; $f || failed=$((failed+1)); done
+          echo "RESULT ${{ matrix.which }} failed $failed of 6"

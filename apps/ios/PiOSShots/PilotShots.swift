@@ -120,7 +120,7 @@ final class PilotShots: XCTestCase {
         guard barShows else { return }
         tab("Projects"); sleep(1); shot("19-projects")
         check(app.buttons["New project"].firstMatch.isHittable, "Projects goes back to the list"); check(barShows, "tabs under the list")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Garden'")).firstMatch.tap(); sleep(2); shot("20-opened-again")
+        onScreen("Garden").tap(); sleep(2); shot("20-opened-again")
         check(field.isHittable && barShows, "opened from the list")
         tab("Tasks"); sleep(1); shot("21-tasks"); check(!field.isHittable && barShows, "to Tasks from a project's chat")
         tab("Projects"); sleep(1); shot("22-projects-again"); check(app.buttons["New project"].firstMatch.isHittable, "Projects after Tasks")
