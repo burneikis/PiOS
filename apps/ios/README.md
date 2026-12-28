@@ -174,3 +174,6 @@ Different by necessity:
   a free SideStore signature cannot carry it.
 - **The editor** is a plain monospaced text view: no syntax highlighting or
   line numbers, which CodeMirror gives the PWA.
+- **Vim keys** in the Mac's message field are the app's own, in
+  `PiOSCore/Vim`. Missing next to the web app's: block selection, moving by
+  wrapped row, highlighted matches, `=`, `gq`, `:g`, `:sort` and mappings.
