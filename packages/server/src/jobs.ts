@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createWriteStream, mkdirSync, readFileSync, type WriteStream } from "node:fs";
 import { join } from "node:path";
-import { JOB_RESULT_TAG, type BackgroundJob, type JobStatus } from "@pios/protocol";
+import { JOB_RESULT_TAG, taggedMessage, type BackgroundJob, type JobStatus } from "@pios/protocol";
 import { writePrivateJson } from "./private-file.ts";
 
 /**
@@ -403,18 +403,16 @@ export function resultMessage(job: JobRecord, tail: string[]): string {
     timed_out: "was stopped because it ran past its time limit",
     interrupted: "was stopped because pios restarted; run it again if you still need it",
   };
-  const attrs = [
-    `id="${job.id}"`,
-    `status="${job.status}"`,
-    job.exitCode !== undefined ? `exit="${job.exitCode}"` : "",
-    `duration="${duration}"`,
-  ].filter(Boolean).join(" ");
+  const attrs: Record<string, string> = {
+    id: job.id,
+    status: job.status,
+    ...(job.exitCode !== undefined ? { exit: String(job.exitCode) } : {}),
+    duration,
+  };
   const lines = [
-    `<${JOB_RESULT_TAG} ${attrs}>`,
     `Background job ${job.id} ${headline[job.status]} after ${duration}: ${job.command}`,
     `Full log: ${job.logPath}`,
   ];
   if (tail.length) lines.push(`Last ${tail.length} lines:`, ...tail);
-  lines.push(`</${JOB_RESULT_TAG}>`);
-  return lines.join("\n");
+  return taggedMessage(JOB_RESULT_TAG, attrs, lines);
 }

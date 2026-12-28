@@ -11,6 +11,18 @@ import {
 import { TodoChangeSchema, TodoSchema } from "./todos.ts";
 
 /**
+ * PiOS wire protocol: the client-to-daemon envelope carried over one
+ * WebSocket that multiplexes every session.
+ *
+ * This is deliberately not pi's RPC protocol. The daemon owns N pi sessions,
+ * so every frame needs a `sessionId`, and delivery has to be idempotent across
+ * reconnects, so every client-originated frame needs a `commandId`.
+ */
+
+/** Bumped on any breaking envelope change. Clients refuse a mismatch. */
+export const WIRE_VERSION = 2;
+
+/**
  * The last thing a chat had worth a notification, worded as the daemon pushed
  * it, for apps that notify from their open socket. A client announces it once,
  * when `at` is newer than any it has seen.
@@ -22,18 +34,6 @@ export const ChatAlertSchema = z.object({
   tag: z.string().optional(),
 });
 export type ChatAlert = z.infer<typeof ChatAlertSchema>;
-
-/**
- * PiOS wire protocol: the client-to-daemon envelope carried over one
- * WebSocket that multiplexes every session.
- *
- * This is deliberately not pi's RPC protocol. The daemon owns N pi sessions,
- * so every frame needs a `sessionId`, and delivery has to be idempotent across
- * reconnects, so every client-originated frame needs a `commandId`.
- */
-
-/** Bumped on any breaking envelope change. Clients refuse a mismatch. */
-export const WIRE_VERSION = 2;
 
 const ClientBase = z.object({
   v: z.literal(WIRE_VERSION),
@@ -50,13 +50,6 @@ const ClientBase = z.object({
 const Envelope = <T extends z.ZodRawShape>(shape: T) => ClientBase.extend(shape);
 
 /**
- * Brings a session into being under an id the client already composed against.
- *
- * A session with no first prompt is an empty composer, not a session, so the
- * draft holds a client-generated id and whichever frame first needs an agent
- * carries this to create it under that exact id.
- */
-/**
  * What a session starts with, fixed for its life. `full` is pi as the user
  * set it up plus pios's agent tools; `plain` leaves those tools out; `bare`
  * is the model alone: no extensions, context files, skills or tools.
@@ -64,6 +57,13 @@ const Envelope = <T extends z.ZodRawShape>(shape: T) => ClientBase.extend(shape)
 export const SessionModeSchema = z.enum(["full", "plain", "bare"]);
 export type SessionMode = z.infer<typeof SessionModeSchema>;
 
+/**
+ * Brings a session into being under an id the client already composed against.
+ *
+ * A session with no first prompt is an empty composer, not a session, so the
+ * draft holds a client-generated id and whichever frame first needs an agent
+ * carries this to create it under that exact id.
+ */
 const SessionCreateSchema = z.object({
   cwd: z.string(),
   name: z.string().optional(),
@@ -420,7 +420,6 @@ export const SessionSummarySchema = z.object({
   autoCompaction: z.boolean().optional(),
 });
 export type SessionSummary = z.infer<typeof SessionSummarySchema>;
-
 
 const ServerBase = z.object({
   v: z.literal(WIRE_VERSION),

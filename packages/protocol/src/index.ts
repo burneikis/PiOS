@@ -17,5 +17,6 @@ export * from "./sub-sessions.ts";
 export * from "./pilot.ts";
 export * from "./todos.ts";
 export * from "./status-line.ts";
+export * from "./tagged.ts";
 export * from "./reports.ts";
 export * from "./replies.ts";
