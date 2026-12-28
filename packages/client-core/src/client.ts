@@ -2,13 +2,13 @@ import {
   WIRE_VERSION,
   isDialogRequest,
   type ClientFrame,
+  type ClientFrameBody,
   type ImageContent,
   type CommandOption,
   type ModelOption,
   type ReplyTarget,
   type SessionStats,
   type ServerFrame,
-  type SessionMode,
   type SessionSummary,
   type StreamingBehavior,
 } from "@pios/protocol";
@@ -16,6 +16,7 @@ import { AppStatePolicy } from "./app-state.ts";
 import type { BackoffOptions } from "./backoff.ts";
 import { Listeners } from "./listeners.ts";
 import { ThreadOutbox, outboxFrame, type OutboxEntry } from "./outbox.ts";
+import { explicitTrust, type SessionCreate } from "./session-create.ts";
 import { SessionStore } from "./session-store.ts";
 import { TerminalChannel } from "./terminal.ts";
 import { JobStore } from "./jobs.ts";
@@ -39,13 +40,6 @@ import {
 
 type FrameOf<T extends ServerFrame["type"]> = Extract<ServerFrame, { type: T }>;
 
-/** A command frame minus the envelope the client fills in for every send. */
-type Command = ClientFrame extends infer Frame
-  ? Frame extends { commandId: string }
-    ? Omit<Frame, "v" | "commandId">
-    : never
-  : never;
-
 /** A one-off command the daemon refused, with the id that identified it. */
 export interface CommandError {
   commandId?: string;
@@ -65,16 +59,6 @@ export interface ListQuery {
   query?: string;
   limit?: number;
   offset?: number;
-}
-
-/** What it takes to bring a session into being, sent by whatever needs it first. */
-export interface SessionCreate {
-  cwd: string;
-  name?: string;
-  trustProject?: boolean;
-  model?: string;
-  /** Fixed once the session starts; absent means the machine's default. */
-  mode?: SessionMode;
 }
 
 /** Entries fetched at a time. A chat is read from the bottom, not the top. */
@@ -286,14 +270,7 @@ export class PiosClient {
   }
 
   private sendListModels(sessionId: string, wanted: { all: boolean; create?: SessionCreate }): boolean {
-    return this.send({
-      type: "list_models",
-      sessionId,
-      all: wanted.all,
-      create: wanted.create
-        ? { ...wanted.create, trustProject: wanted.create.trustProject ?? false }
-        : undefined,
-    });
+    return this.send({ type: "list_models", sessionId, all: wanted.all, create: explicitTrust(wanted.create) });
   }
 
   getModels(sessionId: string): ModelListing {
@@ -557,9 +534,9 @@ export class PiosClient {
   }
 
   /** Stamps the wire envelope on a command and hands it to the supervisor. */
-  private send(command: Command, commandId: string = this.generateId()): boolean {
+  private send(command: ClientFrameBody, commandId: string = this.generateId()): boolean {
     // The spread widens the union back to a plain object; the discriminant
-    // still comes from `Command`, so the frame is well formed by construction.
+    // still comes from `ClientFrameBody`, so the frame is well formed by construction.
     return this.supervisor.send({ ...command, v: WIRE_VERSION, commandId } as ClientFrame);
   }
 
@@ -677,23 +654,10 @@ export class PiosClient {
         this.onEntries(frame);
         break;
       case "subscribed":
-        if (frame.commandId) this.syncCommands.delete(frame.commandId);
-        if (this.subscribing.get(frame.sessionId) === frame.commandId) this.subscribing.delete(frame.sessionId);
-        // Buffered events were evicted, so the live transcript is missing a
-        // middle. Rebuild it from entries instead of pretending it is whole.
-        if (frame.gap) this.sessions.resetLiveTranscript(frame.sessionId);
-        else this.sessions.setLastSeq(frame.sessionId, frame.seq);
+        this.onSubscribed(frame);
         break;
       case "agent_event":
-        this.sessions.applyEvent(frame.sessionId, frame.seq, frame.event, frame.at);
-        // A settled turn is on disk, so its entry ids exist. Without this the
-        // transcript stays event-only until the next reconnect, and anything
-        // that addresses a turn by id has nothing to address.
-        // A manual compaction ends without a turn, and its entry is the
-        // marker the transcript shows.
-        if (frame.event.type === "agent_settled" || frame.event.type === "compaction_end") {
-          this.fetchNewEntries(frame.sessionId);
-        }
+        this.onAgentEvent(frame);
         break;
       case "pilot":
         if (frame.summary) this.trackStatus([frame.summary]);
@@ -759,23 +723,48 @@ export class PiosClient {
         this.dequeueHandlers.emit(frame.sessionId, [...frame.steering, ...frame.followUp]);
         break;
       case "session_recovered":
-        // The process behind the session was replaced, by a crash, a trust
-        // change, a reload, or a wake. Whether the transcript moved is decided
-        // by the leaf it came back with, not by assuming either way.
-        // One replayed to a new subscription is old news to it. Answering it
-        // with another subscription would have it replayed again, for good.
-        if (!this.subscribing.has(frame.sessionId)) {
-          if (this.sessions.needsFullRefetch(frame.sessionId, frame.leafId)) this.sessions.refetch(frame.sessionId);
-          if (this.subscribed.has(frame.sessionId)) this.resync(frame.sessionId);
-        }
-        // A new agent may have loaded different extensions, templates, skills.
-        if (this.commandsWanted.has(frame.sessionId)) {
-          this.send({ type: "list_commands", sessionId: frame.sessionId });
-        }
+        this.onRecovered(frame);
         break;
       default:
         break;
     }
+  }
+
+  private onSubscribed(frame: FrameOf<"subscribed">): void {
+    if (frame.commandId) this.syncCommands.delete(frame.commandId);
+    if (this.subscribing.get(frame.sessionId) === frame.commandId) this.subscribing.delete(frame.sessionId);
+    // Buffered events were evicted, so the live transcript is missing a
+    // middle. Rebuild it from entries instead of pretending it is whole.
+    if (frame.gap) this.sessions.resetLiveTranscript(frame.sessionId);
+    else this.sessions.setLastSeq(frame.sessionId, frame.seq);
+  }
+
+  private onAgentEvent(frame: FrameOf<"agent_event">): void {
+    this.sessions.applyEvent(frame.sessionId, frame.seq, frame.event, frame.at);
+    // A settled turn is on disk, so its entry ids exist. Without this the
+    // transcript stays event-only until the next reconnect, and anything
+    // that addresses a turn by id has nothing to address.
+    // A manual compaction ends without a turn, and its entry is the
+    // marker the transcript shows.
+    if (frame.event.type === "agent_settled" || frame.event.type === "compaction_end") {
+      this.fetchNewEntries(frame.sessionId);
+    }
+  }
+
+  /**
+   * The process behind the session was replaced, by a crash, a trust change, a
+   * reload, or a wake. Whether the transcript moved is decided by the leaf it
+   * came back with, not by assuming either way.
+   */
+  private onRecovered({ sessionId, leafId }: FrameOf<"session_recovered">): void {
+    // One replayed to a new subscription is old news to it. Answering it
+    // with another subscription would have it replayed again, for good.
+    if (!this.subscribing.has(sessionId)) {
+      if (this.sessions.needsFullRefetch(sessionId, leafId)) this.sessions.refetch(sessionId);
+      if (this.subscribed.has(sessionId)) this.resync(sessionId);
+    }
+    // A new agent may have loaded different extensions, templates, skills.
+    if (this.commandsWanted.has(sessionId)) this.send({ type: "list_commands", sessionId });
   }
 
   private onError(frame: FrameOf<"error">): void {

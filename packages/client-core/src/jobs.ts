@@ -1,4 +1,5 @@
 import type { BackgroundJob, ServerFrame } from "@pios/protocol";
+import { onLocalClock } from "./clock.ts";
 import { Listeners } from "./listeners.ts";
 
 /**
@@ -41,14 +42,7 @@ export class JobStore {
   /** True when the frame was the job list. */
   onFrame(frame: ServerFrame): boolean {
     if (frame.type !== "jobs") return false;
-    // Times are the daemon's; moved onto this clock so a run time counted
-    // here does not start minutes off on a device whose clock is.
-    const skew = frame.now === undefined ? 0 : Date.now() - frame.now;
-    this.jobs = frame.jobs.map((job) => ({
-      ...job,
-      startedAt: job.startedAt + skew,
-      endedAt: job.endedAt === undefined ? undefined : job.endedAt + skew,
-    }));
+    this.jobs = onLocalClock(frame.jobs, frame.now);
     this.handlers.emit(this.jobs);
     return true;
   }

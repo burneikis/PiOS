@@ -194,19 +194,11 @@ export class SessionStore {
     if (reset) {
       cache.entries = [...entries];
     } else {
-      const known = new Set(cache.entries.map((e) => e.id));
-      for (const entry of entries) {
-        if (known.has(entry.id)) continue;
-        cache.entries.push(entry);
-      }
+      const known = new Set(cache.entries.map((entry) => entry.id));
+      for (const entry of entries) if (!known.has(entry.id)) cache.entries.push(entry);
     }
     cache.cursor = leafId ?? cache.entries.at(-1)?.id ?? null;
-    // A finished command is held on screen until pi's own entry for it lands,
-    // so the output never blinks out between the two.
-    const bash = this.bashRuns.get(sessionId);
-    if (bash && !bash.running && entries.some((entry) => isBashEntry(entry, bash.command))) {
-      this.bashRuns.delete(sessionId);
-    }
+    this.dropPersistedBash(sessionId, entries);
     this.persistAndNotify(cache);
     return { reset, applied: entries.length };
   }
@@ -299,6 +291,15 @@ export class SessionStore {
 
   bash(sessionId: string): BashRun | null {
     return this.bashRuns.get(sessionId) ?? null;
+  }
+
+  /**
+   * A finished command is held on screen until pi's own entry for it lands,
+   * so the output never blinks out between the two.
+   */
+  private dropPersistedBash(sessionId: string, entries: SessionEntry[]): void {
+    const run = this.bashRuns.get(sessionId);
+    if (run && !run.running && entries.some((entry) => isBashEntry(entry, run.command))) this.bashRuns.delete(sessionId);
   }
 
   private appendBashOutput(sessionId: string, delta: string): void {
@@ -446,6 +447,10 @@ export class SessionStore {
   }
 }
 
+function isBashEntry(entry: SessionEntry, command: string): boolean {
+  return entry.message?.role === "bashExecution" && entry.message.command === command;
+}
+
 /**
  * Rewrites a daemon timestamp into the local clock.
  *
@@ -453,10 +458,6 @@ export class SessionStore {
  * latency: a running tool then reads as at-least-this-old rather than
  * in-the-future, which is the safe direction for a live counter.
  */
-function isBashEntry(entry: SessionEntry, command: string): boolean {
-  return entry.message?.role === "bashExecution" && entry.message.command === command;
-}
-
 function localise(event: AgentEvent, at?: number): AgentEvent {
   if (event.type !== "tool_execution_start" || event.startedAt === undefined) return event;
   const skew = at === undefined ? 0 : Date.now() - at;
