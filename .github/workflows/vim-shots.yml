@@ -1,0 +1,33 @@
+# Scratch: pictures of vim in the Mac app, for review. Never merged.
+name: vim-shots
+on:
+  push:
+    branches: [vim-editor-shots]
+permissions:
+  contents: write
+concurrency:
+  group: vim-shots
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: brew install xcodegen
+      - run: apps/ios/scripts/mac-ui-test.sh
+      - if: always()
+        run: |
+          mkdir -p out
+          cp apps/ios/build/shots/*.png out || true
+          tail -c 60000 apps/ios/build/mac-ui.log > out/mac-ui.log.txt
+          git add -f out
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "vim shots"
+          git push -qf origin HEAD:refs/heads/vim-editor-shots
