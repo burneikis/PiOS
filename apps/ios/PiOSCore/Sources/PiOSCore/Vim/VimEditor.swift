@@ -116,6 +116,9 @@ public final class VimEditor {
     public var isInserting: Bool { mode == .insert }
     public var isPrompting: Bool { prompt != nil }
 
+    /// Partway through a command, which has the next key whatever it is.
+    public var isWaiting: Bool { !pending.isEmpty }
+
     /// What to show as selected; empty outside visual mode.
     public var selection: Range<Int> {
         switch mode {
@@ -134,17 +137,26 @@ public final class VimEditor {
             return (onSelection ? ":'<,'>" : "") + pending[(onSelection ? prompt + 1 : prompt)...].map(Self.spelled).joined()
         }
         if let message { return message }
-        let name: String
-        switch mode {
-        case .normal: name = "NORMAL"
-        case .insert: name = "INSERT"
-        case .replace: name = "REPLACE"
-        case .visual: name = "VISUAL"
-        case .visualLine: name = "VISUAL LINE"
-        }
         let macro = recording.map { " recording @\($0.name)" } ?? ""
         let typed = pending.map(Self.spelled).joined()
-        return "--\(name)--\(macro)\(typed.isEmpty ? "" : "  \(typed)")"
+        return "--\(modeName.uppercased())--\(macro)\(typed.isEmpty ? "" : "  \(typed)")"
+    }
+
+    /// The status for a field with no room for a line of its own: nil while
+    /// inserting, when it is a field like any other.
+    public var note: String? {
+        if isPrompting || message != nil { return status }
+        return mode == .insert ? nil : modeName
+    }
+
+    private var modeName: String {
+        switch mode {
+        case .normal: return "normal"
+        case .insert: return "insert"
+        case .replace: return "replace"
+        case .visual: return "visual"
+        case .visualLine: return "visual line"
+        }
     }
 
     /// Takes in what the view did on its own: typing, a click, a paste, a drop.
@@ -180,6 +192,22 @@ public final class VimEditor {
         undoStack = []
         redoStack = []
         marks = [:]
+    }
+
+    /// The text of a message field, put in by the app: a draft, a completion,
+    /// or nothing once it is sent. What comes next is typing, at its end.
+    public func compose(_ text: String) {
+        if mode == .insert || mode == .replace { press(.escape) }
+        if text.isEmpty {
+            load(text)
+        } else {
+            cancel()
+            mode = .normal
+            buffer = VimBuffer(text)
+            cursor = buffer.resting(buffer.count)
+            settle()
+        }
+        insert(at: buffer.count)
     }
 
     /// Undo and redo from the menu, which work in any mode.

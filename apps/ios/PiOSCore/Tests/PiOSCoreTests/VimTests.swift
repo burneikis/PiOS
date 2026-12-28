@@ -336,6 +336,31 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(vim.text, "one two")
     }
 
+    func testComposingAMessage() {
+        let vim = VimEditor("a draft")
+        vim.compose("a draft")
+        XCTAssertNil(vim.note, "ready to type")
+        press("s§", vim)
+        XCTAssertEqual(marked(vim), "a draft|s")
+        XCTAssertEqual(vim.note, "normal")
+
+        // A completion goes on where it ends, and can be undone.
+        vim.compose("a draft @README.md ")
+        press("now§", vim)
+        XCTAssertEqual(marked(vim), "a draft @README.md no|w")
+        press("uu", vim)
+        XCTAssertEqual(vim.text, "a drafts")
+
+        // A message sent does not come back.
+        vim.compose("")
+        XCTAssertNil(vim.note)
+        press("§u", vim)
+        XCTAssertEqual(vim.text, "")
+        XCTAssertFalse(vim.isWaiting)
+        press("d", vim)
+        XCTAssertTrue(vim.isWaiting)
+    }
+
     func testCharactersOfSeveralUnits() {
         check("|👩‍👩‍👧é世", "l", "👩‍👩‍👧|é世")
         check("👩‍👩‍👧é|世", "hh", "|👩‍👩‍👧é世")

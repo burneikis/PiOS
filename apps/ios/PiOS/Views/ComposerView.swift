@@ -69,6 +69,11 @@ struct ComposerView: View {
     /// width layout holds until the text is shorter again: measured there, the
     /// same text fits on one line and the two layouts would flip on every key.
     @State private var wrapAt: Int?
+    #if os(macOS)
+    @AppStorage("pios.composer.vimKeys") private var vimKeys = false
+    /// Vim's mode, or what a command has to say. Nil while it types.
+    @State private var vimNote: String?
+    #endif
 
     var body: some View {
         let typing = focused.wrappedValue && wrapAt == nil
@@ -95,7 +100,8 @@ struct ComposerView: View {
                         onSubmit: { submitFromKeyboard() },
                         onKey: { handleKey($0) },
                         onImages: { data in images += data.compactMap { encodeForPrompt($0) } },
-                        onFiles: { attach($0) }
+                        onFiles: { attach($0) },
+                        vim: vimKeys ? $vimNote : nil
                     )
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
@@ -118,6 +124,25 @@ struct ComposerView: View {
             }
             .padding(8)
             .glassSurface(cornerRadius: 20)
+            #if os(macOS)
+            // On the edge, so nothing moves as it comes and goes.
+            .overlay(alignment: .topLeading) {
+                if let vimNote {
+                    Text(vimNote)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Theme.panel, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.line))
+                        .padding(.horizontal, 16)
+                        .offset(y: -9)
+                        .accessibilityIdentifier("vim-mode")
+                }
+            }
+            #endif
             .animation(.snappy(duration: 0.18), value: wrapAt == nil)
         }
         .onAppear {
@@ -389,15 +414,24 @@ struct ComposerView: View {
 
     // MARK: Suggestions
 
+    /// Vim is taking the keys for commands, so nothing is being completed.
+    private var commanding: Bool {
+        #if os(macOS)
+        return vimNote != nil
+        #else
+        return false
+        #endif
+    }
+
     /// The `/word` being typed, when the whole input is one.
     private var slashQuery: String? {
-        guard text.hasPrefix("/"), !text.contains(" "), !text.contains("\n") else { return nil }
+        guard !commanding, text.hasPrefix("/"), !text.contains(" "), !text.contains("\n") else { return nil }
         return String(text.dropFirst()).lowercased()
     }
 
     /// The `@path` being typed at the end of the input.
     private var mentionQuery: String? {
-        guard !isPilot, let last = text.split(separator: " ", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
+        guard !isPilot, !commanding, let last = text.split(separator: " ", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
         return String(last.dropFirst())
     }
 
