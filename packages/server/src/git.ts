@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import type {
@@ -66,27 +67,35 @@ interface RunOptions {
  * Runs git with an argument vector, never a shell string: paths here come from
  * a client and may contain anything a filename may contain.
  */
-export function git(cwd: string, args: string[], options: RunOptions = {}): Promise<string> {
-  return new Promise((resolvePromise, reject) => {
+export async function git(cwd: string, args: string[], options: RunOptions = {}): Promise<string> {
+  const { error, stdout, stderr } = await runGit(cwd, args, options.network || options.slow ? NETWORK_TIMEOUT_MS : TIMEOUT_MS);
+  if (error) throw new GitError(failureDetail(stderr || stdout || error.message));
+  // Progress and "Everything up-to-date" arrive on stderr; for a remote
+  // operation that text is the entire result worth showing.
+  return options.network ? collapseProgress(`${stdout}${stderr}`) : stdout;
+}
+
+/**
+ * Runs git and returns stdout even on a non-zero exit.
+ *
+ * `diff --no-index` exits 1 precisely when it produced output, so for that
+ * call a failure status carries no information.
+ */
+async function gitTolerant(cwd: string, args: string[]): Promise<string> {
+  return (await runGit(cwd, args, TIMEOUT_MS)).stdout;
+}
+
+function runGit(
+  cwd: string,
+  args: string[],
+  timeout: number,
+): Promise<{ error: Error | null; stdout: string; stderr: string }> {
+  return new Promise((done) => {
     execFile(
       "git",
       ["-c", "core.quotepath=false", ...args],
-      {
-        cwd,
-        timeout: options.network || options.slow ? NETWORK_TIMEOUT_MS : TIMEOUT_MS,
-        maxBuffer: MAX_OUTPUT,
-        encoding: "utf8",
-        env: { ...process.env, ...NON_INTERACTIVE },
-      },
-      (error, stdout, stderr) => {
-        if (error) {
-          reject(new GitError(failureDetail(stderr || stdout || error.message)));
-          return;
-        }
-        // Progress and "Everything up-to-date" arrive on stderr; for a remote
-        // operation that text is the entire result worth showing.
-        resolvePromise(options.network ? collapseProgress(`${stdout}${stderr}`) : stdout);
-      },
+      { cwd, timeout, maxBuffer: MAX_OUTPUT, encoding: "utf8", env: { ...process.env, ...NON_INTERACTIVE } },
+      (error, stdout, stderr) => done({ error, stdout: stdout ?? "", stderr: stderr ?? "" }),
     );
   });
 }
@@ -115,29 +124,6 @@ function failureDetail(text: string): string {
   const lines = text.trim().split("\n").filter((line) => line.trim().length > 0);
   const reasons = lines.filter((line) => !line.startsWith("hint:"));
   return (reasons.length > 0 ? reasons : lines).slice(0, 6).join("\n") || "git failed";
-}
-
-/**
- * Runs git and returns stdout even on a non-zero exit.
- *
- * `diff --no-index` exits 1 precisely when it produced output, so for that
- * call a failure status carries no information.
- */
-function gitTolerant(cwd: string, args: string[]): Promise<string> {
-  return new Promise((resolvePromise) => {
-    execFile(
-      "git",
-      ["-c", "core.quotepath=false", ...args],
-      {
-        cwd,
-        timeout: TIMEOUT_MS,
-        maxBuffer: MAX_OUTPUT,
-        encoding: "utf8",
-        env: { ...process.env, ...NON_INTERACTIVE },
-      },
-      (_error, stdout) => resolvePromise(stdout ?? ""),
-    );
-  });
 }
 
 /** Repository top level containing `cwd`, or null when there is none. */
@@ -204,7 +190,6 @@ async function readStatus(cwd: string): Promise<GitStatus | null> {
 export async function readOperation(root: string): Promise<GitOperation | null> {
   const gitDir = (await git(root, ["rev-parse", "--absolute-git-dir"]).catch(() => "")).trim();
   if (!gitDir) return null;
-  const { existsSync } = await import("node:fs");
   const at = (name: string) => existsSync(resolve(gitDir, name));
   if (at("rebase-merge") || at("rebase-apply")) return "rebase";
   if (at("CHERRY_PICK_HEAD")) return "cherry-pick";
@@ -234,74 +219,66 @@ export async function listRemotes(root: string): Promise<string[]> {
 export function parsePorcelainV2(
   out: string,
 ): Omit<GitStatus, "root" | "prefix" | "operation" | "stashes" | "remotes" | "defaultRemote"> {
-  const records = out.split("\0");
+  const headers = new Map<string, string>();
   const files: GitFile[] = [];
-  let branch: string | null = null;
-  let head: string | null = null;
-  let upstreamName: string | null = null;
-  let ahead = 0;
-  let behind = 0;
-  let staged = 0;
-  let unstaged = 0;
-  let untracked = 0;
-  let conflicted = 0;
-
-  for (let i = 0; i < records.length; i++) {
-    const record = records[i]!;
-    if (record === "") continue;
-
+  const records = out.split("\0")[Symbol.iterator]();
+  for (const record of records) {
     if (record.startsWith("# ")) {
       const [key, ...rest] = record.slice(2).split(" ");
-      const value = rest.join(" ");
-      if (key === "branch.head") branch = value === "(detached)" ? null : value;
-      else if (key === "branch.oid") head = value.startsWith("(") ? null : value.slice(0, 8);
-      else if (key === "branch.upstream") upstreamName = value;
-      else if (key === "branch.ab") {
-        for (const token of value.split(" ")) {
-          if (token.startsWith("+")) ahead = Number(token.slice(1)) || 0;
-          if (token.startsWith("-")) behind = Number(token.slice(1)) || 0;
-        }
-      }
+      headers.set(key!, rest.join(" "));
       continue;
     }
-
-    const kind = record[0];
-    let file: GitFile | null = null;
-
-    if (kind === "1" || kind === "2") {
-      const fields = record.split(" ");
-      const xy = fields[1] ?? "..";
-      // Fixed field count up to the path, which may itself contain spaces.
-      const pathStart = kind === "1" ? 8 : 9;
-      file = { path: fields.slice(pathStart).join(" "), index: xy[0]!, work: xy[1]! };
-      // The rename source is its own NUL-terminated record.
-      if (kind === "2") file.from = records[++i] ?? "";
-      if (file.index !== ".") staged++;
-      if (file.work !== ".") unstaged++;
-    } else if (kind === "u") {
-      const fields = record.split(" ");
-      const xy = fields[1] ?? "UU";
-      file = { path: fields.slice(10).join(" "), index: xy[0]!, work: xy[1]!, unmerged: true };
-      conflicted++;
-    } else if (kind === "?") {
-      file = { path: record.slice(2), index: ".", work: "?", untracked: true };
-      untracked++;
-    }
-
+    const file = parseFileRecord(record);
     if (!file) continue;
-    if (files.length < MAX_FILES) files.push(file);
+    // The rename source is its own NUL-terminated record.
+    if (record[0] === "2") file.from = records.next().value ?? "";
+    files.push(file);
   }
 
+  const counts = countChanges(files);
+  const shown = files.slice(0, MAX_FILES);
+  const changes = counts.staged + counts.unstaged + counts.untracked + counts.conflicted;
+  return { ...parseBranchHeaders(headers), ...counts, files: shown, truncated: changes > shown.length };
+}
+
+function parseBranchHeaders(headers: ReadonlyMap<string, string>): Pick<GitStatus, "branch" | "head" | "upstream"> {
+  const branch = headers.get("branch.head") ?? null;
+  const oid = headers.get("branch.oid") ?? null;
+  const upstream = headers.get("branch.upstream");
+  const [ahead, behind] = (headers.get("branch.ab") ?? "").split(" ").map((token) => Math.abs(Number(token)) || 0);
   return {
-    branch,
-    head,
-    upstream: upstreamName ? { name: upstreamName, ahead, behind } : null,
-    staged,
-    unstaged,
-    untracked,
-    conflicted,
-    files,
-    truncated: staged + unstaged + untracked + conflicted > files.length,
+    branch: branch === "(detached)" ? null : branch,
+    head: oid?.startsWith("(") ? null : (oid?.slice(0, 8) ?? null),
+    upstream: upstream ? { name: upstream, ahead: ahead ?? 0, behind: behind ?? 0 } : null,
+  };
+}
+
+function parseFileRecord(record: string): GitFile | null {
+  const fields = record.split(" ");
+  // Fixed field count up to the path, which may itself contain spaces.
+  const pathFrom = (field: number) => fields.slice(field).join(" ");
+  const [index, work] = fields[1] ?? "";
+  switch (record[0]) {
+    case "1":
+      return { path: pathFrom(8), index: index ?? ".", work: work ?? "." };
+    case "2":
+      return { path: pathFrom(9), index: index ?? ".", work: work ?? "." };
+    case "u":
+      return { path: pathFrom(10), index: index ?? "U", work: work ?? "U", unmerged: true };
+    case "?":
+      return { path: pathFrom(1), index: ".", work: "?", untracked: true };
+    default:
+      return null;
+  }
+}
+
+function countChanges(files: GitFile[]): Pick<GitStatus, "staged" | "unstaged" | "untracked" | "conflicted"> {
+  const tracked = files.filter((file) => !file.unmerged && !file.untracked);
+  return {
+    staged: tracked.filter((file) => file.index !== ".").length,
+    unstaged: tracked.filter((file) => file.work !== ".").length,
+    untracked: files.filter((file) => file.untracked).length,
+    conflicted: files.filter((file) => file.unmerged).length,
   };
 }
 
@@ -459,20 +436,22 @@ export async function gitLog(
   if (options.ref) args.push(checkRef(options.ref));
   const out = await git(root, args).catch(() => "");
 
+  return formattedRecords(out).map(([sha = "", subject = "", author = "", at = "0", refs = ""]) => ({
+    sha,
+    subject,
+    author,
+    at: Number(at) * 1000,
+    refs: refs.split(", ").map((r) => r.replace(/^HEAD -> /, "")).filter(Boolean),
+  }));
+}
+
+/** The fields of each record in a `--format` that ends them with %x1f and records with %x1e. */
+function formattedRecords(out: string): string[][] {
   return out
     .split("\x1e")
     .map((record) => record.replace(/^\n/, ""))
-    .filter((record) => record.length > 0)
-    .map((record) => {
-      const [sha = "", subject = "", author = "", at = "0", refs = ""] = record.split("\x1f");
-      return {
-        sha,
-        subject,
-        author,
-        at: Number(at) * 1000,
-        refs: refs.split(", ").map((r) => r.replace(/^HEAD -> /, "")).filter(Boolean),
-      };
-    });
+    .filter(Boolean)
+    .map((record) => record.split("\x1f"));
 }
 
 const REF_FORMAT =
@@ -531,15 +510,10 @@ export async function gitStashes(cwd: string): Promise<GitStash[] | null> {
   const root = await repoRoot(cwd);
   if (!root) return null;
   const out = await git(root, ["stash", "list", "--format=%gd%x1f%s%x1f%ct%x1e"]).catch(() => "");
-  return out
-    .split("\x1e")
-    .map((record) => record.replace(/^\n/, ""))
-    .filter(Boolean)
-    .map((record) => {
-      const [ref = "", message = "", at = "0"] = record.split("\x1f");
-      // "WIP on main: 1a2b3c subject" and "On main: message" both name the
-      // branch first; it is the only part worth a column of its own.
-      const branch = /^(?:WIP on|On) ([^:]+):/.exec(message)?.[1] ?? null;
-      return { ref, message, at: Number(at) * 1000, branch };
-    });
+  return formattedRecords(out).map(([ref = "", message = "", at = "0"]) => {
+    // "WIP on main: 1a2b3c subject" and "On main: message" both name the
+    // branch first; it is the only part worth a column of its own.
+    const branch = /^(?:WIP on|On) ([^:]+):/.exec(message)?.[1] ?? null;
+    return { ref, message, at: Number(at) * 1000, branch };
+  });
 }
