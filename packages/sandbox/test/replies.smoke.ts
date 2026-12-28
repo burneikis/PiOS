@@ -110,4 +110,53 @@ describe("replies in the web app", () => {
     await until(async () => !(await has(".typing")), "the answer in their place", 20_000);
     assert.equal(await has(".thinking"), false);
   });
+
+  it("leaves a reply on Escape, which with vim keys is vim's until normal mode is idle", async () => {
+    const computer = await Browser.launch({ viewport: { width: 1200, height: 800, scale: 1 }, mouse: true });
+    const shows = (selector: string) => computer.eval<boolean>(`!!document.querySelector(${JSON.stringify(selector)})`);
+    const open = async (field: string) => {
+      await computer.waitFor(".mode-switch", 20_000);
+      await computer.tapText("Pilot");
+      await computer.waitFor(field, 20_000);
+      await computer.waitFor(".message-row", 10_000);
+    };
+    const reply = async (field: string) => {
+      await computer.eval(`[...document.querySelectorAll(".reply-button")].at(-1).click()`);
+      await until(() => shows(".reply-bar"), "the reply bar");
+      assert.ok(await computer.eval(`document.activeElement.matches(${JSON.stringify(field)})`), "ready to type");
+    };
+    const modeIs = (wanted: string | null) =>
+      until(async () => (await computer.eval(`document.querySelector(".vim-mode")?.textContent ?? null`)) === wanted, `mode ${wanted}`);
+    try {
+      await computer.goto(appUrl(sandbox, WEB_PORT));
+      await open(".composer textarea");
+      assert.match(await computer.eval<string>(`document.querySelector(".composer textarea").placeholder`), /^Message pilot$/i);
+      await reply(".composer textarea");
+      await computer.press("Escape");
+      await until(async () => !(await shows(".reply-bar")), "the bar to go");
+
+      await computer.eval(`(localStorage.setItem("pios.settings.v1",
+        JSON.stringify({ ...JSON.parse(localStorage.getItem("pios.settings.v1") ?? "{}"), vimKeys: true })), location.reload())`).catch(() => {});
+      const field = ".composer .cm-content";
+      await open(field);
+      assert.match(await computer.eval<string>(`document.querySelector(".cm-placeholder").textContent`), /^Message pilot$/i);
+      await reply(field);
+      await computer.pressAll("one two");
+      await computer.press("Escape");
+      await modeIs("normal");
+      assert.ok(await shows(".reply-bar"), "kept by the Escape that ends inserting");
+      await computer.press("v");
+      await modeIs("visual");
+      await computer.press("Escape");
+      await modeIs("normal");
+      await computer.press("d");
+      await computer.press("Escape");
+      assert.ok(await shows(".reply-bar"), "kept by one that ends a selection or a command");
+      await computer.press("Escape");
+      await until(async () => !(await shows(".reply-bar")), "the bar to go");
+      assert.equal(await computer.eval(`document.querySelector(".cm-line").textContent`), "one two");
+    } finally {
+      await computer.close();
+    }
+  });
 });

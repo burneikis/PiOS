@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { WebSocket } from "ws";
@@ -26,7 +26,15 @@ export const PHONE_VIEWPORT = { width: 390, height: 844, scale: 2 };
 export interface BrowserOptions {
   headless?: boolean;
   viewport?: { width: number; height: number; scale?: number };
+  /** Report a mouse, as a computer has: headless Chrome may find none. */
+  mouse?: boolean;
 }
+
+/** Blink's own numbers for `hover: hover` and `pointer: fine`. */
+const MOUSE = "primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
+/** The keys a press can name that are not a character, with their codes. */
+const NAMED_KEYS: Record<string, number> = { Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowUp: 38, ArrowDown: 40 };
 
 export class Browser {
   private readonly proc: ChildProcess;
@@ -58,24 +66,25 @@ export class Browser {
   static async launch(options: BrowserOptions = {}): Promise<Browser> {
     const binary = chromeBinary();
     const profileDir = mkdtempSync(join(tmpdir(), "pios-chrome-"));
-    const port = 9333 + Math.floor(Math.random() * 500);
     const viewport = options.viewport ?? PHONE_VIEWPORT;
     const proc = spawn(
       binary,
       [
-        `--remote-debugging-port=${port}`,
+        // Chrome picks a free one. Two suites on one port would drive one page.
+        "--remote-debugging-port=0",
         `--user-data-dir=${profileDir}`,
         ...(options.headless === false ? [] : ["--headless=new"]),
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-gpu",
+        ...(options.mouse ? [`--blink-settings=${MOUSE}`] : []),
         `--window-size=${viewport.width},${viewport.height}`,
         "about:blank",
       ],
       { stdio: "ignore" },
     );
 
-    const target = await waitForTarget(port);
+    const target = await waitForTarget(profileDir);
     const socket = new WebSocket(target);
     await new Promise((resolve, reject) => {
       socket.once("open", resolve);
@@ -89,6 +98,8 @@ export class Browser {
       behavior: "allow",
       downloadPath: browser.downloadDir,
     });
+    // A window without focus fires no focus events, and headless may have none.
+    await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await browser.send("Emulation.setDeviceMetricsOverride", {
       width: viewport.width,
       height: viewport.height,
@@ -203,6 +214,24 @@ export class Browser {
     })()`);
   }
 
+  /** One key on a real keyboard: a character, or a name like `Escape`. */
+  async press(key: string, modifiers: { ctrl?: boolean } = {}): Promise<void> {
+    const named = NAMED_KEYS[key];
+    const text = modifiers.ctrl ? undefined : key === "Enter" ? "\r" : named ? undefined : key;
+    const event = {
+      key,
+      windowsVirtualKeyCode: named ?? key.toUpperCase().charCodeAt(0),
+      modifiers: modifiers.ctrl ? 2 : 0,
+    };
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...event, text });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  }
+
+  /** Each character of `keys`, pressed in turn. */
+  async pressAll(keys: string): Promise<void> {
+    for (const key of keys) await this.press(key);
+  }
+
   async text(selector = "body"): Promise<string> {
     return this.eval<string>(
       `(document.querySelector(${JSON.stringify(selector)})?.innerText ?? '')`,
@@ -247,10 +276,11 @@ function chromeBinary(): string {
   );
 }
 
-async function waitForTarget(port: number, timeoutMs = 15_000): Promise<string> {
+async function waitForTarget(profileDir: string, timeoutMs = 15_000): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
+      const [port] = readFileSync(join(profileDir, "DevToolsActivePort"), "utf8").split("\n");
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);
       const targets = (await response.json()) as { type: string; webSocketDebuggerUrl?: string }[];
       const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
