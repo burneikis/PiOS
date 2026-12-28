@@ -10,7 +10,8 @@ import { WebSocket, type ClientOptions } from "ws";
 import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
 import { HOST_OFFLINE_CLOSE_CODE, HOST_OFFLINE_HEADER, MAX_WS_MESSAGE_BYTES } from "@pios/relay/codec";
 import { relayKeyPath, defaultConfig } from "../src/config.ts";
-import { enrollAtRelay, RelayConnector, RelayRejectedError } from "../src/relay-connector.ts";
+import { RelayConnector } from "../src/relay-connector.ts";
+import { enrollAtRelay, RelayRejectedError } from "../src/relay-enroll.ts";
 import { RelayKey } from "../src/relay-key.ts";
 import { openSession, startHarness, type Harness } from "./helpers.ts";
 

@@ -66,7 +66,14 @@ interface HttpStream {
 
 interface LocalSocket {
   ws: WebSocket;
-  queue: { data: Buffer | string }[];
+  /** Messages from the phone, until the socket is open. */
+  queue: (Buffer | string)[];
+}
+
+/** How far one connection got in proving it may hold the host slot. */
+interface Handshake {
+  authed: boolean;
+  rejected: RejectReason | null;
 }
 
 export class RelayConnector {
@@ -142,58 +149,12 @@ export class RelayConnector {
     const ws = new WebSocket(hostSocketUrl(this.options.relayUrl), { maxPayload: MAX_MESSAGE_BYTES });
     this.socket = ws;
     this.lastHeard = Date.now();
-    let authed = false;
-    let rejected: RejectReason | null = null;
+    const handshake: Handshake = { authed: false, rejected: null };
 
     ws.on("message", (data, isBinary) => {
       this.lastHeard = Date.now();
       // The only text on this socket is the relay's keepalive answer.
-      if (!isBinary) return;
-      let decoded;
-      try {
-        decoded = decodeFrame(toBuffer(data));
-      } catch {
-        ws.terminate();
-        return;
-      }
-      const { frame, payload } = decoded;
-      if (authed) {
-        // Frames carry what strangers sent the relay. Whatever one of them
-        // trips over costs that stream, never the daemon process.
-        try {
-          this.onFrame(frame, payload);
-        } catch (error) {
-          this.options.log(`dropped a ${frame.t} frame: ${(error as Error).message}`);
-          if ("s" in frame) this.abandon(frame.s);
-        }
-        return;
-      }
-
-      if (frame.t === "challenge") {
-        if (frame.v !== RELAY_PROTOCOL_VERSION) {
-          this.options.log(
-            `relay speaks protocol v${frame.v}, this daemon v${RELAY_PROTOCOL_VERSION}; redeploy one of them`,
-          );
-          rejected = "version_mismatch";
-          ws.close(1000);
-          return;
-        }
-        this.sendOn(ws, {
-          t: "hello",
-          v: RELAY_PROTOCOL_VERSION,
-          publicKey: this.options.key.publicKey,
-          signature: this.options.key.signChallenge(frame.nonce),
-        });
-      } else if (frame.t === "ready") {
-        authed = true;
-        this.attempts = 0;
-        this.options.key.markAccepted();
-        this.options.log(`online at ${this.options.relayUrl}`);
-        this.setState("online");
-      } else if (frame.t === "rejected") {
-        rejected = frame.reason;
-        this.onRejected(frame.reason);
-      }
+      if (isBinary) this.onMessage(ws, handshake, toBuffer(data));
     });
 
     ws.on("close", (code, reason) => {
@@ -201,11 +162,11 @@ export class RelayConnector {
       this.socket = null;
       this.dropStreams();
       if (this.stopped) return;
-      if (rejected) {
+      if (handshake.rejected) {
         this.setState("rejected");
         return this.scheduleReconnect(this.options.rejectedRetryMs);
       }
-      if (authed) this.options.log(`disconnected (${code}${reason.length ? ` ${reason}` : ""})`);
+      if (handshake.authed) this.options.log(`disconnected (${code}${reason.length ? ` ${reason}` : ""})`);
       this.setState("offline");
       this.scheduleReconnect(this.nextDelay());
     });
@@ -214,6 +175,54 @@ export class RelayConnector {
       // A close always follows; only the first failure in a run is worth a line.
       if (this.attempts === 0) this.options.log(`connection failed: ${error.message}`);
     });
+  }
+
+  private onMessage(ws: WebSocket, handshake: Handshake, message: Buffer): void {
+    let decoded;
+    try {
+      decoded = decodeFrame(message);
+    } catch {
+      ws.terminate();
+      return;
+    }
+    const { frame, payload } = decoded;
+    if (!handshake.authed) return this.onHandshakeFrame(ws, handshake, frame);
+    // Frames carry what strangers sent the relay. Whatever one of them
+    // trips over costs that stream, never the daemon process.
+    try {
+      this.onFrame(frame, payload);
+    } catch (error) {
+      this.options.log(`dropped a ${frame.t} frame: ${(error as Error).message}`);
+      if ("s" in frame) this.abandon(frame.s);
+    }
+  }
+
+  private onHandshakeFrame(ws: WebSocket, handshake: Handshake, frame: Frame): void {
+    if (frame.t === "challenge") {
+      if (frame.v !== RELAY_PROTOCOL_VERSION) {
+        this.options.log(
+          `relay speaks protocol v${frame.v}, this daemon v${RELAY_PROTOCOL_VERSION}; redeploy one of them`,
+        );
+        handshake.rejected = "version_mismatch";
+        ws.close(1000);
+        return;
+      }
+      this.sendOn(ws, {
+        t: "hello",
+        v: RELAY_PROTOCOL_VERSION,
+        publicKey: this.options.key.publicKey,
+        signature: this.options.key.signChallenge(frame.nonce),
+      });
+    } else if (frame.t === "ready") {
+      handshake.authed = true;
+      this.attempts = 0;
+      this.options.key.markAccepted();
+      this.options.log(`online at ${this.options.relayUrl}`);
+      this.setState("online");
+    } else if (frame.t === "rejected") {
+      handshake.rejected = frame.reason;
+      this.onRejected(frame.reason);
+    }
   }
 
   private onRejected(reason: RejectReason): void {
@@ -290,7 +299,7 @@ export class RelayConnector {
         if (!local) return;
         const data = frame.text ? payload.toString("utf8") : Buffer.from(payload);
         if (local.ws.readyState === WebSocket.OPEN) local.ws.send(data);
-        else if (local.queue.length < MAX_QUEUED_MESSAGES) local.queue.push({ data });
+        else if (local.queue.length < MAX_QUEUED_MESSAGES) local.queue.push(data);
         else this.abandon(frame.s);
         return;
       }
@@ -355,10 +364,7 @@ export class RelayConnector {
       });
     } catch {
       // Node validates synchronously; the phone gets a plain refusal.
-      this.send({ t: "res", s, status: 400, headers: [["content-type", "text/plain"]] });
-      this.send({ t: "data", s }, Buffer.from("bad request"));
-      this.send({ t: "end", s });
-      return;
+      return this.respond(s, 400, "text/plain", "bad request");
     }
     const stream: HttpStream = { req };
     this.http.set(s, stream);
@@ -384,11 +390,15 @@ export class RelayConnector {
       // The daemon behind this connector is the one thing that must answer;
       // say so plainly rather than let the relay report the host as offline.
       this.http.delete(s);
-      const body = Buffer.from(JSON.stringify({ error: "daemon_unreachable", detail: error.message }));
-      this.send({ t: "res", s, status: 502, headers: [["content-type", "application/json"]] });
-      this.send({ t: "data", s }, body);
-      this.send({ t: "end", s });
+      this.respond(s, 502, "application/json", JSON.stringify({ error: "daemon_unreachable", detail: error.message }));
     });
+  }
+
+  /** A whole response of the connector's own, where the daemon has none to give. */
+  private respond(s: number, status: number, contentType: string, body: string): void {
+    this.send({ t: "res", s, status, headers: [["content-type", contentType]] });
+    this.send({ t: "data", s }, Buffer.from(body));
+    this.send({ t: "end", s });
   }
 
   private reset(s: number, reason: string): void {
@@ -417,7 +427,7 @@ export class RelayConnector {
     this.sockets.set(s, local);
 
     ws.on("open", () => {
-      for (const { data } of local.queue) ws.send(data);
+      for (const data of local.queue) ws.send(data);
       local.queue = [];
     });
     ws.on("message", (data, isBinary) => {
@@ -461,79 +471,13 @@ export class RelayConnector {
   }
 }
 
-export class RelayRejectedError extends Error {
-  readonly reason: RejectReason;
-  constructor(reason: RejectReason) {
-    super(`relay rejected enrollment: ${reason}`);
-    this.reason = reason;
-  }
-}
-
-/**
- * Binds this daemon's key at the relay, spending the enrollment secret.
- *
- * A separate short connection rather than a mode of the connector: the secret
- * is needed exactly once and should never sit in the daemon's config.
- */
-export function enrollAtRelay(
-  relayUrl: string,
-  key: RelayKey,
-  enrollSecret: string,
-  timeoutMs = 15_000,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(hostSocketUrl(relayUrl));
-    let settled = false;
-    const finish = (error?: Error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      ws.close();
-      if (error) reject(error);
-      else resolve();
-    };
-    const timer = setTimeout(() => finish(new Error("relay did not answer")), timeoutMs);
-
-    ws.on("message", (data, isBinary) => {
-      if (!isBinary) return;
-      let frame: Frame;
-      try {
-        frame = decodeFrame(toBuffer(data)).frame;
-      } catch {
-        return finish(new Error("relay sent a malformed frame"));
-      }
-      if (frame.t === "challenge") {
-        if (frame.v !== RELAY_PROTOCOL_VERSION) {
-          return finish(new RelayRejectedError("version_mismatch"));
-        }
-        ws.send(
-          encodeFrame({
-            t: "hello",
-            v: RELAY_PROTOCOL_VERSION,
-            publicKey: key.publicKey,
-            signature: key.signChallenge(frame.nonce),
-            enrollSecret,
-          }),
-        );
-      } else if (frame.t === "enrolled") {
-        key.markAccepted();
-        finish();
-      } else if (frame.t === "rejected") {
-        finish(new RelayRejectedError(frame.reason));
-      }
-    });
-    ws.on("error", (error) => finish(error));
-    ws.on("close", (code) => finish(new Error(`relay closed the connection (${code})`)));
-  });
-}
-
 export function hostSocketUrl(relayUrl: string): string {
   const url = new URL(HOST_PATH, relayUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }
 
-function toBuffer(data: RawData): Buffer {
+export function toBuffer(data: RawData): Buffer {
   if (Buffer.isBuffer(data)) return data;
   if (Array.isArray(data)) return Buffer.concat(data);
   return Buffer.from(data);

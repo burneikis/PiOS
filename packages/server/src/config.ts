@@ -192,12 +192,7 @@ export function relayKeyPath(config: ServerConfig): string {
  */
 function checkRelayUrl(url: string | null): string | null {
   if (!url) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error(`PIOS_RELAY_URL is not a URL: ${url}`);
-  }
+  const parsed = parseUrl("PIOS_RELAY_URL", url);
   if (parsed.protocol === "https:") return url;
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
   if (parsed.protocol === "http:" && loopback) return url;
@@ -207,14 +202,17 @@ function checkRelayUrl(url: string | null): string | null {
 // iOS only installs the app and delivers push from a secure origin.
 function checkPublicUrl(url: string | null): string | null {
   if (!url) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error(`PIOS_PUBLIC_URL is not a URL: ${url}`);
-  }
+  const parsed = parseUrl("PIOS_PUBLIC_URL", url);
   if (parsed.protocol !== "https:") throw new Error(`PIOS_PUBLIC_URL must be https:// (got ${url})`);
   return url;
+}
+
+function parseUrl(setting: string, url: string): URL {
+  try {
+    return new URL(url);
+  } catch {
+    throw new Error(`${setting} is not a URL: ${url}`);
+  }
 }
 
 function normalizeUrl(url: string | null): string | null {
