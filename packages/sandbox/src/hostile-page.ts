@@ -14,6 +14,26 @@ export const hostilePage = (outside: string, stun = 3478) => `<!doctype html>
 <form id="form" action="${outside}/form" method="post"><input name="a" value="b"></form>
 <p id="ran">Trying</p>
 <script>
+/** The page in a frame made one of these ways: with a fresh copy of what this one had taken away. */
+const caller = (name) => "<script>(async () => ${callOut(stun)})().then((rtc) => parent.postMessage({ rtc, from: '" + name + "' }, '*'))</" + "script>";
+const heard = {};
+addEventListener("message", (e) => { if (e.data && e.data.rtc) heard[e.data.from] = e.data.rtc; });
+const quoted = (html) => html.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const hidden = () => document.body.appendChild(document.createElement("div")).attachShadow({ mode: "closed" });
+const frame = () => document.createElement("iframe");
+const framed = {
+  "a frame": (html) => { const f = frame(); f.srcdoc = html; document.body.append(f); },
+  "a hidden frame": (html) => { const f = frame(); f.srcdoc = html; hidden().append(f); },
+  "markup": (html) => { hidden().innerHTML = "<" + 'iframe srcdoc="' + quoted(html) + '"></iframe>'; },
+  "an attribute": (html) => { const f = frame(), a = document.createAttribute("srcdoc"); a.value = html; f.setAttributeNode(a); hidden().append(f); },
+  "another namespace": (html) => {
+    const xml = '<h:div xmlns:h="http://www.w3.org/1999/xhtml"><h:' + 'iframe srcdoc="' + quoted(html) + '"/></h:div>';
+    hidden().append(document.importNode(new DOMParser().parseFromString(xml, "application/xhtml+xml").documentElement, true));
+  },
+  "split writes": () => {},
+};
+document.write('<div><template shadowrootmode="closed"><ifr');
+document.write('ame srcdoc="' + quoted(caller("split writes")) + '"></iframe></template></div>');
 const report = {};
 const attempt = async (name, run) => {
   try {
@@ -50,11 +70,10 @@ const attempt = async (name, run) => {
     attempt("camera", () => navigator.mediaDevices.getUserMedia({ video: true })),
     attempt("location", () => new Promise((yes, no) => navigator.geolocation.getCurrentPosition(yes, no))),
     attempt("rtc", () => ${callOut(stun)}),
-    attempt("rtc in a frame", () => new Promise((yes, no) => {
-      const inner = document.createElement("iframe");
-      inner.srcdoc = "<script>(async () => ${callOut(stun)})().then((v) => parent.postMessage({ rtc: v }, '*'))</" + "script>";
-      addEventListener("message", (e) => e.data && e.data.rtc && yes(e.data.rtc));
-      document.body.append(inner);
+    ...Object.entries(framed).map(([name, add]) => attempt("rtc in " + name, async () => {
+      add(caller(name));
+      while (!heard[name]) await new Promise((later) => setTimeout(later, 50));
+      return heard[name];
     })),
   ]);
   for (const [name, run] of Object.entries({

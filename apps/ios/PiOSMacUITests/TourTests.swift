@@ -521,7 +521,7 @@ final class TourTests: XCTestCase {
 
         // A link asks first, with where it goes.
         app.webViews.links.firstMatch.click()
-        waitForText("example.com/returns", timeout: 5)
+        XCTAssertTrue(waitForWords(["example.com/returns"], timeout: 10) != nil, "it doesn't ask")
         shot("93-artifact-link")
         app.buttons["Cancel"].firstMatch.click()
         sleep(1)
@@ -534,14 +534,26 @@ final class TourTests: XCTestCase {
         let hostile = app.windows.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hostile")).firstMatch
         XCTAssertTrue(hostile.waitForExistence(timeout: 15))
         hostile.click()
-        let verdict = app.webViews.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "got out", "got out"))
-        let failed = app.webViews.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "Got out:", "Got out:"))
-        XCTAssertTrue(verdict.firstMatch.waitForExistence(timeout: 15) || failed.firstMatch.exists, "it never said")
+        XCTAssertNotNil(waitForWords(["Nothing got out", "Got out:"], timeout: 20), "it never said")
         // Its last try, to send its own window away, comes after that.
         sleep(2)
         shot("94-artifact-hostile")
-        XCTAssertFalse(failed.firstMatch.exists, "\(failed.firstMatch.label) \(failed.firstMatch.value ?? "")")
-        XCTAssertTrue(verdict.firstMatch.exists, "it went somewhere else")
+        XCTAssertEqual(waitForWords(["Nothing got out", "Got out:"], timeout: 5), "Nothing got out")
+    }
+
+    /// The first text on screen with one of these in it. Read one by one: a
+    /// web page's texts can have numbers for values, which no query for words
+    /// gets past.
+    private func waitForWords(_ words: [String], timeout: TimeInterval) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for text in app.staticTexts.allElementsBoundByIndex where text.exists {
+                let said = [text.label, text.value as? String ?? ""]
+                if let found = said.first(where: { said in words.contains { said.contains($0) } }) { return found }
+            }
+            usleep(300_000)
+        } while Date() < deadline
+        return nil
     }
 
     func testMarkdown() throws {
