@@ -92,6 +92,15 @@ final class PilotShots: XCTestCase {
         }
     }
 
+    /// The simulated swipe is sometimes not taken for one; said when so.
+    private func goBack(from box: String?) {
+        for attempt in 1 ... 4 {
+            swipeFromEdge(); sleep(2)
+            if field.exists, field.isHittable { print("SWIPE \(box ?? "files") took \(attempt)"); return }
+        }
+        XCTFail("no way back")
+    }
+
     private func switchShows(_ on: String) {
         let one = onScreen("Sessions")
         check(one.exists && one.isHittable && one.frame.maxX < app.frame.maxX, "the switch, on \(on)")
@@ -147,11 +156,11 @@ final class PilotShots: XCTestCase {
 
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'beds' AND label CONTAINS 'finished'")).firstMatch.tap(); sleep(2)
         shot("15-task"); check(!barShows, "a task's session has the whole screen")
-        swipeFromEdge(); sleep(2); shot("16-back-in-project"); check(barShows, "tabs once back from it")
+        goBack(from: "Message pi"); shot("16-back-in-project"); check(barShows, "tabs once back from it")
         app.buttons["More"].firstMatch.tap(); sleep(1)
         app.buttons["Files"].firstMatch.tap(); sleep(2)
         shot("17-files"); check(!barShows, "files have the whole screen")
-        swipeFromEdge(); sleep(2); shot("18-back-from-files"); check(barShows, "tabs once back from files")
+        goBack(from: nil); shot("18-back-from-files"); check(barShows, "tabs once back from files")
 
         guard barShows else { return }
         tab("Projects"); sleep(1); shot("19-projects")
