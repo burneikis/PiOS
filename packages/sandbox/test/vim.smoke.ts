@@ -160,6 +160,25 @@ describe("vim keys in the composer", () => {
     await browser.press("i");
   });
 
+  it("goes by rows on screen with gj and gk, and by whole lines with j", async () => {
+    const long = Array(60).fill("word").join(" ");
+    await browser.pressAll(long);
+    await browser.press("Escape");
+    await browser.pressAll("0ji1");
+    await browser.press("Escape");
+    await holds(`1${long}`);
+    await browser.pressAll("gji2");
+    await browser.press("Escape");
+    const second = (await content()).indexOf("2");
+    assert.ok(second > 20 && second < long.length, `gj went to ${second}`);
+    await browser.pressAll("gki3");
+    await browser.press("Escape");
+    await until(async () => (await content()).startsWith("31word"), "gk to go back to the first row");
+    await browser.pressAll("ggdG");
+    await holds("");
+    await browser.press("i");
+  });
+
   it("does not send on the Enter that ends a search or a replacement", async () => {
     await browser.pressAll("red green red");
     await browser.press("Escape");
@@ -204,6 +223,22 @@ describe("vim keys in the composer", () => {
     await browser.pressAll("0f,i");
     await pickFileAndType("now");
     await holds("look at @README.md now, please");
+    await browser.press("Escape");
+    await browser.pressAll("dd");
+    await browser.press("i");
+  });
+
+  it("keeps up with typing faster than the page renders", async () => {
+    // Between two renders, as a busy page has it.
+    await browser.eval(`(() => {
+      const until = performance.now() + 400;
+      const busy = () => { const end = performance.now() + 40; while (performance.now() < end); if (performance.now() < until) setTimeout(busy); };
+      busy();
+      return true;
+    })()`);
+    const text = "the quick brown fox jumps over the lazy dog";
+    await browser.pressAll(text);
+    await holds(text);
     await browser.press("Escape");
     await browser.pressAll("dd");
     await browser.press("i");

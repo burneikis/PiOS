@@ -9,6 +9,7 @@ extension VimEditor {
         var to: Int
         var kind = Kind.exclusive
         var goal: Int? = nil
+        var goalIsAcross = false
         /// Remembered as a place to go back to with two apostrophes.
         var jumps = false
     }
@@ -108,7 +109,11 @@ extension VimEditor {
             // From the word's own start, or going back would only find itself.
             return try search(pattern, forward: character == "*", times, from: word.range.lowerBound)
         case "g":
-            switch try reader.character() {
+            let second = try reader.next()
+            if second == .down { return try rows(times) }
+            if second == .up { return try rows(-times) }
+            guard case let .char(letter) = second else { throw VimReader.Stop.invalid }
+            switch letter {
             case "g": return line(buffer.line(times - 1))
             case "e": return try repeated({ buffer.previousWordEnd($0, big: false) }, .inclusive)
             case "E": return try repeated({ buffer.previousWordEnd($0, big: true) }, .inclusive)
@@ -117,9 +122,12 @@ extension VimEditor {
                 var end = buffer.lineEnd(start)
                 while end > start, buffer.kind(end - 1, big: true) == 0 { end -= 1 }
                 return Motion(to: end > start ? buffer.previous(end) : start, kind: .inclusive)
-            // Wrapped rows count as one line here.
-            case "j": return try vertical(times)
-            case "k": return try vertical(-times)
+            case "j": return try rows(times)
+            case "k": return try rows(-times)
+            case "0": return Motion(to: row(cursor).lowerBound)
+            case "$":
+                let end = row(times > 1 ? try rows(times - 1).to : cursor)
+                return Motion(to: end.isEmpty ? end.lowerBound : buffer.previous(end.upperBound), kind: .inclusive)
             default: throw VimReader.Stop.invalid
             }
         default: return nil
@@ -145,8 +153,55 @@ extension VimEditor {
         let from = buffer.lineStart(cursor)
         let start = buffer.lineStart(cursor, by: by)
         if start == from { throw VimReader.Stop.invalid }
-        let column = goal ?? cursor - from
+        let column = goalIsAcross ? cursor - from : goal ?? cursor - from
         return Motion(to: buffer.offset(line: start, column: column), kind: .linewise, goal: column)
+    }
+
+    // MARK: Rows on screen
+
+    /// The row a character is on: a line, or the part of one it wraps into.
+    private func row(_ at: Int) -> Range<Int> {
+        let start = buffer.lineStart(at)
+        let end = buffer.lineEnd(at)
+        let at = at == end ? max(start, buffer.previous(at)) : at
+        guard start < end, let here = place(at) else { return start ..< end }
+        func y(_ index: Int) -> Double { place(index)?.y ?? here.y }
+        let half = here.height / 2
+        return first(in: start ..< at) { y($0) > here.y - half } ..< first(in: at ..< end) { y($0) > here.y + half }
+    }
+
+    /// The first index the test holds for, given that it holds from there on.
+    private func first(in range: Range<Int>, where test: (Int) -> Bool) -> Int {
+        var (low, high) = (range.lowerBound, range.upperBound)
+        while low < high {
+            let middle = (low + high) / 2
+            if test(middle) { high = middle } else { low = middle + 1 }
+        }
+        return low
+    }
+
+    private func rows(_ by: Int) throws -> Motion {
+        // At the end of a line `$` went to, as far across as it goes.
+        guard let here = place(cursor) else {
+            var motion = try vertical(by)
+            motion.kind = .exclusive
+            return motion
+        }
+        let across = (goalIsAcross || goal == .max ? goal : nil) ?? Int(here.x.rounded())
+        var row = self.row(cursor)
+        let from = row
+        for _ in 0 ..< abs(by) {
+            if by > 0 {
+                guard row.upperBound < buffer.count else { break }
+                row = self.row(buffer.units[row.upperBound] == 10 ? row.upperBound + 1 : row.upperBound)
+            } else {
+                guard row.lowerBound > 0 else { break }
+                row = self.row(row.lowerBound - 1)
+            }
+        }
+        if row == from { throw VimReader.Stop.invalid }
+        let past = across == .max ? row.upperBound : first(in: row) { (place($0)?.x ?? 0) > Double(across) + 0.5 }
+        return Motion(to: past > row.lowerBound ? buffer.previous(past) : row.lowerBound, goal: across, goalIsAcross: true)
     }
 
     private func lineBelow(_ by: Int) throws -> Motion {

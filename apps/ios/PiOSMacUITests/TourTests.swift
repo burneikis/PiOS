@@ -179,6 +179,24 @@ final class TourTests: XCTestCase {
         app.typeText("dd")
         XCTAssertEqual(text(), "")
         waitForMode("normal")
+
+        // One long line, which wraps: gj and gk go by its rows, j does not.
+        let long = Array(repeating: "word", count: 50).joined(separator: " ")
+        app.typeText("i" + long)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeText("0ji1")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(text(), "1" + long)
+        app.typeText("gji2")
+        app.typeKey(.escape, modifierFlags: [])
+        let second = text().distance(from: text().startIndex, to: text().firstIndex(of: "2") ?? text().startIndex)
+        XCTAssertTrue((20 ..< 200).contains(second), "gj went to \(second)")
+        shot("84-vim-rows")
+        app.typeText("gki3")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(text().hasPrefix("31word"), text())
+        app.typeText("dd")
+        XCTAssertEqual(text(), "")
         shot("83-vim-empty")
     }
 

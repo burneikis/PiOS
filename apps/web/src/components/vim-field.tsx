@@ -4,6 +4,7 @@ import { drawSelection, EditorView, keymap, placeholder as placeholderText } fro
 import { getCM, Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useLayoutEffect, useRef, type Ref } from "react";
 import type { MessageField } from "./composer.tsx";
+import "./vim-fixes.ts";
 
 /** On text put in by the composer, which needs no telling of it. */
 const given = Annotation.define<boolean>();
@@ -32,6 +33,9 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
   // In refs, so a new callback never rebuilds the editor and drops its undo.
   const told = useRef({ onEdit, onCaret, onMode });
   told.current = { onEdit, onCaret, onMode };
+  // What was typed here and has yet to come back as `text`. Typing can be
+  // ahead of the render, and an echo put in the field would undo the newest.
+  const echoes = useRef<string[]>([]);
 
   // Layout effects: the composer measures the field in its own, which runs after.
   useLayoutEffect(() => {
@@ -82,6 +86,9 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
           history(),
           // Visual mode is drawn, not selected, so the block cursor can sit in it.
           drawSelection(),
+          // A block is a selection on each line; a click never adds another.
+          EditorState.allowMultipleSelections.of(true),
+          EditorView.clickAddsSelectionRange.of(() => false),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": placeholder, spellcheck: "true" }),
@@ -89,8 +96,11 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
           EditorView.updateListener.of((update) => {
             if (update.transactions.some((tr) => tr.annotation(given))) return;
             const caret = update.state.selection.main.head;
-            if (update.docChanged) told.current.onEdit(update.state.doc.toString(), caret);
-            else if (update.selectionSet) told.current.onCaret(caret);
+            if (update.docChanged) {
+              const typed = update.state.doc.toString();
+              echoes.current.push(typed);
+              told.current.onEdit(typed, caret);
+            } else if (update.selectionSet) told.current.onCaret(caret);
           }),
         ],
       }),
@@ -111,7 +121,9 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
   // completion picked. Either way the next thing is to type.
   useLayoutEffect(() => {
     const instance = view.current;
-    if (!instance || instance.state.doc.toString() === text) return;
+    const echo = echoes.current.lastIndexOf(text);
+    echoes.current = echo < 0 ? [] : echoes.current.slice(echo + 1);
+    if (!instance || echo >= 0 || instance.state.doc.toString() === text) return;
     if (text === "") {
       // Sent. Undo must not bring the message back a piece at a time.
       const focused = instance.hasFocus;
@@ -187,11 +199,6 @@ function putBack(event: KeyboardEvent, view: EditorView, replacing: Replacing | 
   });
   return true;
 }
-
-// `*` and `+` are both the clipboard. Over plain http there is none to be had,
-// and the library throws at `+`, so there both are a register like any other.
-const [missing, instead] = navigator.clipboard ? ["*", "+"] : ["+", "*"];
-for (const context of ["normal", "visual"]) Vim.noremap(`"${missing}`, `"${instead}`, context);
 
 /** In normal mode with no command begun, so Enter and Escape are free. */
 function idle(view: EditorView): boolean {
