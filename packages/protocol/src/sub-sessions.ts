@@ -8,6 +8,7 @@
  * their own folder with a "from pilot" tag, and may start sub-sessions.
  */
 
+import { parseArtifactList, type ArtifactRef } from "./artifacts.ts";
 import type { ExtensionUiRequest } from "./events.ts";
 import { parseTagged, taggedMessage } from "./tagged.ts";
 
@@ -57,6 +58,8 @@ export interface SubSessionResult {
   duration: string;
   /** The sub-session's last answer, as the parent got it. */
   answer: string;
+  /** What it made for the user to look at, each at its latest version. */
+  artifacts?: ArtifactRef[];
 }
 
 const ANSWER_MARK = "Its last answer:";
@@ -68,18 +71,21 @@ export function parseSessionResult(text: string): SubSessionResult | null {
   const { attrs, body } = tagged;
   const at = body.indexOf(`\n${ANSWER_MARK}\n`);
   const answer = at >= 0 ? body.slice(at + ANSWER_MARK.length + 2) : "";
+  const artifacts = parseArtifactList(attrs.artifacts);
   return {
     handle: attrs.handle!,
     name: attrs.name ?? "",
     status: attrs.status as SubSessionStatus,
     duration: attrs.duration ?? "",
     answer: answer.trim(),
+    ...(artifacts.length ? { artifacts } : {}),
   };
 }
 
 export function sessionResultMessage(result: SubSessionResult & { headline: string; footer?: string }): string {
-  const { handle, name, status, duration } = result;
-  return taggedMessage(SESSION_RESULT_TAG, { handle, name, status, duration }, [
+  const { handle, name, status, duration, artifacts } = result;
+  const attrs = { handle, name, status, duration, ...(artifacts?.length ? { artifacts: JSON.stringify(artifacts) } : {}) };
+  return taggedMessage(SESSION_RESULT_TAG, attrs, [
     result.headline,
     ...(result.footer ? [result.footer] : []),
     ANSWER_MARK,

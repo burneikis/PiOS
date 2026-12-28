@@ -10,6 +10,7 @@ import { AuthStore } from "./auth.ts";
 import { CommandLedger } from "./dedupe.ts";
 import { Connection } from "./connection.ts";
 import { handleRequest } from "./http-routes.ts";
+import { ArtifactStore } from "./artifacts.ts";
 import { ImageStore } from "./image-store.ts";
 import { advertisedEndpoint, type Endpoint } from "./endpoints.ts";
 import { MAX_WS_MESSAGE_BYTES } from "@pios/relay/codec";
@@ -65,6 +66,7 @@ export class PiosServer {
   readonly registry: SessionRegistry;
   readonly push: PushStore;
   readonly images: ImageStore;
+  readonly artifacts: ArtifactStore;
   readonly usage: ClaudeUsage;
   readonly terminals: TerminalHost;
 
@@ -160,6 +162,7 @@ export class PiosServer {
     });
     this.push = new PushStore(pushStorePath(this.config), this.config.pushSubject);
     this.images = new ImageStore(join(this.config.dataDir, "images"));
+    this.artifacts = new ArtifactStore(join(this.config.dataDir, "artifacts"));
     this.terminals = new TerminalHost(
       { idleMs: this.config.terminalIdleMs, ...options.terminals },
       () => {
@@ -216,6 +219,7 @@ export class PiosServer {
           index: this.index,
           push: this.push,
           images: this.images,
+          artifacts: this.artifacts,
           usage: this.usage,
           jobs: this.jobs,
           settings: this.settings,
@@ -685,7 +689,7 @@ export class PiosServer {
         this.subSessions.markDelivered(record.id);
         return;
       }
-      const result = await parent.prompt(this.subSessions.message(record, answer), { streamingBehavior: "steer" });
+      const result = await parent.prompt(this.subSessions.message(record, answer, this.artifacts.madeBy(record.id)), { streamingBehavior: "steer" });
       if (!result.accepted) throw new Error(result.error ?? "prompt refused");
       this.subSessions.markDelivered(record.id);
     } catch (error) {

@@ -14,6 +14,9 @@
  * the daemon started has the address and token for that, so pi run from the
  * TUI gets neither tool.
  *
+ * `artifact` hands the daemon a file to keep and show the user, as a card in
+ * the chat that opens it.
+ *
  * Pilot, the machine's one chat that steers the others, gets the session
  * tools with a folder to start in, a list of every session and a way to pass
  * on the user's answer, and none of the tools that do work. A project's chat
@@ -26,6 +29,7 @@ import {
   decodeAnswers,
   encodeQuestions,
   MAX_QUESTIONS,
+  type ArtifactRef,
   type AskQuestion,
   type ListedSession,
   type Todo,
@@ -240,6 +244,23 @@ export const PROJECT_NOTES_DESCRIPTION =
   "Notes that this project's sessions share, for what a later one would need and couldn't find in the folder. " +
   "Reads them, or replaces them. Read them before each write.";
 
+export const artifactParameters = Type.Object({
+  path: Type.String({ description: "The file to show, relative to the session's directory or a whole path." }),
+  title: Type.Optional(Type.String({ description: "What to call it, in a few words. Defaults to the file's own title or name." })),
+  update: Type.Optional(
+    Type.String({ description: "The id of an artifact to add a version to, when another session or another file made it." }),
+  ),
+});
+
+export const ARTIFACT_DESCRIPTION =
+  "Show the user a file, as a card in the chat that opens it on any of their devices. Use it without being asked when " +
+  "what you made is for them to look at: a plan, a mockup, a report, a chart, a picture. Not for each file you edit, " +
+  "nor for a short answer, which belongs in the chat. Write the file first, outside the project unless it is part of " +
+  "it, and show the same path again after changing it to add a version. Markdown (.md) reads as a document, .html and " +
+  ".svg run as a page, images and .diff files are drawn, and other text shows as code. A page must be one file with " +
+  "its scripts, styles, images and fonts inside it: it has no network, no storage and no other files, and must fit a " +
+  "phone. At most 10 MB.";
+
 export const SESSION_ANSWER_DESCRIPTION =
   "Answer the question a session is stopped on, with what the user told you to answer. Only when they have: " +
   "never choose for them.";
@@ -256,6 +277,7 @@ export default function piosHarness(pi: ExtensionAPI): void {
     // One level only: a session another session started gets no way to start its own.
     if (sessions && process.env.PIOS_SUB_SESSION !== "1") registerSessionTools(pi, sessions);
     if (sessions && process.env.PIOS_PROJECT_NOTES === "1") registerNotesTool(pi, sessions);
+    if (sessions) registerArtifactTool(pi, sessions);
   }
 
   pi.registerTool({
@@ -426,7 +448,7 @@ export interface SubSessionView {
 
 export interface SessionsClient {
   call<T>(
-    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message" | "notes",
+    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message" | "notes" | "artifact",
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T>;
@@ -573,6 +595,44 @@ export function registerNotesTool(pi: ExtensionAPI, sessions: SessionsClient): v
       return { content: [{ type: "text", text: notes || "(nothing written yet)" }], details: {} };
     },
   });
+}
+
+export function registerArtifactTool(pi: ExtensionAPI, sessions: SessionsClient): void {
+  pi.registerTool({
+    name: "artifact",
+    label: "Artifact",
+    description: ARTIFACT_DESCRIPTION,
+    parameters: artifactParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const shown = await sessions.call<ShownArtifact>(
+        "artifact",
+        { sessionId: ctx.sessionManager.getSessionId(), path: params.path, title: params.title, update: params.update },
+        signal,
+      );
+      return { content: [{ type: "text", text: describeArtifact(shown) }], details: { artifact: shown.artifact } };
+    },
+  });
+}
+
+export interface ShownArtifact {
+  artifact: ArtifactRef;
+  /** The file was as it was when last shown. */
+  unchanged: boolean;
+  /** What a page asks for that it can't load. */
+  blocked: string[];
+}
+
+/** What came of showing a file, as the model reads it. */
+export function describeArtifact({ artifact, unchanged, blocked }: ShownArtifact): string {
+  const lines = [
+    unchanged
+      ? `"${artifact.title}" hasn't changed, so it is still version ${artifact.version} (artifact ${artifact.id}).`
+      : `The user can open "${artifact.title}" from the chat: version ${artifact.version} (artifact ${artifact.id}). Don't repeat what is in it.`,
+  ];
+  if (blocked.length) {
+    lines.push(`The page can't load these, as it has no network and no other files. Put them in the file and show it again: ${blocked.join(", ")}`);
+  }
+  return lines.join("\n");
 }
 
 /** What pilot and a project's chat share. Only the folders each may name differ. */
