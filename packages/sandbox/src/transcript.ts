@@ -84,7 +84,7 @@ export function buildEntries(prefix: string, seeds: EntrySeed[], start = Date.UT
   seeds.forEach((seed, index) => {
     const id = `${prefix}-${index + 1}`;
     const message = seed.message ? { timestamp: start + index * 1000, ...seed.message } : seed.message;
-    entries.push({ id, parentId, type: seed.type ?? "message", message });
+    entries.push({ id, parentId, type: seed.type ?? "message", timestamp: new Date(start + index * 1000).toISOString(), message });
     parentId = id;
   });
   return entries;

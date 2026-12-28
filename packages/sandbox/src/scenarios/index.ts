@@ -13,6 +13,7 @@ import long from "./long.ts";
 import markdown from "./markdown.ts";
 import pilot from "./pilot.ts";
 import pilotChat from "./pilot-chat.ts";
+import showcase from "./showcase.ts";
 
 export const scenarios: Scenario[] = [
   empty,
@@ -29,6 +30,7 @@ export const scenarios: Scenario[] = [
   markdown,
   pilot,
   pilotChat,
+  showcase,
 ];
 
 export function findScenario(name: string): Scenario {
