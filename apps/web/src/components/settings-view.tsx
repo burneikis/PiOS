@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { httpBase, type Machine } from "../machine.ts";
 import { disablePush, enablePush, pushState, type PushState } from "../push.ts";
 import { desktopBridge } from "../desktop.ts";
-import { FONT_SIZES, type Settings } from "../settings.ts";
+import { FONT_SIZES, isComputer, type Settings } from "../settings.ts";
 import { fetchUsage, formatSpend, resetsIn } from "../usage.ts";
 import { ModalCard, PickerHeader, SkeletonText } from "./ui.tsx";
 import { ModeRow } from "./mode-row.tsx";
@@ -60,6 +60,14 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
           ]}
           onChange={(steeringMode) => patch({ steeringMode })}
         />
+        {isComputer() ? (
+          <Toggle
+            label="Vim keys"
+            hint="Escape for normal mode, where Enter sends."
+            checked={settings.vimKeys}
+            onChange={(vimKeys) => patch({ vimKeys })}
+          />
+        ) : null}
       </Group>
 
       <Group title="Directories">

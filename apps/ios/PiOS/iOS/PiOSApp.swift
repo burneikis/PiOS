@@ -176,25 +176,31 @@ struct PilotTabView<Tab: View>: View {
 
     var body: some View {
         TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0) })) {
-            tab(.chat)
+            screen(.chat)
                 .tabItem { Label("Chat", systemImage: "bubble.left") }
                 // Blank, so it reads as the dot the switch has.
                 .badge(model.pilotHasNews ? Text(" ") : nil)
                 .tag(PilotTab.chat)
             if model.projects != nil {
-                tab(.projects)
+                screen(.projects)
                     .tabItem { Label("Projects", systemImage: "folder") }
                     .badge(model.projectsHaveNews ? Text(" ") : nil)
                     .tag(PilotTab.projects)
             }
-            tab(.tasks)
+            screen(.tasks)
                 .tabItem { Label("Tasks", systemImage: "checklist") }
                 .badge(model.tasks.needsYou.count)
                 .tag(PilotTab.tasks)
-            tab(.todos)
+            screen(.todos)
                 .tabItem { Label("Todos", systemImage: "checkmark.square") }
                 .tag(PilotTab.todos)
         }
+    }
+
+    /// Made anew once left with something open: closed off screen, that leaves
+    /// the bar under it laid out at its ideal width, its switch out of sight.
+    private func screen(_ name: PilotTab) -> some View {
+        tab(name).id(model.tabsLeftOpen[name] ?? 0)
     }
 }
 

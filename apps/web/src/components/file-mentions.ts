@@ -60,10 +60,11 @@ export function useFileMatches(mention: Mention | null): string[] {
   return query === null ? [] : matches;
 }
 
-/** Replaces the mention token with the chosen path, leaving a trailing space. */
-export function applyMention(text: string, mention: Mention, path: string): string {
+/** Replaces the mention token with the chosen path and a space, which the caret goes after. */
+export function applyMention(text: string, mention: Mention, path: string): { text: string; caret: number } {
   // Quoted only when it has to be: the agent reads `@src/app.ts` fine, but a
   // path with a space would otherwise be split by whatever parses the line.
   const token = /\s/.test(path) ? `@"${path}"` : `@${path}`;
-  return `${text.slice(0, mention.start)}${token} ${text.slice(mention.end)}`;
+  const before = `${text.slice(0, mention.start)}${token} `;
+  return { text: before + text.slice(mention.end), caret: before.length };
 }

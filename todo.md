@@ -4,7 +4,6 @@
   with its answer once answered, and other cards like it stay too; when one
   shrinks to its answered form, animate the change in height
 - vim editing in desktop/browser desktop pios
-- vim mode in the input box, as a toggleable setting
 - start a session in a new branch or worktree
   - a worktree, not a branch switch: switching the folder's own checkout
     would move it under the editor and any other session open there

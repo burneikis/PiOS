@@ -83,6 +83,8 @@ describe("pilot in the web app", () => {
   const tab = (name: string) =>
     browser.eval<boolean>(`(() => { const tab = [...document.querySelectorAll(".pilot-tabs button")].find((b) => b.textContent.includes("${name}")); tab?.click(); return !!tab?.offsetParent; })()`);
 
+  const barShows = () => browser.eval<boolean>(`!!document.querySelector(".pilot-tabs").offsetParent`);
+
   it("keeps todos, and starts a session on one", async () => {
     assert.ok(await tab("Todos"));
     for (const text of ["pick a date", "tidy merged branches"]) {
@@ -122,8 +124,24 @@ describe("pilot in the web app", () => {
     await until(shows("This chat runs Garden"), "its chat, once the machine has it");
     await say("PILOT_START -: beds: dig the beds");
     await until(shows("beds finished"), "its task to report to it");
+    await browser.eval("document.activeElement.blur()");
+    await until(barShows, "the tabs under a project's chat");
+    assert.ok(
+      await browser.eval(`document.querySelector(".composer").getBoundingClientRect().bottom <= document.querySelector(".pilot-tabs").getBoundingClientRect().top`),
+      "the composer sits above the tabs",
+    );
+    await browser.eval(`document.querySelector("textarea").focus()`);
+    await until(async () => !(await barShows()), "the tabs to make room for typing");
+    await browser.eval("document.activeElement.blur()");
+    await until(barShows, "the tabs again");
+    assert.ok(await tab("Projects"));
+    await until(shows("New project"), "the projects, from their own tab");
+    await until(() => browser.eval<boolean>("history.state === null"), "nothing left for system back to undo");
+    assert.ok(await browser.tapText("Garden"));
+    await until(shows("beds finished"), "its chat again");
     assert.ok(await browser.tap(".sub-result .job-head"));
     await until(shows("echo: dig the beds"), "the task's session");
+    assert.equal(await barShows(), false, "a task's session has the whole screen");
     assert.ok(await browser.tap('button[aria-label="back to pilot"]'));
     await until(shows("beds finished"), "the project's chat again, not the tab under it");
     assert.ok(await browser.tap('button[aria-label="back to pilot"]'));

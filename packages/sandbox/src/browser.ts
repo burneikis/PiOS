@@ -26,7 +26,15 @@ export const PHONE_VIEWPORT = { width: 390, height: 844, scale: 2 };
 export interface BrowserOptions {
   headless?: boolean;
   viewport?: { width: number; height: number; scale?: number };
+  /** Report a mouse, as a computer has: headless Chrome may find none. */
+  mouse?: boolean;
 }
+
+/** Blink's own numbers for `hover: hover` and `pointer: fine`. */
+const MOUSE = "primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
+/** The keys a press can name that are not a character, with their codes. */
+const NAMED_KEYS: Record<string, number> = { Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowUp: 38, ArrowDown: 40 };
 
 export class Browser {
   private readonly proc: ChildProcess;
@@ -69,6 +77,7 @@ export class Browser {
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-gpu",
+        ...(options.mouse ? [`--blink-settings=${MOUSE}`] : []),
         `--window-size=${viewport.width},${viewport.height}`,
         "about:blank",
       ],
@@ -89,6 +98,8 @@ export class Browser {
       behavior: "allow",
       downloadPath: browser.downloadDir,
     });
+    // A window without focus fires no focus events, and headless may have none.
+    await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await browser.send("Emulation.setDeviceMetricsOverride", {
       width: viewport.width,
       height: viewport.height,
@@ -199,6 +210,24 @@ export class Browser {
       el.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     })()`);
+  }
+
+  /** One key on a real keyboard: a character, or a name like `Escape`. */
+  async press(key: string, modifiers: { ctrl?: boolean } = {}): Promise<void> {
+    const named = NAMED_KEYS[key];
+    const text = modifiers.ctrl ? undefined : key === "Enter" ? "\r" : named ? undefined : key;
+    const event = {
+      key,
+      windowsVirtualKeyCode: named ?? key.toUpperCase().charCodeAt(0),
+      modifiers: modifiers.ctrl ? 2 : 0,
+    };
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...event, text });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  }
+
+  /** Each character of `keys`, pressed in turn. */
+  async pressAll(keys: string): Promise<void> {
+    for (const key of keys) await this.press(key);
   }
 
   async text(selector = "body"): Promise<string> {

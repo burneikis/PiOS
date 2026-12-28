@@ -44,6 +44,7 @@ start PILOT pilot 4328
 start PROJECTS pilot 4329
 start REPLIES pilot-chat 4330
 start SHOWCASE showcase 4331
+start VIM chat 4332
 
 xcodegen generate
 status=0
