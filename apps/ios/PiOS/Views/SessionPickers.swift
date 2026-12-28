@@ -58,36 +58,6 @@ struct ModelPicker: View {
     }
 }
 
-/// Levels the current model accepts; they travel with the summary because
-/// they change with the model.
-struct ThinkingPicker: View {
-    let sessionId: String
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let summary = model.summary(sessionId)
-        List(summary?.thinkingLevels ?? [], id: \.self) { level in
-            Button {
-                model.client.setThinkingLevel(sessionId, level)
-                dismiss()
-            } label: {
-                HStack {
-                    Text(level.capitalized)
-                    Spacer()
-                    if level == summary?.thinkingLevel { Image(systemName: "checkmark") }
-                }
-            }
-            .foregroundStyle(.primary)
-            .rowButton()
-        }
-        .themedList()
-        .navigationTitle("Thinking")
-        .inlineTitle()
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-    }
-}
-
 struct SessionInfoView: View {
     let sessionId: String
     @Environment(AppModel.self) private var model

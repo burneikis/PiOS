@@ -1,9 +1,9 @@
 import PiOSCore
 import SwiftUI
 
-/// Background jobs in the chat: the call that started one, the result that
-/// came back, and the chip that says one is still going. Kept short: a job
-/// runs beside the conversation, so its card shows the last few lines only.
+// Background jobs in the chat: the call that started one, the result that
+// came back, and the chip that says one is still going. Kept short: a job
+// runs beside the conversation, so its card shows the last few lines only.
 
 /// A `bash_background` call: while its job runs, a live card with the latest
 /// output and Stop; once it has ended, the plain tool row, since the result

@@ -1,46 +1,5 @@
 import Foundation
 
-public enum AppState: String, Sendable {
-    case active, inactive, background
-}
-
-/// Translates lifecycle into supervisor commands. Under ten seconds away the
-/// socket probably survived and a probe is enough; over it the OS may have
-/// killed it under an attempt that still looks in flight.
-@MainActor
-public final class AppStatePolicy {
-    public static let reconnectAfterMs: Double = 10_000
-
-    public private(set) var appState: AppState = .active
-    private let supervisor: ConnectionSupervisor
-    private let scheduler: Scheduler
-    private var backgroundedAt: Double?
-
-    init(supervisor: ConnectionSupervisor, scheduler: Scheduler) {
-        self.supervisor = supervisor
-        self.scheduler = scheduler
-    }
-
-    public func set(_ next: AppState) {
-        let previous = appState
-        appState = next
-        if next == .background {
-            backgroundedAt = scheduler.now()
-            supervisor.unwatched()
-            return
-        }
-        if previous == .background { supervisor.settle() }
-        guard next == .active, previous != .active else { return }
-        let away = backgroundedAt.map { scheduler.now() - $0 } ?? 0
-        backgroundedAt = nil
-        if away >= Self.reconnectAfterMs {
-            supervisor.wake("application-active-reconnect")
-        } else {
-            supervisor.probe()
-        }
-    }
-}
-
 public struct ModelListing: Sendable {
     public var models: [ModelOption]
     /// The full catalogue rather than the session's scope.
@@ -84,6 +43,8 @@ public final class PiosClient {
     private static let sessionsVersion = 1
     private static let statsKey = "pios.stats"
     private static let statsVersion = 1
+    /// How many sessions' stats are kept: the few the next launch may open on.
+    private static let statsKept = 10
 
     public let supervisor: ConnectionSupervisor
     public let sessions: SessionStore
@@ -118,7 +79,7 @@ public final class PiosClient {
     private var commandsWanted: Set<String> = []
     private var commands: [String: [CommandOption]] = [:]
     private var stats: [String: SessionStats] = [:]
-    /// The few the next launch may open on, oldest first.
+    /// Oldest first.
     private var keptStats: [KeptStats] = []
     private var statsWanted: Set<String> = []
     private var rewoundText: [String: String] = [:]
@@ -413,7 +374,7 @@ public final class PiosClient {
     private func keep(_ value: SessionStats, of sessionId: String) {
         stats[sessionId] = value
         keptStats.removeAll { $0.sessionId == sessionId }
-        keptStats = (keptStats + [KeptStats(sessionId: sessionId, stats: value)]).suffix(10)
+        keptStats = (keptStats + [KeptStats(sessionId: sessionId, stats: value)]).suffix(Self.statsKept)
         writeVersioned(storage, Self.statsKey, version: Self.statsVersion, keptStats)
     }
 
@@ -446,17 +407,13 @@ public final class PiosClient {
             onError(frame.commandId, code: code, message: message)
         case let .entries(sessionId, entries, leafId, reset, offset, total):
             if let id = frame.commandId, olderRequests.remove(id) != nil {
-                sessions.applyOlderEntries(sessionId, entries: entries, offset: offset, total: total)
-                return
+                return sessions.applyOlderEntries(sessionId, entries: entries, offset: offset, total: total)
             }
             if let id = frame.commandId { syncCommands.remove(id) }
             sessions.applyEntries(sessionId, entries: entries, leafId: leafId, reset: reset, offset: offset, total: total)
             supervisor.setSyncStatus(.synced)
         case let .subscribed(sessionId, seq, gap):
-            if let id = frame.commandId { syncCommands.remove(id) }
-            if subscribing[sessionId] == frame.commandId { subscribing[sessionId] = nil }
-            // Evicted events leave the live transcript missing a middle.
-            if gap { sessions.resetLiveTranscript(sessionId) } else { sessions.setLastSeq(sessionId, seq) }
+            onSubscribed(sessionId, commandId: frame.commandId, seq: seq, gap: gap)
         case let .agentEvent(sessionId, seq, at, event):
             sessions.applyEvent(sessionId, seq: seq, event: event, at: at)
             // A settled turn is on disk, so its entry ids exist; a manual
@@ -466,17 +423,17 @@ public final class PiosClient {
             default: break
             }
         case let .pilot(pilot):
-            sessions.setDaemonStatus(pilot.sessionId, pilot.session.status)
+            trackStatus([pilot.session])
         case let .projects(list):
-            for project in list { sessions.setDaemonStatus(project.projectId, project.session.status) }
+            trackStatus(list.map(\.session))
         case let .sessionState(summary):
-            sessions.setDaemonStatus(summary.sessionId, summary.status)
+            trackStatus([summary])
         case let .welcome(_, _, summaries):
-            for summary in summaries { sessions.setDaemonStatus(summary.sessionId, summary.status) }
+            trackStatus(summaries)
             // The list is a disk read the daemon does not do unasked.
             listSessions(lastListing)
         case let .sessions(summaries, _, _, _):
-            for summary in summaries { sessions.setDaemonStatus(summary.sessionId, summary.status) }
+            trackStatus(summaries)
             persistSessions()
         case .sessionsChanged:
             notices.emit(.sessionsChanged)
@@ -501,14 +458,11 @@ public final class PiosClient {
         case let .extensionUiClosed(sessionId, requestId):
             sessions.closeDialog(sessionId, requestId)
         case let .bashState(sessionId, command, exclude, running, result):
-            if running {
-                sessions.startBash(sessionId, command: command, excludeFromContext: exclude)
-            } else {
-                sessions.finishBash(sessionId, result: result ?? BashResult())
-                // pi persists the run as an entry and no `agent_settled`
-                // follows a bare command, so nothing else would fetch it.
-                fetchNewEntries(sessionId)
-            }
+            if running { return sessions.startBash(sessionId, command: command, excludeFromContext: exclude) }
+            sessions.finishBash(sessionId, result: result ?? BashResult())
+            // pi persists the run as an entry and no `agent_settled`
+            // follows a bare command, so nothing else would fetch it.
+            fetchNewEntries(sessionId)
         case let .rewound(_, branch, text):
             rewoundText[branch] = text ?? ""
             notices.emit(.rewound(branchSessionId: branch, text: text ?? ""))
@@ -517,18 +471,33 @@ public final class PiosClient {
         case let .dequeued(sessionId, steering, followUp):
             notices.emit(.dequeued(sessionId: sessionId, texts: steering + followUp))
         case let .sessionRecovered(sessionId, leafId, _):
-            // The process was replaced. Whether the transcript moved is decided
-            // by the leaf it came back with.
-            // One replayed to a new subscription is old news to it. Answering
-            // it with another subscription would have it replayed again, for good.
-            if subscribing[sessionId] == nil {
-                if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.refetch(sessionId) }
-                if subscribed.contains(sessionId) { resync(sessionId) }
-            }
-            if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
+            onRecovered(sessionId, leafId: leafId)
         case .unhandled, .terminalAttached, .terminalOutput, .terminalExit, .terminals, .jobs, .subSessions, .todos:
             break
         }
+    }
+
+    private func onSubscribed(_ sessionId: String, commandId: String?, seq: Int, gap: Bool) {
+        if let commandId { syncCommands.remove(commandId) }
+        if subscribing[sessionId] == commandId { subscribing[sessionId] = nil }
+        // Evicted events leave the live transcript missing a middle.
+        if gap { sessions.resetLiveTranscript(sessionId) } else { sessions.setLastSeq(sessionId, seq) }
+    }
+
+    /// The process was replaced. Whether the transcript moved is decided by
+    /// the leaf it came back with.
+    private func onRecovered(_ sessionId: String, leafId: String?) {
+        // One replayed to a new subscription is old news to it. Answering it
+        // with another subscription would have it replayed again, for good.
+        if subscribing[sessionId] == nil {
+            if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.refetch(sessionId) }
+            if subscribed.contains(sessionId) { resync(sessionId) }
+        }
+        if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
+    }
+
+    private func trackStatus(_ summaries: [SessionSummary]) {
+        for summary in summaries { sessions.setDaemonStatus(summary.sessionId, summary.status) }
     }
 
     private func onError(_ commandId: String?, code: ErrorCode, message: String) {

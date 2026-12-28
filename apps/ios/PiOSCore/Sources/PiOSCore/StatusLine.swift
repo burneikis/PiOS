@@ -49,43 +49,57 @@ public func statusLineParts(
     now: Date = Date()
 ) -> [StatusLinePart] {
     var parts: [StatusLinePart] = []
-    let shows = { (item: StatusLineItem) in items.contains(item) }
-
-    if shows(.cost), let cost = stats?.cost {
+    if items.contains(.cost), let cost = stats?.cost {
         parts.append(.init(text: String(format: "$%.3f", cost), tone: .plain))
     }
-    if shows(.tokens), let total = stats?.tokensTotal {
+    if items.contains(.tokens), let total = stats?.tokensTotal {
         parts.append(.init(text: "\(compactCount(total)) tok", tone: .plain))
     }
-    if shows(.context), let window = stats?.contextWindow, window > 0 {
-        let percent = stats?.contextPercent
-        let text = (percent.map { String(format: "%.1f", $0) } ?? "?") + "%/" + compactCount(window)
-        let tone: StatusLinePart.Tone = (percent ?? 0) > 90 ? .danger : (percent ?? 0) > 70 ? .warn : .plain
-        parts.append(.init(text: text, tone: tone))
-    }
+    if items.contains(.context), let stats, let context = contextPart(stats) { parts.append(context) }
+    if let plan = planUsagePart(items, usage: usage, now: now) { parts.append(plan) }
+    return parts
+}
 
+private func contextPart(_ stats: SessionStats) -> StatusLinePart? {
+    guard let window = stats.contextWindow, window > 0 else { return nil }
+    let percent = stats.contextPercent
+    let text = (percent.map { String(format: "%.1f", $0) } ?? "?") + "%/" + compactCount(window)
+    return .init(text: text, tone: contextTone(percent ?? 0))
+}
+
+private func contextTone(_ percent: Double) -> StatusLinePart.Tone {
+    if percent > 90 { return .danger }
+    return percent > 70 ? .warn : .plain
+}
+
+private let planWindows: [(key: String, label: String, percentItem: StatusLineItem, resetItem: StatusLineItem)] = [
+    ("session", "5h", .session, .sessionReset),
+    ("weekly_all", "7d", .weekly, .weeklyReset),
+]
+
+private func planUsagePart(_ items: [StatusLineItem], usage: UsageReport?, now: Date) -> StatusLinePart? {
     var texts: [String] = []
-    var worst = 0
-    func window(_ key: String, _ label: String, _ percentItem: StatusLineItem, _ resetItem: StatusLineItem) {
-        guard let found = usage?.windows.first(where: { $0.key == key }) else { return }
-        let resetsAt = found.resetsAt.flatMap(parseISODate)
+    var highest = 0
+    for (key, label, percentItem, resetItem) in planWindows {
+        guard let window = usage?.windows.first(where: { $0.key == key }) else { continue }
+        let resetsAt = window.resetsAt.flatMap(parseISODate)
         // A window past its reset has restarted: near zero until read again.
         let restarted = resetsAt.map { $0 <= now } ?? false
-        if shows(percentItem) {
-            let percent = restarted ? 0 : Int(found.percent.rounded(.down))
-            worst = max(worst, percent)
+        if items.contains(percentItem) {
+            let percent = restarted ? 0 : Int(window.percent.rounded(.down))
+            highest = max(highest, percent)
             texts.append("\(label):\(percent)%")
         }
-        if shows(resetItem), !restarted, let resetsAt, let left = untilReset(resetsAt, now: now) {
+        if items.contains(resetItem), !restarted, let resetsAt, let left = untilReset(resetsAt, now: now) {
             texts.append("↺" + left)
         }
     }
-    window("session", "5h", .session, .sessionReset)
-    window("weekly_all", "7d", .weekly, .weeklyReset)
-    if !texts.isEmpty {
-        parts.append(.init(text: texts.joined(separator: " "), tone: worst >= 80 ? .danger : worst >= 50 ? .warn : .plain))
-    }
-    return parts
+    return texts.isEmpty ? nil : .init(text: texts.joined(separator: " "), tone: planTone(highest))
+}
+
+private func planTone(_ percent: Int) -> StatusLinePart.Tone {
+    if percent >= 80 { return .danger }
+    return percent >= 50 ? .warn : .plain
 }
 
 /// "2h16m" or "2d10h", as pi-status writes it.
@@ -100,7 +114,8 @@ public func untilReset(_ at: Date, now: Date = Date()) -> String? {
     return "\(minutes % 60)m"
 }
 
-private func parseISODate(_ iso: String) -> Date? {
+/// With or without fractions of a second, as the usage endpoint sends both.
+func parseISODate(_ iso: String) -> Date? {
     let fractional = ISO8601DateFormatter()
     fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return fractional.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
