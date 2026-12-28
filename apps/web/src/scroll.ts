@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { moveMs } from "./motion.ts";
 
 /** Within this much of the bottom still counts as "reading the tail". */
 const BOTTOM_SLACK = 48;
@@ -163,7 +164,7 @@ export function useStickToBottom<T>(marker: T, scope: string) {
     gliding.current = true;
     // The button has done its job the moment it is pressed.
     setAtBottom(true);
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    el.scrollTo({ top: el.scrollHeight, behavior: moveMs() ? "smooth" : "auto" });
     clearTimeout(glideTimer.current);
     glideTimer.current = setTimeout(() => {
       if (!gliding.current) return;

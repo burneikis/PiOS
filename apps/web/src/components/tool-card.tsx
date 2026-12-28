@@ -2,9 +2,11 @@ import type { ImageContent, ToolExecution } from "@pios/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { collapseHome } from "../format.ts";
 import { diffLines, editBlocks } from "../diff.ts";
+import { moveMs } from "../motion.ts";
 import { useSettings } from "../settings.ts";
 import { ChevronRightIcon, ToolIcon } from "./icons.tsx";
 import { PartImage } from "./image-view.tsx";
+import { Fold } from "./fold.tsx";
 
 /**
  * One tool call, correlated on `toolCallId`.
@@ -23,33 +25,38 @@ export function ToolCard({ tool, cwd, blocked }: {
   // it is produced and filed away again the moment it stops being news, unless
   // the reader asked for open cards.
   const expandDone = useSettings().expandTools;
-  const [open, setOpen] = useState(expandDone || tool.status === "running");
+  const running = tool.status === "running";
+  // A manual toggle is the reader's decision, and outlasts the run.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? (running || expandDone);
+  // Open only because it runs: the end of its output, in a fixed number of
+  // lines, so the card neither grows down the screen while it runs nor drops
+  // the transcript by all of it when it ends and folds.
+  const live = running && chosen === null && !expandDone;
   const card = useRef<HTMLDivElement>(null);
-  const wasRunning = useRef(tool.status === "running");
-  // Set at the tap, read after the body lands: once expanded the card is no
-  // longer at the bottom, so the test has to be made before the layout moves.
-  const wasLast = useRef(false);
+  // Set at the tap: once expanded the card is no longer at the bottom, so the
+  // test has to be made before the layout moves.
+  const [wasLast, setWasLast] = useState(false);
 
   const toggle = () => {
-    wasLast.current = !open && isLastInView(card.current);
-    setOpen(!open);
+    setWasLast(!open && isLastInView(card.current));
+    setChosen(!open);
   };
 
   // Expanding the last card would otherwise reveal its body below the fold,
-  // leaving the reader looking at the same collapsed row that they just tapped.
+  // leaving the reader looking at the same collapsed row that they just
+  // tapped. Followed as it opens, until the reader's own scrolling takes over.
   useLayoutEffect(() => {
-    if (open && wasLast.current) revealInView(card.current);
-  }, [open]);
-
-  // Keyed on the transition, not on the status: a manual toggle mid-run is the
-  // reader's decision and is not undone on the next render.
-  const running = tool.status === "running";
-  useLayoutEffect(() => {
-    if (running !== wasRunning.current) {
-      wasRunning.current = running;
-      setOpen(running || expandDone);
-    }
-  }, [running, expandDone]);
+    const el = card.current;
+    if (!open || !wasLast || !el) return;
+    const follow = new ResizeObserver(() => revealInView(el));
+    follow.observe(el);
+    const timer = setTimeout(() => follow.disconnect(), moveMs() + 50);
+    return () => {
+      clearTimeout(timer);
+      follow.disconnect();
+    };
+  }, [open, wasLast]);
   const edits = editBlocks(tool.args);
   const rest = leftoverArgs(tool.args);
   const headline = summarise(tool);
@@ -79,7 +86,7 @@ export function ToolCard({ tool, cwd, blocked }: {
         </div>
       ) : null}
 
-      {open ? (
+      <Fold open={open}>
         <div className="tool-body">
           {/* Repeated in full: the row above clips it to one line. */}
           {headline ? <pre className="code">{headline}</pre> : null}
@@ -93,11 +100,20 @@ export function ToolCard({ tool, cwd, blocked }: {
             ),
           )}
           {rest ? <pre className="args">{rest}</pre> : null}
-          <pre className="result">{resultText(tool) || placeholder(tool)}</pre>
+          <pre className="result">{(live ? lastLines(resultText(tool)) : resultText(tool)) || placeholder(tool)}</pre>
         </div>
-      ) : null}
+      </Fold>
     </div>
   );
+}
+
+const LIVE_LINES = 8;
+
+/** The last few lines, under one saying how many came before. */
+function lastLines(text: string): string {
+  const lines = text.split("\n");
+  if (lines.length <= LIVE_LINES) return text;
+  return `... ${lines.length - LIVE_LINES} earlier lines\n${lines.slice(-LIVE_LINES).join("\n")}`;
 }
 
 /** Below this, the number is noise: every tool call takes some milliseconds. */

@@ -2,11 +2,13 @@ import type { TransportHealth } from "@pios/client-core";
 import type { SessionSummary } from "@pios/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { relativeTime, shortenPath } from "../format.ts";
+import { useReorder } from "../motion.ts";
 import { isUnseen } from "../seen.ts";
 import { emptyListText, needsBadge, needsYou, sessionState } from "../session-status.ts";
 import type { Draft } from "../drafts.ts";
 import { PlusIcon, TerminalIcon } from "./icons.tsx";
 import { ListRowButton, SearchField, SkeletonRows } from "./ui.tsx";
+import { Fold } from "./fold.tsx";
 import { JobsMark } from "./job-cards.tsx";
 import { useJobs, useSubSessions } from "../client-provider.tsx";
 import { ChevronRightIcon } from "./icons.tsx";
@@ -82,6 +84,9 @@ export function SessionList({
   const rest = (waiting.length ? ordered.filter((s) => !needsYou(s)) : ordered).filter((s) => !folded(s));
   const nameOf = (s: SessionSummary) => s.name ?? s.preview ?? shortenPath(s.cwd);
 
+  const list = useRef<HTMLUListElement>(null);
+  useReorder(list, [...waiting, ...drafts.map((d) => ({ sessionId: d.id })), ...rest].map((s) => s.sessionId).join());
+
   const row = (session: SessionSummary, child = false, grouped = false) => {
     const parent = parentOf.get(session.sessionId);
     const parentRow = parent ? ordered.find((s) => s.sessionId === parent) : undefined;
@@ -120,7 +125,9 @@ export function SessionList({
           {kids.length === 1 ? "1 session" : `${kids.length} sessions`}
         </button>
       ) : null}
-      {kids.length && expanded ? <ul className="sub-list">{kids.map((kid) => row(kid, true))}</ul> : null}
+      <Fold open={kids.length > 0 && expanded}>
+        <ul className="sub-list">{kids.map((kid) => row(kid, true))}</ul>
+      </Fold>
     </li>
     );
   };
@@ -147,7 +154,7 @@ export function SessionList({
           <p className="muted">{emptyText}</p>
         )
       ) : (
-        <ul className="scroll-y">
+        <ul className="scroll-y" ref={list}>
           {/* Only when something waits: otherwise the list looks as it always has. */}
           {waiting.length ? <li className="group-label">Needs you</li> : null}
           {waiting.map((s) => row(s, false, true))}

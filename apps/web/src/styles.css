@@ -20,6 +20,12 @@
   --control: 40px;
   --radius: 12px;
   --hover: rgba(255, 255, 255, 0.06);
+  /* Motion, all of it: colour and opacity take --t-fade, position and size
+     --t-move. Script reads these too, so Reduce Motion is handled here. */
+  --t-fade: 120ms;
+  --t-move: 180ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --pop: pop;
   color-scheme: dark;
 
   /* Set from the visual viewport; the fallback covers a first paint before
@@ -30,6 +36,37 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* Nothing slides, grows or repeats. Fades stay: they say what changed without
+   moving anything. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-move: 0ms;
+    --pop: appear;
+  }
+
+  /* Slowed rather than stopped: a still ring does not read as working. */
+  :root .spinner {
+    animation-duration: 2.4s;
+  }
+
+  :root :is(.job-dot, .typing > span, .streaming > .cursor::after, .streaming > p::after) {
+    animation: none;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
 }
 
 /* The keyboard already covers the home indicator, so its inset would only
@@ -172,7 +209,11 @@ button {
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
-  transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+  transition:
+    background var(--t-fade) ease,
+    border-color var(--t-fade) ease,
+    color var(--t-fade) ease,
+    opacity var(--t-fade) ease;
 }
 
 button:hover {
@@ -252,12 +293,6 @@ button.danger {
 @keyframes spin {
   to {
     transform: rotate(1turn);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 2.4s;
   }
 }
 
@@ -435,6 +470,7 @@ button.link {
 }
 
 .screen {
+  animation: appear var(--t-fade) ease;
   height: 100%;
   overflow-y: auto;
   padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
@@ -443,6 +479,10 @@ button.link {
 
 /* Over the chat rather than in the dock's flow: the card is taller than the
    composer and must not push the transcript around while it is open. */
+.overlay > .card {
+  animation: var(--pop) var(--t-move) var(--ease);
+}
+
 .overlay {
   position: fixed;
   inset: 0;
@@ -656,6 +696,7 @@ button.link {
 }
 
 .usage-fill {
+  transition: width var(--t-move) var(--ease);
   display: block;
   height: 100%;
   background: var(--accent);
@@ -741,6 +782,8 @@ button.link {
 .status-mark {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 16px;
   flex: none;
   color: var(--muted);
 }
@@ -763,18 +806,19 @@ button.link {
 /* While typing, the header and the composer's pickers fold away instead of
    disappearing: an abrupt reflow under a rising keyboard loses the reader's
    place. Height, not `display`, so both ends of the change are animatable. */
-.chat-header,
-.composer-options {
+.chat-header {
+  max-height: 60px;
   transition:
-    max-height 180ms ease,
-    opacity 140ms ease,
-    margin 180ms ease,
-    padding 180ms ease;
+    max-height var(--t-move) var(--ease),
+    padding var(--t-move) var(--ease),
+    opacity var(--t-fade) ease;
   overflow: hidden;
 }
 
-.chat-header {
-  max-height: 60px;
+/* The composer around them changes height in one piece, so they only fade. */
+.composer-options {
+  transition: opacity var(--t-fade) ease;
+  overflow: hidden;
 }
 
 /* The header clips for its fold, which would also clip an open menu. The
@@ -789,13 +833,6 @@ button.link {
   opacity: 0;
   padding-bottom: 0;
   border-bottom-color: transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-header,
-  .composer-options {
-    transition: none;
-  }
 }
 
 .back {
@@ -819,7 +856,9 @@ button.link {
     width: min(86%, 360px);
     background: var(--bg);
     transform: translateX(-100%);
-    transition: transform 180ms ease;
+    transition:
+      transform var(--t-move) var(--ease),
+      box-shadow var(--t-move) var(--ease);
   }
 
   .workspace.chatting.drawer .sidebar {
@@ -836,16 +875,27 @@ button.link {
     border: 0;
     padding: 0;
     background: rgb(0 0 0 / 45%);
+    /* Out of reach at once, out of sight as the drawer leaves. */
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--t-move) var(--ease),
+      visibility var(--t-move);
+  }
+
+  .scrim:hover {
+    background: rgb(0 0 0 / 45%);
+  }
+
+  .workspace.drawer .scrim {
+    pointer-events: auto;
+    visibility: visible;
+    opacity: 1;
   }
 
   .back {
     display: inline-flex;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace.chatting .sidebar {
-    transition: none;
   }
 }
 
@@ -912,6 +962,15 @@ button.link {
 
 /* State rides in the corner of the row, so it never adds a third line to
    some rows and not others. */
+.badge,
+.row-spin,
+.jobs-mark,
+.status-mark > svg,
+.news-dot,
+.tab-count {
+  animation: appear var(--t-fade) ease;
+}
+
 .badge {
   position: absolute;
   top: 9px;
@@ -1093,22 +1152,36 @@ button.link {
    transcript it scrolls rather than to the input it floats over. Out of the
    dock's flow: it appears and disappears mid-scroll, and in flow that would
    resize the dock, hence the transcript's bottom padding, hence its scroll. */
-button.scroll-bottom {
+button.over-dock {
   position: absolute;
   bottom: 100%;
   left: 50%;
   margin-bottom: 8px;
   transform: translateX(-50%);
+  animation: var(--pop) var(--t-fade) ease;
+}
+
+button.scroll-bottom {
+  transition:
+    opacity var(--t-fade) ease,
+    scale var(--t-move) var(--ease),
+    visibility var(--t-fade);
   border-radius: 50%;
   /* Transparent: the transcript reads straight through it, so it never hides
      the line it is offering to scroll to. */
   background: transparent;
 }
 
+button.scroll-bottom.away {
+  visibility: hidden;
+  opacity: 0;
+  scale: 0.8;
+}
+
 /* Status lives at the bottom of the pane, beside the composer, whether or not
    there is a transcript above it. */
 .empty .banners {
-  margin-top: auto;
+  margin: auto 0 0;
 }
 
 /* Accounting, not conversation: it sits under the last turn and stays quiet. */
@@ -1116,6 +1189,8 @@ button.scroll-bottom {
 .status-line {
   display: flex;
   gap: 2ch;
+  /* Its own line, before there is anything on it. */
+  min-height: calc(1lh + 4px);
   padding: 4px 4px 0;
   overflow: hidden;
   white-space: nowrap;
@@ -1214,7 +1289,9 @@ button.scroll-bottom {
   display: flex;
   gap: 5px;
   align-self: flex-start;
-  padding: 15px 14px;
+  align-items: center;
+  /* As tall as the one line that takes its place. */
+  min-height: calc(1lh + 22px);
 }
 
 .typing > span {
@@ -1295,7 +1372,7 @@ button.scroll-bottom {
   }
 
   .message-row > :not(.reply-button) {
-    transition: transform 180ms ease;
+    transition: transform var(--t-move) var(--ease);
   }
 
   .message-row.swiping > :not(.reply-button) {
@@ -1383,12 +1460,28 @@ button.scroll-bottom {
   opacity: 0.6;
 }
 
+/* Beside the bubble, which is then the size it will be once it is sent. Only
+   after a moment: on a good link it is gone before it can be read. */
+.bubble.pending:not(.failed) > .pending-state {
+  position: absolute;
+  right: 100%;
+  bottom: 10px;
+  margin-right: 8px;
+  white-space: nowrap;
+  animation: appear var(--t-fade) ease 400ms backwards;
+}
+
+.bubble.pending {
+  position: relative;
+}
+
 .bubble.pending.failed {
   opacity: 1;
   box-shadow: inset 0 0 0 1px var(--error);
 }
 
 .bubble img {
+  animation: appear var(--t-fade) ease;
   max-width: 100%;
   border-radius: 12px;
 }
@@ -1424,6 +1517,7 @@ button.scroll-bottom {
 }
 
 .lightbox {
+  animation: appear var(--t-fade) ease;
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -1573,8 +1667,21 @@ button.scroll-bottom {
   text-underline-offset: 2px;
 }
 
-.bubble.streaming .cursor::after {
+/* Takes no room once there is something above it: a line of its own would go
+   when the message ends, and everything would drop by that much. */
+.bubble.streaming > .cursor:not(:only-child) {
+  position: absolute;
+}
+
+.bubble.streaming > :nth-last-child(2) {
+  margin-bottom: 0;
+}
+
+.bubble.streaming > .cursor:only-child::after,
+.bubble.streaming > p:nth-last-child(2)::after {
   content: "\258b";
+  display: inline-block;
+  width: 0;
   color: var(--muted);
   animation: blink 1.1s steps(2, start) infinite;
 }
@@ -1594,6 +1701,23 @@ button.scroll-bottom {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 8px 10px;
+}
+
+/* No taller than the line it is on, so the card keeps its height when it goes. */
+.bubble.bash .bash-stop {
+  position: relative;
+  min-height: 0;
+  height: 1lh;
+}
+
+.bubble.bash .bash-stop::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+
+.bubble.bash .bash-state {
+  flex: none;
 }
 
 .bubble.bash.excluded {
@@ -1703,7 +1827,7 @@ button.scroll-bottom {
 .caret {
   flex: 0 0 auto;
   color: var(--muted);
-  transition: transform 120ms ease;
+  transition: transform var(--t-move) var(--ease);
 }
 
 .caret.open {
@@ -2133,7 +2257,7 @@ button.scroll-bottom {
 }
 
 .git-fold svg:first-child {
-  transition: transform 0.12s ease;
+  transition: transform var(--t-move) var(--ease);
 }
 
 .git-fold svg.open {
@@ -2162,10 +2286,37 @@ button.scroll-bottom {
   color: var(--muted);
 }
 
-.banners {
+/* Folds. The room between folds is theirs, so an empty stack takes none: its
+   margin gives back the gap its container puts around it. */
+.fold {
+  display: flow-root;
+  flex: none;
+  min-width: 0;
+}
+
+.folds {
+  --fold-gap: 8px;
+  flex: none;
+  min-width: 0;
+  margin-bottom: calc(-1 * var(--fold-gap));
+}
+
+.folds > .fold > * {
+  margin-bottom: var(--fold-gap);
+}
+
+.resize {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  min-width: 0;
+}
+
+.resize.bottom {
+  justify-content: flex-end;
+}
+
+.resize > * {
+  flex: none;
 }
 
 /* A status line, not a panel: the tone is in the text, so a transient warning
@@ -2239,6 +2390,8 @@ button.scroll-bottom {
    list pushes the field down as it opens, which moves the caret out from
    under the finger and makes the browser scroll-correct on the next key. */
 .command-menu {
+  animation: var(--pop) var(--t-fade) ease;
+  transform-origin: bottom;
   position: absolute;
   left: 0;
   right: 0;
@@ -2265,6 +2418,8 @@ button.scroll-bottom {
 /* Same surface as the command menu: both are lists that float over the
    transcript and go away once a choice is made. */
 .menu-popover {
+  animation: var(--pop) var(--t-fade) ease;
+  transform-origin: top right;
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -2544,6 +2699,7 @@ button.scroll-bottom {
 /* Files and git take the chat's place, with the same insets: each is a screen
    in the session, not a sheet over it. */
 .subview {
+  animation: appear var(--t-fade) ease;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2694,12 +2850,6 @@ button.scroll-bottom {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .job-dot {
-    animation: none;
-  }
-}
-
 /* Not shrinkable: the transcript is a flex column, and a card that clips its
    own overflow would otherwise be squeezed to its border. */
 .job-card {
@@ -2820,7 +2970,7 @@ button.job-head:hover {
   font-weight: 400;
 }
 
-.job-tail > div {
+.job-line {
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2920,7 +3070,9 @@ button.job-head:hover {
   height: 6px;
   border-radius: 3px;
   background: var(--line);
-  transition: width 0.15s ease;
+  transition:
+    width var(--t-move) var(--ease),
+    background var(--t-fade) ease;
 }
 
 .question-card .dot.on::after {
@@ -3066,7 +3218,6 @@ button.job-head:hover {
 
 /* Brings the card back after scrolling up to read. */
 button.questions-chip {
-  align-self: center;
   min-height: 36px;
   padding: 0 14px;
   border-radius: 18px;
@@ -3074,12 +3225,6 @@ button.questions-chip {
   background: var(--raised);
   color: var(--warn);
   font-size: 14px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .question-card .dot::after {
-    transition: none;
-  }
 }
 
 /* Sub-sessions: the sessions an agent started, as one card where it started
@@ -3629,6 +3774,7 @@ button.todo-box::after {
 }
 
 .todo-text {
+  transition: color var(--t-fade) ease;
   flex: 1;
   min-width: 0;
   display: flex;
