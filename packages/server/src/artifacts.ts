@@ -237,7 +237,7 @@ export function outsideLoads(html: string): string[] {
 /** Refused to any page but the app's own, and to every reach beyond itself. */
 export const ARTIFACT_FRAME_HEADERS: Record<string, string> = {
   "content-type": "text/html; charset=utf-8",
-  "content-security-policy": `sandbox allow-scripts; ${ARTIFACT_PAGE_POLICY}; frame-ancestors 'self'`,
+  "content-security-policy": `sandbox allow-scripts; ${ARTIFACT_PAGE_POLICY}; require-trusted-types-for 'script'; trusted-types default; frame-ancestors 'self'`,
   // A name looked up is a message sent, and no policy above stops the lookup.
   "x-dns-prefetch-control": "off",
   "permissions-policy":
@@ -256,14 +256,30 @@ export const ARTIFACT_FRAME_HTML = `<!doctype html>
 <meta charset="utf-8">
 <title>Artifact</title>
 <script>
+// Calls can reach any address without asking the policy's rules on loading, and
+// not every browser knows its word for them. So they go, and with them every
+// frame a page could make to get its own again: none can load anyway. Where the
+// browser can hand markup over before it is read, that is where frames go, as
+// one in a shadow root is out of the observer's sight.
+var written = false;
+function withoutFrames(html, _type, sink) {
+  if (/srcdoc$/i.test(sink)) return "";
+  // A tag begun in one write could be finished in the next. The first is the page itself, whole.
+  if (written && /^document write/i.test(sink)) html = html.replace(/<[^>]*$/, "");
+  written = true;
+  return html.replace(/<(\\/?(?:[^\\s<>\\/:]*:)?)(i?frame|object|embed)/gi, "<$1no-$2");
+}
+function same(text) { return text; }
+if (window.trustedTypes) {
+  trustedTypes.createPolicy("default", { createHTML: withoutFrames, createScript: same, createScriptURL: same });
+  // Gone, or a library in the page asks for a policy of its own and is refused.
+  delete window.trustedTypes;
+}
 addEventListener("message", function take(event) {
   if (event.source !== parent || typeof event.data !== "string") return;
   removeEventListener("message", take);
   var app = parent;
   document.open();
-  // Not every browser knows the policy's word for calls, which can reach any
-  // address without asking the rules on loading. So they go, and with them
-  // the frames a page could make to get its own again: none can load anyway.
   ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"].forEach(function (name) { delete window[name]; });
   new MutationObserver(function () {
     document.querySelectorAll("iframe, frame, object, embed").forEach(function (made) { made.remove(); });
