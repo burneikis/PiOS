@@ -192,14 +192,17 @@ function setUpPermissions(): void {
   // The page asks for little: clipboard for pasting images, full screen for
   // video. Notifications come from the app, so the web permission is refused.
   const allowed = new Set(["clipboard-read", "clipboard-sanitized-write", "fullscreen"]);
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(allowed.has(permission) && sameOrigin(contents.getURL(), settings.machineUrl));
+  // The window's address says nothing of who asks: a page an agent wrote runs
+  // in a frame inside it, and gets none of this.
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(allowed.has(permission) && details.isMainFrame && sameOrigin(contents.getURL(), settings.machineUrl));
   });
 }
 
 function setUpNotifications(): void {
   ipcMain.on("pios:notify", (event, payload: unknown) => {
     if (!win || event.sender !== win.webContents) return;
+    if (event.senderFrame !== win.webContents.mainFrame) return;
     if (!sameOrigin(event.senderFrame?.url ?? "", settings.machineUrl)) return;
     const { title, body, sessionId } = (payload ?? {}) as Record<string, unknown>;
     if (typeof title !== "string" || typeof body !== "string" || typeof sessionId !== "string") return;

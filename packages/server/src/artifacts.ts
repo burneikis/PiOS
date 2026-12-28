@@ -205,12 +205,9 @@ function tidyTitle(title: string | undefined): string {
 
 /** What the file calls itself, for an agent that gave no title. */
 function titleOf(name: string, text: string): string {
-  const found =
-    artifactKind(name) === "markdown"
-      ? /^#\s+(.+)$/m.exec(text)?.[1]
-      : artifactKind(name) === "page"
-        ? /<title[^>]*>([^<]+)<\/title>/i.exec(text)?.[1]
-        : undefined;
+  const kind = artifactKind(name);
+  if (kind === "text") return name;
+  const found = { markdown: /^#\s+(.+)$/m, page: /<title[^>]*>([^<]+)<\/title>/i, image: null, diff: null }[kind]?.exec(text)?.[1];
   return tidyTitle(found) || basename(name, extname(name));
 }
 
@@ -264,6 +261,13 @@ addEventListener("message", function take(event) {
   removeEventListener("message", take);
   var app = parent;
   document.open();
+  // Not every browser knows the policy's word for calls, which can reach any
+  // address without asking the rules on loading. So they go, and with them
+  // the frames a page could make to get its own again: none can load anyway.
+  ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"].forEach(function (name) { delete window[name]; });
+  new MutationObserver(function () {
+    document.querySelectorAll("iframe, frame, object, embed").forEach(function (made) { made.remove(); });
+  }).observe(document, { childList: true, subtree: true });
   addEventListener("click", function (tap) {
     var link = tap.target && tap.target.closest && tap.target.closest("a[href]");
     if (!link) return;

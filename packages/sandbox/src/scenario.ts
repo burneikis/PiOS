@@ -18,6 +18,8 @@ export interface SessionSpec {
    */
   repo?: RepoSpec | false;
   entries?: EntrySeed[];
+  /** Prompts sent once the daemon is up, for what only it can make, as the store behind a card. */
+  say?: string[];
   /**
    * Defaults to true: a user's day-to-day projects are trusted, so the
    * untrusted banner would otherwise sit in every screenshot.

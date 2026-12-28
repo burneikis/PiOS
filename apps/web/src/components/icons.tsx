@@ -200,6 +200,25 @@ export function FileIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function PageIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <path d="M3 9h18M6 6.75h.01M8.5 6.75h.01" />
+    </Svg>
+  );
+}
+
+export function ImageIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="m4 17.5 5-4.5 3.5 3 3-2.5 4.5 4" />
+    </Svg>
+  );
+}
+
 export function TerminalIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Svg {...props}>
