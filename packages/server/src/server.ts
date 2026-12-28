@@ -5,6 +5,7 @@ import { join, resolve as resolvePath } from "node:path";
 import { WebSocketServer } from "ws";
 import { SessionIndex, SessionRegistry, type PiSession, type SessionHost } from "@pios/pi-host";
 import { encodeAnswers, pilotMessage, questionsOf, type ExtensionUiRequest } from "@pios/protocol";
+import { ArtifactStore } from "./artifacts.ts";
 import { AuthStore } from "./auth.ts";
 import { CommandLedger } from "./dedupe.ts";
 import { Connection, type ConnectionDeps } from "./connection.ts";
@@ -66,6 +67,7 @@ export class PiosServer {
   readonly registry: SessionRegistry;
   readonly push: PushStore;
   readonly images: ImageStore;
+  readonly artifacts: ArtifactStore;
   readonly usage: ClaudeUsage;
   readonly terminals: TerminalHost;
 
@@ -155,6 +157,7 @@ export class PiosServer {
     });
     this.push = new PushStore(pushStorePath(this.config), this.config.pushSubject);
     this.images = new ImageStore(join(this.config.dataDir, "images"));
+    this.artifacts = new ArtifactStore(join(this.config.dataDir, "artifacts"));
     this.terminals = new TerminalHost({ idleMs: this.config.terminalIdleMs, ...options.terminals }, () =>
       this.broadcast((connection) => connection.sendTerminals()),
     );
@@ -183,6 +186,7 @@ export class PiosServer {
     this.deliveries = new Deliveries({
       jobs: this.jobs,
       subSessions: this.subSessions,
+      artifacts: this.artifacts,
       session: (sessionId) => this.liveSession(sessionId),
       isAsking: (sessionId, requestId) =>
         this.registry.get(sessionId)?.pendingDialogs.some((dialog) => dialog.id === requestId) ?? false,
@@ -233,6 +237,7 @@ export class PiosServer {
       index: this.index,
       push: this.push,
       images: this.images,
+      artifacts: this.artifacts,
       usage: this.usage,
       jobs: this.jobs,
       settings: this.settings,

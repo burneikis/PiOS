@@ -14,6 +14,9 @@
  * the daemon started has the address and token for that, so pi run from the
  * TUI gets neither tool.
  *
+ * `artifact` hands the daemon a file to keep and show the user, as a card in
+ * the chat that opens it.
+ *
  * Pilot, the machine's one chat that steers the others, gets the session
  * tools with a folder to start in, a list of every session and a way to pass
  * on the user's answer, and none of the tools that do work. A project's chat
@@ -24,6 +27,7 @@ import type { Todo } from "@pios/protocol";
 import { registerAskUser } from "./ask-user.ts";
 import { jobsClient, sessionsClient, type JobsClient, type SessionsClient, type SubSessionView } from "./daemon.ts";
 import {
+  describeArtifact,
   describeJob,
   describeListing,
   describeProjects,
@@ -31,6 +35,7 @@ import {
   describeTodos,
   type ListedProject,
   type SessionListing,
+  type ShownArtifact,
 } from "./describe.ts";
 import { reply } from "./reply.ts";
 import * as spec from "./tool-specs.ts";
@@ -47,6 +52,7 @@ export default function piosHarness(pi: ExtensionAPI): void {
     // One level only: a session another session started gets no way to start its own.
     if (sessions && process.env.PIOS_SUB_SESSION !== "1") registerSessionTools(pi, sessions);
     if (sessions && process.env.PIOS_PROJECT_NOTES === "1") registerNotesTool(pi, sessions);
+    if (sessions) registerArtifactTool(pi, sessions);
   }
 
   registerAskUser(pi);
@@ -88,6 +94,23 @@ export function registerJobTools(pi: ExtensionAPI, jobs: JobsClient): void {
         signal,
       );
       return reply(describeJob(job), { jobId: job.id, status: job.status });
+    },
+  });
+}
+
+export function registerArtifactTool(pi: ExtensionAPI, sessions: SessionsClient): void {
+  pi.registerTool({
+    name: "artifact",
+    label: "Artifact",
+    description: spec.ARTIFACT_DESCRIPTION,
+    parameters: spec.artifactParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const shown = await sessions.call<ShownArtifact>(
+        "artifact",
+        { sessionId: ownId(ctx), path: params.path, title: params.title, update: params.update },
+        signal,
+      );
+      return reply(describeArtifact(shown), { artifact: shown.artifact });
     },
   });
 }

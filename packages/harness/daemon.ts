@@ -48,7 +48,7 @@ export interface SubSessionView {
 
 export interface SessionsClient {
   call<T>(
-    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message" | "notes",
+    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message" | "notes" | "artifact",
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T>;

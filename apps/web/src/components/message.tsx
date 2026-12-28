@@ -27,6 +27,7 @@ import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
 import { PassedOnCard, projectOf, SessionListCard, SessionQuestionCard } from "./pilot-cards.tsx";
 import { MessageRow, ReplyQuote, type SteeringTurns } from "./replies.tsx";
 import { TodosCard } from "./todos-view.tsx";
+import { ArtifactCard } from "./artifact-card.tsx";
 import { SessionResultCard, SessionStartGroup } from "./sub-session-cards.tsx";
 
 type MessageBubbleProps = {
@@ -172,6 +173,7 @@ function MessageBubbleImpl({ message, failedAttempts, tools, cwd, blocked, entry
     }
     const tool = toolOf(part);
     if (tool.toolName === "bash_background") return <BackgroundToolCard key={part.id} tool={tool} cwd={cwd} />;
+    if (tool.toolName === "artifact" && !chat) return <ArtifactCard key={part.id} tool={tool} cwd={cwd} />;
     if (tool.toolName === "sessions_list") {
       const listed = listedSessions(tool.result);
       if (listed) return <SessionListCard key={part.id} sessions={listed} />;
@@ -348,6 +350,7 @@ export function StreamingBubble({ partial, tools, cwd, blocked }: {
           isError: false,
           status: "running",
         };
+        if (tool.toolName === "artifact") return <ArtifactCard key={index} tool={tool} cwd={cwd} />;
         return <ToolCard key={index} tool={tool} cwd={cwd} blocked={blocked} />;
       })}
       <span className="cursor" />

@@ -118,6 +118,9 @@ export async function startSandbox(options: SandboxOptions = {}): Promise<Sandbo
       ...server.launchExtras(session.id),
     });
   }
+  for (const { id, say } of scenario.sessions) {
+    for (const text of say ?? []) await server.registry.get(id)!.prompt(text, { streamingBehavior: "followUp" });
+  }
   // A scenario that asks for reaping gets it now, rather than after a wait
   // nobody watching a screenshot is going to sit through.
   if (scenario.sessionIdleMs !== undefined) await server.registry.sweep();

@@ -74,7 +74,10 @@ self.addEventListener("fetch", (event) => {
   // background refresh so a new build is picked up on the next launch.
   // Responses are cloned the moment they arrive: once one is handed to the
   // page its body is being read, and a later clone throws.
-  if (request.mode === "navigate") {
+  // Only the app's own document: the frame an agent's page runs in is not one,
+  // and stored as the shell it would be what the next launch opens.
+  const framed = request.destination === "iframe" || url.pathname === "/artifact-frame";
+  if (request.mode === "navigate" && !framed) {
     let stored = Promise.resolve();
     const fresh = fetch(request).then((response) => {
       if (response.ok) stored = storeShell(response.clone()).catch(() => {});

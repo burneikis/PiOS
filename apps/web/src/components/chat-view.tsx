@@ -1,4 +1,5 @@
 import type {
+  ArtifactRef,
   ExtensionUiRequest,
   ImageContent,
   ReplyTarget,
@@ -30,6 +31,8 @@ import { JobsChip } from "./job-cards.tsx";
 import { ParentBanner, useParentLabel } from "./sub-session-cards.tsx";
 import { useGitStatus } from "../git.ts";
 import { FileView } from "./file-view.tsx";
+import { newestShown, OpenArtifactContext } from "../artifacts.ts";
+import { ArtifactView } from "./artifact-view.tsx";
 import { recallOpenFile, rememberOpenFile } from "../file-edit.ts";
 import {
   ArchiveIcon,
@@ -418,9 +421,14 @@ export function ChatView({
   // where the work was, and the header icon reopens it in one tap.
   const [openPath, setOpenPath] = useState<string | null>(() => recallOpenFile(sessionId));
   const [subview, setSubview] = useState<"files" | "git" | "terminal" | null>(null);
+  // Over the chat, not in its place, so closing it is back at the card. Not
+  // remembered: a page that hangs the app must not be what the app opens on.
+  const [artifact, setArtifact] = useState<ArtifactRef | null>(null);
+  const closeArtifact = useCallback(() => setArtifact(null), []);
   useEffect(() => {
     setOpenPath(recallOpenFile(sessionId));
     setSubview(null);
+    setArtifact(null);
   }, [sessionId]);
 
   // The dock floats over the transcript, so the transcript has to reserve
@@ -492,7 +500,17 @@ export function ChatView({
 
   return (
     <FileAccessContext.Provider value={files}>
-    <section className={`chat${composing ? " composing" : ""}${overPilot && !project ? " over-tabs" : ""}`} ref={pane} {...edgeSwipe}>
+    <OpenArtifactContext.Provider value={setArtifact}>
+    <section className={`chat${composing ? " composing" : ""}${overPilot && !project ? " over-tabs" : ""}`} ref={pane} {...(artifact ? {} : edgeSwipe)}>
+      {artifact && baseUrl ? (
+        <ArtifactView
+          key={artifact.id}
+          artifact={artifact}
+          seen={newestShown(view?.tools.values() ?? [], artifact.id)}
+          access={files}
+          onClose={closeArtifact}
+        />
+      ) : null}
       <header className="chat-header">
         {isPilot ? (
           <>
@@ -845,6 +863,7 @@ export function ChatView({
       />
       </div>
     </section>
+    </OpenArtifactContext.Provider>
     </FileAccessContext.Provider>
   );
 }

@@ -109,6 +109,9 @@ final class AppModel {
     var sharedFile: SharedFile?
     /// The image open full screen, if any.
     var viewedImage: ViewedImage?
+    /// The artifact open over the chat. In memory: a page that hangs must not
+    /// be what the next launch opens on.
+    var openArtifact: OpenArtifact?
     var showPairing = false
     var pairingNotice: String?
     /// A link that opened the app, waiting for the pairing sheet to claim it.
@@ -226,6 +229,7 @@ final class AppModel {
     /// until `pios-server revoke`, which is the side that matters.
     func forget(_ machine: Machine) {
         Keychain.removeToken(for: machine.id)
+        ArtifactFiles.forget()
         let wasActive = machines.activeId == machine.id
         machines.machines.removeAll { $0.id == machine.id }
         if wasActive { machines.activeId = machines.machines.first?.id }
@@ -493,6 +497,7 @@ final class AppModel {
         awaitedProject = nil
         pilotTab = .chat
         path = []
+        openArtifact = nil
         client.forgetMachine()
         loadMachineState()
     }

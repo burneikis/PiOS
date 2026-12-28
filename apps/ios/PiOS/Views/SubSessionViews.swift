@@ -162,6 +162,10 @@ struct SessionResultCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
+            ForEach(result.artifacts) { artifact in
+                Divider().overlay(Theme.line)
+                ArtifactRow(artifact: artifact, sessionId: parentId)
+            }
         }
         .cardSurface()
     }
