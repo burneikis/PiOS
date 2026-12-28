@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { easing, moveMs } from "./motion.ts";
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 8;
@@ -47,7 +48,7 @@ export function usePinchZoom<F extends HTMLElement, T extends HTMLElement>(onTap
     let lastTap: Point | null = null;
 
     const render = (animate: boolean) => {
-      el.style.transition = animate ? "transform 180ms ease-out" : "none";
+      el.style.transition = animate ? `transform ${moveMs()}ms ${easing()}` : "none";
       el.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
     };
 

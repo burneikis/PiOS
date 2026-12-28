@@ -35,7 +35,9 @@ export function StatusLine({ sessionId, running, draft, baseUrl, token }: {
 
   const usage = usePlanUsage(items.length ? baseUrl : null, token, running);
   const parts = statusLineParts(items, draft ? null : stats, usage);
-  if (!parts.length) return null;
+  if (!items.length) return null;
+  // There before its numbers are, and while there are none: it sits under the
+  // composer, which would otherwise move up as they come in.
   return (
     <div className="status-line" aria-label="session status">
       {parts.map((part, index) => (

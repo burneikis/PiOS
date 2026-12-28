@@ -6,6 +6,7 @@ import { useSessionLinks } from "../open-session.tsx";
 import { folderOf } from "../format.ts";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { useElapsed } from "./job-cards.tsx";
+import { Resize } from "./fold.tsx";
 import { ToolCard } from "./tool-card.tsx";
 
 /**
@@ -140,7 +141,9 @@ export function SessionResultCard({ result, cwd }: { result: SubSessionResult; c
         <span className="job-status">{resultStatus(result)}</span>
         <ChevronRightIcon className="caret" width={14} height={14} />
       </button>
-      <div className={`sub-answer${open || !long ? "" : " clipped"}`}>{result.answer || "No answer."}</div>
+      <Resize id={open ? "whole" : "clipped"}>
+        <div className={`sub-answer${open || !long ? "" : " clipped"}`}>{result.answer || "No answer."}</div>
+      </Resize>
       {long ? (
         <button type="button" className="ghost small sub-more" onClick={() => setOpen(!open)}>
           {open ? "Show less" : "Show all"}

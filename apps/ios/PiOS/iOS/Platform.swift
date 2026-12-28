@@ -49,6 +49,9 @@ extension UIScrollView {
     func shiftContent(by dy: CGFloat) { contentOffset.y += dy }
 }
 
+@MainActor
+var reducesMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+
 func currentGraphicsContext() -> CGContext? { UIGraphicsGetCurrentContext() }
 
 @MainActor

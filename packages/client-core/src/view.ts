@@ -69,9 +69,10 @@ export function sessionView(
   const seen = new Set<string>();
   const tools = new Map<string, ToolExecution>();
 
-  const addMessage = (message: AgentMessage, renderKey: string, entryId?: string) => {
-    // Deduped on content, keyed for rendering on whichever source arrived
-    // first, so a persisted entry and its live event collapse into one item.
+  const addMessage = (message: AgentMessage, entryId?: string) => {
+    // Deduped and keyed for rendering on content, so a persisted entry and its
+    // live event are one item, and it is still that item once it is persisted:
+    // under a new key a card the reader opened would be built again, folded.
     // pi's assembled prompt is transcript data, not conversation.
     if (message.role === "system") return;
     const key = messageKey(message);
@@ -80,7 +81,7 @@ export function sessionView(
     if (message.role === "assistant") recordToolCalls(tools, message);
     // Tool results belong on their tool card, not as a bubble of their own.
     if (message.role === "toolResult") return recordToolResult(tools, message);
-    items.push({ kind: "message", key: renderKey, message, entryId });
+    items.push({ kind: "message", key, message, entryId });
   };
 
   for (const entry of cached) {
@@ -94,9 +95,9 @@ export function sessionView(
       continue;
     }
     if (!entry.message) continue;
-    addMessage(entry.message, `e:${entry.id}`, entry.id);
+    addMessage(entry.message, entry.id);
   }
-  for (const message of transcript.messages) addMessage(message, messageKey(message));
+  for (const message of transcript.messages) addMessage(message);
   // Live state wins over anything reconstructed from history: it has args and
   // partial output that a persisted tool result does not.
   for (const tool of transcript.toolExecutions) {

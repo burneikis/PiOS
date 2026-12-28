@@ -91,6 +91,9 @@ extension NSScrollView {
     }
 }
 
+@MainActor
+var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
 func currentGraphicsContext() -> CGContext? { NSGraphicsContext.current?.cgContext }
 
 /// There is no keyboard to put away, and the focus belongs to the user.

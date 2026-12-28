@@ -17,6 +17,7 @@ import { lastAssistantText, type SessionView, type SupervisorState, type ViewIte
 import { gapText } from "../pilot-mode.ts";
 import { Banners } from "./banners.tsx";
 import { Composer } from "./composer.tsx";
+import { Fold, FoldList, Resize } from "./fold.tsx";
 import type { NativeCommand } from "./native-commands.ts";
 import { sessionState } from "../session-status.ts";
 import { splitDialogs, useLaterDialogs } from "../later-dialogs.ts";
@@ -47,6 +48,7 @@ import { BashCard, MessageBubble, spokenParts, StreamingBubble, StreamingReply, 
 import { ReplyQuote, type SteeringTurns } from "./replies.tsx";
 import { useReplyDraft } from "../reply-draft.ts";
 import { SessionInfo } from "./session-info.tsx";
+import { PartImage } from "./image-view.tsx";
 import { StatusLine } from "./status-line.tsx";
 import type { Draft } from "../drafts.ts";
 
@@ -64,7 +66,10 @@ const TerminalView = lazy(() =>
  * session list and in the label here.
  */
 function StatusMark({ state }: { state: SessionState }) {
-  if (state.tone === "idle" || state.tone === "cold" || state.tone === "complete") return null;
+  // Its place stays, or the title beside it would move with every turn.
+  if (state.tone === "idle" || state.tone === "cold" || state.tone === "complete") {
+    return <span className="status-mark" aria-hidden="true" />;
+  }
   return (
     <span className={`status-mark ${state.tone}`} role="img" aria-label={state.label} title={state.label}>
       {state.tone === "running" ? <span className="spinner" /> : null}
@@ -168,7 +173,9 @@ export function ChatView({
     if (!seeking) return;
     const row = pane.current?.querySelector(`[data-entry="${CSS.escape(seeking)}"]`);
     // Loaded a page at a time, as a scroll up to it would.
-    if (!row && hasOlder && client.loadOlderEntries(sessionId)) return;
+    // The last page can be in the store a render before it is on screen, when
+    // there is nothing left to ask for and still something to wait for.
+    if (!row && hasOlder && (client.loadOlderEntries(sessionId) || !client.sessions.hasOlder(sessionId))) return;
     setSeeking(null);
     if (!row) return;
     reveal(row);
@@ -638,8 +645,11 @@ export function ChatView({
           return (
             <div key={item.key} className={`bubble user pending ${item.entry.status}`}>
               {chat && item.entry.replyTo ? <ReplyQuote to={item.entry.replyTo} chat={chat} /> : null}
+              {item.entry.images.map((image, index) => (
+                <PartImage key={index} alt="attachment" image={image} />
+              ))}
               {item.entry.text}
-              <span className="muted">
+              <span className="muted pending-state">
                 {item.entry.status === "failed" ? (item.entry.lastError ?? "failed") : "queued"}
               </span>
               {item.entry.status === "failed" ? (
@@ -678,37 +688,37 @@ export function ChatView({
             onAbort={() => client.abortBash(sessionId)}
           />
         ) : null}
-        {ask && askQuestions ? (
-          <QuestionCard
-            key={ask.id}
-            ref={card}
-            request={ask}
-            questions={askQuestions}
-            onAnswer={(value) => client.answerDialog(sessionId, ask.id, { value })}
-            onDecline={() => client.answerDialog(sessionId, ask.id, { cancelled: true })}
-          />
-        ) : null}
+        <Fold key={`ask:${sessionId}`} open={Boolean(ask && askQuestions)} gap="var(--turn-gap)">
+          {ask && askQuestions ? (
+            <QuestionCard
+              key={ask.id}
+              ref={card}
+              request={ask}
+              questions={askQuestions}
+              onAnswer={(value) => client.answerDialog(sessionId, ask.id, { value })}
+              onDecline={() => client.answerDialog(sessionId, ask.id, { cancelled: true })}
+            />
+          ) : null}
+        </Fold>
       </div>
 
       <div className="dock" ref={dock}>
       {/* Only while the reader is away from the tail: at the bottom it would
           be a button that does nothing. */}
-      {transcript.atBottom || (ask && cardOff) ? null : (
-        <button
-          type="button"
-          className="scroll-bottom icon"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={transcript.scrollToBottom}
-          aria-label="scroll to latest"
-        >
-          <ChevronDownIcon />
-        </button>
-      )}
+      <button
+        type="button"
+        className={`over-dock scroll-bottom icon${transcript.atBottom || (ask && cardOff) ? " away" : ""}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={transcript.scrollToBottom}
+        aria-label="scroll to latest"
+      >
+        <ChevronDownIcon />
+      </button>
       {ask && askQuestions && cardOff ? (
         // The card scrolled away while reading back: one tap brings it back.
         <button
           type="button"
-          className="questions-chip"
+          className="over-dock questions-chip"
           onMouseDown={(event) => event.preventDefault()}
           // The card is the last thing in the chat, so the end of the chat shows it whole above the composer.
           onClick={transcript.scrollToBottom}
@@ -727,9 +737,9 @@ export function ChatView({
       ) : null}
       {widgets(view, "aboveEditor")}
 
-      {view && (view.queue.steering.length > 0 || view.queue.followUp.length > 0) ? (
-        // The daemon's own queue, distinct from the outbox: these were
-        // delivered and are waiting on the agent, not on the network.
+      {/* The daemon's own queue, distinct from the outbox: these were
+          delivered and are waiting on the agent, not on the network. */}
+      <FoldList key={`queue:${sessionId}`} items={view && (view.queue.steering.length > 0 || view.queue.followUp.length > 0) ? [{ key: "queue", node: (
         <div className="queue">
           <div className="queue-list">
             {view.queue.steering.map((text, index) => (
@@ -751,11 +761,12 @@ export function ChatView({
             </button>
           )}
         </div>
-      ) : null}
+      ) }] : []} />
 
       {/* Above the composer, not above the transcript: status belongs where
           the eye already is, next to what you are about to type. */}
       <Banners
+        key={`banners:${sessionId}`}
         state={state}
         view={view}
         session={session}
@@ -771,6 +782,11 @@ export function ChatView({
       {/* The dialog takes the composer's place: the agent is blocked on it, so
           typing a prompt is not the next action, and the transcript it is
           asking about stays visible. */}
+      <Resize
+        key={`input:${sessionId}`}
+        anchor="bottom"
+        id={dialog?.id ?? question?.request.id ?? (showInfo ? "info" : composing ? "composing" : "composer")}
+      >
       {dialog ? (
         <DialogSheet
           key={dialog.id}
@@ -818,6 +834,7 @@ export function ChatView({
           onComposingChange={setComposing}
         />
       )}
+      </Resize>
       {widgets(view, "belowEditor")}
       <StatusLine
         sessionId={sessionId}

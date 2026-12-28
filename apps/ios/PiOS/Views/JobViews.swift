@@ -27,6 +27,7 @@ struct RunningJobCard: View {
     @Environment(AppModel.self) private var model
     @State private var open = false
     @State private var confirming = false
+    @Environment(\.transcriptReader) private var reader
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,7 +35,7 @@ struct RunningJobCard: View {
                 JobDot()
                 // The command opens the card too, where it shows whole.
                 Button {
-                    withAnimation(.snappy(duration: 0.18)) { open.toggle() }
+                    TranscriptReader.toggle(reader) { open.toggle() }
                 } label: {
                     Text(oneLine(job.command))
                         .font(Theme.mono(13))
@@ -61,19 +62,16 @@ struct RunningJobCard: View {
             .padding(.trailing, 6)
             .frame(minHeight: 40)
 
-            if open { FullCommand(command: job.command) }
+            Fold(open: open) { FullCommand(command: job.command) }
 
             Button {
-                withAnimation(.snappy(duration: 0.18)) { open.toggle() }
+                TranscriptReader.toggle(reader) { open.toggle() }
             } label: {
                 VStack(alignment: .leading, spacing: 0) {
-                    let lines = open ? job.tail : Array(job.tail.suffix(3))
-                    if lines.isEmpty {
+                    if job.tail.isEmpty {
                         Text("No output yet")
                     }
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        Text(line.isEmpty ? " " : line).lineLimit(1).truncationMode(.tail)
-                    }
+                    TailLines(tail: job.tail, always: 3, open: open)
                 }
                 .font(Theme.mono(11.5))
                 .foregroundStyle(Theme.muted)
@@ -104,13 +102,13 @@ struct RunningJobCard: View {
 struct JobResultCard: View {
     let result: JobResult
     @State private var open = false
+    @Environment(\.transcriptReader) private var reader
 
     var body: some View {
         let ok = result.status == .done
-        let preview = open ? result.tail : ok ? [] : Array(result.tail.suffix(2))
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.snappy(duration: 0.18)) { open.toggle() }
+                TranscriptReader.toggle(reader) { open.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: ok ? "checkmark" : "xmark")
@@ -131,18 +129,17 @@ struct JobResultCard: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(open ? 90 : 0))
+                        .animation(Motion.move, value: open)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 40)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if open { FullCommand(command: result.command) }
-            if !preview.isEmpty {
+            Fold(open: open) { FullCommand(command: result.command) }
+            Fold(open: !result.tail.isEmpty && (open || !ok)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(preview.enumerated()), id: \.offset) { _, line in
-                        Text(line.isEmpty ? " " : line).lineLimit(1)
-                    }
+                    TailLines(tail: result.tail, always: ok ? result.tail.count : 2, open: open)
                 }
                 .font(Theme.mono(11.5))
                 .foregroundStyle(Theme.muted)
@@ -273,6 +270,26 @@ func clock(_ ms: Double) -> String {
     let minutes = seconds / 60
     if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m" }
     return "\(minutes):\(String(format: "%02d", seconds % 60))"
+}
+
+/// The newest `always` lines, with the ones before them folded above.
+private struct TailLines: View {
+    let tail: [String]
+    let always: Int
+    let open: Bool
+
+    var body: some View {
+        Fold(open: open && tail.count > always) {
+            VStack(alignment: .leading, spacing: 0) { lines(tail.dropLast(always)) }
+        }
+        lines(tail.suffix(always))
+    }
+
+    private func lines(_ lines: ArraySlice<String>) -> some View {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            Text(line.isEmpty ? " " : line).lineLimit(1).truncationMode(.tail)
+        }
+    }
 }
 
 /// The command as typed, wrapped and selectable, for when the row cuts it.

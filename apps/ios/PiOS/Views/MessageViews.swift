@@ -330,16 +330,17 @@ struct ThinkingView: View {
 
     var body: some View {
         let isShown = shown ?? showByDefault
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(isShown ? "Thinking:" : "Thinking\u{2026}")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
-            if isShown {
+            Fold(open: isShown) {
                 Text(text)
                     .font(.system(size: 14))
                     .lineSpacing(4)
                     .foregroundStyle(Theme.muted)
                     .textSelection(.enabled)
+                    .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -350,9 +351,7 @@ struct ThinkingView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             let shown = !isShown
-            TranscriptReader.toggle(reader) {
-                withAnimation(.snappy) { self.shown = shown }
-            }
+            TranscriptReader.toggle(reader) { self.shown = shown }
         }
     }
 }
