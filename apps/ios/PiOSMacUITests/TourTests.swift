@@ -21,17 +21,17 @@ final class TourTests: XCTestCase {
     }
 
     /// Pairs with the scenario's sandbox, in a storage folder of its own.
-    private func launch(_ scenario: String) throws {
+    private func launch(_ scenario: String, _ arguments: [String] = []) throws {
         let name = "PIOS_LINK_\(scenario)"
         guard let link = ProcessInfo.processInfo.environment[name] else { throw XCTSkip("\(name) is not set") }
-        start(["PIOS_PAIR_LINK": link])
+        start(["PIOS_PAIR_LINK": link], arguments)
     }
 
-    private func start(_ environment: [String: String]) {
+    private func start(_ environment: [String: String], _ arguments: [String] = []) {
         app = XCUIApplication()
         app.launchEnvironment = environment
         app.launchEnvironment["PIOS_STORAGE"] = "pios-uitest-\(UUID().uuidString)"
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
         app.launch()
         app.activate()
     }
@@ -130,6 +130,81 @@ final class TourTests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         waitForText("Question waiting", timeout: 5)
         shot("07-question-put-off")
+    }
+
+    func testVim() throws {
+        try launch("VIM", ["-pios.composer.vimKeys", "YES"])
+        open("api")
+        waitForText("Tests pass", timeout: 10)
+        func text() -> String { composer.value as? String ?? "" }
+        let mode = app.staticTexts["vim-mode"]
+        func waitForMode(_ name: String, line: UInt = #line) {
+            let holds = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", name, name)
+            let found = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: holds, object: mode)], timeout: 5)
+            XCTAssertEqual(found, .completed, "no \(name)", line: line)
+        }
+        // Types as ever until Escape.
+        app.typeText("first draft")
+        XCTAssertFalse(mode.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        waitForMode("normal")
+        shot("80-vim-normal")
+        app.typeText("0cwbetter")
+        XCTAssertEqual(text(), "better draft")
+        XCTAssertFalse(mode.exists, "inserting again")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(text(), "first draft", "Command Z takes back a whole command")
+        app.typeText("viw")
+        waitForMode("visual")
+        shot("81-vim-visual")
+        app.typeKey(.escape, modifierFlags: [])
+
+        // The Return that ends a line for vim sends nothing.
+        app.typeText(":s/first/second/")
+        waitForMode(":s/first/second/")
+        shot("82-vim-command")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(text(), "second draft")
+        app.typeText("o")
+        app.typeText("one more line")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("echo: second draft", timeout: 15)
+        XCTAssertEqual(text(), "")
+        XCTAssertFalse(mode.exists, "ready to type the next one")
+
+        // Return sends while inserting too, and Tab still completes.
+        app.typeText("sent while inserting")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("echo: sent while inserting", timeout: 15)
+        app.typeText("/thinki")
+        sleep(1)
+        app.typeKey(.tab, modifierFlags: [])
+        XCTAssertEqual(text(), "/thinking ")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeText("dd")
+        XCTAssertEqual(text(), "")
+        waitForMode("normal")
+
+        // One long line, which wraps: gj and gk go by its rows, j does not.
+        let long = Array(repeating: "word", count: 50).joined(separator: " ")
+        app.typeText("i" + long)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeText("0ji1")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(text(), "1" + long)
+        app.typeText("gji2")
+        app.typeKey(.escape, modifierFlags: [])
+        let second = text().distance(from: text().startIndex, to: text().firstIndex(of: "2") ?? text().startIndex)
+        XCTAssertTrue((20 ..< 200).contains(second), "gj went to \(second)")
+        shot("84-vim-rows")
+        app.typeText("gki3")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(text().hasPrefix("31word"), text())
+        app.typeText("dd")
+        XCTAssertEqual(text(), "")
+        shot("83-vim-empty")
     }
 
     func testQuestions() throws {

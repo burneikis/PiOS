@@ -12,6 +12,9 @@ struct SettingsView: View {
     @AppStorage("pios.directorySort") private var directorySort = "recent"
     @AppStorage("pios.editorFontSize") private var editorFontSize = 12.0
     @AppStorage("pios.terminalFontSize") private var terminalFontSize = 12.0
+    #if os(macOS)
+    @AppStorage("pios.composer.vimKeys") private var vimKeys = false
+    #endif
     @State private var confirmForget: Machine? = nil
     @State private var pairing = false
 
@@ -66,6 +69,17 @@ struct SettingsView: View {
                 Text("What Send does mid-turn. \(holdVerb) Send to pick the other for one message.")
             }
             .listRowBackground(Theme.panel)
+
+            #if os(macOS)
+            Section {
+                Toggle("Vim keys", isOn: $vimKeys)
+            } header: {
+                Text("Message field")
+            } footer: {
+                Text("Escape for normal mode. Return sends in either.")
+            }
+            .listRowBackground(Theme.panel)
+            #endif
 
             Section("Directories") {
                 Picker("Sort order", selection: $directorySort) {
