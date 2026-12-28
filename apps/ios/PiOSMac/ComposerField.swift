@@ -16,6 +16,8 @@ struct ComposerField: NSViewRepresentable {
     let onKey: (ComposerKey) -> Bool
     let onImages: ([Data]) -> Void
     let onFiles: ([URL]) -> Void
+    /// Set for vim keys, which say here what mode they are in.
+    var vim: Binding<String?>? = nil
 
     private static let maxLines: CGFloat = 12
 
@@ -69,7 +71,9 @@ struct ComposerField: NSViewRepresentable {
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             view.scrollRangeToVisible(view.selectedRange())
             view.needsDisplay = true
+            view.vim?.compose(text)
         }
+        view.useVim(vim)
     }
 
     /// As tall as the text, up to a limit past which it scrolls.
@@ -96,6 +100,13 @@ struct ComposerField: NSViewRepresentable {
             parent.text = view.string
             // The placeholder comes and goes with the text.
             view.needsDisplay = true
+            (view as? ComposerTextView)?.vim?.viewChanged()
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            // While typing, the text's own notice is still to come.
+            guard let view = notification.object as? ComposerTextView, view.string == parent.text else { return }
+            view.vim?.viewChanged()
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -123,6 +134,51 @@ final class ComposerTextView: NSTextView {
     var placeholder = ""
     var onImages: ([Data]) -> Void = { _ in }
     var onFiles: ([URL]) -> Void = { _ in }
+    private(set) var vim: VimKeys?
+
+    func useVim(_ note: Binding<String?>?) {
+        if let note, let vim {
+            vim.note = note
+        } else if let note {
+            vim = VimKeys(view: self, note: note)
+        } else if let vim {
+            vim.detach()
+            self.vim = nil
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if vim?.press(event) != true { super.keyDown(with: event) }
+    }
+
+    override func becomeFirstResponder() -> Bool { focusChanged(super.becomeFirstResponder()) }
+
+    override func resignFirstResponder() -> Bool { focusChanged(super.resignFirstResponder()) }
+
+    private func focusChanged(_ did: Bool) -> Bool {
+        // The window names its new first responder only after this returns.
+        placeCursorSoon()
+        return did
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        placeCursorSoon()
+    }
+
+    private func placeCursorSoon() {
+        guard vim != nil else { return }
+        DispatchQueue.main.async { [weak self] in self?.vim?.placeCursor() }
+    }
+
+    // The menu's Undo, which without vim goes on to the window as it always did.
+    @objc func undo(_ sender: Any?) { vim?.undo(redo: false) }
+    @objc func redo(_ sender: Any?) { vim?.undo(redo: true) }
+
+    override func responds(to selector: Selector!) -> Bool {
+        if selector == #selector(undo(_:)) || selector == #selector(redo(_:)) { return vim != nil }
+        return super.responds(to: selector)
+    }
 
     /// An opened session is there to be written to.
     override func viewDidMoveToWindow() {
@@ -143,6 +199,7 @@ final class ComposerTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
+        if vim?.paste() == true { return }
         let pasteboard = NSPasteboard.general
         // Files first: the text beside them is only their names.
         let files = Clipboard.files(on: pasteboard)
@@ -159,6 +216,7 @@ final class ComposerTextView: NSTextView {
     /// Paste is off in a plain text view when only an image is there.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         if item.action == #selector(paste(_:)), Clipboard.hasImages || !Clipboard.files(on: .general).isEmpty { return true }
+        if vim != nil, item.action == #selector(undo(_:)) || item.action == #selector(redo(_:)) { return true }
         return super.validateUserInterfaceItem(item)
     }
 
