@@ -574,7 +574,15 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   async interrupt(): Promise<void> {
-    await this.request({ type: "abort" });
+    // pi drops an aborted dialog without a word, so its card would outlive the
+    // turn. Cancelled only after the abort is written, so no new step starts on
+    // the answer, but before it settles: an extension that ignores the abort
+    // holds the turn open until its dialog closes.
+    const aborted = this.request({ type: "abort" });
+    for (const { id } of this.pendingDialogs) {
+      this.answerDialog({ type: "extension_ui_response", id, cancelled: true });
+    }
+    await aborted;
     this.setStatus("idle");
   }
 
