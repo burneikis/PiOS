@@ -454,7 +454,7 @@ final class TourTests: XCTestCase {
         app.typeText(":q\n")
         waitForStatus("Unsaved changes")
         shot("83-vim-refuses")
-        app.typeText(":s/vim/VIM/\n:wq\n")
+        app.typeText(":1s/vim/VIM/\n:wq\n")
         XCTAssertTrue(expect(NSPredicate(format: "exists == false"), editor), "still in the file")
         // A list of files made afresh: the row just come back from is still
         // selected in the old one, and does not open again on a click.
@@ -467,7 +467,9 @@ final class TourTests: XCTestCase {
         XCTAssertEqual(text(), "added in VIM\n" + original)
         // The Mac's own shortcut saves too.
         editor.click()
-        app.typeText("x")
+        app.typeText("ggx")
+        XCTAssertEqual(text(), "dded in VIM\n" + original)
+        XCTAssertTrue(app.buttons["Save"].firstMatch.isEnabled)
         app.typeKey("s", modifierFlags: .command)
         sleep(2)
         XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled, "still unsaved")
