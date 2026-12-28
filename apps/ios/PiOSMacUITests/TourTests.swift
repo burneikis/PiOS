@@ -429,6 +429,7 @@ final class TourTests: XCTestCase {
         try launch("MARKDOWN")
         open("markdown")
         shot("20-markdown")
+        waitForText("deploy/k8s.yaml", timeout: 10)
         // One text view per table: a view per cell makes scrolling late.
         let table = NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "src/server.ts", "deploy/k8s.yaml")
         XCTAssertTrue(app.windows.textViews.matching(table).firstMatch.exists, "table is not one text")

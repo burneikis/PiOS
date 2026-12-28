@@ -61,8 +61,10 @@ for test in json.load(open(f"{shots}/manifest.json")):
     for item in test["attachments"]:
         name = item["suggestedHumanReadableName"].split("_")[0]
         path = f"{shots}/{item['exportedFileName']}"
+        # What the app was doing when a test found it hung.
+        if name == "Spindump": os.replace(path, f"{shots}/spindump-{test['testIdentifier'].split('/')[-1].strip('()')}.txt")
         # XCTest adds recordings and event logs of its own.
-        if re.match(r"\d\d-|failure-|readme-", name): os.replace(path, f"{shots}/{name}.png")
+        elif re.match(r"\d\d-|failure-|readme-", name): os.replace(path, f"{shots}/{name}.png")
         else: os.remove(path)
 PY
 fi

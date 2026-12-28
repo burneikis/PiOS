@@ -43,8 +43,13 @@ final class ReadmeTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 30), "no session \(session)")
         row.click()
         let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", text, text)
-        let shown = app.windows.descendants(matching: .any).matching(match).firstMatch
-        XCTAssertTrue(shown.waitForExistence(timeout: 20), "\(session) does not show \(text)")
+        let deadline = Date().addingTimeInterval(20)
+        repeat {
+            // A label, or a reply, whose text view holds it as its value.
+            if app.windows.staticTexts.matching(match).firstMatch.exists || app.windows.textViews.matching(match).firstMatch.exists { return }
+            usleep(300_000)
+        } while Date() < deadline
+        XCTFail("\(session) does not show \(text)")
     }
 
     private func shot(_ name: String) {
