@@ -4,6 +4,7 @@ import { drawSelection, EditorView, keymap, placeholder as placeholderText } fro
 import { getCM, Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useLayoutEffect, useRef, type Ref } from "react";
 import type { MessageField } from "./composer.tsx";
+import "./vim-fixes.ts";
 
 /** On text put in by the composer, which needs no telling of it. */
 const given = Annotation.define<boolean>();
@@ -32,6 +33,9 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
   // In refs, so a new callback never rebuilds the editor and drops its undo.
   const told = useRef({ onEdit, onCaret, onMode });
   told.current = { onEdit, onCaret, onMode };
+  // What was typed here and has yet to come back as `text`. Typing can be
+  // ahead of the render, and an echo put in the field would undo the newest.
+  const echoes = useRef<string[]>([]);
 
   // Layout effects: the composer measures the field in its own, which runs after.
   useLayoutEffect(() => {
@@ -63,6 +67,7 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
 
   /** A fresh editor on `doc`, with nothing to undo, ready to type at its end. */
   function start(instance: EditorView, doc: string) {
+    let replacing: Replacing | null = null;
     instance.setState(
       EditorState.create({
         doc,
@@ -72,12 +77,18 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
           Prec.highest(theme),
           // What a command had to say goes with the next key, as in vim.
           EditorView.domEventHandlers({
-            keydown: (_event, editor) => getCM(editor)?.state.currentNotificationClose?.(),
+            keydown: (event, editor) => {
+              getCM(editor)?.state.currentNotificationClose?.();
+              return changeLines(event, editor) || putBack(event, editor, replacing);
+            },
           }),
           vim(),
           history(),
           // Visual mode is drawn, not selected, so the block cursor can sit in it.
           drawSelection(),
+          // A block is a selection on each line; a click never adds another.
+          EditorState.allowMultipleSelections.of(true),
+          EditorView.clickAddsSelectionRange.of(() => false),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": placeholder, spellcheck: "true" }),
@@ -85,13 +96,22 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
           EditorView.updateListener.of((update) => {
             if (update.transactions.some((tr) => tr.annotation(given))) return;
             const caret = update.state.selection.main.head;
-            if (update.docChanged) told.current.onEdit(update.state.doc.toString(), caret);
-            else if (update.selectionSet) told.current.onCaret(caret);
+            if (update.docChanged) {
+              const typed = update.state.doc.toString();
+              echoes.current.push(typed);
+              told.current.onEdit(typed, caret);
+            } else if (update.selectionSet) told.current.onCaret(caret);
           }),
         ],
       }),
     );
-    getCM(instance)?.on("vim-mode-change", ({ mode, subMode }: { mode: string; subMode?: string }) => {
+    const editor = getCM(instance)!;
+    // The library asks past the end after a paste over the last line, which
+    // the editor answers with an exception, halfway through the command.
+    const position = editor.posFromIndex.bind(editor);
+    editor.posFromIndex = (at) => position(Math.min(at, instance.state.doc.length));
+    editor.on("vim-mode-change", ({ mode, subMode }: { mode: string; subMode?: string }) => {
+      replacing = mode === "replace" ? { text: instance.state.doc.toString(), from: instance.state.selection.main.head } : null;
       told.current.onMode(mode === "insert" ? null : subMode ? `${mode} ${subMode === "linewise" ? "line" : "block"}` : mode);
     });
     insertMode(instance);
@@ -101,7 +121,9 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
   // completion picked. Either way the next thing is to type.
   useLayoutEffect(() => {
     const instance = view.current;
-    if (!instance || instance.state.doc.toString() === text) return;
+    const echo = echoes.current.lastIndexOf(text);
+    echoes.current = echo < 0 ? [] : echoes.current.slice(echo + 1);
+    if (!instance || echo >= 0 || instance.state.doc.toString() === text) return;
     if (text === "") {
       // Sent. Undo must not bring the message back a piece at a time.
       const focused = instance.hasFocus;
@@ -132,6 +154,50 @@ function insertMode(view: EditorView): void {
   Vim.handleKey(editor, "i", "api");
   // Normal mode kept the caret on the last character, not after it.
   view.dispatch({ selection: { anchor: view.state.doc.length }, annotations: given.of(true) });
+}
+
+/**
+ * Change on whole lines leaves an empty one to type on. The library takes the
+ * line break too, except with `R`, which is otherwise the same command.
+ */
+function changeLines(event: KeyboardEvent, view: EditorView): boolean {
+  const editor = getCM(view);
+  const vim = editor?.state.vim;
+  if (!editor || !vim?.visualLine || !/^[csCS]$/.test(event.key) || event.ctrlKey || event.metaKey || event.altKey) return false;
+  // Partway through a command the key is that command's, unless all it has is a register.
+  if (!/^(".)?$/.test(vim.status ?? "")) return false;
+  Vim.handleKey(editor, "R", "user");
+  vim.status = "";
+  return true;
+}
+
+/** The text when replace mode began, and where. */
+interface Replacing {
+  text: string;
+  from: number;
+}
+
+/** Backspace in replace mode, which the library only moves left with. */
+function putBack(event: KeyboardEvent, view: EditorView, replacing: Replacing | null): boolean {
+  if (!replacing || event.key !== "Backspace") return false;
+  const { text, from } = replacing;
+  const rest = Array.from(text.slice(from).split("\n", 1)[0]!);
+  const after = (typed: string[]) => {
+    // A line break goes in between; anything else covers a character, if one is left.
+    const covered = rest.slice(0, typed.filter((one) => one !== "\n").length).join("").length;
+    return typed.join("") + text.slice(from + covered);
+  };
+  const now = view.state.doc.toString();
+  const typed = Array.from(now.slice(from, view.state.selection.main.head));
+  // Moved by hand, or changed some other way: there is no telling what was there.
+  if (typed.length === 0 || now !== text.slice(0, from) + after(typed)) return false;
+  const left = typed.slice(0, -1);
+  view.dispatch({
+    changes: { from, to: now.length, insert: after(left) },
+    selection: { anchor: from + left.join("").length },
+    userEvent: "delete.backward",
+  });
+  return true;
 }
 
 /** In normal mode with no command begun, so Enter and Escape are free. */
