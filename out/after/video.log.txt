@@ -1,4 +1,4 @@
-Note: No display specified. Defaulting to display: 7A2FA7E6-92AD-4366-99C2-DA6ACA83B773 (screenID: 1, name: LCD)
+Note: No display specified. Defaulting to display: 0EF70D9E-CA21-41FA-A348-2B4848C934A8 (screenID: 1, name: LCD)
 Recording started
 Recording completed. Writing to disk.
 
