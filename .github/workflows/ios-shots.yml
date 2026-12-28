@@ -1,0 +1,53 @@
+# Scratch: pictures of a project's chat on the iPhone, before and after. Never merged.
+name: ios-shots
+on:
+  push:
+    branches: [pilot-project-tabs-shots]
+permissions:
+  contents: write
+concurrency:
+  group: ios-shots-project-tabs
+  cancel-in-progress: true
+jobs:
+  iphone:
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [after, before]
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: brew install xcodegen
+      - if: matrix.which == 'before'
+        run: |
+          git checkout 8c2eee0 -- apps/ios/PiOS apps/ios/PiOSMac
+          echo "TEST_RUNNER_PIOS_OLD=1" >> "$GITHUB_ENV"
+      - name: Shots
+        timeout-minutes: 30
+        run: apps/ios/scripts/ios-shots.sh
+      - name: Keep
+        if: always()
+        run: |
+          keep=$(mktemp -d)
+          cp apps/ios/build/shots/*.png apps/ios/build/*.mp4 "$keep" || true
+          for f in apps/ios/build/*.log; do tail -c 60000 "$f" > "$keep/$(basename "$f").txt"; done
+          git reset -q --hard
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          for _ in 1 2 3 4 5; do
+            git fetch -q origin pilot-project-tabs-shots && git reset -q --hard FETCH_HEAD
+            rm -rf "out/${{ matrix.which }}"; mkdir -p "out/${{ matrix.which }}"; cp "$keep"/* "out/${{ matrix.which }}"
+            git add -f out; git commit -qm "iphone shots, ${{ matrix.which }}"
+            git push -q origin HEAD:pilot-project-tabs-shots && exit 0
+            sleep 5
+          done
+          exit 1
