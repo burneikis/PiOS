@@ -28,6 +28,9 @@ export interface BrowserOptions {
   viewport?: { width: number; height: number; scale?: number };
 }
 
+/** The keys a press can name that are not a character, with their codes. */
+const NAMED_KEYS: Record<string, number> = { Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowUp: 38, ArrowDown: 40 };
+
 export class Browser {
   private readonly proc: ChildProcess;
   private readonly socket: WebSocket;
@@ -201,6 +204,24 @@ export class Browser {
       el.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     })()`);
+  }
+
+  /** One key on a real keyboard: a character, or a name like `Escape`. */
+  async press(key: string, modifiers: { ctrl?: boolean } = {}): Promise<void> {
+    const named = NAMED_KEYS[key];
+    const text = modifiers.ctrl ? undefined : key === "Enter" ? "\r" : named ? undefined : key;
+    const event = {
+      key,
+      windowsVirtualKeyCode: named ?? key.toUpperCase().charCodeAt(0),
+      modifiers: modifiers.ctrl ? 2 : 0,
+    };
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...event, text });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  }
+
+  /** Each character of `keys`, pressed in turn. */
+  async pressAll(keys: string): Promise<void> {
+    for (const key of keys) await this.press(key);
   }
 
   async text(selector = "body"): Promise<string> {

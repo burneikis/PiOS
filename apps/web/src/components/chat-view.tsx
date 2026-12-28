@@ -158,7 +158,7 @@ export function ChatView({
             jump: setSeeking,
             reply: (target: ReplyTarget) => {
               setReplyingTo(target);
-              dock.current?.querySelector("textarea")?.focus();
+              dock.current?.querySelector<HTMLElement>("textarea, .vim-field .cm-content")?.focus();
             },
           },
     [agentName, setReplyingTo],
