@@ -153,7 +153,8 @@ stop it and load it with `launchctl bootstrap gui/$(id -u) <plist>`; running
 | `PIOS_PORT` | `4111` | Listen port. |
 | `PIOS_HARNESS` | on | `off` stops the daemon loading `packages/harness` into the sessions it starts, which takes `ask_user` away from the agent everywhere, and pilot with it. Only Full sessions load it: pick Normal or Bare on the new session screen, or as the default under Settings > New sessions. Sessions started in the TUI never have it. |
 | `PIOS_ASK_TIMEOUT_HOURS` | `24` | How long a question from `ask_user` waits for an answer before the agent is told there was none. |
-| `PIOS_DATA_DIR` | `~/.pios` | Device tokens (hashed), push keys, relay key, session index cache. |
+| `PIOS_DATA_DIR` | `~/.pios` | Device tokens (hashed), push keys, relay key, session index cache, and what pilot keeps: todos, projects and their notes, and the git worktrees its tasks work in, which can hold work not committed yet. |
+| `PIOS_PROJECTS_DIR` | `~/pios-projects` | Where a project made without a folder gets a new one. |
 | `PIOS_SESSION_DIR` | `~/.pi/agent/sessions` | pi's session store. This is the session list. |
 | `PI_AGENT_DIR` | `~/.pi/agent` | pi's config: model scope and project trust. |
 | `PIOS_TERMINAL_IDLE_MINUTES` | `720` | A terminal with no device attached for this long is closed. `0` keeps it until it exits. |
