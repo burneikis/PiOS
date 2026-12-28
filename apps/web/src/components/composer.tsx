@@ -1,11 +1,11 @@
 import type { ImageContent, ModelOption, StreamingBehavior } from "@pios/protocol";
 import type { SessionCreate } from "@pios/client-core";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useClient } from "../client-provider.tsx";
 import { COMPOSER_TEXT_PREFIX } from "../drafts.ts";
 import { uploadFile, useFileAccess } from "../files.ts";
 import { isolate, messageOf } from "../format.ts";
-import { useSettings } from "../settings.ts";
+import { isComputer, useSettings } from "../settings.ts";
 import { browserStorage } from "../storage.ts";
 import { CommandMenu, slashQuery, useSlashCommands, type MenuEntry } from "./command-menu.tsx";
 import { applyMention, mentionAt, useFileMatches, type Mention } from "./file-mentions.ts";
@@ -14,6 +14,7 @@ import { nativeCommandFor, openSelect, type NativeCommand } from "./native-comma
 import { ModelDialog } from "./model-dialog.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 import { ThinkingPicker } from "./thinking-picker.tsx";
+import type VimFieldComponent from "./vim-field.tsx";
 
 /** A non-image file, copied into the project as soon as it is picked. */
 interface FileAttachment {
@@ -25,6 +26,34 @@ interface FileAttachment {
 }
 
 let nextAttachmentId = 0;
+
+/** What the composer asks of the field, whichever one it is. */
+export interface MessageField {
+  focus(): void;
+  setCaret(at: number): void;
+  /** Whether the text takes more than one line. */
+  wraps(): boolean;
+  /** In vim's normal mode with no command begun, so Enter and Escape are free. */
+  idle?(): boolean;
+}
+
+/**
+ * The field with vim keys, once it is wanted and has arrived. Null until then:
+ * the textarea stands in, so there is always something to type in.
+ */
+function useVimField(): typeof VimFieldComponent | null {
+  const wanted = useSettings().vimKeys && isComputer();
+  const [loaded, setLoaded] = useState<typeof VimFieldComponent | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    void import("./vim-field.tsx").then((module) => live && setLoaded(() => module.default));
+    return () => {
+      live = false;
+    };
+  }, [wanted]);
+  return wanted ? loaded : null;
+}
 
 /**
  * Composes a prompt and hands it to the outbox.
@@ -86,7 +115,11 @@ export function Composer({
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const access = useFileAccess();
   const [active, setActive] = useState(0);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<MessageField>(null);
+  const VimField = useVimField();
+  /** Vim's mode, when it is one that does not type. */
+  const [mode, setMode] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   // Length at which the text wrapped beside the send button.
   const [wrapAt, setWrapAt] = useState<number | null>(null);
@@ -125,8 +158,10 @@ export function Composer({
   const fileMatches = useFileMatches(mention);
   // A line can only be completing one thing at a time, and a slash command is
   // always at the very start, so it wins when both somehow match.
-  const matches: MenuEntry[] =
-    commandMatches.length > 0
+  // Nothing is being completed while vim takes the keys for commands.
+  const matches: MenuEntry[] = mode
+    ? []
+    : commandMatches.length > 0
       ? commandMatches
       : fileMatches.map((path) => ({ name: path, label: path, badge: "file" }));
   // The list shrinks under the cursor when pi's answer arrives, so the
@@ -140,13 +175,22 @@ export function Composer({
   // wrapped: measured there, the same text fits on one line, and the two
   // layouts would flip on every key.
   useLayoutEffect(() => {
-    const box = field.current;
-    if (!box) return;
-    box.style.height = "auto";
-    const wraps = box.scrollHeight > box.clientHeight + 1;
-    box.style.height = `${box.scrollHeight}px`;
+    const box = area.current;
+    if (box) {
+      field.current = {
+        focus: () => box.focus(),
+        setCaret: (at) => box.setSelectionRange(at, at),
+        wraps: () => {
+          box.style.height = "auto";
+          const wraps = box.scrollHeight > box.clientHeight + 1;
+          box.style.height = `${box.scrollHeight}px`;
+          return wraps;
+        },
+      };
+    }
+    const wraps = field.current?.wraps() ?? false;
     setWrapAt((at) => (at !== null && text.length >= at ? at : wraps ? text.length : null));
-  }, [text, wrapAt, focused]);
+  }, [text, wrapAt, focused, VimField]);
 
   useEffect(() => {
     setText(browserStorage.get(COMPOSER_TEXT_PREFIX + sessionId) ?? "");
@@ -190,7 +234,7 @@ export function Composer({
       const caret = mention.start + entry.name.length + 2;
       field.current?.focus();
       // After React has written the new value, or the caret snaps to the end.
-      requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
+      requestAnimationFrame(() => field.current?.setCaret(caret));
       return;
     }
     if (!entry.run) {
@@ -259,6 +303,69 @@ export function Composer({
       .catch((cause: unknown) => update({ error: messageOf(cause) }));
   }
 
+  function composing(on: boolean) {
+    setFocused(on);
+    onComposingChange?.(on);
+  }
+
+  // A screenshot is the fastest way to show the agent something, and on a
+  // phone the clipboard is often the only path to one.
+  function onPaste(e: ClipboardEvent) {
+    const pasted = Array.from(e.clipboardData.files);
+    if (pasted.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void attach(pasted);
+  }
+
+  function onKey(e: KeyboardEvent) {
+    // Checked before the menu: an explicit send is never a completion.
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      send();
+      return;
+    }
+    if (matches.length > 0) {
+      // Dismiss without losing what was typed: the token may be meant
+      // literally, or the file may simply not be indexed.
+      if (e.key === "Escape" && mention) {
+        e.preventDefault();
+        setMention(null);
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : matches.length - 1;
+        setActive((index) => (index + step) % matches.length);
+        return;
+      }
+      // Tab and Enter complete rather than send: a bare `/name` is
+      // rarely what was meant, and sending an unknown one just errors.
+      if (e.key === "Tab" || e.key === "Enter") {
+        e.preventDefault();
+        choose(matches[highlighted]!);
+        return;
+      }
+    }
+  }
+
+  /**
+   * The same keys, ahead of vim. Escape is always vim's, as nothing is being
+   * completed in normal mode, where Enter has no line to break and sends.
+   */
+  function onVimKey(e: KeyboardEvent) {
+    if (e.target instanceof HTMLInputElement || e.nativeEvent.isComposing) return;
+    const idle = field.current?.idle?.() ?? false;
+    if (e.key === "Escape") return;
+    if (e.key === "Enter" && idle && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    } else {
+      onKey(e);
+    }
+    if (e.defaultPrevented) e.stopPropagation();
+  }
+
   return (
     <div className={`composer${wrapAt !== null ? " wrapped" : ""}`}>
       {modelDialog ? (
@@ -305,63 +412,47 @@ export function Composer({
         </div>
       ) : null}
 
-      <textarea
-        ref={field}
-        value={text}
-        rows={1}
-        placeholder="Message pi"
-        onChange={(e) => edit(e.target.value, e.target.selectionStart ?? undefined)}
-        // The caret can move without the text changing, which opens or closes
-        // the picker just as much as typing does.
-        onSelect={(e) => setMention(mentionAt(text, e.currentTarget.selectionStart ?? 0))}
-        onFocus={() => {
-          setFocused(true);
-          onComposingChange?.(true);
-        }}
-        onBlur={() => {
-          setFocused(false);
-          onComposingChange?.(false);
-        }}
-        // A screenshot is the fastest way to show the agent something, and on
-        // a phone the clipboard is often the only path to one.
-        onPaste={(e) => {
-          const pasted = Array.from(e.clipboardData.files);
-          if (pasted.length > 0) {
-            e.preventDefault();
-            void attach(pasted);
-          }
-        }}
-        onKeyDown={(e) => {
-          // Checked before the menu: an explicit send is never a completion.
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            send();
-            return;
-          }
-          if (matches.length > 0) {
-            // Dismiss without losing what was typed: the token may be meant
-            // literally, or the file may simply not be indexed.
-            if (e.key === "Escape" && mention) {
-              e.preventDefault();
-              setMention(null);
-              return;
-            }
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const step = e.key === "ArrowDown" ? 1 : matches.length - 1;
-              setActive((index) => (index + step) % matches.length);
-              return;
-            }
-            // Tab and Enter complete rather than send: a bare `/name` is
-            // rarely what was meant, and sending an unknown one just errors.
-            if (e.key === "Tab" || e.key === "Enter") {
-              e.preventDefault();
-              choose(matches[highlighted]!);
-              return;
-            }
-          }
-        }}
-      />
+      {mode ? <span className="vim-mode">{mode}</span> : null}
+
+      {VimField ? (
+        // Captured, so the composer has a key or a pasted file before vim does.
+        <div
+          className="vim-field"
+          onFocus={() => composing(true)}
+          onBlur={(e) => {
+            // Its own `/` line is still the field.
+            if (!e.currentTarget.contains(e.relatedTarget)) composing(false);
+          }}
+          onPasteCapture={onPaste}
+          onKeyDownCapture={onVimKey}
+        >
+          <VimField
+            key={sessionId}
+            text={text}
+            placeholder="Message pi"
+            focus={focused}
+            field={field}
+            onEdit={edit}
+            onCaret={(caret) => setMention(mentionAt(text, caret))}
+            onMode={setMode}
+          />
+        </div>
+      ) : (
+        <textarea
+          ref={area}
+          value={text}
+          rows={1}
+          placeholder="Message pi"
+          onChange={(e) => edit(e.target.value, e.target.selectionStart ?? undefined)}
+          // The caret can move without the text changing, which opens or closes
+          // the picker just as much as typing does.
+          onSelect={(e) => setMention(mentionAt(text, e.currentTarget.selectionStart ?? 0))}
+          onFocus={() => composing(true)}
+          onBlur={() => composing(false)}
+          onPaste={onPaste}
+          onKeyDown={onKey}
+        />
+      )}
 
       <div className="composer-actions">
         {/* Collapsed while typing: the pickers are one `/model` or `/thinking`
