@@ -340,6 +340,12 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientFrame = z.infer<typeof ClientFrameSchema>;
+/** A client frame before the envelope's version and command id are stamped on it. */
+export type ClientFrameBody = ClientFrame extends infer Frame
+  ? Frame extends ClientFrame
+    ? Omit<Frame, "v" | "commandId">
+    : never
+  : never;
 
 export const ModelOptionSchema = z.object({
   provider: z.string(),
@@ -743,6 +749,8 @@ export const ServerFrameSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ServerFrame = z.infer<typeof ServerFrameSchema>;
+/** A server frame before the envelope's version is stamped on it. */
+export type ServerFrameBody = ServerFrame extends infer Frame ? (Frame extends ServerFrame ? Omit<Frame, "v"> : never) : never;
 export type Project = Extract<ServerFrame, { type: "projects" }>["projects"][number];
 export type LiveTerminal = Extract<ServerFrame, { type: "terminals" }>["terminals"][number];
 
