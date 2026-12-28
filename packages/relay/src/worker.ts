@@ -106,7 +106,7 @@ export class RelayHost implements DurableObject {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const attachment = ws.deserializeAttachment() as Attachment | null;
+    const attachment = attachmentOf(ws);
     if (!attachment) return ws.close(1011, "unknown socket");
     if (attachment.role === "phone") return this.fromPhone(attachment.s, message);
     if (typeof message === "string") return;
@@ -126,7 +126,7 @@ export class RelayHost implements DurableObject {
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    const attachment = ws.deserializeAttachment() as Attachment | null;
+    const attachment = attachmentOf(ws);
     try {
       ws.close(sendableCloseCode(code), sendableCloseReason(reason));
     } catch {
@@ -152,17 +152,17 @@ export class RelayHost implements DurableObject {
   private acceptHost(ip: string): Response {
     let pending: WebSocket[] = [];
     for (const ws of this.state.getWebSockets("host")) {
-      const attachment = ws.deserializeAttachment() as Attachment | null;
+      const attachment = attachmentOf(ws);
       if (attachment?.role !== "pending") continue;
       if (expired(attachment)) closeQuietly(ws, CLOSE_REJECTED, "handshake timed out");
       else pending.push(ws);
     }
     const fromIp = pending.filter((ws) => pendingIp(ws) === ip);
-    for (const stale of fromIp.slice(0, Math.max(0, fromIp.length - MAX_PENDING_HOSTS_PER_IP + 1))) {
+    for (const stale of overflow(fromIp, MAX_PENDING_HOSTS_PER_IP)) {
       closeQuietly(stale, CLOSE_REJECTED, "too many pending hosts");
       pending = pending.filter((ws) => ws !== stale);
     }
-    for (const stale of pending.slice(0, Math.max(0, pending.length - MAX_PENDING_HOSTS + 1))) {
+    for (const stale of overflow(pending, MAX_PENDING_HOSTS)) {
       closeQuietly(stale, CLOSE_REJECTED, "too many pending hosts");
     }
 
@@ -219,7 +219,7 @@ export class RelayHost implements DurableObject {
     let evicted = false;
     for (const ws of this.state.getWebSockets("host")) {
       if (ws === keep) continue;
-      if ((ws.deserializeAttachment() as Attachment | null)?.role !== "host") continue;
+      if (attachmentOf(ws)?.role !== "host") continue;
       ws.serializeAttachment({ role: "pending", nonce: "" } satisfies Attachment);
       ws.close(CLOSE_REPLACED, reason);
       evicted = true;
@@ -230,7 +230,7 @@ export class RelayHost implements DurableObject {
   private host(except?: WebSocket): WebSocket | null {
     const hosts = this.state.getWebSockets("host").filter(
       (ws) =>
-        ws !== except && (ws.deserializeAttachment() as Attachment | null)?.role === "host",
+        ws !== except && attachmentOf(ws)?.role === "host",
     );
     return hosts.at(-1) ?? null;
   }
@@ -250,7 +250,7 @@ export class RelayHost implements DurableObject {
   private acceptPhone(url: URL, host: WebSocket | null, ip: string): Response {
     // Oldest first: a phone's own reconnect must never be the one refused.
     const fromIp = this.state.getWebSockets(`ip:${ip}`);
-    for (const stale of fromIp.slice(0, Math.max(0, fromIp.length - MAX_PHONE_SOCKETS_PER_IP + 1))) {
+    for (const stale of overflow(fromIp, MAX_PHONE_SOCKETS_PER_IP)) {
       closeQuietly(stale, 1008, "too many sockets");
     }
 
@@ -326,31 +326,13 @@ export class RelayHost implements DurableObject {
     if (Number(request.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) {
       return new Response("request body too large", { status: 413 });
     }
-    let inFlight = 0;
-    for (const pending of this.responses.values()) if (pending.ip === ip) inFlight += 1;
+    const inFlight = [...this.responses.values()].filter((pending) => pending.ip === ip).length;
     if (inFlight >= MAX_REQUESTS_PER_IP) {
       return new Response("too many requests", { status: 429, headers: { "retry-after": "1" } });
     }
 
     const s = this.newStreamId();
-    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-    const response = new Promise<Response>((resolve) => {
-      const timer = setTimeout(() => {
-        const pending = this.responses.get(s);
-        if (!pending || pending.answered) return;
-        this.fail(s, pending, 504);
-        this.host()?.send(encodeFrame({ t: "reset", s, reason: "timed out" }));
-      }, RESPONSE_TIMEOUT_MS);
-      this.responses.set(s, {
-        resolve,
-        writer: writable.getWriter(),
-        readable,
-        timer,
-        answered: false,
-        ip,
-      });
-    });
-
+    const response = this.awaitResponse(s, ip);
     host.send(
       encodeFrame({
         t: "req",
@@ -361,35 +343,52 @@ export class RelayHost implements DurableObject {
       }),
     );
     try {
-      let sent = 0;
-      if (request.body) {
-        const reader = request.body.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          // The daemon already answered (a 401, say): the rest has nowhere to go.
-          if (!this.responses.has(s)) {
-            await reader.cancel().catch(() => {});
-            return response;
-          }
-          sent += value.byteLength;
-          if (sent > MAX_REQUEST_BYTES) {
-            await reader.cancel().catch(() => {});
-            const pending = this.responses.get(s);
-            if (pending) this.fail(s, pending, 413);
-            host.send(encodeFrame({ t: "reset", s, reason: "request body too large" }));
-            return response;
-          }
-          for (const piece of chunks(value)) host.send(encodeFrame({ t: "data", s }, piece));
-        }
-      }
-      host.send(encodeFrame({ t: "end", s }));
+      await this.sendBody(s, request.body, host);
     } catch {
-      const pending = this.responses.get(s);
-      if (pending) this.fail(s, pending);
-      host.send(encodeFrame({ t: "reset", s, reason: "request body failed" }));
+      this.failRequest(s, host, "request body failed");
     }
     return response;
+  }
+
+  private awaitResponse(s: number, ip: string): Promise<Response> {
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    return new Promise<Response>((resolve) => {
+      const timer = setTimeout(() => {
+        const pending = this.responses.get(s);
+        if (!pending || pending.answered) return;
+        this.fail(s, pending, 504);
+        this.host()?.send(encodeFrame({ t: "reset", s, reason: "timed out" }));
+      }, RESPONSE_TIMEOUT_MS);
+      this.responses.set(s, { resolve, writer: writable.getWriter(), readable, timer, answered: false, ip });
+    });
+  }
+
+  private async sendBody(s: number, body: ReadableStream<Uint8Array> | null, host: WebSocket): Promise<void> {
+    const reader = body?.getReader();
+    let sent = 0;
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // The daemon already answered (a 401, say): the rest has nowhere to go.
+      if (!this.responses.has(s)) {
+        await reader.cancel().catch(() => {});
+        return;
+      }
+      sent += value.byteLength;
+      if (sent > MAX_REQUEST_BYTES) {
+        await reader.cancel().catch(() => {});
+        return this.failRequest(s, host, "request body too large", 413);
+      }
+      for (const piece of chunks(value)) host.send(encodeFrame({ t: "data", s }, piece));
+    }
+    host.send(encodeFrame({ t: "end", s }));
+  }
+
+  /** Answers the phone with a failure and tells the daemon to forget the request. */
+  private failRequest(s: number, host: WebSocket, reason: string, status?: number): void {
+    const pending = this.responses.get(s);
+    if (pending) this.fail(s, pending, status);
+    host.send(encodeFrame({ t: "reset", s, reason }));
   }
 
   private respond(s: number, status: number, headers: [string, string][]): void {
@@ -432,6 +431,15 @@ const FAILURE_TEXT: Record<number, string> = {
   504: "host timed out",
 };
 
+function attachmentOf(ws: WebSocket): Attachment | null {
+  return ws.deserializeAttachment() as Attachment | null;
+}
+
+/** The oldest that have to go for one more to fit under the cap. */
+function overflow(sockets: WebSocket[], cap: number): WebSocket[] {
+  return sockets.slice(0, Math.max(0, sockets.length - cap + 1));
+}
+
 /** Set by Cloudflare's edge, which a caller cannot override. */
 function clientIp(request: Request): string {
   return addressKey(request.headers.get("cf-connecting-ip") ?? "unknown");
@@ -443,7 +451,7 @@ function expired(attachment: Extract<Attachment, { role: "pending" }>): boolean 
 }
 
 function pendingIp(ws: WebSocket): string | undefined {
-  const attachment = ws.deserializeAttachment() as Attachment | null;
+  const attachment = attachmentOf(ws);
   return attachment?.role === "pending" ? attachment.ip : undefined;
 }
 
