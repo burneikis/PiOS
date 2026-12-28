@@ -523,7 +523,8 @@ final class TourTests: XCTestCase {
         app.webViews.links.firstMatch.click()
         XCTAssertTrue(waitForWords(["example.com/returns"], timeout: 10) != nil, "it doesn't ask")
         shot("93-artifact-link")
-        app.buttons["Cancel"].firstMatch.click()
+        // In the sheet: the Touch Bar has one of the same name, which no pointer reaches.
+        app.sheets.buttons["Cancel"].firstMatch.click()
         sleep(1)
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
