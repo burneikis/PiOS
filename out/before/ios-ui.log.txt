@@ -1,0 +1,279 @@
+Command line invocation:
+    /Applications/Xcode_27.1.app/Contents/Developer/usr/bin/xcodebuild -project PiOS.xcodeproj -scheme PiOSShots -destination id=F852F897-E237-4900-A00E-504F5C61EED1 -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation -resultBundlePath build/shots.xcresult test-without-building
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  swift-argument-parser: https://github.com/apple/swift-argument-parser @ 1.8.2
+  SwiftTerm: https://github.com/migueldeicaza/SwiftTerm @ 1.99.3
+  PiOSCore: /Users/runner/work/PiOS/PiOS/apps/ios/PiOSCore
+  swift-png: https://github.com/tayloraswift/swift-png @ 4.5.3
+  h: https://github.com/rarestype/h @ 1.0.1
+
+Writing result bundle at path:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+2026-12-28 10:33:50.698 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:34:21.316238+0000 PiOSShots-Runner[18204:56238] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-28 10:34:43.420.
+Test Suite 'PiOSShots.xctest' started at 2026-12-28 10:34:43.423.
+Test Suite 'PilotShots' started at 2026-12-28 10:34:43.423.
+Test Case '-[PiOSShots.PilotShots testTabs]' started.
+    t =     0.05s Start Test at 2026-12-28 10:34:43.472
+    t =     0.18s Set Up
+    t =     0.26s Open dev.pios.app
+    t =     0.26s     Launch dev.pios.app
+2026-12-28 10:34:45.437 xcodebuild[16399:51331] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-28 10:34:45.438 xcodebuild[16399:51331] [MT] IDELaunchParametersSnapshot: no debugger version
+objc[18204]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.m8cRUk/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x1083c8310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.m8cRUk/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10880c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+2026-12-28 10:34:45.828 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+    t =    18.94s         Setting up automation session
+    t =    25.03s         Wait for dev.pios.app to idle
+    t =    29.66s Waiting 40.0s for "Pilot" Button to exist
+    t =    30.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Pilot" Button`
+    t =    30.69s         Checking existence of `"Pilot" Button`
+    t =    31.94s Tap "Pilot" Button
+    t =    31.95s     Wait for dev.pios.app to idle
+    t =    31.95s     Find the "Pilot" Button
+    t =    32.01s     Check for interrupting elements affecting "Pilot" Button
+    t =    32.18s     Synthesize event
+    t =    32.68s     Wait for dev.pios.app to idle
+    t =    34.38s Waiting 30.0s for Any (First Match) to exist
+    t =    35.43s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    35.43s         Checking existence of `Any (First Match)`
+    t =    36.97s Added attachment named '10-pilot'
+    t =    36.97s Tap "Projects" Button
+    t =    36.97s     Wait for dev.pios.app to idle
+    t =    36.98s     Find the "Projects" Button
+    t =    37.16s     Check for interrupting elements affecting "folder" Button
+    t =    37.44s     Synthesize event
+    t =    37.82s     Wait for dev.pios.app to idle
+    t =    40.79s Tap "New project" Button
+    t =    40.79s     Wait for dev.pios.app to idle
+    t =    40.80s     Find the "New project" Button
+    t =    41.50s     Check for interrupting elements affecting "New project" Button
+    t =    41.69s     Synthesize event
+    t =    42.04s     Wait for dev.pios.app to idle
+    t =    47.25s Waiting 5.0s for "project-name" TextField to exist
+    t =    48.26s     Checking `Expect predicate `existsNoRetry == 1` for object "project-name" TextField`
+    t =    48.26s         Checking existence of `"project-name" TextField`
+    t =    51.27s Tap "project-name" TextField
+    t =    51.27s     Wait for dev.pios.app to idle
+    t =    51.28s     Find the "project-name" TextField
+    t =    52.54s     Check for interrupting elements affecting "project-name" TextField
+    t =    52.78s     Synthesize event
+    t =    53.10s     Wait for dev.pios.app to idle
+    t =    53.11s Type 'Garden' into "project-name" TextField
+    t =    53.11s     Wait for dev.pios.app to idle
+    t =    53.39s     Find the "project-name" TextField
+    t =    55.07s     Check for interrupting elements affecting "project-name" TextField
+    t =    55.24s     Synthesize event
+    t =    55.62s     Wait for dev.pios.app to idle
+    t =    55.85s Tap "Create" Button
+    t =    55.85s     Wait for dev.pios.app to idle
+    t =    55.86s     Find the "Create" Button
+    t =    56.62s     Check for interrupting elements affecting "Create" Button
+    t =    56.80s     Synthesize event
+    t =    57.26s     Wait for dev.pios.app to idle
+    t =    58.31s Waiting 30.0s for Any (First Match) to exist
+    t =    59.38s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    59.38s         Checking existence of `Any (First Match)`
+    t =    62.75s         Capturing element debug description
+    t =    63.39s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    63.39s         Checking existence of `Any (First Match)`
+    t =    65.97s Waiting 10.0s for Any (First Match) to exist
+    t =    66.97s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    66.98s         Checking existence of `Any (First Match)`
+    t =    68.14s Tap Any (First Match)
+    t =    68.14s     Wait for dev.pios.app to idle
+    t =    68.15s     Find the Any (First Match)
+    t =    69.03s     Check for interrupting elements affecting "Message Garden" TextField
+    t =    69.34s     Synthesize event
+    t =    69.76s     Wait for dev.pios.app to idle
+    t =    70.39s Type 'PILOT_START -: bed...' into "Message Garden" TextField
+    t =    70.39s     Wait for dev.pios.app to idle
+    t =    70.75s     Find the "Message Garden" TextField
+    t =    71.70s     Check for interrupting elements affecting "Message Garden" TextField
+    t =    71.97s     Synthesize event
+    t =    72.75s     Wait for dev.pios.app to idle
+    t =    73.76s Get all elements bound by index for: Elements matching predicate 'label IN {"Arrow Up", "arrow.up", "Up"}'
+    t =    73.99s Tap Button (Element at index 0)
+    t =    73.99s     Wait for dev.pios.app to idle
+    t =    74.00s     Find the Button (Element at index 0)
+    t =    74.44s     Check for interrupting elements affecting "arrow.up" Button
+    t =    74.68s     Synthesize event
+    t =    75.06s     Wait for dev.pios.app to idle
+    t =    76.70s Press Target Application 'dev.pios.app'[0.50, 0.30] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.50, 0.97] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    76.70s     Wait for dev.pios.app to idle
+    t =    76.72s     Find the Target Application 'dev.pios.app'
+    t =    77.88s     Check for interrupting elements affecting "PiOS" Application
+    t =    79.22s     Synthesize event
+    t =    79.44s         Find the Target Application 'dev.pios.app'
+    t =    79.87s         Find the Target Application 'dev.pios.app'
+    t =    80.14s         Find the Target Application 'dev.pios.app'
+    t =    80.37s         Find the Target Application 'dev.pios.app'
+    t =    80.80s         Find the Target Application 'dev.pios.app'
+    t =    82.83s     Wait for dev.pios.app to idle
+    t =    84.04s Waiting 30.0s for Any (First Match) to exist
+    t =    85.06s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    85.07s         Checking existence of `Any (First Match)`
+    t =    87.43s         Capturing element debug description
+    t =    88.09s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    88.09s         Checking existence of `Any (First Match)`
+    t =    89.10s         Capturing element debug description
+    t =    90.05s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    90.05s         Checking existence of `Any (First Match)`
+    t =    92.83s Added attachment named '11-project'
+    t =    92.84s Checking existence of `TabBar (First Match)`
+    t =    93.29s Find the Any (First Match)
+    t =    94.13s Find the Target Application 'dev.pios.app'
+FRAMES bar=none field=(28.0, 760.0, 346.0, 18.0) screen=(0.0, 0.0, 402.0, 874.0)
+    t =    94.25s Checking existence of `TabBar (First Match)`
+CHECK NO tabs under a project's chat
+    t =    94.53s Checking existence of `TabBar (First Match)`
+    t =    95.04s Tap Any (First Match)
+    t =    95.04s     Wait for dev.pios.app to idle
+    t =    95.06s     Find the Any (First Match)
+    t =    95.54s     Check for interrupting elements affecting "Message Garden" TextField
+    t =    95.79s     Synthesize event
+    t =    96.15s     Wait for dev.pios.app to idle
+    t =    97.87s Added attachment named '12-typing'
+    t =    97.87s Find the Keyboard (First Match)
+    t =    97.91s Find the Any (First Match)
+    t =    98.38s Checking existence of `TabBar (First Match)`
+FRAMES typing keys=(0.0, 590.0, 402.0, 226.0) field=(68.0, 508.0, 254.0, 18.0) bar=none
+    t =    98.83s Checking existence of `Keyboard at {{0.0, 590.0}, {402.0, 226.0}}`
+    t =    98.85s Find the Any (First Match)
+    t =    99.33s Find the Keyboard at {{0.0, 590.0}, {402.0, 226.0}}
+CHECK ok message box above the keyboard
+    t =    99.38s Press Target Application 'dev.pios.app'[0.50, 0.30] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.50, 0.97] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    99.38s     Wait for dev.pios.app to idle
+    t =    99.39s     Find the Target Application 'dev.pios.app'
+    t =    99.47s     Check for interrupting elements affecting "PiOS" Application
+    t =    99.58s     Synthesize event
+    t =    99.59s         Find the Target Application 'dev.pios.app'
+    t =    99.69s         Find the Target Application 'dev.pios.app'
+    t =    99.77s         Find the Target Application 'dev.pios.app'
+    t =    99.84s         Find the Target Application 'dev.pios.app'
+    t =    99.92s         Find the Target Application 'dev.pios.app'
+    t =   101.49s     Wait for dev.pios.app to idle
+    t =   104.03s Added attachment named '13-keyboard-away'
+    t =   104.03s Checking existence of `TabBar (First Match)`
+CHECK NO tabs after the keyboard
+    t =   104.50s Checking existence of `TabBar (First Match)`
+    t =   104.84s Checking existence of `TextView (First Match)`
+    t =   105.09s Press TextView (First Match)[0.30, 0.50] for 0.1 seconds, then drag to TextView (First Match)[0.30, 0.50] -> (150.0, 4.0) with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   105.09s     Wait for dev.pios.app to idle
+    t =   105.10s     Find the TextView (First Match)
+    t =   105.36s     Check for interrupting elements affecting "beds finished. Nothing is left for you there." TextView
+    t =   105.49s     Synthesize event
+    t =   105.50s         Find the "beds finished. Nothing is left for you there." TextView
+    t =   105.80s         Find the "beds finished. Nothing is left for you there." TextView
+    t =   106.08s         Find the "beds finished. Nothing is left for you there." TextView
+    t =   106.35s         Find the "beds finished. Nothing is left for you there." TextView
+    t =   106.64s         Find the "beds finished. Nothing is left for you there." TextView
+    t =   107.62s     Wait for dev.pios.app to idle
+    t =   108.95s Press Target Application 'dev.pios.app'[0.50, 0.30] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.50, 0.97] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   108.95s     Wait for dev.pios.app to idle
+    t =   108.95s     Find the Target Application 'dev.pios.app'
+    t =   109.10s     Check for interrupting elements affecting "PiOS" Application
+    t =   109.22s     Synthesize event
+    t =   109.22s         Find the Target Application 'dev.pios.app'
+    t =   109.34s         Find the Target Application 'dev.pios.app'
+    t =   109.50s         Find the Target Application 'dev.pios.app'
+    t =   109.61s         Find the Target Application 'dev.pios.app'
+    t =   109.77s         Find the Target Application 'dev.pios.app'
+    t =   111.54s     Wait for dev.pios.app to idle
+    t =   114.12s Added attachment named '14-reply'
+    t =   114.12s Checking existence of `"Cancel reply" Button`
+CHECK ok reply bar
+    t =   114.32s Checking existence of `"Cancel reply" Button`
+    t =   114.46s Find the "Cancel reply" Button
+    t =   114.63s Find the Any (First Match)
+FRAMES reply=(346.0, 712.0, 36.0, 36.0) field=(28.0, 760.0, 346.0, 18.0)
+    t =   115.27s Checking existence of `TabBar (First Match)`
+    t =   115.79s Tap "xmark" Button
+    t =   115.79s     Wait for dev.pios.app to idle
+    t =   115.80s     Find the "xmark" Button
+    t =   115.94s     Check for interrupting elements affecting "xmark" Button
+    t =   116.08s     Synthesize event
+    t =   116.41s     Wait for dev.pios.app to idle
+    t =   117.42s Tap Button (First Match)
+    t =   117.42s     Wait for dev.pios.app to idle
+    t =   117.43s     Find the Button (First Match)
+    t =   117.79s     Check for interrupting elements affecting "beds, finished, 0:07" Button
+    t =   117.95s     Synthesize event
+    t =   118.30s     Wait for dev.pios.app to idle
+    t =   120.75s Added attachment named '15-task'
+    t =   120.76s Checking existence of `TabBar (First Match)`
+CHECK ok a task's session has the whole screen
+    t =   121.24s Press Target Application 'dev.pios.app'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.80, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   121.24s     Wait for dev.pios.app to idle
+    t =   121.25s     Find the Target Application 'dev.pios.app'
+    t =   121.39s     Check for interrupting elements affecting "PiOS" Application
+    t =   121.53s     Synthesize event
+    t =   121.53s         Find the Target Application 'dev.pios.app'
+    t =   121.63s         Find the Target Application 'dev.pios.app'
+    t =   121.73s         Find the Target Application 'dev.pios.app'
+    t =   121.84s         Find the Target Application 'dev.pios.app'
+    t =   121.93s         Find the Target Application 'dev.pios.app'
+    t =   123.03s     Wait for dev.pios.app to idle
+    t =   125.61s Added attachment named '16-back-in-project'
+    t =   125.61s Checking existence of `TabBar (First Match)`
+CHECK NO tabs once back from it
+    t =   126.26s Tap "More" Button
+    t =   126.26s     Wait for dev.pios.app to idle
+    t =   126.28s     Find the "More" Button
+    t =   126.65s     Check for interrupting elements affecting "More" Button
+    t =   126.83s     Synthesize event
+    t =   127.23s     Wait for dev.pios.app to idle
+    t =   129.88s Tap "Files" Button
+    t =   129.88s     Wait for dev.pios.app to idle
+    t =   129.89s     Find the "Files" Button
+    t =   130.13s     Check for interrupting elements affecting "Files" Button
+    t =   130.32s     Synthesize event
+    t =   130.67s     Wait for dev.pios.app to idle
+    t =   134.45s Added attachment named '17-files'
+    t =   134.45s Checking existence of `TabBar (First Match)`
+CHECK ok files have the whole screen
+    t =   134.86s Press Target Application 'dev.pios.app'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'dev.pios.app'[0.80, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   134.86s     Wait for dev.pios.app to idle
+    t =   134.87s     Find the Target Application 'dev.pios.app'
+    t =   134.98s     Check for interrupting elements affecting "PiOS" Application
+    t =   135.08s     Synthesize event
+    t =   135.09s         Find the Target Application 'dev.pios.app'
+    t =   135.16s         Find the Target Application 'dev.pios.app'
+    t =   135.23s         Find the Target Application 'dev.pios.app'
+    t =   135.33s         Find the Target Application 'dev.pios.app'
+    t =   135.41s         Find the Target Application 'dev.pios.app'
+    t =   136.43s     Wait for dev.pios.app to idle
+    t =   138.98s Added attachment named '18-back-from-files'
+    t =   138.98s Checking existence of `TabBar (First Match)`
+CHECK NO tabs once back from files
+    t =   139.73s Checking existence of `TabBar (First Match)`
+    t =   140.31s Tear Down
+Test Case '-[PiOSShots.PilotShots testTabs]' passed (140.706 seconds).
+Test Suite 'PilotShots' passed at 2026-12-28 10:37:04.175.
+	 Executed 1 test, with 0 failures (0 unexpected) in 140.706 (140.752) seconds
+Test Suite 'PiOSShots.xctest' passed at 2026-12-28 10:37:04.180.
+	 Executed 1 test, with 0 failures (0 unexpected) in 140.706 (140.757) seconds
+Test Suite 'All tests' passed at 2026-12-28 10:37:04.181.
+	 Executed 1 test, with 0 failures (0 unexpected) in 140.706 (140.761) seconds
+2026-12-28 10:37:04.664 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:04.666 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:04.737 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:05.243 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:05.244 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:05.247 xcodebuild[16399:51331] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-28 10:37:05.622 xcodebuild[16399:51331] [MT] IDETestOperationsObserverDebug: 197.258 elapsed -- Testing started completed.
+2026-12-28 10:37:05.622 xcodebuild[16399:51331] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-28 10:37:05.622 xcodebuild[16399:51331] [MT] IDETestOperationsObserverDebug: 197.258 sec, +197.258 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/PiOS/PiOS/apps/ios/build/shots.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
