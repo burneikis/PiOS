@@ -903,6 +903,9 @@ function handle(command: Record<string, any>) {
     case "abort":
       aborted = true;
       cancelRetry?.();
+      // pi resolves an aborted dialog itself and tells no one.
+      answerDialog?.({ aborted: true });
+      answerDialog = null;
       return respond({ success: true });
 
     case "abort_retry":

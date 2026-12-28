@@ -232,9 +232,22 @@ final class TourTests: XCTestCase {
         button("Review").click()
         sleep(1)
         shot("42-question-check")
+        button("Edit").click()
+        XCTAssertTrue(button("Postgres").waitForExistence(timeout: 5), "Edit did not go back to the question")
+        button("Check before sending").click()
+        XCTAssertTrue(button("Send 2 of 3 answers").waitForExistence(timeout: 5))
         button("Send 2 of 3 answers").click()
         waitForText("SQLite", timeout: 10)
         XCTAssertFalse(button("Send 2 of 3 answers").exists)
+
+        composer.click()
+        app.typeText("ASK_QUESTIONS")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("SQLite").waitForExistence(timeout: 15))
+        button("Check before sending").click()
+        XCTAssertTrue(button("Don't answer").waitForExistence(timeout: 5))
+        button("Don't answer").click()
+        XCTAssertTrue(button("Don't answer").waitForNonExistence(timeout: 10), "Don't answer left the card open")
     }
 
     /// Pilot starts a session elsewhere, its question is answered in pilot's
