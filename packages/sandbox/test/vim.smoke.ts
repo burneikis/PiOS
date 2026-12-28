@@ -68,6 +68,7 @@ describe("vim keys in the composer", () => {
     await browser.pressAll(", done");
     await holds("half a thought, done");
     assert.equal(await mode(), null);
+    assert.equal(await has(".composer.wrapped"), false, "one line stays beside the send button");
 
     await browser.press("Escape");
     await modeIs("normal");
@@ -89,6 +90,7 @@ describe("vim keys in the composer", () => {
     await browser.press("Enter");
     await browser.pressAll("three");
     await holds("one a thought, done\ntwo\nthree");
+    await until(() => has(".composer.wrapped"), "the field to take the full width");
     await browser.press("Escape");
     await browser.press("Enter");
     await said("one a thought, done");

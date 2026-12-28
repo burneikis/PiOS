@@ -43,7 +43,11 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
     const handle: MessageField = {
       focus: () => instance.focus(),
       setCaret: (at) => instance.dispatch({ selection: { anchor: Math.min(at, instance.state.doc.length) }, scrollIntoView: true }),
-      wraps: () => instance.contentDOM.scrollHeight - PADDING > instance.defaultLineHeight * 1.5,
+      wraps: () => {
+        // Not the editor's own measure, which it has yet to take on the first layout.
+        const line = parseFloat(getComputedStyle(instance.contentDOM).lineHeight);
+        return instance.contentDOM.scrollHeight - PADDING > line * 1.5;
+      },
       idle: () => idle(instance),
     };
     if (typeof field === "function") field(handle);
@@ -66,6 +70,10 @@ export default function VimField({ text, placeholder, focus, field, onEdit, onCa
         extensions: [
           // Before vim's own theme, which claims the same precedence for its colours.
           Prec.highest(theme),
+          // What a command had to say goes with the next key, as in vim.
+          EditorView.domEventHandlers({
+            keydown: (_event, editor) => getCM(editor)?.state.currentNotificationClose?.(),
+          }),
           vim(),
           history(),
           // Visual mode is drawn, not selected, so the block cursor can sit in it.
