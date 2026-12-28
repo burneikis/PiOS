@@ -110,4 +110,30 @@ describe("replies in the web app", () => {
     await until(async () => !(await has(".typing")), "the answer in their place", 20_000);
     assert.equal(await has(".thinking"), false);
   });
+
+  it("replies from the vim field on a computer, where a second Escape leaves the reply", async () => {
+    const computer = await Browser.launch({ viewport: { width: 1200, height: 800, scale: 1 }, mouse: true });
+    const shows = (selector: string) => computer.eval<boolean>(`!!document.querySelector(${JSON.stringify(selector)})`);
+    try {
+      await computer.goto(appUrl(sandbox, WEB_PORT));
+      await computer.waitFor(".mode-switch", 20_000);
+      await computer.eval(`localStorage.setItem("pios.settings.v1", JSON.stringify({ vimKeys: true }))`);
+      await computer.eval("location.reload()").catch(() => {});
+      await computer.waitFor(".mode-switch", 20_000);
+      await computer.tapText("Pilot");
+      await computer.waitFor(".vim-field .cm-content");
+      await computer.eval(`[...document.querySelectorAll(".reply-button")].at(-1).click()`);
+      await until(() => shows(".reply-bar"), "the reply bar");
+      await until(() => shows(".vim-field .cm-content:focus"), "the field to have the keyboard");
+      await computer.pressAll("half");
+      await computer.press("Escape");
+      await until(() => shows(".vim-mode"), "normal mode");
+      assert.equal(await shows(".reply-bar"), true, "the first Escape is vim's");
+      await computer.press("Escape");
+      await until(async () => !(await shows(".reply-bar")), "the reply to go");
+      await computer.pressAll("dd");
+    } finally {
+      await computer.close();
+    }
+  });
 });
