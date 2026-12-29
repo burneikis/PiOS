@@ -1,6 +1,9 @@
+import "./clean-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeJob, jobsClient, registerJobTools, type JobView } from "../index.ts";
+import { jobsClient, type JobView } from "../daemon.ts";
+import { describeJob } from "../describe.ts";
+import { registerJobTools } from "../index.ts";
 
 test("no job tools for a pi the daemon did not start", () => {
   assert.equal(jobsClient({}), null);

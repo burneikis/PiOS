@@ -137,6 +137,7 @@ struct PilotSidebar: View {
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ok)
             }
         }
+        .animation(Motion.move, value: [groups.waiting, groups.running, groups.finished].map { $0.map(\.sessionId) })
     }
 
     @ViewBuilder
@@ -410,56 +411,63 @@ struct SessionQuestionCard: View {
         }
         let settled = model.settledQuestions[question.requestId]
         let dialog = settled == nil && session?.dialog?.id == question.requestId ? session?.dialog : nil
-        if let session, let dialog, let questions = dialog.questions {
-            QuestionCardView(
-                request: dialog, questions: questions,
-                asker: QuestionCardView.Asker(name: question.name) { model.open(session.sessionId) }
-            ) { value in
-                model.settle(dialog.id, of: session.sessionId, answer: value)
-            } decline: {
-                model.settle(dialog.id, of: session.sessionId, answer: nil)
-            }
-            .id(dialog.id)
-        } else {
-            Button { if let session { model.open(session.sessionId) } } label: {
-                HStack(spacing: 10) {
-                    Group {
-                        if dialog != nil {
-                            NewsDot()
-                        } else {
-                            Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    .frame(width: 16)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(question.name) \(dialog == nil ? "asked" : "asks")")
-                            .font(.system(size: 14.5))
-                            .foregroundStyle(Theme.text)
-                            .lineLimit(1)
-                        Text(question.text)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Theme.muted)
-                            .lineLimit(3)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer(minLength: 4)
-                    // Another kind of dialog, a permission say, is answered in the session itself.
-                    Text(dialog == nil ? settled ?? "settled" : "Open to answer")
-                        .font(.system(size: 12))
-                        .foregroundStyle(dialog == nil ? Theme.muted : Theme.link)
-                        .fixedSize()
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+        let asked = session == nil || dialog?.questions == nil ? nil : dialog
+        // One folds away as the other opens, so an answered card shrinks to its row.
+        VStack(spacing: 0) {
+            Fold(item: asked) { dialog in
+                QuestionCardView(
+                    request: dialog, questions: dialog.questions ?? [],
+                    asker: QuestionCardView.Asker(name: question.name) { if let session { model.open(session.sessionId) } }
+                ) { value in
+                    if let session { model.settle(dialog.id, of: session.sessionId, answer: value) }
+                } decline: {
+                    if let session { model.settle(dialog.id, of: session.sessionId, answer: nil) }
                 }
-                .padding(.leading, 12)
-                .padding(.trailing, 10)
-                .padding(.vertical, 9)
-                .frame(minHeight: 52)
-                .contentShape(Rectangle())
+                .id(dialog.id)
             }
-            .buttonStyle(.plain)
-            .disabled(session == nil)
-            .cardSurface()
+            Fold(open: asked == nil) { row(session: session, dialog: dialog, settled: settled) }
         }
+    }
+
+    private func row(session: SubSession?, dialog: ExtensionUiRequest?, settled: String?) -> some View {
+        Button { if let session { model.open(session.sessionId) } } label: {
+            HStack(spacing: 10) {
+                Group {
+                    if dialog != nil {
+                        NewsDot()
+                    } else {
+                        Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+                    }
+                }
+                .frame(width: 16)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(question.name) \(dialog == nil ? "asked" : "asks")")
+                        .font(.system(size: 14.5))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    Text(question.text)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 4)
+                // Another kind of dialog, a permission say, is answered in the session itself.
+                Text(dialog == nil ? settled ?? "settled" : "Open to answer")
+                    .font(.system(size: 12))
+                    .foregroundStyle(dialog == nil ? Theme.muted : Theme.link)
+                    .fixedSize()
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .padding(.vertical, 9)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(session == nil)
+        .cardSurface()
     }
 }
 

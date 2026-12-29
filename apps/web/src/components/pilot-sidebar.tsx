@@ -1,7 +1,9 @@
 import type { SessionSummary } from "@pios/protocol";
+import { useRef } from "react";
 import { useSubSessions } from "../client-provider.tsx";
 import { basename, folderOf, relativeTime } from "../format.ts";
 import { projectLine, type ProjectState } from "../project-line.ts";
+import { useReorder } from "../motion.ts";
 import { pilotLine, type PilotGroups } from "../pilot-mode.ts";
 import { FromChat, type ChatNames } from "./from-pilot.tsx";
 import { CheckIcon, PilotIcon } from "./icons.tsx";
@@ -25,6 +27,10 @@ export function PilotSidebar({ groups, projects, chats, news, pilotId, openId, o
   const subs = useSubSessions();
   const subOf = (session: SessionSummary) => subs.find((s) => s.sessionId === session.sessionId);
 
+  const list = useRef<HTMLUListElement>(null);
+  const listed = [groups.waiting, groups.running, groups.finished].map((group) => group.map((s) => s.sessionId).join());
+  useReorder(list, [...projects.map((p) => p.project.projectId), ...listed].join("|"));
+
   const row = (session: SessionSummary, doing: string, mark: React.ReactNode) => (
     <li key={session.sessionId} className={session.sessionId === openId ? "active" : ""}>
       <ListRowButton className="session" onClick={() => onOpen(session.sessionId)}>
@@ -40,7 +46,7 @@ export function PilotSidebar({ groups, projects, chats, news, pilotId, openId, o
 
   return (
     <nav className="sessions pilot-list" aria-label="Pilot">
-      <ul className="scroll-y">
+      <ul className="scroll-y" ref={list}>
         <li className={openId === pilotId ? "active" : ""}>
           <ListRowButton className="session" onClick={() => onOpen(pilotId)}>
             <span className="name line">

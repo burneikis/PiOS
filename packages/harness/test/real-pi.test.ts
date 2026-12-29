@@ -4,6 +4,7 @@
  * repeats what it got back. pi runs with a throwaway agent dir, so nothing of
  * the developer's own pi setup is read or written. Skipped without `pi`.
  */
+import "./clean-env.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";

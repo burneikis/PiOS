@@ -51,7 +51,7 @@ export class FakeScheduler implements Scheduler {
    * that measure individual delays step one timer at a time.
    */
   async runNext(): Promise<number | null> {
-    const next = [...this.timers.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+    const next = this.nextTimer();
     if (!next) return null;
     const [id, timer] = next;
     this.timers.delete(id);
@@ -66,10 +66,8 @@ export class FakeScheduler implements Scheduler {
   async advance(ms: number): Promise<void> {
     const target = this.current + ms;
     for (;;) {
-      const next = [...this.timers.entries()]
-        .filter(([, timer]) => timer.at <= target)
-        .sort((a, b) => a[1].at - b[1].at)[0];
-      if (!next) break;
+      const next = this.nextTimer();
+      if (!next || next[1].at > target) break;
       const [id, timer] = next;
       this.timers.delete(id);
       this.current = Math.max(this.current, timer.at);
@@ -78,6 +76,10 @@ export class FakeScheduler implements Scheduler {
     }
     this.current = target;
     await flush();
+  }
+
+  private nextTimer() {
+    return [...this.timers.entries()].sort((a, b) => a[1].at - b[1].at)[0];
   }
 }
 

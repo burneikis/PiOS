@@ -504,6 +504,7 @@ final class TourTests: XCTestCase {
         try launch("MARKDOWN")
         open("markdown")
         shot("20-markdown")
+        waitForText("deploy/k8s.yaml", timeout: 10)
         // One text view per table: a view per cell makes scrolling late.
         let table = NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "src/server.ts", "deploy/k8s.yaml")
         XCTAssertTrue(app.windows.textViews.matching(table).firstMatch.exists, "table is not one text")
@@ -539,11 +540,8 @@ final class TourTests: XCTestCase {
     /// stays there instead of snapping back to its end.
     func testWheelScrollHolds() throws {
         try launch("LONG")
-        let row = app.outlines.buttons.firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30))
-        row.click()
-        XCTAssertTrue(composer.waitForExistence(timeout: 10))
-        sleep(2)
+        open("paged")
+        sleep(1)
         shot("30-long")
         XCTAssertFalse(button("Scroll to latest").exists, "did not open at the end")
         // One event moves a few lines at most, however large its delta.

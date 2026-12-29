@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { relativeTime } from "../../format.ts";
+import { messageOf, relativeTime } from "../../format.ts";
 import type { GitAction, GitBranch, GitBranches } from "@pios/protocol";
 import type { Git } from "../../git.ts";
 import type { GitRun } from "../git-view.tsx";
+import { FoldList } from "../fold.tsx";
 import { PlusIcon } from "../icons.tsx";
 import { Empty, GitSection, Loading, lastSeen } from "./parts.tsx";
 
@@ -38,7 +39,7 @@ export function BranchesTab({ git, run }: { git: Git; run: GitRun }) {
         cache.set(stamp, result);
         setData(result);
       })
-      .catch((cause: unknown) => !cancelled && setError(String((cause as Error)?.message ?? cause)));
+      .catch((cause: unknown) => !cancelled && setError(messageOf(cause)));
     return () => {
       cancelled = true;
     };
@@ -108,19 +109,24 @@ export function BranchesTab({ git, run }: { git: Git; run: GitRun }) {
         </div>
       ) : null}
 
-      {selected ? (
-        <BranchActions
-          branch={selected}
-          current={data.current}
-          busy={git.busy}
-          onClose={() => setSelected(null)}
-          onRun={(action) => {
-            void run(action);
-            setSelected(null);
-          }}
-          onCheckoutRemote={() => checkoutRemote(selected)}
-        />
-      ) : null}
+      <FoldList
+        items={selected ? [{
+          key: "actions",
+          node: (
+            <BranchActions
+              branch={selected}
+              current={data.current}
+              busy={git.busy}
+              onClose={() => setSelected(null)}
+              onRun={(action) => {
+                void run(action);
+                setSelected(null);
+              }}
+              onCheckoutRemote={() => checkoutRemote(selected)}
+            />
+          ),
+        }] : []}
+      />
 
       <div className="scroll-y">
         <GitSection title={`Local (${local.length})`}>

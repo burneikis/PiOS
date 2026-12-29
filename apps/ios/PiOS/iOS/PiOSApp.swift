@@ -89,12 +89,12 @@ struct Workspace: View {
             if model.sidebarVisible {
                 Sidebar(docked: true)
                     .frame(width: 320)
-                    .transition(.move(edge: .leading))
+                    .transition(Motion.slide(.leading))
                 Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
             }
             ChatStack(docked: true)
         }
-        .animation(.snappy, value: model.sidebarVisible)
+        .animation(Motion.move, value: model.sidebarVisible)
     }
 
     @ViewBuilder
@@ -133,7 +133,7 @@ struct Workspace: View {
                     .simultaneousGesture(dragGesture(width: drawerWidth))
                     .accessibilityHidden(progress == 0)
             }
-            .animation(.snappy(duration: 0.22), value: model.drawerOpen)
+            .animation(Motion.move, value: model.drawerOpen)
         }
     }
 
@@ -156,8 +156,11 @@ struct Workspace: View {
             .onEnded { value in
                 guard drag != 0 else { return }
                 let predicted = (model.drawerOpen ? 1 : 0) + value.predictedEndTranslation.width / width
-                model.drawerOpen = predicted > 0.5
-                drag = 0
+                // The drag too, or one let go of early would snap back.
+                withAnimation(Motion.move) {
+                    model.drawerOpen = predicted > 0.5
+                    drag = 0
+                }
             }
     }
 

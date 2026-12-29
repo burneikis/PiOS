@@ -250,7 +250,7 @@ export class ConnectionSupervisor {
       .then((transport) => {
         if (generation !== this.generation) return transport.close();
         this.transport = transport;
-        transport.onMessage((frame) => this.onFrame_(generation, frame));
+        transport.onMessage((frame) => this.onTransportFrame(generation, frame));
         transport.onClose(({ code, reason }) => this.onClose(generation, code, reason));
         transport.onError(() => this.onClose(generation, 1006, "transport error"));
         // Open is not connected. The hello round trip has to succeed first.
@@ -269,28 +269,10 @@ export class ConnectionSupervisor {
       });
   }
 
-  private onFrame_(generation: number, frame: ServerFrame): void {
+  private onTransportFrame(generation: number, frame: ServerFrame): void {
     if (generation !== this.generation) return;
 
-    if (frame.type === "welcome") {
-      this.connecting = false;
-      this.patch({
-        transport: "connected",
-        sessions: frame.sessions,
-        attempts: this.backoff.attempts,
-        blockedReason: undefined,
-      });
-      // From here on a drop is news, unless the app is still off the screen.
-      if (this.settleTimer !== null) this.endSettling();
-      // The ladder resets only after the connection proves it can hold, not
-      // the instant it opens: a socket that dies after two seconds every time
-      // must not reset the ladder on every attempt.
-      this.stableTimer = this.scheduler.setTimeout(() => {
-        this.backoff.reset();
-        this.patch({ attempts: 0 });
-      }, this.options.stableAfterMs);
-    }
-
+    if (frame.type === "welcome") this.onWelcome(frame.sessions);
     if (frame.type === "sessions") this.mergePage(frame);
     if (frame.type === "session_state") this.mergeSummary(frame.summary);
     if (frame.type === "error" && frame.code === "unauthorized") {
@@ -298,6 +280,25 @@ export class ConnectionSupervisor {
     }
 
     this.frameListeners.emit(frame);
+  }
+
+  private onWelcome(sessions: SessionSummary[]): void {
+    this.connecting = false;
+    this.patch({
+      transport: "connected",
+      sessions,
+      attempts: this.backoff.attempts,
+      blockedReason: undefined,
+    });
+    // From here on a drop is news, unless the app is still off the screen.
+    if (this.settleTimer !== null) this.endSettling();
+    // The ladder resets only after the connection proves it can hold, not
+    // the instant it opens: a socket that dies after two seconds every time
+    // must not reset the ladder on every attempt.
+    this.stableTimer = this.scheduler.setTimeout(() => {
+      this.backoff.reset();
+      this.patch({ attempts: 0 });
+    }, this.options.stableAfterMs);
   }
 
   /**

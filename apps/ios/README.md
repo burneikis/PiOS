@@ -134,6 +134,23 @@ the toolchain wants `libncurses.so.6` and `libxml2.so.2`; symlinking
 `libncursesw.so.6` and `libxml2.so.16` into the toolchain's
 `usr/lib/swift/linux` is enough to build and test.
 
+## README screenshots
+
+The ones in the main README are taken from these apps on the sandbox's
+`showcase` scenario, whose content is made up. After a UI change:
+
+```sh
+apps/ios/scripts/readme-shots.sh iphone         # on Linux with x86Sim, about 3 minutes
+apps/ios/scripts/readme-shots.sh mac [branch]   # what the branch's last macos run took
+```
+
+Both write to `docs/screenshots`. The Mac ones are taken by `ReadmeTests` on
+every `macos` run, so nothing has to be pushed only for them. On a Mac,
+`scripts/mac-ui-test.sh -only-testing:PiOSMacUITests/ReadmeTests` takes them
+into `build/shots`. To show something else, edit
+`packages/sandbox/src/scenarios/showcase.ts`; the script and `ReadmeTests`
+find rows by its session names.
+
 ## What maps to what
 
 | Concern | TypeScript | Swift |
@@ -175,5 +192,5 @@ Different by necessity:
 - **The editor** is a plain monospaced text view: no syntax highlighting or
   line numbers, which CodeMirror gives the PWA.
 - **Vim keys** in the Mac's message field are the app's own, in
-  `PiOSCore/Vim`. Missing next to the web app's: block selection, moving by
-  wrapped row, highlighted matches, `=`, `gq`, `:g`, `:sort` and mappings.
+  `PiOSCore/Vim`. Missing next to the web app's: block selection, highlighted
+  matches, `=`, `gq`, `:g`, `:sort` and mappings.

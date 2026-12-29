@@ -112,5 +112,7 @@ function report(sandbox: Sandbox, url: string): void {
   }
   console.log(`\n  open       ${url}`);
   // The iOS app pairs from a link rather than taking a device token.
-  console.log(`  native     ${sandbox.baseUrl}/#pt=${sandbox.server.auth.createPairing().token}\n`);
+  // Good for hours: the Mac UI tests open all their sandboxes before the first test.
+  const { token } = sandbox.server.auth.createPairing(Date.now() + 2 * 3_600_000);
+  console.log(`  native     ${sandbox.baseUrl}/#pt=${token}\n`);
 }

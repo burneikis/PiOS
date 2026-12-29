@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { scanTail, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
 import { messageText, questionsOf, type AgentMessage, type ExtensionUiRequest, type ListedSession } from "@pios/protocol";
+import { tilde, untilde } from "./paths.ts";
 import { writePrivateJson } from "./private-file.ts";
 import type { Sight } from "./scope.ts";
 import { readStretches, SteeringChat, type Stretch } from "./steering-chat.ts";
@@ -133,7 +133,7 @@ export function resolveFolder(asked: string, folders: readonly string[]): { cwd:
   const known = folders.length ? `Folders pios knows: ${folders.slice(0, 20).map(tilde).join(", ")}.` : "pios has no sessions in any folder yet.";
   if (!wanted) return { error: `Name a folder. ${known}` };
   if (/^[~/]/.test(wanted)) {
-    const path = resolve(wanted.replace(/^~(?=\/|$)/, homedir()));
+    const path = resolve(untilde(wanted));
     return folders.includes(path) ? { cwd: path } : { error: `pios has no session in ${tilde(path)} yet, so pilot can't start one there. ${known}` };
   }
   const end = `/${wanted.replace(/^\.\//, "").toLowerCase()}`;
@@ -141,11 +141,6 @@ export function resolveFolder(asked: string, folders: readonly string[]): { cwd:
   if (found.length === 1) return { cwd: found[0]! };
   if (found.length > 1) return { error: `"${asked}" fits ${found.map(tilde).join(" and ")}. Give the whole path.` };
   return { error: `No folder pios knows is called "${asked}". ${known}` };
-}
-
-function tilde(path: string): string {
-  const home = homedir();
-  return path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
 
 export interface SessionListing {

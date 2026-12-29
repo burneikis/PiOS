@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { GitFile } from "@pios/protocol";
+import { messageOf } from "../../format.ts";
 import { fileMark, patchLines } from "../../git.ts";
 import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 import { SkeletonLines, SkeletonRows } from "../ui.tsx";
@@ -192,7 +193,7 @@ export function DiffPane({ subject, load }: { subject: string; load: () => Promi
     setError(null);
     load()
       .then((text) => !cancelled && setPatch(text))
-      .catch((cause: unknown) => !cancelled && setError(String((cause as Error)?.message ?? cause)));
+      .catch((cause: unknown) => !cancelled && setError(messageOf(cause)));
     return () => {
       cancelled = true;
     };

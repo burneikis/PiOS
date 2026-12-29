@@ -12,6 +12,19 @@ const FAKE_PI = fileURLToPath(
   new URL("../../pi-host/test/fake-pi.ts", import.meta.url),
 );
 
+/** Where a daemon would load the harness from. The stub pi never opens it. */
+export const HARNESS_PATH = "/opt/pios/packages/harness/index.ts";
+
+/** Waits for the thing itself, and gives it: a fixed sleep is too short on a busy machine. */
+export async function until<T>(check: () => T | Promise<T>, timeoutMs = 15_000): Promise<NonNullable<T>> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const got = await check();
+    if (got) return got as NonNullable<T>;
+    if (Date.now() > deadline) throw new Error("timed out waiting");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
 
 export interface Harness {
   server: PiosServer;
@@ -21,7 +34,7 @@ export interface Harness {
   close(options?: { keepDir?: boolean }): Promise<void>;
 }
 
-/** A real server over the loopback, driven by the stub pi from Phase 2. */
+/** A real server over the loopback, driven by the stub pi. */
 export async function startHarness(
   index?: SessionIndex,
   extra: Partial<PiosServerOptions> & {

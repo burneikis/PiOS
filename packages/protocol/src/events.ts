@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   AgentMessageSchema,
-  AssistantMessageSchema,
   ToolCallSchema,
   ToolResultMessageSchema,
   UsageSchema,
@@ -175,7 +174,6 @@ export const AgentEventSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
-export type AgentEventType = AgentEvent["type"];
 
 export const ExtensionUiRequestSchema = z.looseObject({
   type: z.literal("extension_ui_request"),

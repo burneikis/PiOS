@@ -90,6 +90,7 @@ struct ImageContentView: View {
                     .frame(maxHeight: min(maxHeight, 160))
             }
         }
+        .animation(Motion.fade, value: loaded != nil)
         .task(id: key) { await load() }
     }
 
@@ -138,7 +139,7 @@ struct ImageViewer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             ZoomableImage(image: image) {
-                withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
+                withAnimation(Motion.fade) { chrome.toggle() }
             }
             .ignoresSafeArea()
             if chrome { controls.transition(.opacity) }
@@ -147,7 +148,7 @@ struct ImageViewer: View {
         .task(id: note) {
             guard note != nil else { return }
             try? await Task.sleep(nanoseconds: 2_500_000_000)
-            withAnimation { note = nil }
+            withAnimation(Motion.fade) { note = nil }
         }
     }
 
@@ -176,7 +177,7 @@ struct ImageViewer: View {
                 Button {
                     Task {
                         let result = await saveImage(image)
-                        withAnimation { note = result }
+                        withAnimation(Motion.fade) { note = result }
                     }
                 } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(saveImageLabel)

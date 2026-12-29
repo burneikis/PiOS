@@ -130,13 +130,6 @@ public final class JobStore {
         self.sendStop = sendStop
     }
 
-    /// A session's jobs, running ones first, then the newest.
-    public func forSession(_ sessionId: String) -> [BackgroundJob] {
-        all.filter { $0.sessionId == sessionId }.sorted {
-            $0.isRunning != $1.isRunning ? $0.isRunning : $0.startedAt > $1.startedAt
-        }
-    }
-
     public func running(_ sessionId: String) -> Int {
         all.filter { $0.sessionId == sessionId && $0.isRunning }.count
     }

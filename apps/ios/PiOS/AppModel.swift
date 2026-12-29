@@ -438,7 +438,14 @@ final class AppModel {
         questionDrafts[id] = draft
     }
 
-    func forgetQuestionDraft(_ id: String) { questionDrafts[id] = nil }
+    /// Not at once: the card is still on screen as it folds away, and would
+    /// do so with its answers cleared.
+    func forgetQuestionDraft(_ id: String) {
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            questionDrafts[id] = nil
+        }
+    }
 
     /// Answers a question pilot's chat shows for another session, or turns it
     /// down when there is no answer. It goes straight to that session.

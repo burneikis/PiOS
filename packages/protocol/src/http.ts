@@ -1,4 +1,5 @@
 import type { StatusLineItem } from "./status-line.ts";
+
 /**
  * Bodies of the daemon's HTTP routes, shared so the web client reads exactly
  * what the server writes.

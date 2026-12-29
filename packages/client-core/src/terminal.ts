@@ -1,11 +1,7 @@
-import type { ClientFrame, LiveTerminal, ServerFrame, TerminalCursor } from "@pios/protocol";
+import type { ClientFrameBody, LiveTerminal, ServerFrame, TerminalCursor } from "@pios/protocol";
 import { Listeners } from "./listeners.ts";
 
-type Command = ClientFrame extends infer Frame
-  ? Frame extends { commandId: string; type: `terminal_${string}` }
-    ? Omit<Frame, "v" | "commandId">
-    : never
-  : never;
+type TerminalCommand = Extract<ClientFrameBody, { type: `terminal_${string}` }>;
 
 export interface TerminalSize {
   cols: number;
@@ -65,10 +61,10 @@ export class TerminalChannel {
   /** Shells running on the machine, whoever opened them, by id. */
   private running = new Map<string, LiveTerminal>();
   private readonly runningHandlers = new Listeners<[running: ReadonlyMap<string, LiveTerminal>]>();
-  private readonly send: (command: Command, commandId: string) => boolean;
+  private readonly send: (command: TerminalCommand, commandId: string) => boolean;
   private readonly generateId: () => string;
 
-  constructor(send: (command: Command, commandId: string) => boolean, generateId: () => string) {
+  constructor(send: (command: TerminalCommand, commandId: string) => boolean, generateId: () => string) {
     this.send = send;
     this.generateId = generateId;
   }
@@ -208,7 +204,7 @@ export class TerminalChannel {
     cursor.offset = end;
   }
 
-  private command(command: Command): boolean {
+  private command(command: TerminalCommand): boolean {
     return this.send(command, this.nextId());
   }
 

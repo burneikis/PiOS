@@ -3,11 +3,11 @@ import {
   type ClientFrame,
   type ImageContent,
   type ReplyTarget,
-  type SessionMode,
   type StreamingBehavior,
 } from "@pios/protocol";
 import { Backoff, type BackoffOptions } from "./backoff.ts";
 import { systemScheduler, type Scheduler, type TimerHandle } from "./scheduler.ts";
+import { explicitTrust, type SessionCreate } from "./session-create.ts";
 import { readVersioned, writeVersioned, type StorageAdapter } from "./storage.ts";
 import { Listeners } from "./listeners.ts";
 
@@ -35,7 +35,7 @@ export interface OutboxEntry {
    * first prompt is an empty composer, so composing offline and sending later
    * must create the session at delivery, not at composition.
    */
-  create?: { cwd: string; name?: string; trustProject?: boolean; model?: string; mode?: SessionMode };
+  create?: SessionCreate;
   createdAt: number;
   attempts: number;
   status: OutboxEntryStatus;
@@ -131,9 +131,9 @@ export class ThreadOutbox {
    * The daemon refused the command outright.
    *
    * Kept and marked failed rather than dropped: the user wrote it, and the
-   * usual cause is a fixable one like a missing `streamingBehavior`.
+   * usual cause is a fixable one like a missing `streamingBehavior`. True when
+   * the failure belonged to a queued prompt, which now shows it.
    */
-  /** True when the failure belonged to a queued prompt, which now shows it. */
   reject(commandId: string, error: string): boolean {
     const entry = this.entries.find((e) => e.commandId === commandId);
     if (!entry) return false;
@@ -213,8 +213,6 @@ export function outboxFrame(entry: OutboxEntry): ClientFrame {
     images: entry.images,
     replyTo: entry.replyTo?.entryId,
     streamingBehavior: entry.streamingBehavior,
-    create: entry.create
-      ? { ...entry.create, trustProject: entry.create.trustProject ?? false }
-      : undefined,
+    create: explicitTrust(entry.create),
   };
 }

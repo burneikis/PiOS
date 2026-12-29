@@ -1,4 +1,5 @@
 import { readVersioned, writeVersioned } from "@pios/client-core";
+import { bearer, fetchWithin } from "./http.ts";
 import { browserStorage } from "./storage.ts";
 
 const MACHINE_STORE_VERSION = 2;
@@ -114,15 +115,10 @@ export async function pairWithMachine(
 
 /** Probes an endpoint. Only a successful response proves it is reachable. */
 export async function probeEndpoint(url: string, timeoutMs = 3000): Promise<boolean> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
-    const response = await fetch(new URL("/health", url), { signal: abort.signal });
-    return response.ok;
+    return (await fetchWithin(timeoutMs, new URL("/health", url))).ok;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -136,17 +132,10 @@ export async function probeEndpoint(url: string, timeoutMs = 3000): Promise<bool
 export async function deviceRevoked(machine: Machine, timeoutMs = 5000): Promise<boolean> {
   const base = httpBase(machine);
   if (!base) return false;
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
-    const response = await fetch(new URL("/push/key", base), {
-      headers: { authorization: `Bearer ${machine.deviceToken}` },
-      signal: abort.signal,
-    });
-    return response.status === 401;
+    const headers = bearer(machine.deviceToken);
+    return (await fetchWithin(timeoutMs, new URL("/push/key", base), { headers })).status === 401;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }

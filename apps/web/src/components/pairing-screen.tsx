@@ -6,10 +6,13 @@ import { desktopBridge } from "../desktop.ts";
 
 const DEFAULT_PORT = 4111;
 
+function tokenIn(hash: string): string | null {
+  return new URLSearchParams(hash.replace(/^#/, "")).get("pt");
+}
+
 /** Reads `#pt=<token>` and removes it from history in the same breath. */
 function takePairingTokenFromHash(): string | null {
-  const hash = window.location.hash.replace(/^#/, "");
-  const token = new URLSearchParams(hash).get("pt");
+  const token = tokenIn(window.location.hash);
   if (!token) return null;
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
   return token;
@@ -28,7 +31,7 @@ export function parsePairingLink(input: string): { origin: string; token: string
   } catch {
     return null;
   }
-  const token = new URLSearchParams(link.hash.replace(/^#/, "")).get("pt");
+  const token = tokenIn(link.hash);
   return token ? { origin: link.origin, token } : null;
 }
 
@@ -44,6 +47,15 @@ function candidateDaemonUrls(): string[] {
   const { origin, protocol, hostname } = window.location;
   const samePort = `${protocol}//${hostname}:${DEFAULT_PORT}`;
   return origin === samePort ? [origin] : [origin, samePort];
+}
+
+/** Only a parseable address is ever stored: a bad one is unrecoverable from the UI. */
+function parseMachineUrl(input: string): URL {
+  try {
+    return new URL(input.trim());
+  } catch {
+    throw new Error("machine URL is not valid, e.g. https://pios-relay.you.workers.dev");
+  }
 }
 
 export function PairingScreen({ notice, onPaired }: {
@@ -87,13 +99,7 @@ export function PairingScreen({ notice, onPaired }: {
     setBusy(true);
     setError(null);
     try {
-      // Store only a parseable address: a bad one is unrecoverable from the UI.
-      let parsed: URL;
-      try {
-        parsed = new URL(url.trim());
-      } catch {
-        throw new Error("machine URL is not valid, e.g. https://pios-relay.you.workers.dev");
-      }
+      const parsed = parseMachineUrl(url);
       const result = await pairWithMachine(parsed.origin, token.trim(), label.trim() || defaultLabel());
       onPaired({
         id: result.deviceId,
@@ -111,43 +117,43 @@ export function PairingScreen({ notice, onPaired }: {
   return (
     <ModalCard onSubmit={submit}>
       <h1>Pair with a machine</h1>
-        {notice ? <p className="banner warn">{notice}</p> : null}
-        <p className="muted">
-          Run <code>pios-server pair</code> on the machine and open the printed link, or paste the
-          whole link (or just the token) below.
-        </p>
+      {notice ? <p className="banner warn">{notice}</p> : null}
+      <p className="muted">
+        Run <code>pios-server pair</code> on the machine and open the printed link, or paste the
+        whole link (or just the token) below.
+      </p>
 
-        <label>
-          Machine URL
-          <input
-            value={url}
-            onChange={(e) => {
-              setEdited(true);
-              setUrl(e.target.value);
-            }}
-            inputMode="url"
-          />
-        </label>
-        <label>
-          Pairing link or token
-          <input
-            value={token}
-            onChange={(e) => {
-              const link = parsePairingLink(e.target.value);
-              if (!link) return setToken(e.target.value);
-              setToken(link.token);
-              setEdited(true);
-              setUrl(link.origin);
-            }}
-            autoComplete="off"
-          />
-        </label>
-        <label>
-          Device label
-          <input value={label} onChange={(e) => setLabel(e.target.value)} />
-        </label>
+      <label>
+        Machine URL
+        <input
+          value={url}
+          onChange={(e) => {
+            setEdited(true);
+            setUrl(e.target.value);
+          }}
+          inputMode="url"
+        />
+      </label>
+      <label>
+        Pairing link or token
+        <input
+          value={token}
+          onChange={(e) => {
+            const link = parsePairingLink(e.target.value);
+            if (!link) return setToken(e.target.value);
+            setToken(link.token);
+            setEdited(true);
+            setUrl(link.origin);
+          }}
+          autoComplete="off"
+        />
+      </label>
+      <label>
+        Device label
+        <input value={label} onChange={(e) => setLabel(e.target.value)} />
+      </label>
 
-        {error ? <p className="error">{error}</p> : null}
+      {error ? <p className="error">{error}</p> : null}
       <button type="submit" disabled={busy || !token.trim()}>
         {busy ? "Pairing…" : "Pair"}
       </button>

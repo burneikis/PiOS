@@ -1,4 +1,5 @@
 export * from "./types.ts";
+export * from "./errors.ts";
 export * from "./ring-buffer.ts";
 export * from "./base-session.ts";
 export * from "./branch.ts";

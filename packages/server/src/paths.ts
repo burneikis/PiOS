@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 /**
@@ -29,4 +30,15 @@ function tryRealpath(path: string): string {
   } catch {
     return resolve(path);
   }
+}
+
+/** A path as people write it, with the home directory as `~`. */
+export function tilde(path: string): string {
+  const home = homedir();
+  return path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
+/** The path a leading `~` stands for. */
+export function untilde(path: string): string {
+  return path.replace(/^~(?=\/|$)/, homedir());
 }

@@ -1,8 +1,8 @@
 import PiOSCore
 import SwiftUI
 
-/// Sub-sessions in the chat: the sessions an agent started, with what each
-/// is doing now, and the answer each sent back. A row opens its session.
+// Sub-sessions in the chat: the sessions an agent started, with what each
+// is doing now, and the answer each sent back. A row opens its session.
 
 /// One or more `session_start` calls in a row, as one card. A call that
 /// failed, or has not answered yet, keeps its plain tool row.
@@ -115,6 +115,7 @@ struct SessionResultCard: View {
     /// The folder that chat is in.
     let cwd: String?
     @Environment(AppModel.self) private var model
+    @Environment(\.transcriptReader) private var reader
     @State private var open = false
 
     var body: some View {
@@ -152,7 +153,7 @@ struct SessionResultCard: View {
                     .lineLimit(open || !long ? nil : 4)
                     .textSelection(.enabled)
                 if long {
-                    Button(open ? "Show less" : "Show all") { withAnimation(.snappy(duration: 0.18)) { open.toggle() } }
+                    Button(open ? "Show less" : "Show all") { TranscriptReader.toggle(reader) { withAnimation(Motion.move) { open.toggle() } } }
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.link)
                         .buttonStyle(.plain)

@@ -55,7 +55,6 @@ export const ToolCallSchema = z.looseObject({
   name: z.string(),
   arguments: z.unknown(),
 });
-export type ToolCall = z.infer<typeof ToolCallSchema>;
 
 export const AssistantContentSchema = z.union([
   TextContentSchema,
@@ -63,7 +62,6 @@ export const AssistantContentSchema = z.union([
   ImageContentSchema,
   ToolCallSchema.extend({ type: z.literal("toolCall") }),
 ]);
-export type AssistantContent = z.infer<typeof AssistantContentSchema>;
 
 export const UserContentSchema = z.union([TextContentSchema, ImageContentSchema]);
 

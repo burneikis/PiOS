@@ -80,6 +80,11 @@ export abstract class BaseSession {
 
   private readonly branchSessionFile: BranchSessionFile | undefined;
 
+  /** A command is in flight; a second one has nothing to cancel it with. */
+  private bashRunning = false;
+  /** A compaction outlives its turn, and a manual one has no turn at all. */
+  private compacting = false;
+
   constructor(args: {
     id: string;
     cwd: string;
@@ -95,11 +100,6 @@ export abstract class BaseSession {
     this.buffer = new EventRingBuffer(args.bufferCapacity);
     this.branchSessionFile = args.branchSessionFile;
   }
-
-  /** A command is in flight; a second one has nothing to cancel it with. */
-  private bashRunning = false;
-  /** A compaction outlives its turn, and a manual one has no turn at all. */
-  private compacting = false;
 
   /**
    * Replacing the agent now would cut off work in flight. pi's own `/reload`
@@ -150,7 +150,7 @@ export abstract class BaseSession {
     } finally {
       this.bashRunning = false;
       this.updatedAt = Date.now();
-      this.publish({ type: "status", status: this.status });
+      this.publishStatus();
     }
   }
 
@@ -215,12 +215,8 @@ export abstract class BaseSession {
     return this.presentationState;
   }
 
-  /** True when the request changed something worth telling clients about. */
-  protected recordPresentation(request: ExtensionUiRequest): boolean {
-    const next = applyPresentation(this.presentationState, request);
-    if (next === this.presentationState) return false;
-    this.presentationState = next;
-    return true;
+  protected recordPresentation(request: ExtensionUiRequest): void {
+    this.presentationState = applyPresentation(this.presentationState, request);
   }
 
   /** A replaced process re-declares its own; the old one's would linger. */
@@ -237,7 +233,7 @@ export abstract class BaseSession {
     if (this.dialogs.has(request.id)) return;
     this.dialogs.set(request.id, request);
     this.toolTimer.block();
-    this.publish({ type: "status", status: this.status });
+    this.publishStatus();
   }
 
   /** Announced so every attached client dismisses, not just the answerer. */
@@ -245,7 +241,7 @@ export abstract class BaseSession {
     if (!this.dialogs.delete(id)) return false;
     this.toolTimer.unblock();
     this.publish({ type: "extension_ui_closed", id });
-    this.publish({ type: "status", status: this.status });
+    this.publishStatus();
     return true;
   }
 
@@ -265,10 +261,12 @@ export abstract class BaseSession {
   }
 
   protected publish(event: HostEvent): BufferedEvent {
-    if (event.type === "agent_event") this.timeTool(event.event);
-    // Slimmed once, here: the buffer holds a whole turn for replay, and every
-    // device that joins mid-turn is sent all of it.
-    if (event.type === "agent_event") event = { ...event, event: slimEvent(event.event) };
+    if (event.type === "agent_event") {
+      this.timeTool(event.event);
+      // Slimmed once, here: the buffer holds a whole turn for replay, and
+      // every device that joins mid-turn is sent all of it.
+      event = { ...event, event: slimEvent(event.event) };
+    }
     const buffered = this.buffer.push(event);
     for (const listener of [...this.listeners]) {
       // One bad subscriber must not stop delivery to the others or kill the
@@ -282,6 +280,10 @@ export abstract class BaseSession {
     return buffered;
   }
 
+  private publishStatus(): void {
+    this.publish({ type: "status", status: this.status });
+  }
+
   /**
    * Records the active model and tells subscribers.
    *
@@ -291,7 +293,7 @@ export abstract class BaseSession {
   protected recordModel(model: ModelOption | undefined): void {
     if (model?.provider === this.model?.provider && model?.modelId === this.model?.modelId) return;
     this.model = model;
-    this.publish({ type: "status", status: this.status });
+    this.publishStatus();
   }
 
   /**
@@ -309,20 +311,20 @@ export abstract class BaseSession {
     if (same) return;
     this.thinkingLevel = level;
     this.thinkingLevels = nextLevels;
-    this.publish({ type: "status", status: this.status });
+    this.publishStatus();
   }
 
   /** Published as a status event: every list row carries the name. */
   protected recordName(name: string | undefined): void {
     if (!name || name === this.name) return;
     this.name = name;
-    this.publish({ type: "status", status: this.status });
+    this.publishStatus();
   }
 
   protected recordAutoCompaction(enabled: boolean | undefined): void {
     if (enabled === undefined || enabled === this.autoCompaction) return;
     this.autoCompaction = enabled;
-    this.publish({ type: "status", status: this.status });
+    this.publishStatus();
   }
 
   /** Marks real work, so the idle sweep leaves this session alone for now. */
@@ -340,7 +342,7 @@ export abstract class BaseSession {
     this.status = status;
     // A replaced agent took its compaction with it; no end event will come.
     if (status === "starting" || status === "crashed") this.compacting = false;
-    this.publish({ type: "status", status });
+    this.publishStatus();
   }
 
   /** Tracks run state and the durable cursor as events go by. */
@@ -373,7 +375,7 @@ export abstract class BaseSession {
     const trimmed = previewText(text).slice(0, 200);
     if (!trimmed || this.preview) return;
     this.preview = trimmed;
-    this.publish({ type: "status", status: this.status });
+    this.publishStatus();
   }
 
   protected setLeafId(leafId: string | null): void {

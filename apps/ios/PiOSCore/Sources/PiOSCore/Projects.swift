@@ -43,7 +43,7 @@ public struct PilotProject: Hashable, Sendable, Codable, Identifiable {
 
     /// Whether its chat has something the user has not seen, as for pilot's.
     public func hasNews(unseen: Bool) -> Bool {
-        session.awaitingInput || (unseen && session.status != .running)
+        session.hasNews(unseen: unseen)
     }
 }
 

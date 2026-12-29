@@ -1,15 +1,13 @@
+import { STATUS_LINE_ITEMS, STATUS_LINE_LABELS, type SessionMode, type StatusLineItem, type UsageReport } from "@pios/protocol";
 import { useEffect, useState, type ReactNode } from "react";
 import { httpBase, type Machine } from "../machine.ts";
 import { disablePush, enablePush, pushState, type PushState } from "../push.ts";
 import { desktopBridge } from "../desktop.ts";
 import { FONT_SIZES, isComputer, type Settings } from "../settings.ts";
-import type { UsageReport } from "@pios/protocol";
 import { fetchUsage, formatSpend, resetsIn } from "../usage.ts";
 import { ModalCard, PickerHeader, SkeletonText } from "./ui.tsx";
 import { ModeRow } from "./mode-row.tsx";
 import { fetchDaemonSettings, modeBlurb, saveDaemonSettings } from "../session-modes.ts";
-import type { SessionMode } from "@pios/protocol";
-import { STATUS_LINE_ITEMS, STATUS_LINE_LABELS, type StatusLineItem } from "@pios/protocol";
 import { saveStatusLineItems, useStatusLineItems } from "../status-line.ts";
 
 /**
@@ -31,13 +29,11 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
     <ModalCard className="picker settings">
       <PickerHeader title="Settings" onCancel={onClose} />
 
-      <div className="settings-group">
-        <h3>New sessions</h3>
+      <Group title="New sessions">
         <StartIn machine={machine} />
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Transcript</h3>
+      <Group title="Transcript">
         <Toggle
           label="Show thinking by default"
           checked={settings.showThinking}
@@ -48,15 +44,13 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
           checked={settings.expandTools}
           onChange={(expandTools) => patch({ expandTools })}
         />
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Status line</h3>
+      <Group title="Status line">
         <StatusLineItems machine={machine} />
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Composer</h3>
+      <Group title="Composer">
         <Choice
           label="Mid-turn prompts"
           value={settings.steeringMode}
@@ -74,10 +68,9 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
             onChange={(vimKeys) => patch({ vimKeys })}
           />
         ) : null}
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Directories</h3>
+      <Group title="Directories">
         <Choice
           label="Sort order"
           value={settings.directorySort}
@@ -87,10 +80,9 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
           ]}
           onChange={(directorySort) => patch({ directorySort })}
         />
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Files and terminal</h3>
+      <Group title="Files and terminal">
         <Size
           label="Editor font size"
           value={settings.editorFontSize}
@@ -101,23 +93,29 @@ export function SettingsView({ settings, machine, onChange, onForget, onClose }:
           value={settings.terminalFontSize}
           onChange={(terminalFontSize) => patch({ terminalFontSize })}
         />
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Claude usage</h3>
+      <Group title="Claude usage">
         <Usage machine={machine} />
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Notifications</h3>
+      <Group title="Notifications">
         <Notifications machine={machine} />
-      </div>
+      </Group>
 
-      <div className="settings-group">
-        <h3>Machine</h3>
+      <Group title="Machine">
         <MachineRow machine={machine} onForget={onForget} />
-      </div>
+      </Group>
     </ModalCard>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="settings-group">
+      <h3>{title}</h3>
+      {children}
+    </div>
   );
 }
 
@@ -306,9 +304,7 @@ function StartIn({ machine }: { machine: Machine }) {
         <span className="settings-label">Start in</span>
         <ModeRow label="Start new sessions in" value={mode} onChange={pick} />
       </div>
-      <p className="muted mode-blurb">
-        {modeBlurb(mode)}
-      </p>
+      <p className="muted mode-blurb">{modeBlurb(mode)}</p>
       {error ? <p className="muted">{error}</p> : null}
     </>
   );

@@ -2,12 +2,11 @@ import type { WebSocket } from "ws";
 import type {
   BufferedEvent,
   EntriesWindow,
-  HostEvent,
   PiSession,
   SessionIndex,
   SessionRegistry,
 } from "@pios/pi-host";
-import { readTranscript, sliceEntries } from "@pios/pi-host";
+import { messageOf, readTranscript, sliceEntries } from "@pios/pi-host";
 import {
   ClientFrameSchema,
   isDaemonReport,
@@ -15,7 +14,7 @@ import {
   type ClientFrame,
   type Project,
   type ServerFrame,
-  type SessionMode,
+  type ServerFrameBody,
   type SessionSummary,
 } from "@pios/protocol";
 import type { AuthStore, DeviceRecord } from "./auth.ts";
@@ -23,7 +22,8 @@ import type { CommandLedger } from "./dedupe.ts";
 import type { ImageStore } from "./image-store.ts";
 import { SERVER_VERSION } from "./config.ts";
 import { listSessions, liveSummary, summaryFor } from "./sessions.ts";
-import type { Terminal, TerminalHost, TerminalListener } from "./terminals.ts";
+import { TerminalLinks } from "./terminal-links.ts";
+import type { Terminal, TerminalHost } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
 import { modeArgs, type LaunchMode, type SessionModes } from "./session-modes.ts";
 import type { JobHost } from "./jobs.ts";
@@ -39,10 +39,8 @@ type FrameOf<T extends ClientFrame["type"]> = Extract<ClientFrame, { type: T }>;
 
 /** Well under what the relay hop accepts in one message. */
 const ENTRIES_FRAME_BYTES = 4 * 1024 * 1024;
-/** Replay is cut into frames this size, so it interleaves with everything else. */
-const TERMINAL_REPLAY_CHARS = 64 * 1024;
-/** Unsent bytes past which a shell stops being read for this socket. */
-const TERMINAL_BACKLOG_BYTES = 1024 * 1024;
+
+type SessionCreate = NonNullable<FrameOf<"prompt">["create"]>;
 
 const NO_PROJECTS = { error: "This machine keeps no projects." };
 
@@ -108,12 +106,15 @@ export class Connection {
   private readonly pendingSubscriptions = new Set<string>();
   private helloTimer: NodeJS.Timeout | null = null;
   private activity: { sessionIds: Set<string>; foreground: boolean; at: number } | null = null;
-  /** Shells streaming to this socket, with what detaches each. */
-  private readonly terminals = new Map<string, { terminal: Terminal; listener: TerminalListener }>();
+  /** Null when this daemon offers no shells. */
+  private readonly terminals: TerminalLinks | null;
 
   constructor(socket: WebSocket, deps: ConnectionDeps) {
     this.socket = socket;
     this.deps = deps;
+    this.terminals = deps.terminals
+      ? new TerminalLinks(deps.terminals, { send: (frame) => this.send(frame), backlog: () => socket.bufferedAmount })
+      : null;
 
     this.helloTimer = setTimeout(() => {
       if (!this.device) this.close(4401, "unauthorized");
@@ -129,7 +130,7 @@ export class Connection {
     try {
       json = JSON.parse(String(data));
     } catch {
-      return this.send({ v: WIRE_VERSION, type: "error", code: "bad_request", message: "invalid JSON" });
+      return this.send({ type: "error", code: "bad_request", message: "invalid JSON" });
     }
 
     const parsed = ClientFrameSchema.safeParse(json);
@@ -139,7 +140,7 @@ export class Connection {
         version !== WIRE_VERSION
           ? `unsupported wire version ${String(version)}, expected ${WIRE_VERSION}`
           : parsed.error.issues.map((i) => i.message).join("; ");
-      return this.send({ v: WIRE_VERSION, type: "error", code: "bad_request", message });
+      return this.send({ type: "error", code: "bad_request", message });
     }
 
     const frame = parsed.data;
@@ -172,7 +173,6 @@ export class Connection {
     this.helloTimer = null;
 
     this.send({
-      v: WIRE_VERSION,
       type: "welcome",
       commandId: frame.commandId,
       serverVersion: SERVER_VERSION,
@@ -248,99 +248,52 @@ export class Connection {
       case "terminal_resize":
         return this.terminalFor(frame)?.resize(frame.cols, frame.rows);
       case "terminal_detach":
-        this.detachTerminal(frame.terminalId);
+        this.terminals?.detach(frame.terminalId);
         return this.ack(frame.commandId);
       case "job_stop":
-        if (!this.deps.jobs?.stop(frame.jobId, "user")) {
-          return this.fail(frame.commandId, "bad_request", "that job is not running");
-        }
-        return this.ack(frame.commandId);
-      case "todos_change": {
-        const { projectId } = frame;
-        const todos = projectId ? this.deps.chats?.projects.get(projectId)?.todos : this.deps.todos;
-        const result = todos?.apply(frame.change) ?? { error: projectId ? "There is no such project." : "This machine keeps no todos." };
-        if (!("error" in result)) return this.ack(frame.commandId);
-        // The app showed the change already, so it gets back what is so.
-        if (projectId) this.sendProjects();
-        else this.sendTodos();
-        return this.fail(frame.commandId, "bad_request", result.error);
-      }
-      case "project_create": {
-        const { projectId: id, name, cwd, trustProject } = frame;
-        if (this.deps.chats?.projects.get(id)) return this.ack(frame.commandId, true);
-        const result = (await this.deps.chats?.createProject({ id, name, cwd })) ?? NO_PROJECTS;
-        if ("error" in result) return this.fail(frame.commandId, "bad_request", result.error);
-        if (cwd && trustProject) this.deps.trust.set(result.project.cwd, true);
-        return this.ack(frame.commandId);
-      }
-      case "project_update": {
-        const { projectId, name, archived } = frame;
-        return await this.updateProject(frame.commandId, projectId, { name, archived });
-      }
+        return this.stopJob(frame);
+      case "todos_change":
+        return this.changeTodos(frame);
+      case "project_create":
+        return this.createProject(frame);
+      case "project_update":
+        return this.updateProject(frame.commandId, frame.projectId, { name: frame.name, archived: frame.archived });
       case "terminal_close":
         this.deps.terminals?.close(frame.terminalId);
         return this.ack(frame.commandId);
     }
   }
 
-  /**
-   * Attaches this socket to a shell, starting it if need be, and replays what
-   * the client does not hold. Nothing here is deduped: opening is idempotent
-   * by id, and only a shell that has exited is ever replaced.
-   */
+  private stopJob(frame: FrameOf<"job_stop">): void {
+    if (this.deps.jobs?.stop(frame.jobId, "user")) this.ack(frame.commandId);
+    else this.fail(frame.commandId, "bad_request", "that job is not running");
+  }
+
+  private changeTodos({ commandId, projectId, change }: FrameOf<"todos_change">): void {
+    const todos = projectId ? this.deps.chats?.projects.get(projectId)?.todos : this.deps.todos;
+    const result = todos?.apply(change) ?? { error: projectId ? "There is no such project." : "This machine keeps no todos." };
+    if (!("error" in result)) return this.ack(commandId);
+    // The app showed the change already, so it gets back what is so.
+    if (projectId) this.sendProjects();
+    else this.sendTodos();
+    this.fail(commandId, "bad_request", result.error);
+  }
+
+  private async createProject({ commandId, projectId: id, name, cwd, trustProject }: FrameOf<"project_create">): Promise<void> {
+    if (this.deps.chats?.projects.get(id)) return this.ack(commandId, true);
+    const result = (await this.deps.chats?.createProject({ id, name, cwd })) ?? NO_PROJECTS;
+    if ("error" in result) return this.fail(commandId, "bad_request", result.error);
+    if (cwd && trustProject) this.deps.trust.set(result.project.cwd, true);
+    this.ack(commandId);
+  }
+
   private openTerminal(frame: FrameOf<"terminal_open">): void {
-    const host = this.deps.terminals;
-    if (!host) return this.fail(frame.commandId, "bad_request", "this daemon has no terminals");
-    let terminal: Terminal;
+    if (!this.terminals) return this.fail(frame.commandId, "bad_request", "this daemon has no terminals");
     try {
-      terminal = host.open(frame.terminalId, {
-        cwd: frame.cwd,
-        cols: frame.cols,
-        rows: frame.rows,
-        restart: frame.restart,
-        since: frame.since,
-      });
+      this.terminals.open(frame);
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      this.fail(frame.commandId, "bad_request", messageOf(error));
     }
-    this.detachTerminal(frame.terminalId);
-
-    const terminalId = frame.terminalId;
-    const listener: TerminalListener = {
-      output: (data, offset) =>
-        this.send({ v: WIRE_VERSION, type: "terminal_output", terminalId, offset, data }),
-      exit: (info) => this.send({ v: WIRE_VERSION, type: "terminal_exit", terminalId, ...info }),
-      congested: () => this.socket.bufferedAmount > TERMINAL_BACKLOG_BYTES,
-    };
-    const replay = terminal.attach(listener, frame.since);
-    this.terminals.set(terminalId, { terminal, listener });
-
-    this.send({
-      v: WIRE_VERSION,
-      type: "terminal_attached",
-      commandId: frame.commandId,
-      terminalId,
-      instance: terminal.instance,
-      offset: replay.offset,
-      reset: replay.reset,
-    });
-    for (let at = 0; at < replay.data.length; at += TERMINAL_REPLAY_CHARS) {
-      this.send({
-        v: WIRE_VERSION,
-        type: "terminal_output",
-        terminalId,
-        offset: replay.offset + at,
-        data: replay.data.slice(at, at + TERMINAL_REPLAY_CHARS),
-      });
-    }
-    const exit = terminal.exited;
-    if (exit) {
-      this.send({ v: WIRE_VERSION, type: "terminal_exit", terminalId, ...exit });
-      return;
-    }
-    // The size may be the one it already had, which signals nothing.
-    terminal.resize(frame.cols, frame.rows);
-    if (replay.reset && replay.offset > 0) terminal.redraw();
   }
 
   /** The shell an input or resize is for, or an error when it has none. */
@@ -348,13 +301,6 @@ export class Connection {
     const terminal = this.deps.terminals?.get(frame.terminalId);
     if (!terminal) this.fail(frame.commandId, "bad_request", `no terminal ${frame.terminalId}`);
     return terminal;
-  }
-
-  private detachTerminal(terminalId: string): void {
-    const attached = this.terminals.get(terminalId);
-    if (!attached) return;
-    attached.terminal.detach(attached.listener);
-    this.terminals.delete(terminalId);
   }
 
   private async listSessions(frame: FrameOf<"list_sessions">): Promise<void> {
@@ -367,7 +313,6 @@ export class Connection {
       exclude: (id) => this.deps.chats?.isChat(id) ?? false,
     });
     this.send({
-      v: WIRE_VERSION,
       type: "sessions",
       commandId: frame.commandId,
       sessions: page.sessions,
@@ -378,7 +323,7 @@ export class Connection {
   }
 
   private async setSessionTrust(frame: FrameOf<"set_session_trust">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // Trust belongs to the directory: this session is what asked, but every
     // session in that project inherits the answer, now and on every wake.
@@ -394,11 +339,10 @@ export class Connection {
     // `create` for a draft: the catalogue only exists behind an agent, and
     // the session is started under the id the draft composed against, so
     // the first prompt lands on it rather than on a second session.
-    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create, true);
+    const session = await this.requireLive(frame, { create: frame.create, forUser: true });
     if (!session) return;
     const listing = await session.listModels({ all: frame.all });
     this.send({
-      v: WIRE_VERSION,
       type: "models",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -408,10 +352,9 @@ export class Connection {
   }
 
   private async listCommands(frame: FrameOf<"list_commands">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     this.send({
-      v: WIRE_VERSION,
       type: "commands",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -420,10 +363,9 @@ export class Connection {
   }
 
   private async getStats(frame: FrameOf<"get_stats">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     this.send({
-      v: WIRE_VERSION,
       type: "session_stats",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -432,7 +374,7 @@ export class Connection {
   }
 
   private async setModel(frame: FrameOf<"set_model">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // Idempotent: setting the model it already has changes nothing, so a
     // redelivered frame needs no ledger claim.
@@ -441,7 +383,7 @@ export class Connection {
   }
 
   private async setThinkingLevel(frame: FrameOf<"set_thinking_level">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // Idempotent for the same reason as set_model: re-applying the level it
     // already has changes nothing.
@@ -464,39 +406,39 @@ export class Connection {
     if (this.deps.chats?.projects.get(frame.sessionId)) {
       return await this.updateProject(frame.commandId, frame.sessionId, { name: frame.name });
     }
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // Idempotent: the same name twice is one rename. Every device's list
     // shows it, so every device is nudged rather than only this one answered.
     try {
       await session.setName(frame.name);
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      return this.fail(frame.commandId, "bad_request", messageOf(error));
     }
     this.deps.announceSessions?.();
     this.sendSessionState(frame.commandId, session);
   }
 
   private async compact(frame: FrameOf<"compact">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // A second summary of the same history costs a model call for nothing.
     if (!this.deps.ledger.claim(frame.commandId)) return this.ack(frame.commandId, true);
     try {
       await session.compact(frame.customInstructions);
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      return this.fail(frame.commandId, "bad_request", messageOf(error));
     }
     this.ack(frame.commandId);
   }
 
   private async setAutoCompaction(frame: FrameOf<"set_auto_compaction">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     try {
       await session.setAutoCompaction(frame.enabled);
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      return this.fail(frame.commandId, "bad_request", messageOf(error));
     }
     this.sendSessionState(frame.commandId, session);
   }
@@ -513,26 +455,25 @@ export class Connection {
     try {
       await this.deps.registry.reload(frame.sessionId);
     } catch (error) {
-      return this.fail(frame.commandId, "agent_busy", errorMessage(error));
+      return this.fail(frame.commandId, "agent_busy", messageOf(error));
     }
     this.ack(frame.commandId);
   }
 
   private async dequeue(frame: FrameOf<"dequeue">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     let taken: { steering: string[]; followUp: string[] };
     try {
       taken = await session.clearQueue();
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      return this.fail(frame.commandId, "bad_request", messageOf(error));
     }
     // pi hands back its whole queue, with the results of jobs and
     // sub-sessions in it. Those are the agent's, not the user's to edit.
     const steering = await this.requeueReports(session, taken.steering, "steer");
     const followUp = await this.requeueReports(session, taken.followUp, "followUp");
     this.send({
-      v: WIRE_VERSION,
       type: "dequeued",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -558,16 +499,15 @@ export class Connection {
   }
 
   private async exportSession(frame: FrameOf<"export_session">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     let path: string;
     try {
       path = await session.exportHtml(frame.outputPath);
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      return this.fail(frame.commandId, "bad_request", messageOf(error));
     }
     this.send({
-      v: WIRE_VERSION,
       type: "exported",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -583,7 +523,6 @@ export class Connection {
   private async getEntries(frame: FrameOf<"get_entries">): Promise<void> {
     const page = await this.readEntries(frame.sessionId, frame);
     this.send({
-      v: WIRE_VERSION,
       type: "entries",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -596,7 +535,7 @@ export class Connection {
   }
 
   private async prompt(frame: FrameOf<"prompt">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId, frame.create, true);
+    const session = await this.requireLive(frame, { create: frame.create, forUser: true });
     if (!session) return;
     const text = frame.replyTo ? await this.deps.chats?.runner(frame.sessionId)?.reply(frame.replyTo, frame.text) : frame.text;
     if (text == null) return this.fail(frame.commandId, "bad_request", "The message this replies to is not in this chat.");
@@ -612,14 +551,14 @@ export class Connection {
   }
 
   private async interrupt(frame: FrameOf<"interrupt">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     await session.interrupt();
     this.ack(frame.commandId);
   }
 
   private async runBash(frame: FrameOf<"run_bash">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // Running arbitrary shell twice is worse than not running it at all,
     // so a redelivered frame is acked rather than replayed.
@@ -629,13 +568,13 @@ export class Connection {
       // tells the caller the command was accepted.
       await session.runBash(frame.command, { excludeFromContext: frame.excludeFromContext });
     } catch (error) {
-      return this.fail(frame.commandId, "agent_busy", errorMessage(error));
+      return this.fail(frame.commandId, "agent_busy", messageOf(error));
     }
     this.ack(frame.commandId);
   }
 
   private async abortBash(frame: FrameOf<"abort_bash">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     await session.abortBash();
     this.ack(frame.commandId);
@@ -646,7 +585,7 @@ export class Connection {
     // first one started would still report to it.
     const chat = this.deps.chats?.runner(frame.sessionId)?.chat;
     if (chat) return this.fail(frame.commandId, "bad_request", `The ${chat.name} chat can't be rewound.`);
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // Not idempotent: a redelivered rewind would branch a second time and
     // throw away the turn the user just re-composed.
@@ -655,11 +594,11 @@ export class Connection {
     try {
       branch = await session.branch(frame.entryId);
     } catch (error) {
-      return this.fail(frame.commandId, "bad_request", errorMessage(error));
+      return this.fail(frame.commandId, "bad_request", messageOf(error));
     }
     // The branch is a session of its own: the conversation it was cut from
-    // stays live and untouched, and both show up in the picker.
-    // A branch carries on the conversation it was cut from, mode and all.
+    // stays live and untouched, and both show up in the picker. It carries on
+    // in the same mode.
     const mode = this.deps.modes.get(frame.sessionId);
     const branched = await this.deps.registry.create({
       cwd: session.info.cwd,
@@ -672,7 +611,6 @@ export class Connection {
     this.deps.modes.remember(branched.id, mode);
     this.deps.announceSessions?.();
     this.send({
-      v: WIRE_VERSION,
       type: "rewound",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -682,7 +620,7 @@ export class Connection {
   }
 
   private async answerDialog(frame: FrameOf<"extension_ui_response">): Promise<void> {
-    const session = await this.requireLive(frame.sessionId, frame.commandId);
+    const session = await this.requireLive(frame);
     if (!session) return;
     // A second device, or a retry after the deadline expired, arrives with
     // an id nobody is waiting on. Acked as a duplicate: the dialog is gone
@@ -720,14 +658,13 @@ export class Connection {
     if (!this.deps.registry.get(frame.sessionId)) await this.deps.index.find(frame.sessionId);
     const summary = this.summaryOf(frame.sessionId);
     if (summary) {
-      this.send({ v: WIRE_VERSION, type: "session_state", sessionId: frame.sessionId, summary });
+      this.send({ type: "session_state", sessionId: frame.sessionId, summary });
     }
 
     const session = this.deps.registry.get(frame.sessionId);
     if (!session) {
       this.pendingSubscriptions.add(frame.sessionId);
       return this.send({
-        v: WIRE_VERSION,
         type: "subscribed",
         commandId: frame.commandId,
         sessionId: frame.sessionId,
@@ -752,17 +689,15 @@ export class Connection {
     // Replay only covers what is still in the ring buffer, and a dialog can
     // outlive it. Clients key on request id, so a resend is harmless.
     for (const request of session.pendingDialogs) {
-      this.send({ v: WIRE_VERSION, type: "extension_ui_request", sessionId: session.id, request });
+      this.send({ type: "extension_ui_request", sessionId: session.id, request });
     }
     this.send({
-      v: WIRE_VERSION,
       type: "extension_ui_state",
       sessionId: session.id,
       presentation: session.presentation,
     });
 
     this.send({
-      v: WIRE_VERSION,
       type: "subscribed",
       commandId: frame.commandId,
       sessionId: frame.sessionId,
@@ -773,7 +708,7 @@ export class Connection {
 
   private forward(session: PiSession, buffered: BufferedEvent): void {
     const event = this.deps.images?.externalize(buffered.event) ?? buffered.event;
-    this.send(forwardFrame(session, buffered.seq, event, buffered.at, () => this.liveState(session)));
+    this.send(forwardFrame(session, { ...buffered, event }, () => this.liveState(session)));
   }
 
   private unsubscribe(sessionId: string): void {
@@ -796,7 +731,6 @@ export class Connection {
       session.subscribe((buffered) => this.forward(session, buffered)),
     );
     this.send({
-      v: WIRE_VERSION,
       type: "session_state",
       sessionId: session.id,
       summary: this.liveState(session),
@@ -809,59 +743,53 @@ export class Connection {
    * Everything but reading needs pi, and a session is only ever cold because
    * nobody has needed it lately, so waking it is the answer rather than an
    * error. `create` starts one that does not exist at all, under the id the
-   * client composed against.
+   * client composed against. `forUser` marks something the user
+   * did in it, which can start a quiet chat over. Undefined once a failure is reported.
    */
   private async requireLive(
-    sessionId: string,
-    commandId: string,
-    create?: { cwd: string; name?: string; trustProject?: boolean; model?: string; mode?: SessionMode },
-    fromUser = false,
+    { sessionId, commandId }: { sessionId: string; commandId: string },
+    { create, forUser = false }: { create?: SessionCreate; forUser?: boolean } = {},
   ): Promise<PiSession | undefined> {
-    const chat = this.deps.chats?.runner(sessionId);
-    if (chat) {
-      try {
-        return await (fromUser ? chat.startForUser() : chat.start());
-      } catch (error) {
-        this.fail(commandId, "internal", errorMessage(error));
-        return undefined;
-      }
-    }
-    const live = this.deps.registry.get(sessionId);
-    if (live) return live;
-
-    const record = await this.deps.index.find(sessionId);
-    const cwd = record?.cwd || create?.cwd;
-    if (!cwd) {
-      this.fail(commandId, "unknown_session", `no session ${sessionId}`);
+    try {
+      const chat = this.deps.chats?.runner(sessionId);
+      if (chat) return await (forUser ? chat.startForUser() : chat.start());
+      const live = this.deps.registry.get(sessionId) ?? (await this.launch(sessionId, create));
+      if (!live) this.fail(commandId, "unknown_session", `no session ${sessionId}`);
+      return live;
+    } catch (error) {
+      this.fail(commandId, "internal", messageOf(error));
       return undefined;
     }
+  }
+
+  /** Starts a session's pi from its file, or for the first time when `create` says where. */
+  private async launch(sessionId: string, create?: SessionCreate): Promise<PiSession | undefined> {
+    const { index, modes, registry, settings, trust } = this.deps;
+    const record = await index.find(sessionId);
+    const cwd = record?.cwd || create?.cwd;
+    if (!cwd) return undefined;
 
     // Only a session that doesn't exist yet takes the client's mode: one on
     // disk keeps the mode it was started in, whatever a draft says. A new one
     // that names none starts in the machine's default.
     if (!record && create) {
-      const mode = create.mode ?? this.deps.settings?.get().defaultMode;
-      if (mode) this.deps.modes.remember(sessionId, mode);
+      const mode = create.mode ?? settings?.get().defaultMode;
+      if (mode) modes.remember(sessionId, mode);
     }
-    try {
-      const session = await this.deps.registry.create({
-        id: sessionId,
-        cwd,
-        name: record?.name ?? create?.name,
-        // The directory's answer, not this request's: trust outlives the
-        // session that first granted it.
-        trustProject: this.deps.trust.isTrusted(cwd) || (create?.trustProject ?? false),
-        model: create?.model,
-        resumeFrom: record?.path,
-        ...this.deps.launchExtras(sessionId),
-      });
-      if (create?.trustProject) this.deps.trust.set(cwd, true);
-      this.deps.announceSessions?.();
-      return session;
-    } catch (error) {
-      this.fail(commandId, "internal", errorMessage(error));
-      return undefined;
-    }
+    const session = await registry.create({
+      id: sessionId,
+      cwd,
+      name: record?.name ?? create?.name,
+      // The directory's answer, not this request's: trust outlives the
+      // session that first granted it.
+      trustProject: trust.isTrusted(cwd) || (create?.trustProject ?? false),
+      model: create?.model,
+      resumeFrom: record?.path,
+      ...this.deps.launchExtras(sessionId),
+    });
+    if (create?.trustProject) trust.set(cwd, true);
+    this.deps.announceSessions?.();
+    return session;
   }
 
   /**
@@ -923,14 +851,14 @@ export class Connection {
    */
   sendSessions(): void {
     if (!this.device) return;
-    this.send({ v: WIRE_VERSION, type: "sessions_changed" });
+    this.send({ type: "sessions_changed" });
   }
 
   /** Where the pilot chat is, and what it is doing. */
   sendPilot(): void {
     const pilot = this.deps.chats?.pilot;
     if (!this.device || !pilot) return;
-    this.send({ v: WIRE_VERSION, type: "pilot", sessionId: pilot.id, cwd: pilot.cwd, ...this.chatState(pilot) });
+    this.send({ type: "pilot", sessionId: pilot.id, cwd: pilot.cwd, ...this.chatState(pilot) });
   }
 
   /** The projects, with their todos and what their chats are doing. */
@@ -938,7 +866,6 @@ export class Connection {
     const projects = this.deps.chats?.projects;
     if (!this.device || !projects) return;
     this.send({
-      v: WIRE_VERSION,
       type: "projects",
       projects: projects.list().map((project) => ({
         projectId: project.id,
@@ -972,26 +899,25 @@ export class Connection {
   sendSubSessions(): void {
     const host = this.deps.subSessions;
     if (!this.device || !host) return;
-    this.send({ v: WIRE_VERSION, type: "sub_sessions", now: Date.now(), sessions: host.list() });
+    this.send({ type: "sub_sessions", now: Date.now(), sessions: host.list() });
   }
 
   sendTodos(): void {
     if (!this.device || !this.deps.todos) return;
-    this.send({ v: WIRE_VERSION, type: "todos", todos: this.deps.todos.list() });
+    this.send({ type: "todos", todos: this.deps.todos.list() });
   }
 
   /** The shells still running. Ignored before `hello`. */
   sendJobs(): void {
     const host = this.deps.jobs;
     if (!this.device || !host) return;
-    this.send({ v: WIRE_VERSION, type: "jobs", now: Date.now(), jobs: host.list() });
+    this.send({ type: "jobs", now: Date.now(), jobs: host.list() });
   }
 
   sendTerminals(): void {
     const host = this.deps.terminals;
     if (!this.device || !host) return;
     this.send({
-      v: WIRE_VERSION,
       type: "terminals",
       terminals: host.live().map((t) => ({ terminalId: t.id, cwd: t.cwd, startedAt: t.startedAt })),
     });
@@ -999,7 +925,6 @@ export class Connection {
 
   private sendSessionState(commandId: string, session: PiSession): void {
     this.send({
-      v: WIRE_VERSION,
       type: "session_state",
       commandId,
       sessionId: session.id,
@@ -1008,7 +933,7 @@ export class Connection {
   }
 
   private ack(commandId: string, duplicate = false): void {
-    this.send({ v: WIRE_VERSION, type: "ack", commandId, duplicate });
+    this.send({ type: "ack", commandId, duplicate });
   }
 
   private fail(
@@ -1016,12 +941,12 @@ export class Connection {
     code: Extract<ServerFrame, { type: "error" }>["code"],
     message: string,
   ): void {
-    this.send({ v: WIRE_VERSION, type: "error", commandId, code, message });
+    this.send({ type: "error", commandId, code, message });
   }
 
-  private send(frame: ServerFrame): void {
+  private send(frame: ServerFrameBody): void {
     if (this.socket.readyState !== this.socket.OPEN) return;
-    this.socket.send(JSON.stringify(frame));
+    this.socket.send(JSON.stringify({ v: WIRE_VERSION, ...frame }));
   }
 
   private close(code: number, reason: string): void {
@@ -1034,24 +959,21 @@ export class Connection {
     this.helloTimer = null;
     for (const off of this.subscriptions.values()) off();
     this.subscriptions.clear();
-    for (const terminalId of [...this.terminals.keys()]) this.detachTerminal(terminalId);
+    this.terminals?.detachAll();
   }
 }
 
 function forwardFrame(
   session: PiSession,
-  seq: number,
-  event: HostEvent,
-  at: number,
+  { seq, at, event }: BufferedEvent,
   summary: () => SessionSummary,
-): ServerFrame {
+): ServerFrameBody {
   const sessionId = session.id;
   switch (event.type) {
     case "agent_event":
-      return { v: WIRE_VERSION, type: "agent_event", sessionId, seq, at, event: event.event };
+      return { type: "agent_event", sessionId, seq, at, event: event.event };
     case "bash_state":
       return {
-        v: WIRE_VERSION,
         type: "bash_state",
         sessionId,
         command: event.command,
@@ -1060,12 +982,11 @@ function forwardFrame(
         result: event.result,
       };
     case "extension_ui_request":
-      return { v: WIRE_VERSION, type: "extension_ui_request", sessionId, request: event.request };
+      return { type: "extension_ui_request", sessionId, request: event.request };
     case "extension_ui_closed":
-      return { v: WIRE_VERSION, type: "extension_ui_closed", sessionId, requestId: event.id };
+      return { type: "extension_ui_closed", sessionId, requestId: event.id };
     case "session_recovered":
       return {
-        v: WIRE_VERSION,
         type: "session_recovered",
         sessionId,
         leafId: event.leafId,
@@ -1075,14 +996,9 @@ function forwardFrame(
       // Sent as a whole summary rather than a bare status so the client never
       // has to merge two sources to know what a session is doing.
       return {
-        v: WIRE_VERSION,
         type: "session_state",
         sessionId,
         summary: summary(),
       };
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

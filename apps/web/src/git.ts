@@ -9,6 +9,7 @@ import type {
 } from "@pios/protocol";
 import type { FileAccess } from "./files.ts";
 import { messageOf } from "./format.ts";
+import { bearer } from "./http.ts";
 
 /** Actions that can take a while and whose progress text is worth showing. */
 function isRemote(action: GitAction): boolean {
@@ -78,11 +79,11 @@ export function confirmLabel(action: GitAction): string {
   }
 }
 
-async function call(
+async function call<T>(
   access: FileAccess,
   path: string,
   init?: RequestInit & { search?: Record<string, string | undefined> },
-): Promise<unknown> {
+): Promise<Partial<T> | null> {
   if (!access.baseUrl) throw new Error("not connected");
   const url = new URL(path, access.baseUrl);
   // A draft's id names no session the daemon knows, so a directory addresses
@@ -95,11 +96,11 @@ async function call(
   const response = await fetch(url, {
     ...init,
     headers: {
-      authorization: `Bearer ${access.deviceToken}`,
+      ...bearer(access.deviceToken),
       ...(init?.body ? { "content-type": "application/json" } : {}),
     },
   });
-  const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = (await response.json().catch(() => null)) as (Partial<T> & { message?: unknown }) | null;
   if (!response.ok) {
     // The daemon reports a failed git invocation verbatim; it is the only
     // useful thing to show, and inventing a friendlier message would hide it.
@@ -168,10 +169,10 @@ export function useGitStatus(access: FileAccess | null, settled: unknown): Git {
     if (!access?.baseUrl) return;
     const mine = ++generation.current;
     setLoading(true);
-    call(access, "/git/status", { search: { cwd, fresh: tick > 0 ? "1" : undefined } })
+    call<{ status: GitStatus | null }>(access, "/git/status", { search: { cwd, fresh: tick > 0 ? "1" : undefined } })
       .then((body) => {
         if (generation.current !== mine) return;
-        const next = ((body as { status?: GitStatus | null })?.status ?? null) as GitStatus | null;
+        const next = body?.status ?? null;
         // A null status is the daemon saying "no repository here", which is a
         // different fact from "the read failed" and leads somewhere else.
         setStatus(next);
@@ -204,6 +205,7 @@ export function useGitStatus(access: FileAccess | null, settled: unknown): Git {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh]);
+
   const clearMessages = useCallback(() => {
     setError(null);
     setNotice(null);
@@ -216,15 +218,16 @@ export function useGitStatus(access: FileAccess | null, settled: unknown): Git {
       setError(null);
       setNotice(null);
       try {
-        const body = (await call(access, "/git/action", {
+        const body = await call<{ status: GitStatus | null; output: string }>(access, "/git/action", {
           method: "POST",
           body: JSON.stringify(action),
           search: { cwd },
-        })) as { status?: GitStatus | null; output?: string };
+        });
         // The action response carries the recomputed status, so the view
         // redraws without a second round trip.
-        setStatus(body?.status ?? null);
-        setMissing((body?.status ?? null) === null);
+        const next = body?.status ?? null;
+        setStatus(next);
+        setMissing(next === null);
         setStale(false);
         if (isRemote(action) && body?.output) setNotice(body.output);
         return true;
@@ -241,7 +244,7 @@ export function useGitStatus(access: FileAccess | null, settled: unknown): Git {
   const diff = useCallback(
     async (options: DiffSubject) => {
       if (!access) return "";
-      const body = await call(access, "/git/diff", {
+      const body = await call<{ diff: unknown }>(access, "/git/diff", {
         search: {
           cwd,
           path: options.path,
@@ -250,9 +253,7 @@ export function useGitStatus(access: FileAccess | null, settled: unknown): Git {
           stash: options.stash,
         },
       });
-      return typeof (body as { diff?: unknown })?.diff === "string"
-        ? (body as { diff: string }).diff
-        : "";
+      return typeof body?.diff === "string" ? body.diff : "";
     },
     [access, cwd],
   );
@@ -260,28 +261,28 @@ export function useGitStatus(access: FileAccess | null, settled: unknown): Git {
   const log = useCallback(
     async (options: { skip?: number; limit?: number } = {}) => {
       if (!access) return [];
-      const body = await call(access, "/git/log", {
+      const body = await call<{ commits: GitLogEntry[] }>(access, "/git/log", {
         search: {
           cwd,
           skip: options.skip ? String(options.skip) : undefined,
           limit: String(options.limit ?? 40),
         },
       });
-      return ((body as { commits?: GitLogEntry[] })?.commits ?? []) as GitLogEntry[];
+      return body?.commits ?? [];
     },
     [access, cwd],
   );
 
   const branches = useCallback(async () => {
     if (!access) return null;
-    const body = await call(access, "/git/branches", { search: { cwd } });
-    return ((body as { branches?: GitBranches | null })?.branches ?? null) as GitBranches | null;
+    const body = await call<{ branches: GitBranches | null }>(access, "/git/branches", { search: { cwd } });
+    return body?.branches ?? null;
   }, [access, cwd]);
 
   const stashes = useCallback(async () => {
     if (!access) return [];
-    const body = await call(access, "/git/stashes", { search: { cwd } });
-    return ((body as { stashes?: GitStash[] })?.stashes ?? []) as GitStash[];
+    const body = await call<{ stashes: GitStash[] }>(access, "/git/stashes", { search: { cwd } });
+    return body?.stashes ?? [];
   }, [access, cwd]);
 
   return useMemo(
@@ -370,16 +371,11 @@ export function patchLines(patch: string): PatchLine[] {
   for (const text of lines) {
     // "\ No newline at end of file" is a note about the patch, not a line of
     // the file: counting its zero indentation would defeat the trim below.
-    if (
-      text.startsWith("+++") ||
-      text.startsWith("---") ||
-      text.startsWith("@@") ||
-      text.startsWith("\\")
-    ) {
+    if (/^(\+\+\+|---|@@|\\)/.test(text)) {
       out.push({ kind: "meta", marker: "", body: text });
       continue;
     }
-    if (text.startsWith("diff ") || text.startsWith("index ") || text.startsWith("new ")) continue;
+    if (/^(diff|index|new) /.test(text)) continue;
 
     const kind = text.startsWith("+") ? "add" : text.startsWith("-") ? "remove" : "same";
     // Every content line carries a one-character marker column, including the

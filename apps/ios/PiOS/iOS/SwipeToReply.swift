@@ -25,7 +25,7 @@ struct SwipeToReply: ViewModifier {
                     pulled = x <= Self.fires ? max(x, 0) : Self.fires + (x - Self.fires) / 4
                 } ended: { finished in
                     if finished, pulled >= Self.fires { reply?() }
-                    withAnimation(.snappy(duration: 0.25)) { pulled = 0 }
+                    withAnimation(Motion.move) { pulled = 0 }
                 })
                 .sensoryFeedback(.impact(weight: .medium), trigger: pulled >= Self.fires) { _, armed in armed }
         } else {

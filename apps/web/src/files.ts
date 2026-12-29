@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { FILE_SIZE_HEADER } from "@pios/protocol";
 import { basename } from "./format.ts";
+import { bearer } from "./http.ts";
 
 export interface FileAccess {
   /** HTTP origin of the daemon, or null while no endpoint is chosen. */
@@ -34,7 +35,7 @@ export function fileUrl(access: FileAccess, path: string): string {
 }
 
 export function authHeaders(access: FileAccess): Record<string, string> {
-  return { authorization: `Bearer ${access.deviceToken}` };
+  return bearer(access.deviceToken);
 }
 
 export const FileAccessContext = createContext<FileAccess | null>(null);
@@ -167,7 +168,7 @@ export async function uploadFile(access: FileAccess, file: File, dir?: string): 
   const url = `${access.baseUrl}/upload?${projectQuery(access)}&name=${encodeURIComponent(file.name)}${at}`;
   const response = await fetch(url, {
     method: "POST",
-    headers: { authorization: `Bearer ${access.deviceToken}` },
+    headers: authHeaders(access),
     body: file,
   }).catch(() => {
     throw new Error("connection lost");

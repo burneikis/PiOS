@@ -536,14 +536,12 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
       </aside>
 
       {/* Dismisses the drawer without acting on whatever is behind it. */}
-      {listOver ? (
-        <button
-          type="button"
-          className="scrim"
-          aria-label="close the session list"
-          onClick={() => (piloting ? setPilotList(false) : setDrawerOpen(false))}
-        />
-      ) : null}
+      <button
+        type="button"
+        className="scrim"
+        aria-label="close the session list"
+        onClick={() => (piloting ? setPilotList(false) : setDrawerOpen(false))}
+      />
 
       {pane === "projects" ? (
         <PilotPane

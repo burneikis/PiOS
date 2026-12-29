@@ -5,7 +5,7 @@ import {
   type AskQuestion,
   type ExtensionUiRequest,
 } from "@pios/protocol";
-import { forwardRef, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { forwardRef, useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import {
   answeredCount,
   finalAnswers,
@@ -40,10 +40,19 @@ export const QuestionCard = forwardRef<HTMLElement, {
   const go = (to: number) => set({ ...draft, step: Math.max(0, Math.min(last, to)) });
   const answered = answeredCount(draft);
 
+  const sent = useRef(false);
   const send = () => {
     onAnswer(encodeAnswers(finalAnswers(draft)));
-    drafts.forget(request.id);
+    sent.current = true;
   };
+  // Not at once: the card is still on screen as it folds away, and would do
+  // so with its answers cleared.
+  useEffect(
+    () => () => {
+      if (sent.current) drafts.forget(request.id);
+    },
+    [drafts, request.id],
+  );
 
   // A sideways swipe moves between questions; a mostly vertical one scrolls.
   const start = useRef<{ x: number; y: number } | null>(null);

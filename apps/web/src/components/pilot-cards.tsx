@@ -4,6 +4,7 @@ import { useClient, useSubSessions } from "../client-provider.tsx";
 import { useFileAccess } from "../files.ts";
 import { basename } from "../format.ts";
 import { useSessionLinks } from "../open-session.tsx";
+import { Fold } from "./fold.tsx";
 import { CheckIcon, ChevronRightIcon, FolderIcon, ListIcon } from "./icons.tsx";
 import { QuestionCard } from "./question-card.tsx";
 
@@ -124,18 +125,7 @@ export function SessionQuestionCard({ question }: { question: SessionQuestion })
     setSent(note);
   };
 
-  if (dialog && questions) {
-    return (
-      <QuestionCard
-        request={dialog}
-        questions={questions}
-        asker={{ name: question.name, onOpen: open }}
-        onAnswer={(value) => settle("Answered", { value })}
-        onDecline={() => settle("Not answered", { cancelled: true })}
-      />
-    );
-  }
-  return (
+  const row = (
     <div className="sub-card settled">
       <button type="button" className="sub-row" disabled={!open} onClick={open}>
         <span className="sub-icon">
@@ -149,6 +139,23 @@ export function SessionQuestionCard({ question }: { question: SessionQuestion })
         <span className={`sub-meta${dialog ? " asking" : ""}`}>{dialog ? "Open to answer" : (sent ?? "settled")}</span>
         <ChevronRightIcon className="caret" width={14} height={14} />
       </button>
+    </div>
+  );
+  // One folds away as the other opens, so an answered card shrinks to its row.
+  return (
+    <div className="session-question">
+      <Fold open={Boolean(dialog && questions)}>
+        {dialog && questions ? (
+          <QuestionCard
+            request={dialog}
+            questions={questions}
+            asker={{ name: question.name, onOpen: open }}
+            onAnswer={(value) => settle("Answered", { value })}
+            onDecline={() => settle("Not answered", { cancelled: true })}
+          />
+        ) : null}
+      </Fold>
+      <Fold open={!(dialog && questions)}>{row}</Fold>
     </div>
   );
 }

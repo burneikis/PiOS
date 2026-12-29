@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BackgroundJob, JobResult, ToolExecution } from "@pios/protocol";
 import { useClient, useJobs } from "../client-provider.tsx";
 import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
+import { Fold } from "./fold.tsx";
 import { ToolCard } from "./tool-card.tsx";
 
 /**
@@ -43,7 +44,6 @@ function RunningJobCard({ job }: { job: BackgroundJob }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const elapsed = useElapsed(job.startedAt);
-  const lines = open ? job.tail : job.tail.slice(-COLLAPSED_LINES);
 
   return (
     <div className="job-card">
@@ -83,7 +83,9 @@ function RunningJobCard({ job }: { job: BackgroundJob }) {
           </>
         )}
       </div>
-      {open ? <FullCommand command={job.command} /> : null}
+      <Fold open={open}>
+        <FullCommand command={job.command} />
+      </Fold>
       <button
         type="button"
         className="job-tail"
@@ -91,7 +93,7 @@ function RunningJobCard({ job }: { job: BackgroundJob }) {
         aria-label={open ? "Show less output" : "Show more output"}
         onClick={() => setOpen(!open)}
       >
-        {lines.length ? lines.map((line, index) => <div key={index}>{line || " "}</div>) : <div>No output yet</div>}
+        {job.tail.length ? <TailLines tail={job.tail} always={COLLAPSED_LINES} open={open} /> : <div>No output yet</div>}
       </button>
     </div>
   );
@@ -104,7 +106,6 @@ function RunningJobCard({ job }: { job: BackgroundJob }) {
 export function JobResultCard({ result }: { result: JobResult }) {
   const [open, setOpen] = useState(false);
   const ok = result.status === "done";
-  const preview = open ? result.tail : ok ? [] : result.tail.slice(-2);
   return (
     <div className={`job-card result ${ok ? "ok" : "bad"}`}>
       <button type="button" className="job-head" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -113,15 +114,31 @@ export function JobResultCard({ result }: { result: JobResult }) {
         <span className="job-status">{statusText(result)}</span>
         <ChevronRightIcon className={`caret ${open ? "open" : ""}`} width={14} height={14} />
       </button>
-      {open ? <FullCommand command={result.command} /> : null}
-      {preview.length ? (
+      <Fold open={open}>
+        <FullCommand command={result.command} />
+      </Fold>
+      <Fold open={result.tail.length > 0 && (open || !ok)}>
         <div className="job-tail static">
-          {preview.map((line, index) => (
-            <div key={index}>{line || " "}</div>
-          ))}
+          <TailLines tail={result.tail} always={ok ? result.tail.length : 2} open={open} />
         </div>
-      ) : null}
+      </Fold>
     </div>
+  );
+}
+
+/** The newest `always` lines, with the ones before them folded above. */
+function TailLines({ tail, always, open }: { tail: string[]; always: number; open: boolean }) {
+  const split = Math.max(0, tail.length - always);
+  const row = (line: string, index: number) => (
+    <div key={index} className="job-line">
+      {line || " "}
+    </div>
+  );
+  return (
+    <>
+      <Fold open={open && split > 0}>{tail.slice(0, split).map(row)}</Fold>
+      {tail.slice(split).map(row)}
+    </>
   );
 }
 
