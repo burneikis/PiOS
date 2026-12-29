@@ -42,6 +42,7 @@ import { basename, shortenPath } from "./format.ts";
 import { SettingsView } from "./components/settings-view.tsx";
 import { loadSettings, saveSettings, SettingsProvider, type Settings } from "./settings.ts";
 import { adoptSandboxMachine } from "./sandbox.ts";
+import { composerDrafts } from "./composer-drafts.ts";
 import { isEmptyDraft, loadDrafts, saveDrafts, type Draft } from "./drafts.ts";
 import { isUnseen, useUnreadMarks } from "./seen.ts";
 import { useAttentionReport } from "./attention.ts";
@@ -312,10 +313,12 @@ function Workspace({ machine, settings, onSettingsChange, onForget }: {
   }, [activeId]);
 
   // A rewind branches into a session of its own, so the app follows it there
-  // and leaves the conversation it came from in the list, intact.
+  // and leaves the conversation it came from in the list, intact. The branch
+  // opens with the turn it was cut before as its draft.
   useEffect(
     () =>
-      client.onRewound((branchSessionId) => {
+      client.onRewound((branchSessionId, text) => {
+        composerDrafts.rewind(branchSessionId, text);
         if (piloting) setPilotStack((stack) => [...stack.slice(0, -1), branchSessionId]);
         else setActiveId(branchSessionId);
       }),

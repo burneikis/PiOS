@@ -3,11 +3,10 @@ import type { SessionCreate } from "@pios/client-core";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { useClient } from "../client-provider.tsx";
-import { COMPOSER_TEXT_PREFIX } from "../drafts.ts";
+import { composerDrafts, type Fill } from "../composer-drafts.ts";
 import { uploadFile, useFileAccess } from "../files.ts";
 import { isolate, messageOf } from "../format.ts";
 import { isComputer, useSettings } from "../settings.ts";
-import { browserStorage } from "../storage.ts";
 import { CommandMenu, slashQuery, useSlashCommands, type MenuEntry } from "./command-menu.tsx";
 import { applyMention, mentionAt, useFileMatches, type Mention } from "./file-mentions.ts";
 import { PlusIcon, SendIcon, StopIcon } from "./icons.tsx";
@@ -72,8 +71,7 @@ export function Composer({
   thinkingLevels,
   running,
   interrupting,
-  editorText,
-  editorTextKey,
+  fill,
   insertText,
   onInserted,
   nativeCommands = [],
@@ -88,9 +86,7 @@ export function Composer({
   /** Set while this is a draft: what it takes to start the session behind it. */
   create?: SessionCreate;
   /** An extension asked to replace what is typed, e.g. a prompt template. */
-  editorText?: string;
-  /** Changes when the same text is handed over again, e.g. a second rewind. */
-  editorTextKey?: number;
+  fill?: Fill;
   /** Text put in front of what is typed, e.g. queued messages taken back. */
   insertText?: { text: string };
   /** `insertText` is in the box; the owner lets go of it. */
@@ -118,7 +114,6 @@ export function Composer({
 }) {
   const client = useClient();
   const steeringMode = useSettings().steeringMode;
-  const draftKey = COMPOSER_TEXT_PREFIX + sessionId;
   const [text, setText] = useState("");
   const [images, setImages] = useState<ImageContent[]>([]);
   const [files, setFiles] = useState<FileAttachment[]>([]);
@@ -203,24 +198,27 @@ export function Composer({
   }, [text, wrapAt, focused, VimField]);
 
   useEffect(() => {
-    setText(browserStorage.get(draftKey) ?? "");
+    setText(composerDrafts.read(sessionId));
     setImages([]);
     setFiles([]);
+    // Sent, or typed on, in another tab of this browser.
+    return composerDrafts.onChanged((id) => {
+      if (id !== sessionId) return;
+      setText(composerDrafts.read(sessionId));
+      setMention(null);
+    });
   }, [sessionId]);
 
-  // Keyed on the value, not on arrival: the daemon resends the same text on
-  // every reconnect, and reapplying it would wipe what was typed since.
   useEffect(() => {
-    if (editorText === undefined) return;
-    setText(editorText);
-    browserStorage.set(draftKey, editorText);
-  }, [editorText, editorTextKey, sessionId]);
+    const filled = fill && composerDrafts.fill(sessionId, fill);
+    if (typeof filled === "string") setText(filled);
+  }, [fill?.id, fill?.text, sessionId]);
 
   useEffect(() => {
     if (!insertText) return;
     setText((typed) => {
       const next = typed.trim() ? `${insertText.text}\n\n${typed}` : insertText.text;
-      browserStorage.set(draftKey, next);
+      composerDrafts.write(sessionId, next);
       return next;
     });
     onInserted?.();
@@ -230,8 +228,7 @@ export function Composer({
     setText(value);
     setActive(0);
     setMention(caret === undefined ? null : mentionAt(value, caret));
-    if (value) browserStorage.set(draftKey, value);
-    else browserStorage.remove(draftKey);
+    composerDrafts.write(sessionId, value);
   }
 
   /** Runs a native command, or completes a pi one: most take arguments. */
