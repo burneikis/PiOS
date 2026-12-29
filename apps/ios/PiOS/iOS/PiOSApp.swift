@@ -175,7 +175,7 @@ struct PilotTabView<Tab: View>: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0) })) {
+        TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0, returning: true) })) {
             screen(.chat)
                 .tabItem { Label("Chat", systemImage: "bubble.left") }
                 // Blank, so it reads as the dot the switch has.
@@ -199,6 +199,7 @@ struct PilotTabView<Tab: View>: View {
 
     /// Made anew once left with something open: closed off screen, that leaves
     /// the bar under it laid out at its ideal width, its switch out of sight.
+    /// Also when gone back to with a chat open, which is then there at once.
     private func screen(_ name: PilotTab) -> some View {
         tab(name).id(model.tabsLeftOpen[name] ?? 0)
     }

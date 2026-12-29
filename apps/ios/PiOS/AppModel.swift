@@ -52,8 +52,9 @@ final class AppModel {
     private(set) var wantedMode: AppMode = .sessions
     /// Pilot's own screen, under any session opened from it.
     private(set) var pilotTab: PilotTab = .chat
-    /// How often each of pilot's tabs was left with something open over it.
+    /// How often each of pilot's tabs was left with something open over it, or gone back to with it.
     private(set) var tabsLeftOpen: [PilotTab: Int] = [:]
+    @ObservationIgnored private var projectLeftOpen = ProjectLeftOpen()
     /// The session open in Sessions, and what was opened over pilot's tab,
     /// one on another: a project, a task of it, a session under that.
     /// Apart, so switching back finds the first where it was.
@@ -202,6 +203,7 @@ final class AppModel {
         // Pilot is the machine's, and so is what this device remembers of it.
         pilotStack = []
         pilotTab = .chat
+        projectLeftOpen = ProjectLeftOpen()
         client.forgetMachine()
         loadMachineState()
         connectActiveMachine()
@@ -362,14 +364,24 @@ final class AppModel {
         drawerOpen = next == .sessions
     }
 
-    /// One of pilot's tabs, over which nothing is open yet.
-    func show(tab: PilotTab) {
+    /// One of pilot's tabs, over which nothing is open yet, unless `returning`:
+    /// then Projects has the chat it was left on. Chosen again, it shows its list.
+    func show(tab: PilotTab, returning: Bool = false) {
         guard mode == .pilot, tab != pilotTab || !pilotStack.isEmpty else { return }
         let before = openChats
         let closed = pilotStack.last
+        var next: [String] = []
+        if tab != pilotTab {
+            if pilotTab == .projects { projectLeftOpen.leave(returning ? pilotStack : []) }
+            if tab == .projects {
+                let left = projectLeftOpen.comeBack(to: projects)
+                if returning { next = left }
+            }
+            if closed != nil { tabsLeftOpen[pilotTab, default: 0] += 1 }
+            if !next.isEmpty { tabsLeftOpen[tab, default: 0] += 1 }
+        }
         path = []
-        pilotStack = []
-        if closed != nil, tab != pilotTab { tabsLeftOpen[pilotTab, default: 0] += 1 }
+        pilotStack = next
         pilotTab = tab
         if let closed { dropIfEmpty(closed) }
         landed(from: before)
@@ -492,6 +504,7 @@ final class AppModel {
         pilotStack = []
         awaitedProject = nil
         pilotTab = .chat
+        projectLeftOpen = ProjectLeftOpen()
         path = []
         client.forgetMachine()
         loadMachineState()

@@ -122,6 +122,24 @@ public final class ProjectStore {
     }
 }
 
+/// The project whose chat a phone's Projects tab was left on, to go back to.
+/// Only its id: the chat itself is closed meanwhile, as any left one is.
+public struct ProjectLeftOpen {
+    private var projectId: String?
+
+    public init() {}
+
+    /// What was open over the tab, the project's chat first; empty for its list.
+    public mutating func leave(_ open: [String]) { projectId = open.first }
+
+    /// What to open over the tab again, once. Nothing when the project was
+    /// put away or is gone, which leaves the list.
+    public mutating func comeBack(to projects: [PilotProject]?) -> [String] {
+        defer { projectId = nil }
+        return (projects ?? []).filter { $0.projectId == projectId && !$0.archived }.map(\.projectId)
+    }
+}
+
 /// What pilot passed on from the user to a project's chat, when a message is that.
 public func pilotMessage(_ text: String) -> String? {
     TaggedMessage(tag: "pios-pilot-message", text: text)?.body.trimmingCharacters(in: .whitespacesAndNewlines)
