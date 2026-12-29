@@ -364,11 +364,13 @@ struct ChatView: View {
                 .lineLimit(1)
                 // A path is cut at the front: its end tells two apart.
                 .truncationMode(title.1 ? .head : .tail)
-                // The mark's place is kept on both sides, so the name neither
-                // moves nor sits off centre as turns come and go.
-                .padding(.horizontal, 20)
+                // The mark hangs into the bar's own gap, so the name does not
+                // move as turns come and go. All its room, kept on both sides,
+                // would put short names off centre and cut others that fit.
+                .padding(.horizontal, 8)
                 .overlay(alignment: .trailing) {
                     StatusMark(state: state).font(.system(size: 13)).frame(width: 16)
+                        .offset(x: 11)
                         .transition(.opacity)
                         .animation(Motion.fade, value: state.tone)
                 }

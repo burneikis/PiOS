@@ -365,6 +365,25 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(projects.project("g")?.archived, false, "what could not be sent did not happen")
     }
 
+    func testTheProjectsTabGoesBackToTheChatItWasLeftOnWhileThatProjectIsInUse() throws {
+        let projects = try store(MemoryStorage())
+        var left = ProjectLeftOpen()
+        XCTAssertEqual(left.comeBack(to: projects.all), [], "never left")
+        left.leave(["g"])
+        XCTAssertEqual(left.comeBack(to: projects.all), ["g"])
+        XCTAssertEqual(left.comeBack(to: projects.all), [], "only once")
+        left.leave(["g"])
+        left.leave([])
+        XCTAssertEqual(left.comeBack(to: projects.all), [], "left on the list since")
+        left.leave(["g"])
+        XCTAssertTrue(projects.setArchived("g", true))
+        XCTAssertEqual(left.comeBack(to: projects.all), [], "put away meanwhile")
+        left.leave(["gone"])
+        XCTAssertEqual(left.comeBack(to: projects.all), [])
+        left.leave(["g"])
+        XCTAssertEqual(left.comeBack(to: nil), [], "a machine that keeps none")
+    }
+
     func testAQuestionIsNotReplacedByLaterNewsOfItsChat() throws {
         var alerts = PilotAlerts()
         func news(_ at: Double, tag: String?) throws -> SessionAlert? {
