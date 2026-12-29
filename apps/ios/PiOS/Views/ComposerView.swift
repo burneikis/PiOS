@@ -287,6 +287,7 @@ struct ComposerView: View {
             Button { send(behavior: nil) } label: { sendGlyph }
                 .primaryButton()
                 .disabled(!canSend)
+                .accessibilityIdentifier("send")
         }
     }
 
@@ -607,6 +608,10 @@ struct ComposerView: View {
     }
 
     private func send(behavior: StreamingBehavior?) {
+        #if os(macOS)
+        // A click on Send leaves the field composing, with that text not in `text`.
+        (NSApp.keyWindow?.firstResponder as? ComposerTextView)?.endComposing()
+        #endif
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
         let bare = images.isEmpty && uploaded.isEmpty
