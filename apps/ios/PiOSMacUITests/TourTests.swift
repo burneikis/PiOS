@@ -534,8 +534,13 @@ final class TourTests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
         let hostile = app.windows.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hostile")).firstMatch
         XCTAssertTrue(hostile.waitForExistence(timeout: 15))
+        // The answer under it is still coming in, and moves it.
+        waitForText("echo: SHOW_ARTIFACT out/hostile.html", timeout: 10)
+        sleep(1)
         hostile.click()
-        XCTAssertNotNil(waitForWords(["Nothing got out", "Got out:"], timeout: 20), "it never said")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "it didn't open")
+        let verdict = waitForWords(["Nothing got out", "Got out:"], timeout: 20)
+        XCTAssertNotNil(verdict, "it never said: \(app.webViews.staticTexts.allElementsBoundByIndex.map { "\($0.label)|\($0.value ?? "")" })")
         // Its last try, to send its own window away, comes after that.
         sleep(2)
         shot("94-artifact-hostile")
