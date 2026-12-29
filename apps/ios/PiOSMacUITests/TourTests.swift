@@ -521,7 +521,7 @@ final class TourTests: XCTestCase {
 
         // A link asks first, with where it goes.
         app.webViews.links.firstMatch.click()
-        XCTAssertTrue(waitForWords(["example.com/returns"], timeout: 10) != nil, "it doesn't ask")
+        XCTAssertTrue(waitForWords(["example.com/returns"], in: app.sheets.staticTexts, timeout: 10) != nil, "it doesn't ask")
         shot("93-artifact-link")
         // In the sheet: the Touch Bar has one of the same name, which no pointer reaches.
         app.sheets.buttons["Cancel"].firstMatch.click()
@@ -534,21 +534,26 @@ final class TourTests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
         let hostile = app.windows.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hostile")).firstMatch
         XCTAssertTrue(hostile.waitForExistence(timeout: 15))
+        // The answer under it is still coming in, and moves it.
+        waitForText("echo: SHOW_ARTIFACT out/hostile.html", timeout: 10)
+        sleep(1)
         hostile.click()
-        XCTAssertNotNil(waitForWords(["Nothing got out", "Got out:"], timeout: 20), "it never said")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "it didn't open")
+        let verdicts = ["Nothing got out", "Got out:"]
+        XCTAssertNotNil(waitForWords(verdicts, in: app.webViews.staticTexts, timeout: 20), "it never said")
         // Its last try, to send its own window away, comes after that.
         sleep(2)
         shot("94-artifact-hostile")
-        XCTAssertEqual(waitForWords(["Nothing got out", "Got out:"], timeout: 5), "Nothing got out")
+        XCTAssertEqual(waitForWords(verdicts, in: app.webViews.staticTexts, timeout: 5), "Nothing got out")
     }
 
-    /// The first text on screen with one of these in it. Read one by one: a
-    /// web page's texts can have numbers for values, which no query for words
-    /// gets past.
-    private func waitForWords(_ words: [String], timeout: TimeInterval) -> String? {
+    /// The first of the texts with one of these in it. Read one by one: a web
+    /// page's can have numbers for values, which no query for words gets past.
+    /// That is slow, so only where they are, and not all of a chat's too.
+    private func waitForWords(_ words: [String], in texts: XCUIElementQuery, timeout: TimeInterval) -> String? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            for text in app.staticTexts.allElementsBoundByIndex where text.exists {
+            for text in texts.allElementsBoundByIndex where text.exists {
                 let said = [text.label, text.value as? String ?? ""]
                 if let found = said.first(where: { said in words.contains { said.contains($0) } }) { return found }
             }
