@@ -65,23 +65,28 @@ extension View {
 }
 
 /// Git's refusal and its output, as status lines, with the one action that
-/// would clear a refusal when there is one.
+/// would clear a refusal when there is one. Each brings the space under it,
+/// so what follows sits right below, with none of its own.
 struct GitMessages: View {
     let git: GitModel
     var run: (GitAction) -> Void
 
     var body: some View {
-        if let error = git.error {
-            StatusLine(text: error, tone: .error) {
-                if let recovery = GitAction.recovery(for: error) {
-                    Button(recovery.label) { run(recovery.action) }.disabled(git.busy)
+        VStack(spacing: 0) {
+            Fold(item: git.error) { error in
+                StatusLine(text: error, tone: .error) {
+                    if let recovery = GitAction.recovery(for: error) {
+                        Button(recovery.label) { run(recovery.action) }.disabled(git.busy)
+                    }
+                    Button { git.error = nil } label: { Image(systemName: "xmark") }
                 }
-                Button { git.error = nil } label: { Image(systemName: "xmark") }
+                .padding(.bottom, 8)
             }
-        }
-        if let notice = git.notice {
-            StatusLine(text: notice) {
-                Button { git.notice = nil } label: { Image(systemName: "xmark") }
+            Fold(item: git.notice) { notice in
+                StatusLine(text: notice) {
+                    Button { git.notice = nil } label: { Image(systemName: "xmark") }
+                }
+                .padding(.bottom, 8)
             }
         }
     }
@@ -112,12 +117,14 @@ struct GitView: View {
                                 Button("Continue") { run(.continue) }.disabled(git.busy || status.conflicted > 0)
                             }
                         }
-                        GitMessages(git: git, run: run)
-                        Picker("Section", selection: $tab) {
-                            ForEach(GitTab.allCases) { tab in Text(label(tab, status)).tag(tab) }
+                        VStack(spacing: 0) {
+                            GitMessages(git: git, run: run)
+                            Picker("Section", selection: $tab) {
+                                ForEach(GitTab.allCases) { tab in Text(label(tab, status)).tag(tab) }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
                     }
                     .padding(.horizontal, 16)
 
@@ -311,8 +318,10 @@ struct GitDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                GitMessages(git: git, run: run)
-                Text(summary).font(.system(size: 12.5)).foregroundStyle(Theme.muted).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 0) {
+                    GitMessages(git: git, run: run)
+                    Text(summary).font(.system(size: 12.5)).foregroundStyle(Theme.muted).textSelection(.enabled)
+                }
                 if let error {
                     Text(error).font(.system(size: 13)).foregroundStyle(Theme.error)
                 } else if let patch {

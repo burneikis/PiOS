@@ -4,20 +4,9 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { encodeAnswers, messageText, parseReply, parseSessionResult, replyMessage, type ServerFrame, type SessionEntry } from "@pios/protocol";
 import { chatLines, handover, historyPage } from "../src/pilot-history.ts";
-import { hello, nextSessionId, startHarness, type Harness, type TestClient } from "./helpers.ts";
+import { HARNESS_PATH, hello, nextSessionId, startHarness, until, type Harness, type TestClient } from "./helpers.ts";
 
-const HARNESS = "/opt/pios/packages/harness/index.ts";
 const NEVER = Number.MAX_SAFE_INTEGER;
-
-async function until<T>(check: () => T | Promise<T>, ms = 15_000): Promise<NonNullable<T>> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const got = await check();
-    if (got) return got as NonNullable<T>;
-    if (Date.now() > deadline) throw new Error("timed out waiting");
-    await new Promise((r) => setTimeout(r, 30));
-  }
-}
 
 /** A daemon with pilot, a device, and the clock in the test's hands. */
 class Chat {
@@ -33,7 +22,7 @@ class Chat {
   }
 
   static async open(dir?: string): Promise<Chat> {
-    const harness = await startHarness(undefined, { harnessPath: HARNESS, pilotFreshMs: NEVER, ...(dir ? { dir } : {}) });
+    const harness = await startHarness(undefined, { harnessPath: HARNESS_PATH, pilotFreshMs: NEVER, ...(dir ? { dir } : {}) });
     return new Chat(harness, await hello(harness));
   }
 

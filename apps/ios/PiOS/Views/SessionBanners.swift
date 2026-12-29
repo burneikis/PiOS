@@ -12,53 +12,74 @@ struct SessionBanners: View {
     @State private var errorsDismissed = 0
 
     var body: some View {
-        VStack(spacing: 6) {
-            ConnectionBanner()
+        VStack(spacing: 0) {
+            ConnectionBanner(spacing: gap)
             // A question put off here: the agent is still stopped on it.
-            if let waiting = view.dialogs.first(where: { $0.questions == nil }), model.laterDialogs.contains(waiting.id) {
+            Fold(item: view.dialogs.first(where: { $0.questions == nil }).flatMap { model.laterDialogs.contains($0.id) ? $0 : nil }) { waiting in
                 StatusLine(text: "Question waiting: \(waiting.title.map(stripAnsi) ?? "Extension")", tone: .warn) {
                     Button("Answer") { model.bringBack(dialog: waiting.id) }
                 }
+                .padding(.bottom, gap)
             }
-            if let summary, !summary.trusted {
+            Fold(open: summary?.trusted == false) {
                 StatusLine(text: "Untrusted directory: project extensions and settings are not loaded.", tone: .warn) {
                     Button("Trust") { model.client.setSessionTrust(sessionId, true) }
                 }
+                .padding(.bottom, gap)
             }
-            if let retry = view.status.retry {
+            Fold(item: view.status.retry) { retry in
                 StatusLine(text: retryText("Provider error, retrying", retry), tone: .warn) {
                     Button("Stop") { model.client.interrupt(sessionId) }
                 }
+                .padding(.bottom, gap)
             }
-            if let retry = view.status.summarizationRetry {
+            Fold(item: view.status.summarizationRetry) { retry in
                 StatusLine(text: retryText("Summary failed, retrying", retry), tone: .warn) {
                     Button("Stop") { model.client.interrupt(sessionId) }
                 }
+                .padding(.bottom, gap)
             }
-            if let reason = view.status.compaction {
+            Fold(item: view.status.compaction) { reason in
                 StatusLine(text: "Compacting context (\(reason))...") {
                     Button("Stop") { model.client.interrupt(sessionId) }
                 }
+                .padding(.bottom, gap)
             }
-            if summary?.status == .crashed {
-                StatusLine(text: "The agent crashed. The next prompt restarts it.", tone: .error)
+            Fold(open: summary?.status == .crashed) {
+                StatusLine(text: "The agent crashed. The next prompt restarts it.", tone: .error).padding(.bottom, gap)
             }
-            let errors = Array(view.status.extensionErrors.dropFirst(errorsDismissed).suffix(3))
-            ForEach(Array(errors.enumerated()), id: \.offset) { _, error in
-                StatusLine(text: extensionErrorText(error), tone: .error) {
+            FoldList(errors) { failure in
+                StatusLine(text: extensionErrorText(failure.error), tone: .error) {
                     Button { errorsDismissed = view.status.extensionErrors.count } label: { Image(systemName: "xmark") }
                 }
+                .padding(.bottom, gap)
             }
-            ForEach(view.notices) { notice in
+            FoldList(view.notices) { notice in
                 StatusLine(text: notice.message, tone: notice.type == "error" ? .error : notice.type == "warning" ? .warn : .muted) {
                     Button { model.client.sessions.dismissNotice(sessionId, notice.id) } label: { Image(systemName: "xmark") }
                 }
+                .padding(.bottom, gap)
             }
-            if !view.steering.isEmpty || !view.followUp.isEmpty {
+            Fold(open: !view.steering.isEmpty || !view.followUp.isEmpty) {
                 QueueView(steering: view.steering, followUp: view.followUp) { model.client.dequeue(sessionId) }
+                    .padding(.bottom, gap)
             }
         }
-        .animation(.snappy, value: view.status)
+        // Each line brings the room under it, so it takes that along as it goes.
+        .padding(.bottom, -gap)
+    }
+
+    private let gap: CGFloat = 6
+
+    /// The last few not dismissed, each by its place among all of them.
+    private var errors: [Failure] {
+        view.status.extensionErrors.enumerated().map { Failure(id: $0.offset, error: $0.element) }
+            .dropFirst(errorsDismissed).suffix(3)
+    }
+
+    private struct Failure: Identifiable {
+        let id: Int
+        let error: ExtensionError
     }
 
     private func retryText(_ prefix: String, _ retry: RetryStatus) -> String {

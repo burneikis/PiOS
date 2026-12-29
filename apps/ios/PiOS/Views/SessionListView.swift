@@ -147,6 +147,8 @@ struct SessionSidebar: View {
                 }
             }
         }
+        // Rows slide to their new places as sessions come up the list.
+        .animation(Motion.move, value: model.sessionList.map(\.sessionId))
         .searchable(text: $query, placement: .sessionList, prompt: "Search sessions")
         .refreshable { model.client.refreshSessions() }
         .task(id: query) {
@@ -200,7 +202,7 @@ struct SessionSidebar: View {
     private func foldRow(parent: String, count: Int) -> some View {
         let open = expanded.contains(parent)
         return Button {
-            withAnimation(.snappy(duration: 0.2)) {
+            withAnimation(Motion.move) {
                 if open { expanded.remove(parent) } else { expanded.insert(parent) }
             }
         } label: {
@@ -362,11 +364,13 @@ struct SessionRow: View {
 
 /// Transport health as a status line. Never inferred from cached rows.
 struct ConnectionBanner: View {
+    /// Under it, while it shows.
+    var spacing: CGFloat = 0
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let state = model.connection
-        if let info = describe(state) {
+        Fold(item: describe(state)) { info in
             StatusLine(text: info.text, tone: info.tone) {
                 if state.transport == .blocked {
                     Button("Pair") { model.showPairing = true }
@@ -374,6 +378,7 @@ struct ConnectionBanner: View {
                     Button("Retry") { model.client.supervisor.wake("manual retry") }
                 }
             }
+            .padding(.bottom, spacing)
         }
     }
 

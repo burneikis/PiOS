@@ -1,5 +1,6 @@
 import { readableError, type RetryStatus, type SessionSummary } from "@pios/protocol";
 import type { SessionView, SupervisorState } from "@pios/client-core";
+import { FoldList } from "./fold.tsx";
 
 /**
  * Everything the user has to know that is not a message.
@@ -107,20 +108,23 @@ export function Banners({ state, view, session, waiting, onTrust, onStop, onDism
     });
   }
 
-  if (banners.length === 0) return null;
   return (
-    <div className="banners">
-      {banners.map((banner) => (
-        <div key={banner.key} className={`banner ${banner.tone}`}>
-          <span>{banner.text}</span>
-          {banner.action ? (
-            <button type="button" onClick={banner.action}>
-              {banner.actionLabel}
-            </button>
-          ) : null}
-        </div>
-      ))}
-    </div>
+    <FoldList
+      className="banners"
+      items={banners.map((banner) => ({
+        key: banner.key,
+        node: (
+          <div className={`banner ${banner.tone}`}>
+            <span>{banner.text}</span>
+            {banner.action ? (
+              <button type="button" onClick={banner.action}>
+                {banner.actionLabel}
+              </button>
+            ) : null}
+          </div>
+        ),
+      }))}
+    />
   );
 }
 

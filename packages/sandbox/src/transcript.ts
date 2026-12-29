@@ -16,15 +16,14 @@ export const user = (text: string): EntrySeed => ({
   message: { role: "user", content: [{ type: "text", text }] },
 });
 
-/** Assistant turn that is only prose. */
-export const say = (text: string): EntrySeed => ({
-  message: {
-    role: "assistant",
-    model: "deep-1",
-    provider: "acme",
-    content: [{ type: "text", text }],
-  },
+type AssistantMessage = Extract<NonNullable<SessionEntry["message"]>, { role: "assistant" }>;
+
+const assistant = (content: AssistantMessage["content"], extra: Partial<AssistantMessage> = {}): EntrySeed => ({
+  message: { role: "assistant", model: "deep-1", provider: "acme", content, ...extra },
 });
+
+/** Assistant turn that is only prose. */
+export const say = (text: string): EntrySeed => assistant([{ type: "text", text }]);
 
 let failures = 0;
 
@@ -32,49 +31,21 @@ let failures = 0;
  * An attempt the provider refused. Has no content: pi records only the error.
  * Timestamped apart, as pi's are, or identical retries would dedupe as one.
  */
-export const fail = (errorMessage: string): EntrySeed => ({
-  message: {
-    timestamp: Date.UTC(2025, 0, 1) + ++failures,
-    role: "assistant",
-    model: "deep-1",
-    provider: "acme",
-    content: [],
-    stopReason: "error",
-    errorMessage,
-  },
-});
+export const fail = (errorMessage: string): EntrySeed =>
+  assistant([], { timestamp: Date.UTC(2025, 0, 1) + ++failures, stopReason: "error", errorMessage });
 
 /** Prose that ended some other way than a normal stop: `aborted` or `length`. */
-export const cut = (text: string, stopReason: "aborted" | "length"): EntrySeed => ({
-  message: {
-    role: "assistant",
-    model: "deep-1",
-    provider: "acme",
-    content: [{ type: "text", text }],
-    stopReason,
-  },
-});
+export const cut = (text: string, stopReason: "aborted" | "length"): EntrySeed =>
+  assistant([{ type: "text", text }], { stopReason });
 
-export const think = (thinking: string, text: string): EntrySeed => ({
-  message: {
-    role: "assistant",
-    model: "deep-1",
-    provider: "acme",
-    content: [
-      { type: "thinking", thinking },
-      { type: "text", text },
-    ],
-  },
-});
+export const think = (thinking: string, text: string): EntrySeed =>
+  assistant([
+    { type: "thinking", thinking },
+    { type: "text", text },
+  ]);
 
-export const toolCall = (id: string, name: string, args: unknown): EntrySeed => ({
-  message: {
-    role: "assistant",
-    model: "deep-1",
-    provider: "acme",
-    content: [{ type: "toolCall", id, name, arguments: args }],
-  },
-});
+export const toolCall = (id: string, name: string, args: unknown): EntrySeed =>
+  assistant([{ type: "toolCall", id, name, arguments: args }]);
 
 export const toolResult = (
   id: string,
@@ -113,7 +84,7 @@ export function buildEntries(prefix: string, seeds: EntrySeed[], start = Date.UT
   seeds.forEach((seed, index) => {
     const id = `${prefix}-${index + 1}`;
     const message = seed.message ? { timestamp: start + index * 1000, ...seed.message } : seed.message;
-    entries.push({ id, parentId, type: seed.type ?? "message", message });
+    entries.push({ id, parentId, type: seed.type ?? "message", timestamp: new Date(start + index * 1000).toISOString(), message });
     parentId = id;
   });
   return entries;

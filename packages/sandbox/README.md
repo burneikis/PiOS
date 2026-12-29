@@ -64,6 +64,11 @@ export default scenario("my-bug", {
 Sessions are trusted unless a spec sets `trusted: false`; `empty` does, for
 the untrusted banner.
 
+For a chat that has to read like a real one, `turns` script what the stub does
+with a prompt and what it says, and `sends` prompts sessions once the sandbox
+is up, for state no file holds, such as an open question. `showcase`, which the
+README's screenshots show, uses both.
+
 Register it in `src/scenarios/index.ts`. Entry builders are in
 `src/transcript.ts`; repo fixtures in `src/repo.ts`.
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useFileAccess } from "../files.ts";
+import { authHeaders, useFileAccess } from "../files.ts";
 
 /** A token being completed: what was typed, and where it sits in the text. */
 export interface Mention {
@@ -43,7 +43,7 @@ export function useFileMatches(mention: Mention | null): string[] {
       const url = new URL("/files", access.baseUrl!);
       url.searchParams.set("session", access.sessionId);
       url.searchParams.set("q", query);
-      void fetch(url, { headers: { authorization: `Bearer ${access.deviceToken}` } })
+      void fetch(url, { headers: authHeaders(access) })
         .then((response) => (response.ok ? response.json() : { files: [] }))
         .then((body: { files?: string[] }) => {
           if (live) setMatches(body.files ?? []);

@@ -3,12 +3,14 @@ import { open, readdir, rmdir, stat, type FileHandle } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, relative, resolve as resolvePath, sep } from "node:path";
-import { readTranscript, sessionDirName, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
-import { FILE_SIZE_HEADER, TodoChangeSchema, WIRE_VERSION } from "@pios/protocol";
-import { AuthStore, bearerToken } from "./auth.ts";
+import { basename, dirname, extname, join, relative, sep } from "node:path";
+import { sessionDirName, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
+import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
+import { agentRoute, isAgentRoute } from "./agent-routes.ts";
+import { AuthStore, bearerToken, type DeviceRecord } from "./auth.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
+import { cors, json, readBody, readJson, refuseBody } from "./http-io.ts";
 import { invalidateFileIndex, searchFiles } from "./file-index.ts";
 import { MAX_EDIT_BYTES, readTextFile, writeTextFile } from "./file-edit.ts";
 import { containedPath } from "./paths.ts";
@@ -17,8 +19,8 @@ import { IMAGE_CONTENT_TYPES, type ImageStore } from "./image-store.ts";
 import type { PushStore } from "./push.ts";
 import { SERVER_VERSION, type ServerConfig } from "./config.ts";
 import type { ClaudeUsage } from "./usage.ts";
-import { JobLimitError, type JobHost } from "./jobs.ts";
-import { SubSessionLimitError, transcriptText, type SubSessionHost, type SubSessionRecord } from "./sub-sessions.ts";
+import type { JobHost } from "./jobs.ts";
+import type { SubSessionHost, SubSessionRecord } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 import type { AgentChats, SubSessionRequest } from "./server.ts";
 
@@ -146,81 +148,90 @@ export async function handleRequest(
   }
 
   try {
-    // The preflight carries no credentials, so it cannot be authenticated and
-    // must be answered before the auth check.
-    if (req.method === "OPTIONS") {
-      res.writeHead(204).end();
-      return;
-    }
-    // Unauthenticated by necessity: this is how a device gets its first token.
-    if (req.method === "POST" && url.pathname === "/pair") return await pair(ctx, req, res);
-    // Deliberately says nothing about sessions, paths, or devices.
-    if (req.method === "GET" && url.pathname === "/health") {
-      return json(res, 200, { ok: true, serverVersion: SERVER_VERSION, wireVersion: WIRE_VERSION });
-    }
-
-    // The app shell itself is public: a browser cannot put a bearer token on
-    // the document request that bootstraps it, and the bundle holds no
-    // secrets. Everything it then asks for is authenticated.
-    if (req.method === "GET" && !API_PATHS.has(url.pathname) && ctx.config.webDir) {
-      return await serveApp(ctx.config.webDir, url, res);
-    }
-
-    // Asked by the harness inside a session's pi, which holds the daemon's
-    // job token rather than a device's.
-    if (url.pathname.startsWith("/jobs/")) return await jobRoute(ctx, url, req, res);
-    if (url.pathname.startsWith("/agent/sessions/")) return await subSessionRoute(ctx, url, req, res);
-
-    const device = ctx.auth.verify(bearerToken(req.headers.authorization));
-    if (!device) return json(res, 401, { error: "unauthorized" });
-
-    if (req.method === "GET" && url.pathname === "/sessions") {
-      return json(res, 200, { sessions: ctx.registry.list() });
-    }
-    // The VAPID public key is a public value by design: it identifies the
-    // sender to the push service and authorises nothing on its own.
-    if (req.method === "GET" && url.pathname === "/push/key") {
-      return json(res, 200, { publicKey: ctx.push.publicKey });
-    }
-    if (req.method === "POST" && url.pathname === "/push/subscribe") {
-      return await pushSubscribe(ctx, device.id, req, res);
-    }
-    if (req.method === "POST" && url.pathname === "/push/unsubscribe") {
-      const body = await readJson(req, SMALL_BODY_BYTES);
-      const endpoint = typeof body?.endpoint === "string" ? body.endpoint : undefined;
-      if (!endpoint) return json(res, 400, { error: "bad_request" });
-      return json(res, 200, { removed: ctx.push.unsubscribe(endpoint) });
-    }
-    if (req.method === "GET" && url.pathname === "/usage") {
-      const usage = await ctx.usage.get();
-      return json(res, 200, { usage });
-    }
-    if (req.method === "GET" && url.pathname === "/settings") {
-      return json(res, 200, { settings: ctx.settings.get() });
-    }
-    if (req.method === "PUT" && url.pathname === "/settings") {
-      const settings = ctx.settings.update(await readJson(req, SMALL_BODY_BYTES));
-      if (!settings) return json(res, 400, { error: "bad_request" });
-      return json(res, 200, { settings });
-    }
-    if (req.method === "GET" && url.pathname === "/dirs") return await listDirs(ctx, url, res);
-    if (req.method === "GET" && url.pathname === "/file") {
-      if (url.searchParams.get("text") === "1") return await serveFileText(ctx, url, res);
-      return await serveFile(ctx, url, res);
-    }
-    if (req.method === "PUT" && url.pathname === "/file") return await saveFile(ctx, url, req, res);
-    if (req.method === "GET" && url.pathname === "/files") return await findFiles(ctx, url, res);
-    if (req.method === "GET" && url.pathname === "/image") return serveImage(ctx, url, res);
-    if (req.method === "POST" && url.pathname === "/upload") {
-      return await upload(ctx, url, req, res);
-    }
-    if (url.pathname.startsWith("/git/")) return await gitRoute(ctx, url, req, res);
-    return json(res, 404, { error: "not_found" });
+    await route(ctx, url, req, res);
   } catch (error) {
     console.error("[pios] request failed", error);
     if (res.headersSent) return void res.destroy();
     json(res, 500, { error: "internal" });
   }
+}
+
+async function route(ctx: RouteContext, url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // The preflight carries no credentials, so it cannot be authenticated and
+  // must be answered before the auth check.
+  if (req.method === "OPTIONS") {
+    res.writeHead(204).end();
+    return;
+  }
+  // Unauthenticated by necessity: this is how a device gets its first token.
+  if (req.method === "POST" && url.pathname === "/pair") return await pair(ctx, req, res);
+  // Deliberately says nothing about sessions, paths, or devices.
+  if (req.method === "GET" && url.pathname === "/health") {
+    return json(res, 200, { ok: true, serverVersion: SERVER_VERSION, wireVersion: WIRE_VERSION });
+  }
+
+  // The app shell itself is public: a browser cannot put a bearer token on
+  // the document request that bootstraps it, and the bundle holds no
+  // secrets. Everything it then asks for is authenticated.
+  if (req.method === "GET" && !API_PATHS.has(url.pathname) && ctx.config.webDir) {
+    return await serveApp(ctx.config.webDir, url, res);
+  }
+
+  if (isAgentRoute(url)) return await agentRoute(ctx, url, req, res);
+
+  const device = ctx.auth.verify(bearerToken(req.headers.authorization));
+  if (!device) return json(res, 401, { error: "unauthorized" });
+  await deviceRoute(ctx, device, url, req, res);
+}
+
+/** Everything a paired device may ask for. */
+async function deviceRoute(
+  ctx: RouteContext,
+  device: DeviceRecord,
+  url: URL,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (url.pathname.startsWith("/git/")) return await gitRoute(ctx, url, req, res);
+
+  switch (`${req.method} ${url.pathname}`) {
+    case "GET /sessions":
+      return json(res, 200, { sessions: ctx.registry.list() });
+    // The VAPID public key is a public value by design: it identifies the
+    // sender to the push service and authorises nothing on its own.
+    case "GET /push/key":
+      return json(res, 200, { publicKey: ctx.push.publicKey });
+    case "POST /push/subscribe":
+      return await pushSubscribe(ctx, device.id, req, res);
+    case "POST /push/unsubscribe":
+      return await pushUnsubscribe(ctx, req, res);
+    case "GET /usage":
+      return json(res, 200, { usage: await ctx.usage.get() });
+    case "GET /settings":
+      return json(res, 200, { settings: ctx.settings.get() });
+    case "PUT /settings":
+      return await saveSettings(ctx, req, res);
+    case "GET /dirs":
+      return await listDirs(ctx, url, res);
+    case "GET /file":
+      return url.searchParams.get("text") === "1" ? await serveFileText(ctx, url, res) : await serveFile(ctx, url, res);
+    case "PUT /file":
+      return await saveFile(ctx, url, req, res);
+    case "GET /files":
+      return await findFiles(ctx, url, res);
+    case "GET /image":
+      return serveImage(ctx, url, res);
+    case "POST /upload":
+      return await upload(ctx, url, req, res);
+    default:
+      return json(res, 404, { error: "not_found" });
+  }
+}
+
+/** A numeric query parameter, or the fallback when it is missing or no number. */
+function numberParam(url: URL, name: string, fallback: number): number {
+  const value = Number(url.searchParams.get(name) ?? fallback);
+  return Number.isFinite(value) ? value : fallback;
 }
 
 /**
@@ -334,6 +345,19 @@ async function pushSubscribe(
 
   const record = ctx.push.subscribe(deviceId, { endpoint, keys: { p256dh, auth } });
   json(res, 200, { id: record.id });
+}
+
+async function pushUnsubscribe(ctx: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = await readJson(req, SMALL_BODY_BYTES);
+  const endpoint = typeof body?.endpoint === "string" ? body.endpoint : undefined;
+  if (!endpoint) return json(res, 400, { error: "bad_request" });
+  json(res, 200, { removed: ctx.push.unsubscribe(endpoint) });
+}
+
+async function saveSettings(ctx: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const settings = ctx.settings.update(await readJson(req, SMALL_BODY_BYTES));
+  if (!settings) return json(res, 400, { error: "bad_request" });
+  json(res, 200, { settings });
 }
 
 /**
@@ -451,11 +475,9 @@ async function gitRoute(
       return json(res, 200, result ?? { diff: null });
     }
     if (req.method === "GET" && url.pathname === "/git/log") {
-      const limit = Number(url.searchParams.get("limit") ?? 30);
-      const skip = Number(url.searchParams.get("skip") ?? 0);
       const commits = await gitLog(cwd, {
-        limit: Number.isFinite(limit) ? limit : 30,
-        skip: Number.isFinite(skip) ? skip : 0,
+        limit: numberParam(url, "limit", 30),
+        skip: numberParam(url, "skip", 0),
         ref: url.searchParams.get("ref") ?? undefined,
       });
       return json(res, 200, { commits });
@@ -491,12 +513,8 @@ async function findFiles(ctx: RouteContext, url: URL, res: ServerResponse): Prom
   const root = await projectRoot(ctx, url);
   if (!root) return json(res, 404, { error: "unknown_session" });
 
-  const limit = Number(url.searchParams.get("limit") ?? 30);
-  const files = await searchFiles(
-    root,
-    url.searchParams.get("q") ?? "",
-    Number.isFinite(limit) ? Math.min(Math.max(limit, 1), 100) : 30,
-  );
+  const limit = Math.min(Math.max(numberParam(url, "limit", 30), 1), 100);
+  const files = await searchFiles(root, url.searchParams.get("q") ?? "", limit);
   json(res, 200, { cwd: root, files: files.map((match) => match.path) });
 }
 
@@ -661,377 +679,3 @@ async function upload(
     bytes: outcome.bytes,
   });
 }
-
-/**
- * Answers without reading the rest of the body.
- *
- * Closing the connection is what stops the client sending; destroying the
- * socket instead would lose the answer and leave the phone with a bare
- * network error.
- */
-function refuseBody(res: ServerResponse, status: number, body: unknown): void {
-  res.setHeader("connection", "close");
-  json(res, status, body);
-}
-
-/**
- * Cross-origin access for the PWA.
- *
- * The app is served from a different port (a dev server now, a static host
- * later), so every call here is cross-origin. Authorisation is a bearer token
- * the browser never sends on its own, and credentials are never allowed, so a
- * hostile page gains nothing from being able to make the request.
- */
-function cors(req: IncomingMessage, res: ServerResponse): void {
-  const origin = req.headers.origin;
-  if (!origin) return;
-  res.setHeader("access-control-allow-origin", origin);
-  res.setHeader("vary", "origin");
-  res.setHeader("access-control-allow-methods", "GET, POST, PUT, OPTIONS");
-  res.setHeader("access-control-allow-headers", "authorization, content-type, if-match");
-  res.setHeader("access-control-expose-headers", `etag, ${FILE_SIZE_HEADER}`);
-  res.setHeader("access-control-max-age", "600");
-}
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
-    "content-length": Buffer.byteLength(payload),
-  });
-  res.end(payload);
-}
-
-async function readBody(req: IncomingMessage, limit: number): Promise<Buffer | null> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length;
-    // Stop reading rather than buffering the whole oversized body first.
-    if (size > limit) {
-      req.destroy();
-      return null;
-    }
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks);
-}
-
-async function readJson(
-  req: IncomingMessage,
-  limit: number,
-): Promise<Record<string, unknown> | null> {
-  const body = await readBody(req, limit);
-  if (!body) return null;
-  try {
-    return JSON.parse(body.toString("utf8"));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Background jobs, for the harness in a session pios started. A job belongs
- * to the session that started it, and only that session can see or stop it.
- */
-async function jobRoute(ctx: RouteContext, url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const jobs = ctx.jobs;
-  if (!jobs) return json(res, 404, { error: "not_found" });
-  if (!jobs.checkToken(bearerToken(req.headers.authorization))) return json(res, 401, { error: "unauthorized" });
-  if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
-  const body = await readJson(req, GIT_ACTION_BYTES);
-  const sessionId = typeof body?.sessionId === "string" ? body.sessionId : "";
-  if (!sessionId) return json(res, 400, { error: "bad_request", message: "sessionId is required" });
-
-  if (url.pathname === "/jobs/start") {
-    const command = typeof body?.command === "string" ? body.command.trim() : "";
-    if (!command) return json(res, 400, { error: "bad_request", message: "command is required" });
-    const home = ctx.registry.get(sessionId)?.info.cwd || (await ctx.index.find(sessionId))?.cwd;
-    if (!home) return json(res, 404, { error: "unknown_session" });
-    const cwd = typeof body?.cwd === "string" && body.cwd.trim() ? resolvePath(home, body.cwd.trim()) : home;
-    const timeoutMinutes = typeof body?.timeoutMinutes === "number" ? body.timeoutMinutes : undefined;
-    try {
-      const job = jobs.start({ sessionId, command, cwd, timeoutMinutes });
-      return json(res, 200, { job: jobView(jobs, job.id) });
-    } catch (error) {
-      if (error instanceof JobLimitError) return json(res, 429, { error: "too_many_jobs", message: error.message });
-      throw error;
-    }
-  }
-
-  const id = typeof body?.jobId === "string" ? body.jobId : "";
-  const job = jobs.get(id);
-  if (!job || job.sessionId !== sessionId) return json(res, 404, { error: "unknown_job", message: `no job ${id} in this session` });
-  if (url.pathname === "/jobs/status") return json(res, 200, { job: jobView(jobs, id) });
-  if (url.pathname === "/jobs/stop") {
-    jobs.stop(id, "agent");
-    return json(res, 200, { job: jobView(jobs, id) });
-  }
-  return json(res, 404, { error: "not_found" });
-}
-
-/**
- * Sub-sessions, for the harness in a session pios started: start one, check
- * on it or wait for it, and read any session's last messages. The same token
- * as the job routes; the session asking names itself.
- */
-async function subSessionRoute(ctx: RouteContext, url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const host = ctx.subSessions;
-  if (!host || !ctx.jobs || !ctx.startSubSession) return json(res, 404, { error: "not_found" });
-  if (!ctx.jobs.checkToken(bearerToken(req.headers.authorization))) return json(res, 401, { error: "unauthorized" });
-  if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
-  const body = await readJson(req, GIT_ACTION_BYTES);
-  const asker = typeof body?.sessionId === "string" ? body.sessionId : "";
-  if (!asker) return json(res, 400, { error: "bad_request", message: "sessionId is required" });
-  const runner = ctx.chats?.find(asker);
-  const sessionId = runner?.chat.id ?? asker;
-  const text = (key: string) => (typeof body?.[key] === "string" ? (body[key] as string).trim() : "");
-
-  if (url.pathname === "/agent/sessions/start") {
-    const prompt = text("prompt");
-    if (!prompt) return json(res, 400, { error: "bad_request", message: "prompt is required" });
-    try {
-      const record = await ctx.startSubSession(sessionId, {
-        prompt,
-        name: text("name") || undefined,
-        cwd: text("cwd") || undefined,
-        worktree: text("worktree") || undefined,
-        todo: typeof body?.todo === "number" ? body.todo : undefined,
-        project: text("project") || undefined,
-      });
-      const project = record.byPilot ? ctx.chats?.projectOf(record.id) : undefined;
-      return json(res, 200, { session: { ...subSessionView(host, record.id), project } });
-    } catch (error) {
-      if (error instanceof SubSessionLimitError) return json(res, 429, { error: "refused", message: error.message });
-      throw error;
-    }
-  }
-
-  if (url.pathname === "/agent/sessions/result") {
-    const asked = text("id");
-    const record = host.find(sessionId, asked);
-    if (!record) {
-      return json(res, 404, { error: "unknown_session", message: `no sub-session ${asked} started by this session` });
-    }
-    const id = record.id;
-    const waitSeconds = typeof body?.waitSeconds === "number" ? Math.min(Math.max(body.waitSeconds, 0), 600) : 0;
-    const deadline = Date.now() + waitSeconds * 1000;
-    while (host.get(id)?.status === "running" && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    return json(res, 200, { session: subSessionView(host, id) });
-  }
-
-  if (url.pathname === "/agent/sessions/read") {
-    const target = text("target");
-    const last = typeof body?.lastMessages === "number" ? Math.min(Math.max(Math.round(body.lastMessages), 1), 100) : 20;
-    const found = await findSession(ctx, host, sessionId, target);
-    if ("error" in found) return json(res, 404, { error: "unknown_session", message: found.error });
-    const match = found;
-    const transcript = match.file ? readTranscript(match.file) : null;
-    const entries = transcript?.entries ?? (await ctx.registry.get(match.id)?.getEntries())?.entries ?? [];
-    return json(res, 200, {
-      session: { id: shortId(match.id), handle: host.find(sessionId, match.id)?.handle, name: match.name, cwd: match.cwd },
-      text: transcriptText(entries, last),
-    });
-  }
-
-  if (url.pathname === "/agent/sessions/notes") {
-    const notes = ctx.chats?.notes(sessionId);
-    if (!notes) return json(res, 403, { error: "forbidden", message: "this session is part of no project" });
-    if (typeof body?.write !== "string") return json(res, 200, { notes: await notes.read(sessionId) });
-    const result = await notes.write(sessionId, body.write);
-    return json(res, "error" in result ? 409 : 200, "error" in result ? { error: "refused", message: result.error } : result);
-  }
-
-  if (["projects", "message"].some((path) => url.pathname === `/agent/sessions/${path}`)) {
-    if (!ctx.chats || sessionId !== ctx.chats.pilotId) return json(res, 403, { error: "forbidden", message: "only pilot can do that" });
-    const result = await (url.pathname.endsWith("/message")
-      ? messageProject(ctx.chats, text("project"), text("text"))
-      : changeProjects(ctx.chats, host, { action: text("action"), project: text("project"), name: text("name"), folder: text("folder") }));
-    return json(res, "error" in result ? 409 : 200, "error" in result ? { error: "refused", message: result.error } : result);
-  }
-
-  if (["list", "answer", "history", "todos"].some((path) => url.pathname === `/agent/sessions/${path}`)) {
-    if (!ctx.chats || !runner || !ctx.answerSession) {
-      return json(res, 403, { error: "forbidden", message: "only pilot and a project's chat can do that" });
-    }
-    const { chat } = runner;
-    if (url.pathname === "/agent/sessions/todos") {
-      const change = TodoChangeSchema.safeParse(body);
-      if (!change.success) return json(res, 400, { error: "bad_request", message: "that is not a change to the todos" });
-      const { add, update, remove } = change.data;
-      const todos = ctx.chats.todos(chat);
-      const result = add?.length || update?.length || remove?.length ? todos.apply(change.data) : { changed: [] };
-      if ("error" in result) return json(res, 404, { error: "unknown_todo", message: result.error });
-      return json(res, 200, { todos: todos.list(), changed: result.changed });
-    }
-    if (url.pathname === "/agent/sessions/history") {
-      const number = (key: string) => (typeof body?.[key] === "number" ? (body[key] as number) : undefined);
-      return json(res, 200, { text: await runner.history({ query: text("query"), before: number("before"), around: number("around"), limit: number("limit") }) });
-    }
-    if (url.pathname === "/agent/sessions/list") {
-      const listing = await ctx.chats.list(chat, { folder: text("folder") || undefined });
-      if ("error" in listing) return json(res, 404, { error: "unknown_folder", message: listing.error });
-      return json(res, 200, listing);
-    }
-    const answers = Array.isArray(body?.answers) ? body.answers.filter((a): a is string => typeof a === "string") : [];
-    if (!answers.some((a) => a.trim())) return json(res, 400, { error: "bad_request", message: "answers is required" });
-    const found = await findSession(ctx, host, sessionId, text("target"));
-    if ("error" in found) return json(res, 404, { error: "unknown_session", message: found.error });
-    const result = ctx.answerSession(found.id, answers);
-    if ("error" in result) return json(res, 409, { error: "not_answered", message: result.error });
-    return json(res, 200, { session: { id: shortId(found.id), handle: host.find(sessionId, found.id)?.handle, name: found.name } });
-  }
-  return json(res, 404, { error: "not_found" });
-}
-
-/** Pilot's hand on the projects: it makes and names them, and is told how each stands. */
-async function changeProjects(
-  chats: AgentChats,
-  host: SubSessionHost,
-  request: { action: string; project: string; name: string; folder: string },
-): Promise<{ projects: unknown[] } | { error: string }> {
-  const { action, name, folder } = request;
-  if (action === "create") {
-    const made = await chats.createProject({ name, folder: folder || undefined });
-    if ("error" in made) return made;
-  } else if (action && action !== "list") {
-    const wanted = request.project.toLowerCase();
-    const found =
-      action === "restore"
-        ? chats.projects.list().find((p) => p.archivedAt && p.name.toLowerCase() === wanted) ?? { error: "No archived project has that name." }
-        : chats.projects.find(request.project);
-    if ("error" in found) return found;
-    const change = { rename: { name }, archive: { archived: true }, restore: { archived: false } }[action];
-    if (!change) return { error: `There is no action "${action}".` };
-    const result = chats.projects.update(found.id, change);
-    if ("error" in result) return result;
-  }
-  const tasks = host.list();
-  return {
-    projects: chats.projects.list().map((project) => {
-      const own = tasks.filter((task) => task.parentId === project.id);
-      return {
-        projectId: project.id,
-        name: project.name,
-        cwd: project.cwd,
-        archived: project.archivedAt !== undefined,
-        waiting: own.filter((task) => task.waiting).length,
-        running: own.filter((task) => task.busy && !task.waiting).length,
-      };
-    }),
-  };
-}
-
-async function messageProject(chats: AgentChats, name: string, text: string): Promise<{ project: { projectId: string; name: string } } | { error: string }> {
-  if (!text) return { error: "There is no message to pass on." };
-  const project = chats.projects.find(name);
-  if ("error" in project) return project;
-  const result = await chats.passOn(project, text);
-  return "error" in result ? result : { project: { projectId: project.id, name: project.name } };
-}
-
-/**
- * The session an agent means: one of its own sub-sessions by handle ("s1"),
- * a session by id or by the start of one (8 characters is plenty, as with
- * git commits), or by its exact name. A prefix or name that fits two
- * sessions is refused rather than guessed.
- */
-async function findSession(
-  ctx: RouteContext,
-  host: SubSessionHost,
-  askerId: string,
-  target: string,
-): Promise<{ id: string; name?: string; cwd: string; file?: string } | { error: string }> {
-  if (!target) return { error: "name a session: s1, the start of its id, or its name" };
-  const found = await matchSession(ctx, host, askerId, target);
-  if ("error" in found || ctx.chats?.sight(askerId, found) !== "state") return found;
-  return { error: `that is a task of the project "${ctx.chats.projectOf(found.id)}", whose own chat knows what is in it` };
-}
-
-async function matchSession(
-  ctx: RouteContext,
-  host: SubSessionHost,
-  askerId: string,
-  target: string,
-): Promise<{ id: string; name?: string; cwd: string; file?: string } | { error: string }> {
-  const visible = (id: string, cwd: string) => ctx.chats?.sight(askerId, { id, cwd }) !== "none";
-  const sub = host.find(askerId, target);
-  const exact = sub?.id ?? target;
-  const one = async (id: string) => {
-    const live = ctx.registry.get(id);
-    const record = await ctx.index.find(id);
-    const cwd = live?.info.cwd || record?.cwd || "";
-    // Not there, as far as the one asking may know.
-    if ((!live && !record) || !visible(id, cwd)) return null;
-    return { id, name: live?.info.name ?? record?.name, cwd, file: live?.info.sessionFile ?? record?.path };
-  };
-  const direct = await one(exact);
-  if (direct) return direct;
-  const all = (await allSessions(ctx)).filter((s) => visible(s.id, s.cwd));
-  const wanted = target.toLowerCase();
-  // Not only hex: the apps make ids of their own for the sessions they start.
-  const prefixed = wanted.length >= 4 ? all.filter((s) => s.id.toLowerCase().startsWith(wanted)) : [];
-  if (prefixed.length > 1) return { error: `${prefixed.length} sessions start with ${target}; give more of the id` };
-  const named = all.filter((s) => s.name?.toLowerCase() === wanted);
-  const fits = new Set([...prefixed, ...named].map((s) => s.id));
-  if (fits.size === 1) return (await one([...fits][0]!)) ?? { error: `no session ${target}` };
-  if (prefixed.length) return { error: `"${target}" is the start of one session's id and the name of another; give more of the id` };
-  if (named.length > 1) return { error: `${named.length} sessions are named "${target}"; give the start of its id instead` };
-  return { error: `no session matches "${target}"` };
-}
-
-/** Every session the daemon knows: those on disk and those not written yet. */
-async function allSessions(ctx: RouteContext): Promise<{ id: string; name?: string; cwd: string }[]> {
-  const page = await ctx.index.list({
-    limit: Number.MAX_SAFE_INTEGER,
-    // A chat goes by one id, whichever pi sessions are behind it.
-    exclude: (id) => (ctx.chats?.find(id)?.chat.id ?? id) !== id,
-  });
-  const seen = new Set(page.sessions.map((s) => s.id));
-  const live = ctx.registry.list().filter((info) => !seen.has(info.id)).map((info) => ({ id: info.id, name: info.name, cwd: info.cwd }));
-  // A running session's name is its pi's, which a rename reaches first.
-  const named = page.sessions.map((s) => ({ id: s.id, name: ctx.registry.get(s.id)?.info.name ?? s.name, cwd: s.cwd }));
-  return [...named, ...live];
-}
-
-/** The start of a session id, which is all an agent needs to name it. */
-export function shortId(id: string): string {
-  return id.slice(0, 8);
-}
-
-function subSessionView(host: SubSessionHost, id: string) {
-  const record = host.get(id)!;
-  const live = host.list().find((s) => s.sessionId === id);
-  return {
-    handle: record.handle,
-    // For the harness to keep with the call, where the apps find it; the
-    // model only ever sees the handle.
-    sessionId: record.id,
-    name: record.name,
-    cwd: record.cwd,
-    status: record.status,
-    waitingOnUser: live?.waiting ?? false,
-    activity: live?.activity,
-    startedAt: record.startedAt,
-    endedAt: record.endedAt,
-    answer: record.status === "running" ? undefined : record.answer ?? "",
-  };
-}
-
-function jobView(jobs: JobHost, id: string) {
-  const job = jobs.get(id)!;
-  return {
-    id: job.id,
-    command: job.command,
-    cwd: job.cwd,
-    status: job.status,
-    startedAt: job.startedAt,
-    endedAt: job.endedAt,
-    exitCode: job.exitCode,
-    logPath: job.logPath,
-    tail: jobs.tail(id, 30),
-  };
-}
-

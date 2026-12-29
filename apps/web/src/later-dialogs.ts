@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { ChangeNotifier, useChanges } from "./change-notifier.ts";
 
 /**
  * Questions the reader has put off on this device.
@@ -8,35 +8,21 @@ import { useSyncExternalStore } from "react";
  * only stops this device from opening the question over the chat until the
  * reader asks for it again. Kept in memory, so a reload shows it again.
  */
-export class LaterDialogs {
+export class LaterDialogs extends ChangeNotifier {
   #ids = new Set<string>();
-  #listeners = new Set<() => void>();
-  #version = 0;
 
   putOff(id: string): void {
     if (this.#ids.has(id)) return;
     this.#ids.add(id);
-    this.#changed();
+    this.changed();
   }
 
   bringBack(id: string): void {
-    if (this.#ids.delete(id)) this.#changed();
+    if (this.#ids.delete(id)) this.changed();
   }
 
   has(id: string): boolean {
     return this.#ids.has(id);
-  }
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
-
-  version = (): number => this.#version;
-
-  #changed(): void {
-    this.#version += 1;
-    for (const listener of this.#listeners) listener();
   }
 }
 
@@ -44,8 +30,7 @@ export const laterDialogs = new LaterDialogs();
 
 /** Re-renders when a question is put off or brought back. */
 export function useLaterDialogs(store: LaterDialogs = laterDialogs): LaterDialogs {
-  useSyncExternalStore(store.subscribe, store.version);
-  return store;
+  return useChanges(store);
 }
 
 /**

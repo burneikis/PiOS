@@ -29,6 +29,17 @@ test("a message present in both history and the live stream renders once", () =>
   assert.equal(view.items.filter((i) => i.kind === "message").length, 1);
 });
 
+test("a live message keeps its key once it is persisted", () => {
+  const store = new SessionStore();
+  store.applyEvent("s1", 1, { type: "message_end", message: userMessage } as AgentEvent);
+  const live = sessionView(store, [], "s1").items[0]!.key;
+  store.applyEntries("s1", [{ id: "e1", type: "message", message: userMessage }], "e1", true);
+
+  const items = sessionView(store, [], "s1").items;
+  assert.equal(items[0]?.kind === "message" && items[0].entryId, "e1");
+  assert.equal(items[0]!.key, live);
+});
+
 test("the system prompt entry is not rendered", () => {
   const store = new SessionStore();
   store.applyEntries(
@@ -316,10 +327,10 @@ test("the latest failure is hidden while pi is still retrying it", () => {
     true,
   );
   store.applyEvent("s1", 1, { type: "auto_retry_start", attempt: 1, maxAttempts: 2 } as AgentEvent);
-  assert.deepEqual(sessionView(store, [], "s1").items.map((item) => item.key), ["e:e1"]);
+  assert.deepEqual(sessionView(store, [], "s1").items.map((item) => item.kind === "message" && item.entryId), ["e1"]);
 
   store.applyEvent("s1", 2, { type: "auto_retry_end", success: false, finalError: "x" } as AgentEvent);
-  assert.deepEqual(sessionView(store, [], "s1").items.map((item) => item.key), ["e:e1", "e:e2"]);
+  assert.deepEqual(sessionView(store, [], "s1").items.map((item) => item.kind === "message" && item.entryId), ["e1", "e2"]);
 });
 
 test("a compaction is a marker where it happened, and the history above it stays", () => {

@@ -4,6 +4,9 @@
 #
 # The app gets a storage folder of its own, so a PiOS in use on the same Mac
 # keeps its machines and drafts. Hands off the keyboard while it runs.
+#
+# Arguments go to xcodebuild. The README's screenshots alone:
+#   mac-ui-test.sh -only-testing:PiOSMacUITests/ReadmeTests
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(cd ../.. && pwd)
@@ -40,13 +43,14 @@ start THINKING long 4327
 start PILOT pilot 4328
 start PROJECTS pilot 4329
 start REPLIES pilot-chat 4330
-start VIM chat 4331
+start SHOWCASE showcase 4331
+start VIM chat 4332
 
 xcodegen generate
 status=0
 xcodebuild -project PiOS.xcodeproj -scheme PiOSMac -destination 'platform=macOS' \
   -derivedDataPath build -resultBundlePath build/mac-ui.xcresult \
-  -skipPackagePluginValidation -skipMacroValidation test >build/mac-ui.log 2>&1 || status=$?
+  -skipPackagePluginValidation -skipMacroValidation "$@" test >build/mac-ui.log 2>&1 || status=$?
 grep -E "error:|Test Case|\*\* TEST" build/mac-ui.log || tail -40 build/mac-ui.log
 if [ -d build/mac-ui.xcresult ]; then
   xcrun xcresulttool export attachments --path build/mac-ui.xcresult --output-path build/shots || true
@@ -58,8 +62,10 @@ for test in json.load(open(f"{shots}/manifest.json")):
     for item in test["attachments"]:
         name = item["suggestedHumanReadableName"].split("_")[0]
         path = f"{shots}/{item['exportedFileName']}"
+        # What the app was doing when a test found it hung.
+        if name == "Spindump": os.replace(path, f"{shots}/spindump-{test['testIdentifier'].split('/')[-1].strip('()')}.txt")
         # XCTest adds recordings and event logs of its own.
-        if re.match(r"\d\d-|failure-", name): os.replace(path, f"{shots}/{name}.png")
+        elif re.match(r"\d\d-|failure-|readme-", name): os.replace(path, f"{shots}/{name}.png")
         else: os.remove(path)
 PY
 fi

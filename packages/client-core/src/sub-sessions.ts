@@ -1,4 +1,5 @@
 import type { ServerFrame, SubSession } from "@pios/protocol";
+import { onLocalClock } from "./clock.ts";
 import { Listeners } from "./listeners.ts";
 import { readVersioned, writeVersioned, type StorageAdapter } from "./storage.ts";
 
@@ -42,12 +43,7 @@ export class SubSessionStore {
   /** True when the frame was the sub-session list. */
   onFrame(frame: ServerFrame): boolean {
     if (frame.type !== "sub_sessions") return false;
-    const skew = frame.now === undefined ? 0 : Date.now() - frame.now;
-    this.sessions = frame.sessions.map((s) => ({
-      ...s,
-      startedAt: s.startedAt + skew,
-      endedAt: s.endedAt === undefined ? undefined : s.endedAt + skew,
-    }));
+    this.sessions = onLocalClock(frame.sessions, frame.now);
     writeVersioned(this.storage, KEY, VERSION, this.sessions);
     this.handlers.emit(this.sessions);
     return true;

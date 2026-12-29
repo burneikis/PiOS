@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { GitStash } from "@pios/protocol";
 import { stashTitle, type Git } from "../../git.ts";
-import { relativeTime } from "../../format.ts";
+import { messageOf, relativeTime } from "../../format.ts";
 import type { GitRun } from "../git-view.tsx";
 import { ArchiveIcon, TrashIcon, UploadIcon } from "../icons.tsx";
 import { Empty, IconButton, Loading } from "./parts.tsx";
@@ -29,7 +29,7 @@ export function StashesTab({ git, run, onOpenStash }: {
     let cancelled = false;
     read()
       .then((next) => !cancelled && setList(next))
-      .catch((cause: unknown) => !cancelled && setError(String((cause as Error)?.message ?? cause)));
+      .catch((cause: unknown) => !cancelled && setError(messageOf(cause)));
     return () => {
       cancelled = true;
     };

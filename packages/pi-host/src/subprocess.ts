@@ -5,6 +5,7 @@ import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import type {
   BashResult,
   CommandOption,
+  ExtensionUiRequest,
   ExtensionUiResponse,
   ImageContent,
   ModelOption,
@@ -26,6 +27,7 @@ import {
 import { JsonlFramer, encodeJsonl } from "@pios/protocol/jsonl";
 import { BaseSession } from "./base-session.ts";
 import { messageOf } from "./errors.ts";
+import { inScope, toCommandOption, toModelOption, type RpcModel, type RpcSlashCommand } from "./rpc-mapping.ts";
 import { projectSessionDir } from "./session-paths.ts";
 import { joinTranscript, readTranscript, sliceEntries } from "./transcript-file.ts";
 import type {
@@ -72,6 +74,18 @@ const DEFAULT_DIALOG_TIMEOUT_MS = 10 * 60_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 /** A summary of a long session is a model call over all of it. */
 const COMPACT_TIMEOUT_MS = 30 * 60_000;
+
+type RpcRequest = { type: string } & Record<string, unknown>;
+
+/** What `get_state` tells of a session pi just loaded. */
+interface RpcState {
+  sessionFile?: string;
+  isStreaming?: boolean;
+  model?: RpcModel;
+  thinkingLevel?: string;
+  sessionName?: string;
+  autoCompactionEnabled?: boolean;
+}
 
 /**
  * Session backed by a `pi --mode rpc` child process.
@@ -185,16 +199,40 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   private async spawnChild(): Promise<void> {
-    this.framer = new JsonlFramer({
-      onOverflow: (limit) =>
-        console.warn(`[pi-host] session ${this.id} dropped a record over ${limit} bytes`),
-    });
-    this.spawnError = null;
     // pi exits over a model that is gone. One only carried over from the file
     // before is not worth a chat that never starts, so it gets one try.
     const { fileId, model } = this.createOptions;
     const trying = Boolean(fileId && model && !this.resumableFile());
     this.tryingModel = trying;
+    this.startProcess();
+
+    this.setStatus("idle");
+    const state = await this.request({ type: "get_state" });
+    // Surfaced as a failed create rather than a session that exists and can
+    // never answer anything.
+    if (this.spawnError) throw this.spawnError;
+    this.tryingModel = false;
+    if (trying && !state.success && !this.proc && !this.disposed) {
+      this.createOptions.model = undefined;
+      this.createOptions.thinkingLevel = undefined;
+      return this.spawnChild();
+    }
+    if (state.success) await this.adopt((state.data ?? {}) as RpcState);
+    try {
+      const page = await this.getEntries();
+      this.setLeafId(page.leafId);
+    } catch {
+      // The child can die again during startup. Keep the last known leaf and
+      // let the exit handler drive recovery rather than failing the spawn.
+    }
+  }
+
+  private startProcess(): void {
+    this.framer = new JsonlFramer({
+      onOverflow: (limit) =>
+        console.warn(`[pi-host] session ${this.id} dropped a record over ${limit} bytes`),
+    });
+    this.spawnError = null;
     const command = this.options.command ?? "pi";
     const proc = spawn(command, this.buildArgs(), {
       cwd: this.createOptions.cwd,
@@ -219,43 +257,15 @@ export class SubprocessSession extends BaseSession implements PiSession {
           : error;
       this.handleExit(null, null);
     });
+  }
 
-    this.setStatus("idle");
-    const state = await this.request({ type: "get_state" });
-    // Surfaced as a failed create rather than a session that exists and can
-    // never answer anything.
-    if (this.spawnError) throw this.spawnError;
-    this.tryingModel = false;
-    if (trying && !state.success && !this.proc && !this.disposed) {
-      this.createOptions.model = undefined;
-      this.createOptions.thinkingLevel = undefined;
-      return this.spawnChild();
-    }
-    if (state.success) {
-      const data = state.data as
-        | {
-            sessionFile?: string;
-            isStreaming?: boolean;
-            model?: RpcModel;
-            thinkingLevel?: string;
-            sessionName?: string;
-            autoCompactionEnabled?: boolean;
-          }
-        | undefined;
-      this.sessionFile = data?.sessionFile;
-      this.recordModel(toModelOption(data?.model));
-      this.recordName(data?.sessionName);
-      this.recordAutoCompaction(data?.autoCompactionEnabled);
-      await this.refreshThinking(data?.thinkingLevel);
-      if (data?.isStreaming) this.setStatus("running");
-    }
-    try {
-      const page = await this.getEntries();
-      this.setLeafId(page.leafId);
-    } catch {
-      // The child can die again during startup. Keep the last known leaf and
-      // let the exit handler drive recovery rather than failing the spawn.
-    }
+  private async adopt(state: RpcState): Promise<void> {
+    this.sessionFile = state.sessionFile;
+    this.recordModel(toModelOption(state.model));
+    this.recordName(state.sessionName);
+    this.recordAutoCompaction(state.autoCompactionEnabled);
+    await this.refreshThinking(state.thinkingLevel);
+    if (state.isStreaming) this.setStatus("running");
   }
 
   private onRecord(record: string): void {
@@ -284,16 +294,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     }
 
     const uiRequest = ExtensionUiRequestSchema.safeParse(json);
-    if (uiRequest.success) {
-      if (isDialogRequest(uiRequest.data)) {
-        this.trackDialog(uiRequest.data);
-        this.armDialogTimeout(uiRequest.data.id, uiRequest.data.timeout);
-      } else {
-        this.recordPresentation(uiRequest.data);
-      }
-      this.publish({ type: "extension_ui_request", request: uiRequest.data });
-      return;
-    }
+    if (uiRequest.success) return this.onUiRequest(uiRequest.data);
 
     const event = AgentEventSchema.safeParse(json);
     if (!event.success) {
@@ -306,6 +307,16 @@ export class SubprocessSession extends BaseSession implements PiSession {
     this.publish({ type: "agent_event", event: event.data });
   }
 
+  private onUiRequest(request: ExtensionUiRequest): void {
+    if (isDialogRequest(request)) {
+      this.trackDialog(request);
+      this.armDialogTimeout(request.id, request.timeout);
+    } else {
+      this.recordPresentation(request);
+    }
+    this.publish({ type: "extension_ui_request", request });
+  }
+
   private settle(response: RpcResponse): void {
     if (!response.id) return;
     const waiter = this.pending.get(response.id);
@@ -315,7 +326,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
     waiter.resolve(response);
   }
 
-  private request(command: Record<string, unknown>, timeoutMs?: number): Promise<RpcResponse> {
+  private request(command: RpcRequest, timeoutMs?: number): Promise<RpcResponse> {
     const proc = this.proc;
     // A sleeping session answers commands; it just has to get up first. Only
     // a sleeping one: a crashed session belongs to the registry's recovery,
@@ -324,27 +335,24 @@ export class SubprocessSession extends BaseSession implements PiSession {
       return this.wakeThen(command, timeoutMs);
     }
     if (!proc || this.disposed) {
-      return Promise.resolve({
-        type: "response",
-        command: String(command.type),
-        success: false,
-        error: `session ${this.id} is not running`,
-      });
+      return Promise.resolve(failure(command.type, `session ${this.id} is not running`));
     }
     const id = `${this.id}:${++this.seq}`;
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        resolve({
-          type: "response",
-          command: String(command.type),
-          success: false,
-          error: "timed out waiting for pi",
-        });
+        resolve(failure(command.type, "timed out waiting for pi"));
       }, timeoutMs ?? this.options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
       this.pending.set(id, { resolve, timer });
       proc.stdin.write(encodeJsonl({ ...command, id }));
     });
+  }
+
+  /** What a command answers with. A refusal is an error in pi's own words. */
+  private async dataOf<T>(command: RpcRequest, timeoutMs?: number): Promise<T | undefined> {
+    const response = await this.request(command, timeoutMs);
+    if (!response.success) throw new Error(response.error ?? `${command.type} failed`);
+    return response.data as T | undefined;
   }
 
   private armDialogTimeout(id: string, requested?: number): void {
@@ -371,6 +379,11 @@ export class SubprocessSession extends BaseSession implements PiSession {
     this.dialogTimers.delete(id);
   }
 
+  private dropDialogs(): void {
+    for (const id of [...this.dialogTimers.keys()]) this.clearDialogTimeout(id);
+    this.clearDialogs();
+  }
+
   /** Fire and forget: pi answers a dialog by id, not with an RPC response. */
   answerDialog(response: ExtensionUiResponse): boolean {
     this.clearDialogTimeout(response.id);
@@ -382,16 +395,10 @@ export class SubprocessSession extends BaseSession implements PiSession {
   private handleExit(code: number | null, signal: string | null): void {
     this.proc = null;
     // A restart replays nothing, so a dialog from the dead child is dead too.
-    for (const id of [...this.dialogTimers.keys()]) this.clearDialogTimeout(id);
-    this.clearDialogs();
+    this.dropDialogs();
     for (const [id, waiter] of this.pending) {
       clearTimeout(waiter.timer);
-      waiter.resolve({
-        type: "response",
-        command: "unknown",
-        success: false,
-        error: `pi exited (code ${code}, signal ${signal})`,
-      });
+      waiter.resolve(failure("unknown", `pi exited (code ${code}, signal ${signal})`));
       this.pending.delete(id);
     }
     if (this.disposed) return;
@@ -420,9 +427,8 @@ export class SubprocessSession extends BaseSession implements PiSession {
    * edit to the settings does not need a daemon restart.
    */
   async listModels(options: { all?: boolean } = {}): Promise<ModelListing> {
-    const response = await this.request({ type: "get_available_models" });
-    if (!response.success) throw new Error(response.error ?? "get_available_models failed");
-    const catalogue = (response.data as { models?: RpcModel[] } | undefined)?.models ?? [];
+    const data = await this.dataOf<{ models?: RpcModel[] }>({ type: "get_available_models" });
+    const catalogue = data?.models ?? [];
     const patterns = this.scopePatterns();
     const models = catalogue
       .map((model) => toModelOption(model))
@@ -437,18 +443,14 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   async listCommands(): Promise<CommandOption[]> {
-    const response = await this.request({ type: "get_commands" });
-    if (!response.success) throw new Error(response.error ?? "get_commands failed");
-    const commands = (response.data as { commands?: RpcSlashCommand[] } | undefined)?.commands ?? [];
-    return commands.filter((command) => command?.name).map(toCommandOption);
+    const data = await this.dataOf<{ commands?: RpcSlashCommand[] }>({ type: "get_commands" });
+    return (data?.commands ?? []).filter((command) => command?.name).map(toCommandOption);
   }
 
   async getStats(): Promise<SessionStats> {
-    const response = await this.request({ type: "get_session_stats" });
-    if (!response.success) throw new Error(response.error ?? "get_session_stats failed");
     // Loose parse: pi adds counters over time, and an unknown one is not a
     // reason to deny the client the ones it does understand.
-    return SessionStatsSchema.parse(response.data ?? {});
+    return SessionStatsSchema.parse((await this.dataOf({ type: "get_session_stats" })) ?? {});
   }
 
   private scopePatterns(): string[] {
@@ -463,23 +465,19 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   async setModel(provider: string, modelId: string): Promise<void> {
-    const response = await this.request({ type: "set_model", provider, modelId });
-    if (!response.success) throw new Error(response.error ?? "set_model failed");
-    this.recordModel(toModelOption(response.data as RpcModel | undefined));
+    this.recordModel(toModelOption(await this.dataOf<RpcModel>({ type: "set_model", provider, modelId })));
     // A new model can offer different levels, and pi clamps the active one to
     // what it supports, so both are re-read rather than assumed unchanged.
     await this.refreshThinking();
   }
 
   async setThinkingLevel(level: string): Promise<void> {
-    const response = await this.request({ type: "set_thinking_level", level });
-    if (!response.success) throw new Error(response.error ?? "set_thinking_level failed");
+    await this.dataOf({ type: "set_thinking_level", level });
     await this.refreshThinking(level);
   }
 
   async setName(name: string): Promise<void> {
-    const response = await this.request({ type: "set_session_name", name });
-    if (!response.success) throw new Error(response.error ?? "set_session_name failed");
+    await this.dataOf({ type: "set_session_name", name });
     this.recordName(name.trim());
   }
 
@@ -492,8 +490,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   async setAutoCompaction(enabled: boolean): Promise<void> {
-    const response = await this.request({ type: "set_auto_compaction", enabled });
-    if (!response.success) throw new Error(response.error ?? "set_auto_compaction failed");
+    await this.dataOf({ type: "set_auto_compaction", enabled });
     this.recordAutoCompaction(enabled);
   }
 
@@ -589,12 +586,11 @@ export class SubprocessSession extends BaseSession implements PiSession {
   async runBash(command: string, options: { excludeFromContext?: boolean } = {}): Promise<BashResult> {
     const exclude = options.excludeFromContext ?? false;
     return this.withBash(command, exclude, async () => {
-      const response = await this.request(
+      const result = await this.dataOf(
         { type: "bash", command, excludeFromContext: exclude },
         this.options.bashTimeoutMs ?? DEFAULT_BASH_TIMEOUT_MS,
       );
-      if (!response.success) throw new Error(response.error ?? "bash failed");
-      return BashResultSchema.parse(response.data ?? {});
+      return BashResultSchema.parse(result ?? {});
     });
   }
 
@@ -605,8 +601,7 @@ export class SubprocessSession extends BaseSession implements PiSession {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
-    for (const id of [...this.dialogTimers.keys()]) this.clearDialogTimeout(id);
-    this.clearDialogs();
+    this.dropDialogs();
     const proc = this.proc;
     this.proc = null;
     this.setStatus("disposed");
@@ -669,18 +664,13 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   private async wakeThen(
-    command: Record<string, unknown>,
+    command: RpcRequest,
     timeoutMs?: number,
   ): Promise<RpcResponse> {
     try {
       await this.wake();
     } catch (error) {
-      return {
-        type: "response",
-        command: String(command.type),
-        success: false,
-        error: messageOf(error),
-      };
+      return failure(command.type, messageOf(error));
     }
     return this.request(command, timeoutMs);
   }
@@ -735,19 +725,15 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 
   async exportHtml(outputPath?: string): Promise<string> {
-    const response = await this.request({ type: "export_html", outputPath });
-    if (!response.success) throw new Error(response.error ?? "export_html failed");
-    const path = (response.data as { path?: string } | undefined)?.path;
+    const path = (await this.dataOf<{ path?: string }>({ type: "export_html", outputPath }))?.path;
     if (!path) throw new Error("export_html returned no path");
     // pi answers relative to its own working directory, which is the cwd.
     return resolvePath(this.createOptions.cwd, path);
   }
 
   async clearQueue(): Promise<QueuedMessages> {
-    const response = await this.request({ type: "clear_queue" });
-    if (!response.success) throw new Error(response.error ?? "clear_queue failed");
-    const data = (response.data ?? {}) as Partial<QueuedMessages>;
-    return { steering: data.steering ?? [], followUp: data.followUp ?? [] };
+    const data = await this.dataOf<Partial<QueuedMessages>>({ type: "clear_queue" });
+    return { steering: data?.steering ?? [], followUp: data?.followUp ?? [] };
   }
 
   private async replaceChild(reason: string): Promise<void> {
@@ -766,57 +752,8 @@ export class SubprocessSession extends BaseSession implements PiSession {
   }
 }
 
-/** The fields of pi's `Model` payload that reach a client. */
-interface RpcModel {
-  id?: string;
-  name?: string;
-  provider?: string;
-}
-
-const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high"]);
-
-/**
- * Whether a model is inside pi's `enabledModels` scope.
- *
- * Patterns are `provider/id` or a bare id, optionally suffixed with a thinking
- * level, and may name an alias whose concrete id is dated, so a pattern also
- * matches an id that starts with it.
- */
-function inScope(model: ModelOption, patterns: string[]): boolean {
-  return patterns.some((raw) => {
-    const [head, ...rest] = raw.split(":");
-    const last = rest.at(-1);
-    const pattern = last && THINKING_LEVELS.has(last) ? [head, ...rest.slice(0, -1)].join(":") : raw;
-    const [provider, id] = pattern.includes("/")
-      ? [pattern.slice(0, pattern.indexOf("/")), pattern.slice(pattern.indexOf("/") + 1)]
-      : [model.provider, pattern];
-    return provider === model.provider && model.modelId.startsWith(id);
-  });
-}
-
-function toModelOption(model: RpcModel | undefined): ModelOption | undefined {
-  if (!model?.id || !model.provider) return undefined;
-  return { provider: model.provider, modelId: model.id, name: model.name ?? model.id, scoped: false };
-}
-
-interface RpcSlashCommand {
-  name: string;
-  description?: string;
-  source?: "extension" | "prompt" | "skill";
-  /** Current pi. Older builds sent `location` and `path` at the top level. */
-  sourceInfo?: { path?: string; scope?: string };
-  location?: string;
-  path?: string;
-}
-
-function toCommandOption(command: RpcSlashCommand): CommandOption {
-  return {
-    name: command.name,
-    description: command.description,
-    source: command.source,
-    scope: command.sourceInfo?.scope ?? command.location,
-    path: command.sourceInfo?.path ?? command.path,
-  };
+function failure(command: string, error: string): RpcResponse {
+  return { type: "response", command, success: false, error };
 }
 
 function toResult(response: RpcResponse): PromptResult {

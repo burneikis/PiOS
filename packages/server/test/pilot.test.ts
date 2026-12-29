@@ -10,19 +10,7 @@ import { matchAnswers } from "../src/pilot-answers.ts";
 import { PilotHost, PILOT_TOOLS, resolveFolder } from "../src/pilot.ts";
 import { modeArgs } from "../src/session-modes.ts";
 import { UnreadSessions } from "../src/unread.ts";
-import { hello, nextSessionId, startHarness, type Harness, type TestClient } from "./helpers.ts";
-
-const HARNESS = "/opt/pios/packages/harness/index.ts";
-
-async function until<T>(check: () => T | Promise<T>, ms = 15_000): Promise<NonNullable<T>> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const got = await check();
-    if (got) return got as NonNullable<T>;
-    if (Date.now() > deadline) throw new Error("timed out waiting");
-    await new Promise((r) => setTimeout(r, 30));
-  }
-}
+import { HARNESS_PATH, hello, nextSessionId, startHarness, until, type Harness, type TestClient } from "./helpers.ts";
 
 test("pilot keeps one id for the life of the machine", () => {
   const path = join(mkdtempSync(join(tmpdir(), "pios-pilot-")), "pilot.json");
@@ -38,7 +26,7 @@ test("pilot keeps one id for the life of the machine", () => {
 });
 
 test("pilot's pi is offered its own tools and nothing that edits or runs", () => {
-  const args = modeArgs("pilot", HARNESS);
+  const args = modeArgs("pilot", HARNESS_PATH);
   assert.equal(args[args.indexOf("--tools") + 1], PILOT_TOOLS.join(","));
   for (const flag of ["--no-context-files", "--no-skills", "--no-mcp"]) assert.ok(args.includes(flag), flag);
   for (const tool of ["bash", "edit", "write", "bash_background"]) assert.ok(!PILOT_TOOLS.includes(tool), tool);
@@ -84,7 +72,7 @@ let pilotId: string;
 const pushes: Notification["message"][] = [];
 
 before(async () => {
-  harness = await startHarness(undefined, { harnessPath: HARNESS });
+  harness = await startHarness(undefined, { harnessPath: HARNESS_PATH });
   pilotId = harness.server.pilot!.id;
   harness.server.push.send = (async (message: Notification["message"]) => {
     pushes.push(message);
@@ -386,7 +374,7 @@ test("the pilot chat can't be rewound into a second pilot", async () => {
 });
 
 test("a question opening or closing reaches the list of a client that has the session closed", async () => {
-  const own = await startHarness(undefined, { harnessPath: HARNESS });
+  const own = await startHarness(undefined, { harnessPath: HARNESS_PATH });
   // What the store's files say would give the same nudge a moment later.
   own.server["watcher"].stop();
   const [asker, onlooker] = [await hello(own), await hello(own)];

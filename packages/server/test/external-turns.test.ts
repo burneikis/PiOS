@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { SessionIndex } from "@pios/pi-host";
 import { ExternalTurnNotifier } from "../src/external-turns.ts";
 import type { Notification } from "../src/notifier.ts";
+import { until } from "./helpers.ts";
 
 function line(record: Record<string, unknown>): string {
   return `${JSON.stringify({ timestamp: new Date().toISOString(), parentId: null, ...record })}\n`;
@@ -23,15 +24,6 @@ const answer = (id: string, text: string, stopReason = "stop", errorMessage?: st
 const FAILURE_QUIET_MS = 40;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Waits for the thing itself: a fixed sleep is too short on a busy machine. */
-async function until(check: () => boolean, ms = 10_000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error("timed out waiting");
-    await sleep(5);
-  }
-}
 
 function setup(live = new Set<string>()) {
   const dir = mkdtempSync(join(tmpdir(), "pios-external-"));

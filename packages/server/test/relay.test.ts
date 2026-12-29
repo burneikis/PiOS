@@ -10,9 +10,10 @@ import { WebSocket, type ClientOptions } from "ws";
 import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
 import { HOST_OFFLINE_CLOSE_CODE, HOST_OFFLINE_HEADER, MAX_WS_MESSAGE_BYTES } from "@pios/relay/codec";
 import { relayKeyPath, defaultConfig } from "../src/config.ts";
-import { enrollAtRelay, RelayConnector, RelayRejectedError } from "../src/relay-connector.ts";
+import { RelayConnector } from "../src/relay-connector.ts";
+import { enrollAtRelay, RelayRejectedError } from "../src/relay-enroll.ts";
 import { RelayKey } from "../src/relay-key.ts";
-import { openSession, startHarness, type Harness } from "./helpers.ts";
+import { openSession, startHarness, until, type Harness } from "./helpers.ts";
 
 /**
  * The real Worker, run by `wrangler dev` from its own wrangler.toml, in front
@@ -113,14 +114,6 @@ function closed(ws: WebSocket): Promise<{ code: number; reason: string }> {
   return new Promise((resolve) =>
     ws.once("close", (code, reason) => resolve({ code, reason: reason.toString() })),
   );
-}
-
-async function until(check: () => boolean | Promise<boolean>, timeoutMs = 5_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error("condition not met in time");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
 }
 
 before(async () => {

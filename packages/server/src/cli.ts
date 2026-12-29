@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { messageOf } from "@pios/pi-host";
 import { AuthStore } from "./auth.ts";
 import { authStorePath, defaultConfig, pushStorePath, relayKeyPath } from "./config.ts";
 import { PushStore } from "./push.ts";
 import { advertisedEndpoint, localEndpoint } from "./endpoints.ts";
-import { enrollAtRelay, RelayRejectedError } from "./relay-connector.ts";
+import { enrollAtRelay, RelayRejectedError } from "./relay-enroll.ts";
 import { RelayKey } from "./relay-key.ts";
 import { PiosServer } from "./server.ts";
 
@@ -139,7 +140,7 @@ async function relay(subcommand: string | undefined): Promise<void> {
   try {
     await enrollAtRelay(config.relayUrl, key, secret);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(messageOf(error));
     if (error instanceof RelayRejectedError) console.error(enrollHint(error.reason));
     process.exit(1);
   }

@@ -22,6 +22,7 @@ import { useSettings } from "../settings.ts";
 import { PartImage } from "./image-view.tsx";
 import { Markdown } from "./markdown.tsx";
 import { ToolCard } from "./tool-card.tsx";
+import { Fold } from "./fold.tsx";
 import { BackgroundToolCard, JobResultCard } from "./job-cards.tsx";
 import { PassedOnCard, projectOf, SessionListCard, SessionQuestionCard } from "./pilot-cards.tsx";
 import { MessageRow, ReplyQuote, type SteeringTurns } from "./replies.tsx";
@@ -277,19 +278,21 @@ export function BashCard({
       <div className="row">
         <span className="muted line">$ {command}</span>
         <span className="spacer" />
+        {/* Beside the command, not under the output: a line of its own would
+            go when the command ends, and take the card's height with it. */}
+        <span className="muted bash-state">{bashState({ running, cancelled, exitCode, excludeFromContext })}</span>
         {running && onAbort ? (
-          <button type="button" className="ghost" onClick={onAbort}>
+          <button type="button" className="ghost bash-stop" onClick={onAbort}>
             stop
           </button>
         ) : null}
       </div>
       {output ? <pre>{output}</pre> : null}
-      <div className="muted">{bashFooter({ running, cancelled, exitCode, excludeFromContext })}</div>
     </div>
   );
 }
 
-function bashFooter(state: {
+function bashState(state: {
   running?: boolean;
   cancelled?: boolean;
   exitCode?: number;
@@ -381,7 +384,7 @@ function Thinking({ text }: { text: string }) {
       {/* Collapsing from the body is a convenience, not the accessible path:
           the header button owns that. Prose stays selectable, so a tap that
           ends a selection must not also fold the block away. */}
-      {shown ? (
+      <Fold open={shown}>
         <div
           className="thinking-text"
           onClick={() => {
@@ -390,7 +393,7 @@ function Thinking({ text }: { text: string }) {
         >
           {text}
         </div>
-      ) : null}
+      </Fold>
     </div>
   );
 }

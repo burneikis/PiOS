@@ -89,12 +89,12 @@ struct Workspace: View {
             if model.sidebarVisible {
                 Sidebar(docked: true)
                     .frame(width: 320)
-                    .transition(.move(edge: .leading))
+                    .transition(Motion.slide(.leading))
                 Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
             }
             ChatStack(docked: true)
         }
-        .animation(.snappy, value: model.sidebarVisible)
+        .animation(Motion.move, value: model.sidebarVisible)
     }
 
     @ViewBuilder
@@ -133,7 +133,7 @@ struct Workspace: View {
                     .simultaneousGesture(dragGesture(width: drawerWidth))
                     .accessibilityHidden(progress == 0)
             }
-            .animation(.snappy(duration: 0.22), value: model.drawerOpen)
+            .animation(Motion.move, value: model.drawerOpen)
         }
     }
 
@@ -156,8 +156,11 @@ struct Workspace: View {
             .onEnded { value in
                 guard drag != 0 else { return }
                 let predicted = (model.drawerOpen ? 1 : 0) + value.predictedEndTranslation.width / width
-                model.drawerOpen = predicted > 0.5
-                drag = 0
+                // The drag too, or one let go of early would snap back.
+                withAnimation(Motion.move) {
+                    model.drawerOpen = predicted > 0.5
+                    drag = 0
+                }
             }
     }
 
@@ -172,7 +175,7 @@ struct PilotTabView<Tab: View>: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0) })) {
+        TabView(selection: Binding(get: { model.pilotTab }, set: { model.show(tab: $0, returning: true) })) {
             screen(.chat)
                 .tabItem { Label("Chat", systemImage: "bubble.left") }
                 // Blank, so it reads as the dot the switch has.
@@ -196,6 +199,7 @@ struct PilotTabView<Tab: View>: View {
 
     /// Made anew once left with something open: closed off screen, that leaves
     /// the bar under it laid out at its ideal width, its switch out of sight.
+    /// Also when gone back to with a chat open, which is then there at once.
     private func screen(_ name: PilotTab) -> some View {
         tab(name).id(model.tabsLeftOpen[name] ?? 0)
     }

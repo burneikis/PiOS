@@ -1,8 +1,9 @@
 import type { UsageReport } from "@pios/protocol";
+import { bearer } from "./http.ts";
 
 export async function fetchUsage(baseUrl: string, token: string): Promise<UsageReport | null> {
   const response = await fetch(new URL("/usage", baseUrl), {
-    headers: { authorization: `Bearer ${token}` },
+    headers: bearer(token),
   });
   if (!response.ok) throw new Error(`usage failed (${response.status})`);
   const body = (await response.json()) as { usage: UsageReport | null };

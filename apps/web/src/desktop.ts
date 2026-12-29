@@ -26,6 +26,10 @@ export function desktopBridge(): DesktopBridge | null {
   return typeof window !== "undefined" && window.piosDesktop?.isDesktop ? window.piosDesktop : null;
 }
 
+function windowFocused(): boolean {
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
 type Seen = Pick<SessionSummary, "status" | "awaitingInput">;
 
 export interface Alert {
@@ -118,7 +122,7 @@ export function useDesktopNotifications(
     const bridge = desktopBridge();
     const next = new Map(sessions.map((s) => [s.sessionId, { status: s.status, awaitingInput: s.awaitingInput }]));
     if (bridge) {
-      const focused = document.visibilityState === "visible" && document.hasFocus();
+      const focused = windowFocused();
       for (const alert of desktopAlerts(last.current, sessions, { activeId, focused }, (id) =>
         pilotSpeaksFor(id, [...(pilot ? [pilot.sessionId] : []), ...projects.map((p) => p.projectId)], subs),
       )) {
@@ -132,7 +136,7 @@ export function useDesktopNotifications(
 
   const announced = useRef(new Map<string, number | null>());
   useEffect(() => {
-    const focused = document.visibilityState === "visible" && document.hasFocus();
+    const focused = windowFocused();
     const chats = [...(pilot ? [{ ...pilot, name: "pilot" }] : []), ...projects.map((p) => ({ ...p, sessionId: p.projectId }))];
     for (const chat of chats) {
       const { text, at } = pilotAlert(chat, announced.current.get(chat.sessionId) ?? null);

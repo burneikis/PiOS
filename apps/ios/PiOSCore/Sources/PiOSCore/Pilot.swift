@@ -125,7 +125,13 @@ public struct Pilot: Equatable, Sendable {
     /// Whether it has something the user has not seen: an answer that came
     /// back, or a question.
     public func hasNews(unseen: Bool) -> Bool {
-        session.awaitingInput || (unseen && session.status != .running)
+        session.hasNews(unseen: unseen)
+    }
+}
+
+extension SessionSummary {
+    func hasNews(unseen: Bool) -> Bool {
+        awaitingInput || (unseen && status != .running)
     }
 }
 

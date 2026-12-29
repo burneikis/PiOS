@@ -7,6 +7,7 @@ import {
   turnFailure,
   type ExtensionUiRequest,
 } from "@pios/protocol";
+import { formatDuration } from "./duration.ts";
 import type { PushMessage } from "./push.ts";
 
 /** Kept short: a lock screen shows two lines and iOS truncates the rest. */
@@ -92,27 +93,10 @@ export class SettleNotifier {
   }
 
   private onEvent(session: PiSession, buffered: BufferedEvent): void {
-    // The agent stopped on a question: it won't settle until someone
-    // answers, so waiting for the settle would say nothing for hours.
-    if (buffered.event.type === "extension_ui_request") {
-      const request = buffered.event.request;
-      if (!isDialogRequest(request) || this.deps.spokenFor?.(session.id)) return;
-      void this.deps.send({
-        sessionId: session.id,
-        message: pushFor(session.info, { text: askedText(request), fallback: "Needs input" }),
-        skipDeviceIds: this.deps.watchers(session.id),
-      });
-      return;
-    }
+    if (buffered.event.type === "extension_ui_request") return this.onQuestion(session, buffered.event.request);
     if (buffered.event.type !== "agent_event") return;
     const event = buffered.event.event;
-    const turn = this.turns.get(session.id) ?? {
-      startedAt: null,
-      lastText: null,
-      errored: false,
-      failure: null,
-      onlyQuestions: null,
-    };
+    const turn = this.turns.get(session.id) ?? newTurn();
     this.turns.set(session.id, turn);
 
     switch (event.type) {
@@ -137,23 +121,42 @@ export class SettleNotifier {
       case "agent_end":
         if (event.reason && event.reason !== "done") turn.errored = true;
         return;
-      case "agent_settled": {
-        this.turns.delete(session.id);
-        if (turn.startedAt === null) return;
-        const watchers = this.deps.watchers(session.id);
-        this.deps.ended?.(session.id, watchers.size > 0);
-        if (this.deps.spokenFor?.(session.id) || (turn.onlyQuestions && !turn.failure)) return;
-        void this.deps.send({
-          sessionId: session.id,
-          message: compose(session, turn, this.now()),
-          skipDeviceIds: watchers,
-        });
-        return;
-      }
+      case "agent_settled":
+        return this.onSettled(session, turn);
       default:
         return;
     }
   }
+
+  /**
+   * The agent stopped on a question: it won't settle until someone answers,
+   * so waiting for the settle would say nothing for hours.
+   */
+  private onQuestion(session: PiSession, request: ExtensionUiRequest): void {
+    if (!isDialogRequest(request) || this.deps.spokenFor?.(session.id)) return;
+    void this.deps.send({
+      sessionId: session.id,
+      message: pushFor(session.info, { text: askedText(request), fallback: "Needs input" }),
+      skipDeviceIds: this.deps.watchers(session.id),
+    });
+  }
+
+  private onSettled(session: PiSession, turn: TurnState): void {
+    this.turns.delete(session.id);
+    if (turn.startedAt === null) return;
+    const watchers = this.deps.watchers(session.id);
+    this.deps.ended?.(session.id, watchers.size > 0);
+    if (this.deps.spokenFor?.(session.id) || (turn.onlyQuestions && !turn.failure)) return;
+    void this.deps.send({
+      sessionId: session.id,
+      message: compose(session, turn, this.now()),
+      skipDeviceIds: watchers,
+    });
+  }
+}
+
+function newTurn(): TurnState {
+  return { startedAt: null, lastText: null, errored: false, failure: null, onlyQuestions: null };
 }
 
 /** The question itself, which is what decides whether to pick the phone up. */
@@ -169,7 +172,7 @@ function askedText(request: ExtensionUiRequest): string {
 
 function compose(session: PiSession, turn: TurnState, now: number): PushMessage {
   const info = session.info;
-  const elapsed = turn.startedAt === null ? null : formatElapsed(now - turn.startedAt);
+  const elapsed = turn.startedAt === null ? null : formatDuration(now - turn.startedAt);
   return pushFor(info, {
     text: turn.lastText,
     failure: turn.failure,
@@ -187,25 +190,29 @@ export interface PushTarget {
   cwd: string;
 }
 
+interface TurnOutcome {
+  text?: string | null;
+  failure?: string | null;
+  fallback: string;
+}
+
 /** One settled turn as a notification, wherever the turn ran. */
-export function pushFor(
-  target: PushTarget,
-  outcome: { text?: string | null; failure?: string | null; fallback: string },
-): PushMessage {
+export function pushFor(target: PushTarget, outcome: TurnOutcome): PushMessage {
   return {
     // The same label the session list shows, so the notification and the row
     // it opens name the same thing.
     title: target.name?.trim() || target.preview?.trim() || shortenPath(target.cwd),
-    // A failure outranks whatever was said before it: the turn did not finish.
-    body: outcome.failure
-      ? summarise(`Failed: ${outcome.failure}`)
-      : outcome.text
-      ? summarise(outcome.text)
-      : outcome.fallback,
+    body: outcomeBody(outcome),
     url: `/?session=${encodeURIComponent(target.id)}`,
     // One live notification per session: a second settle replaces the first.
     tag: `session:${target.id}`,
   };
+}
+
+/** A failure outranks whatever was said before it: the turn did not finish. */
+function outcomeBody({ text, failure, fallback }: TurnOutcome): string {
+  if (failure) return summarise(`Failed: ${failure}`);
+  return text ? summarise(text) : fallback;
 }
 
 /**
@@ -233,12 +240,4 @@ function summarise(text: string): string {
 function shortenPath(path: string): string {
   const parts = path.split("/").filter(Boolean);
   return parts.length <= 2 ? path : `.../${parts.slice(-2).join("/")}`;
-}
-
-function formatElapsed(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }

@@ -20,6 +20,7 @@ import {
   session,
   shell,
   type MenuItemConstructorOptions,
+  type WebContents,
 } from "electron";
 import {
   defaultMachineUrl,
@@ -106,19 +107,23 @@ async function goTo(destination: Destination, ask: boolean): Promise<void> {
 function openLink(link: string): void {
   const destination = readDestination(link);
   if (!destination || !win) return;
-  if (win.isMinimized()) win.restore();
-  win.focus();
+  focusWindow(win);
   void goTo(destination, true);
 }
 
+function focusWindow(window: BrowserWindow): void {
+  if (window.isMinimized()) window.restore();
+  window.focus();
+}
+
 function onLocalAction(url: URL): void {
-  if (url.hostname === "retry") void openMachine();
+  if (url.hostname === "retry" || url.hostname === "back") void openMachine();
   else if (url.hostname === "connect-page") showPage("connect");
   else if (url.hostname === "connect") {
     const destination = readDestination(url.searchParams.get("value") ?? "");
     if (destination) void goTo(destination, false);
     else showPage("connect", { error: "That isn't a machine address or a pairing link. Off this machine, the address needs https." });
-  } else if (url.hostname === "back") void openMachine();
+  }
 }
 
 function createWindow(): void {
@@ -143,8 +148,17 @@ function createWindow(): void {
   });
   if (settings.maximized) win.maximize();
 
-  const contents = win.webContents;
+  guardContents(win.webContents);
+  win.on("close", rememberBounds);
+  win.on("closed", () => {
+    win = null;
+  });
 
+  void openMachine();
+}
+
+/** Keeps the window on its machine: everything else opens outside, or not at all. */
+function guardContents(contents: WebContents): void {
   contents.on("did-finish-load", () => {
     if (settings.connected || !sameOrigin(contents.getURL(), settings.machineUrl)) return;
     settings.connected = true;
@@ -173,19 +187,13 @@ function createWindow(): void {
   contents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
     if (isMainFrame && code !== -3 && !url.startsWith("file:")) showPage("unreachable");
   });
+}
 
-  const remember = () => {
-    if (!win) return;
-    settings.maximized = win.isMaximized();
-    if (!settings.maximized && !win.isMinimized()) settings.bounds = win.getBounds();
-    saveSettings();
-  };
-  win.on("close", remember);
-  win.on("closed", () => {
-    win = null;
-  });
-
-  void openMachine();
+function rememberBounds(): void {
+  if (!win) return;
+  settings.maximized = win.isMaximized();
+  if (!settings.maximized && !win.isMinimized()) settings.bounds = win.getBounds();
+  saveSettings();
 }
 
 function setUpPermissions(): void {
@@ -260,10 +268,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", (_event, argv) => {
     const link = linkInArgv(argv);
     if (link) openLink(link);
-    else if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
+    else if (win) focusWindow(win);
   });
 
   app.setAsDefaultProtocolClient("pios");

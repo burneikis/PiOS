@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMode } from "@pios/protocol";
 import { useSettings } from "../settings.ts";
 import { messageOf } from "../format.ts";
+import { bearer } from "../http.ts";
 import { ChevronRightIcon, FolderIcon, FolderUpIcon } from "./icons.tsx";
 import { ModeRow } from "./mode-row.tsx";
 import { FALLBACK_MODE, fetchDaemonSettings, modeBlurb } from "../session-modes.ts";
@@ -55,7 +56,7 @@ export function DirectoryPicker({ baseUrl, token, startPath, title = "New sessio
       const url = new URL("/dirs", baseUrl);
       if (target) url.searchParams.set("path", target);
       try {
-        const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+        const response = await fetch(url, { headers: bearer(token) });
         if (!response.ok) throw new Error(`listing failed (${response.status})`);
         const next = (await response.json()) as Listing;
         setListing(next);

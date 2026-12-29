@@ -150,10 +150,6 @@ public final class ThreadOutbox {
         }
     }
 
-    public var pendingCount: Int {
-        entries.filter { $0.status != .failed }.count
-    }
-
     private func scheduleRetry() {
         guard retryTimer == nil else { return }
         retryTimer = scheduler.after(backoff.next()) { [weak self] in

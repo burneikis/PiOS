@@ -14,6 +14,7 @@ import { BranchesTab } from "./git/branches.tsx";
 import { ChangesTab, type CommitDraft } from "./git/changes.tsx";
 import { HistoryTab } from "./git/history.tsx";
 import { StashesTab } from "./git/stashes.tsx";
+import { Fold, FoldList, type FoldItem } from "./fold.tsx";
 import { ConfirmBar, DiffPane, Loading } from "./git/parts.tsx";
 import {
   BranchIcon,
@@ -116,10 +117,11 @@ export function GitView({ git, onClose }: { git: Git; onClose: () => void }) {
     void git.run(action).then((ok) => ok && setDetail(null));
   }
 
-  const banners = (
-    <>
-      {git.error ? <GitFailure git={git} error={git.error} run={run} /> : null}
-      {git.notice ? (
+  const notes: (FoldItem | null)[] = [
+    git.error ? { key: "error", node: <GitFailure git={git} error={git.error} run={run} /> } : null,
+    git.notice ? {
+      key: "notice",
+      node: (
         <div className="banner git-confirm">
           <span className="git-output">{git.notice}</span>
           <span className="row">
@@ -128,8 +130,11 @@ export function GitView({ git, onClose }: { git: Git; onClose: () => void }) {
             </button>
           </span>
         </div>
-      ) : null}
-      {confirming ? (
+      ),
+    } : null,
+    confirming ? {
+      key: "confirm",
+      node: (
         <ConfirmBar
           text={confirmationFor(confirming) ?? ""}
           confirmLabel={confirmLabel(confirming)}
@@ -141,9 +146,10 @@ export function GitView({ git, onClose }: { git: Git; onClose: () => void }) {
           }
           onConfirm={() => confirm(confirming)}
         />
-      ) : null}
-    </>
-  );
+      ),
+    } : null,
+  ];
+  const banners = <FoldList items={notes.filter((note) => note !== null)} />;
 
   if (detail) {
     return (
@@ -464,8 +470,8 @@ function SyncBar({ status, git, run }: { status: GitStatus; git: Git; run: GitRu
           ⋯
         </button>
       </div>
-      {more ? (
-        // The verbs above name the operation; these only qualify it.
+      {/* The verbs above name the operation; these only qualify it. */}
+      <Fold open={more} gap="4px">
         <div className="row git-sync-more">
           <button type="button" disabled={git.busy} onClick={() => void run({ type: "fetch", prune: true })}>
             Prune
@@ -486,7 +492,7 @@ function SyncBar({ status, git, run }: { status: GitStatus; git: Git; run: GitRu
             Force push
           </button>
         </div>
-      ) : null}
+      </Fold>
       <p className="muted git-upstream line">
         {status.upstream
           ? `${status.upstream.name} · ↑${ahead} ↓${behind}`

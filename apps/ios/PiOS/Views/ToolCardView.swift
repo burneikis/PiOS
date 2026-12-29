@@ -25,12 +25,10 @@ struct ToolCardView: View {
         let headline = toolHeadline(tool.args)
         let images = tool.resultImages
 
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 let open = !isOpen
-                TranscriptReader.toggle(reader) {
-                    withAnimation(.snappy(duration: 0.18)) { self.open = open }
-                }
+                TranscriptReader.toggle(reader) { self.open = open }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: toolSymbol(tool.toolName))
@@ -52,6 +50,7 @@ struct ToolCardView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .animation(Motion.move, value: isOpen)
                 }
                 .padding(.vertical, 6)
                 .padding(.horizontal, 8)
@@ -69,9 +68,10 @@ struct ToolCardView: View {
                     }
                 }
                 .padding(.leading, 12)
+                .padding(.top, 4)
             }
 
-            if isOpen {
+            Fold(open: isOpen) {
                 VStack(alignment: .leading, spacing: 6) {
                     // Repeated in full: the row clips it to one line.
                     if !headline.isEmpty { OutputWell(text: headline) }
@@ -92,6 +92,7 @@ struct ToolCardView: View {
                 }
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 2) }
+                .padding(.top, 4)
             }
         }
     }

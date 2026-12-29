@@ -17,6 +17,7 @@ struct TodosScreen: View {
                 Text("Name a todo in the chat, like “todo 2”, and pilot can read it, start on it and tick it off.")
             }
         }
+        .animation(Motion.move, value: [model.todos.map(\.number)] + model.activeProjects.map { $0.todos.map(\.number) })
         .pilotPane("Todos", detail: "for you and pilot", docked: docked)
     }
 }
@@ -214,6 +215,8 @@ private struct TodoBox: View {
             Image(systemName: done ? "checkmark.square.fill" : "square")
                 .font(.system(size: 20))
                 .foregroundStyle(done ? Theme.ok : Theme.muted)
+                .contentTransition(.opacity)
+                .animation(Motion.fade, value: done)
                 .contentShape(Rectangle().inset(by: -10))
         }
         .buttonStyle(.plain)
