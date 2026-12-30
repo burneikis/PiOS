@@ -58,6 +58,9 @@ export function useStickToBottom<T>(marker: T, scope: string) {
   // A finger on the glass owns the scroll position: writing scrollTop under it
   // makes the page jump back, and on iOS it also kills the fling.
   const touching = useRef(false);
+  // A finger down anywhere. As a chat opens the drawer over it is still sliding
+  // away, and can be handed the touch of a drag that scrolls the transcript.
+  const finger = useRef(false);
   // Until then, scroll events are the reader's fling or wheel.
   const userUntil = useRef(0);
   // The "scroll to latest" glide in flight. Restarting it on every streamed
@@ -67,6 +70,8 @@ export function useStickToBottom<T>(marker: T, scope: string) {
   const glideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const liftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const height = useRef(0);
+  /** The content's height when last pinned: while it is the same, layout has moved nothing. */
+  const pinnedAt = useRef(0);
   const anchor = useRef<Anchor | null>(null);
   // Mirrors `stuck` for rendering only: the ref drives the pinning, which must
   // not wait for a render.
@@ -78,6 +83,7 @@ export function useStickToBottom<T>(marker: T, scope: string) {
     if (gliding.current) return;
     // Over-scroll is clamped by the browser, so no scrollHeight math here.
     el.scrollTop = el.scrollHeight;
+    pinnedAt.current = el.scrollHeight;
     setAtBottom(true);
   }, [el]);
 
@@ -138,6 +144,12 @@ export function useStickToBottom<T>(marker: T, scope: string) {
       clearTimeout(glideTimer.current);
       pin();
       return;
+    }
+    if (
+      !near && stuck.current && finger.current &&
+      el.scrollHeight === pinnedAt.current && el.clientHeight === height.current
+    ) {
+      touching.current = true;
     }
     const byReader = touching.current || performance.now() < userUntil.current;
     if (byReader) {
@@ -221,12 +233,16 @@ export function useStickToBottom<T>(marker: T, scope: string) {
     const children = new MutationObserver(observeChildren);
     children.observe(el, { childList: true });
 
+    const down = () => {
+      finger.current = true;
+    };
     const grab = () => {
       touching.current = true;
       gliding.current = false;
       clearTimeout(liftTimer.current);
     };
     const release = () => {
+      finger.current = false;
       if (!touching.current) return;
       touching.current = false;
       userUntil.current = performance.now() + FLING_MS;
@@ -250,6 +266,7 @@ export function useStickToBottom<T>(marker: T, scope: string) {
     const press = (event: PointerEvent) => {
       if (event.pointerType === "mouse") grab();
     };
+    window.addEventListener("touchstart", down, { passive: true, capture: true });
     el.addEventListener("touchstart", grab, { passive: true });
     el.addEventListener("pointerdown", press);
     window.addEventListener("pointerup", release);
@@ -264,6 +281,7 @@ export function useStickToBottom<T>(marker: T, scope: string) {
       clearTimeout(liftTimer.current);
       resize.disconnect();
       children.disconnect();
+      window.removeEventListener("touchstart", down, { capture: true });
       el.removeEventListener("touchstart", grab);
       el.removeEventListener("pointerdown", press);
       window.removeEventListener("pointerup", release);

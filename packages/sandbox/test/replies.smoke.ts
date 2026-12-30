@@ -92,6 +92,28 @@ describe("replies in the web app", () => {
     assert.match(JSON.stringify(sent.content), /replying to #250 in this chat, which you wrote[^]*chat_history with around=250/);
   });
 
+  it("lets a drag scroll up as the chat opens, though the drawer over it was handed the touch", async () => {
+    const left = await browser.eval<number>(`(async () => {
+      const pane = document.querySelector(".transcript");
+      const frame = () => new Promise(requestAnimationFrame);
+      pane.scrollTop = pane.scrollHeight;
+      await new Promise((done) => setTimeout(done, 1300));
+      const drawer = document.querySelector(".sidebar");
+      const at = (type) => {
+        const touch = new Touch({ identifier: 1, target: drawer, clientX: 200, clientY: 300 });
+        drawer.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === "touchend" ? [] : [touch], changedTouches: [touch] }));
+      };
+      at("touchstart");
+      for (let i = 0; i < 6; i++) { pane.scrollTop -= 40; await frame(); await frame(); }
+      at("touchend");
+      await new Promise((done) => setTimeout(done, 400));
+      return pane.scrollHeight - pane.clientHeight - pane.scrollTop;
+    })()`);
+    assert.ok(Math.abs(left - 240) <= 2, `scrolled up by 240, and left at ${left}`);
+    await browser.tap(".scroll-bottom");
+    await browser.sleep(800);
+  });
+
   it("goes back from a quote to the message, however far up it is", async () => {
     assert.equal(await has(OLD), false, "not loaded yet");
     await browser.eval(`[...document.querySelectorAll(".bubble .reply-quote")].find((q) => q.textContent.includes("60 requests")).click()`);
