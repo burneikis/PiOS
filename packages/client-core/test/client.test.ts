@@ -380,6 +380,52 @@ test("only blocking dialogs become sheets; presentation requests are not", async
   assert.deepEqual(client.sessions.openDialogs("s1"), []);
 });
 
+test("text for the composer comes from the snapshot, not from requests replayed before it", async () => {
+  const { transports, client } = setup();
+  await flush();
+  transports.last.acceptHello([summary({ sessionId: "s1", leafId: null })]);
+  const fill = (id: string, text: string) =>
+    transports.last.emit({
+      v: WIRE_VERSION,
+      type: "extension_ui_request",
+      sessionId: "s1",
+      request: { type: "extension_ui_request", id, method: "set_editor_text", text },
+    });
+  const held = () => client.sessions.presentation("s1").editorTextId;
+
+  client.watch("s1");
+  fill("r1", "long since sent");
+  assert.equal(held(), undefined);
+  transports.last.emit({
+    v: WIRE_VERSION,
+    type: "extension_ui_state",
+    sessionId: "s1",
+    presentation: { status: [], widgets: [], editorText: "the latest", editorTextId: "r2" },
+  });
+  const [subscribe] = transports.last.sentOfType("subscribe");
+  transports.last.emit({ v: WIRE_VERSION, type: "subscribed", commandId: subscribe!.commandId, sessionId: "s1", seq: 2, gap: false });
+  assert.equal(held(), "r2");
+  fill("r3", "asked for now");
+  assert.equal(held(), "r3");
+
+  // A subscription the daemon refused has no snapshot to wait for.
+  client.watch("s1");
+  transports.last.emit({
+    v: WIRE_VERSION,
+    type: "error",
+    commandId: transports.last.sentOfType("subscribe").at(-1)!.commandId,
+    code: "internal",
+    message: "no",
+  });
+  fill("r4", "asked for after");
+  assert.equal(held(), "r4");
+});
+
+test("a prompt keeps the message id it was written under", async () => {
+  const { client } = setup();
+  assert.equal(client.prompt({ sessionId: "s1", messageId: "m1", text: "hi" }).messageId, "m1");
+});
+
 test("session stats are asked for and cached per session", async () => {
   const { transports, client } = setup();
   await flush();

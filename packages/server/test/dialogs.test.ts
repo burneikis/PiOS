@@ -139,6 +139,32 @@ test("presentation survives a reconnect; a stray control byte does not eat a fra
   returning.close();
 });
 
+test("text for the composer says which request it is from, live and on a reconnect", async () => {
+  const client = await hello(harness);
+  const cwd = join(harness.dir, "dialog-fill");
+  mkdirSync(cwd, { recursive: true });
+  const sessionId = nextSessionId();
+  await client.waitForCommand(client.send({ type: "subscribe", sessionId }));
+  client.send({
+    type: "prompt",
+    sessionId,
+    create: { cwd, trustProject: false },
+    messageId: "fill-m1",
+    text: "FILL_COMPOSER try the cache",
+    images: [],
+  });
+  const live = await client.waitFor((f) => f.type === "extension_ui_request" && f.request.method === "set_editor_text");
+  const id = live.type === "extension_ui_request" ? live.request.id : "";
+  client.close();
+
+  const returning = await hello(harness);
+  await returning.waitForCommand(returning.send({ type: "subscribe", sessionId, sinceSeq: 9_999 }));
+  const snapshot = await returning.waitFor((f) => f.type === "extension_ui_state" && f.sessionId === sessionId);
+  const { presentation } = snapshot as Extract<ServerFrame, { type: "extension_ui_state" }>;
+  assert.deepEqual([presentation.editorText, presentation.editorTextId], ["try the cache", id]);
+  returning.close();
+});
+
 test("a reload drops the statuses the old process declared", async () => {
   const client = await hello(harness);
   const cwd = join(harness.dir, "dialog-d");

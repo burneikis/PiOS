@@ -31,6 +31,8 @@ export const SessionPresentationSchema = z.object({
   widgets: z.array(WidgetItemSchema),
   /** An extension asked to replace the composer's contents. */
   editorText: z.string().optional(),
+  /** The request that asked, so a client puts the text in once and not on every snapshot. */
+  editorTextId: z.string().optional(),
 });
 
 export type SessionPresentation = z.infer<typeof SessionPresentationSchema>;
@@ -57,7 +59,8 @@ export function applyPresentation(
     }
     case "set_editor_text": {
       const editorText = clamp(request.text);
-      return editorText === state.editorText ? state : { ...state, editorText };
+      if (editorText === state.editorText && request.id === state.editorTextId) return state;
+      return { ...state, editorText, editorTextId: request.id };
     }
     case "setStatus": {
       if (!request.statusKey) return state;

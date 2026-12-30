@@ -11,6 +11,7 @@ import {
 import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import type { ReactNode } from "react";
 import type { BackgroundJob, SubSession, Todo } from "@pios/protocol";
+import { composerDrafts } from "./composer-drafts.ts";
 import { browserStorage } from "./storage.ts";
 
 const ClientContext = createContext<PiosClient | null>(null);
@@ -35,6 +36,8 @@ export function ClientProvider({ url, token, children }: {
         clientVersion: "web-0.0.0",
       }),
   );
+
+  useEffect(() => composerDrafts.follow(client.outbox), [client]);
 
   useEffect(() => {
     if (!url || !token) {

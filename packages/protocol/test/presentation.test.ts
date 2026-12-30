@@ -35,6 +35,14 @@ test("an unchanged request returns the same state, so nothing is broadcast", () 
   assert.equal(after, before);
 });
 
+test("the same text asked for again is a new request; the same request is not", () => {
+  const fill = (id: string) => request({ method: "set_editor_text", id, text: "/review" });
+  const first = applyPresentation(emptyPresentation(), fill("a"));
+  assert.deepEqual([first.editorText, first.editorTextId], ["/review", "a"]);
+  assert.equal(applyPresentation(first, fill("a")), first);
+  assert.equal(applyPresentation(first, fill("b")).editorTextId, "b");
+});
+
 test("clearing removes the key rather than leaving an empty chip", () => {
   let state = applyPresentation(
     emptyPresentation(),
