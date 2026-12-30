@@ -158,7 +158,7 @@ export function Composer({
   // native command never becomes text at all.
   const localCommands = [...nativeCommands, ...dockCommands];
   const query = slashQuery(text);
-  const commandMatches = useSlashCommands(sessionId, query, localCommands);
+  const commandMatches = useSlashCommands(sessionId, query, localCommands, create);
   // A chat with no project, as pilot's is, has no files to name.
   const fileMatches = useFileMatches(onBash ? mention : null);
   // A line can only be completing one thing at a time, and a slash command is

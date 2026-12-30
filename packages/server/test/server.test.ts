@@ -609,6 +609,21 @@ test("a draft can list models before its first prompt", async () => {
   client.close();
 });
 
+test("a draft can list saved prompts before its first message, which can be one", async () => {
+  const client = await hello(harness);
+  const cwd = join(harness.dir, "draft-commands");
+  mkdirSync(cwd, { recursive: true });
+
+  const sessionId = "00000000-0000-4000-8000-cccccccccccc";
+  const create = { cwd, trustProject: false };
+  const listed = await client.waitForCommand(client.send({ type: "list_commands", sessionId, create }));
+  assert.ok(listed.type === "commands" && listed.commands.some((command) => command.source === "prompt"));
+
+  const page = await client.waitForCommand(client.send({ type: "list_sessions" }));
+  assert.equal(page.type === "sessions" && page.sessions.filter((s) => s.sessionId === sessionId).length, 1);
+  client.close();
+});
+
 test("the model list and a model switch cross the wire", async () => {
   const client = await hello(harness);
   const cwd = join(harness.dir, "models");

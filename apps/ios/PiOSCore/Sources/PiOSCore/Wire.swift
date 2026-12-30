@@ -245,7 +245,7 @@ public enum ClientCommand: Sendable {
     case subscribe(sessionId: String, sinceSeq: Int?)
     case unsubscribe(sessionId: String)
     case listModels(sessionId: String, all: Bool, create: SessionCreate?)
-    case listCommands(sessionId: String)
+    case listCommands(sessionId: String, create: SessionCreate?)
     case getStats(sessionId: String)
     case setModel(sessionId: String, provider: String, modelId: String)
     case setThinkingLevel(sessionId: String, level: String)
@@ -304,8 +304,8 @@ public enum ClientCommand: Sendable {
             return ["type": "unsubscribe", "sessionId": .string(id)]
         case let .listModels(id, all, create):
             return ["type": "list_models", "sessionId": .string(id), "all": .bool(all), "create": create?.json]
-        case let .listCommands(id):
-            return ["type": "list_commands", "sessionId": .string(id)]
+        case let .listCommands(id, create):
+            return ["type": "list_commands", "sessionId": .string(id), "create": create?.json]
         case let .getStats(id):
             return ["type": "get_stats", "sessionId": .string(id)]
         case let .setModel(id, provider, modelId):

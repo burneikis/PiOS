@@ -167,8 +167,9 @@ struct ComposerView: View {
         .onChange(of: picked) { _, items in Task { await attach(items) } }
         // Asked again on every opening: a reload or a newly trusted project
         // changes what pi offers, and an answer from attach would be stale.
+        // For a draft it starts the session, whose first message can be a saved prompt.
         .onChange(of: slashQuery != nil) { _, open in
-            if open, !isDraft { model.client.listCommands(sessionId) }
+            if open { model.client.listCommands(sessionId, create: model.create(for: sessionId)) }
         }
         .photosPicker(isPresented: $showLibrary, selection: $picked, maxSelectionCount: 6, matching: .images)
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
