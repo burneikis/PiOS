@@ -1,4 +1,4 @@
-import { questionsOf, type SubSession } from "@pios/protocol";
+import { questionsOf, type BackgroundJob, type SubSession } from "@pios/protocol";
 
 /**
  * Tasks: the sessions pilot or a project's chat started, each with the
@@ -68,7 +68,7 @@ export function runningSessions(sessions: readonly SubSession[], chatId: string)
 }
 
 /** A chat's tasks, newest first, each followed by the sessions it started. */
-export function sessionsUnder(sessions: readonly SubSession[], chatId: string): { session: SubSession; under?: string }[] {
+function sessionsUnder(sessions: readonly SubSession[], chatId: string): { session: SubSession; under?: string }[] {
   return sessions
     .filter((s) => s.parentId === chatId)
     .sort((a, b) => b.startedAt - a.startedAt)
@@ -76,6 +76,28 @@ export function sessionsUnder(sessions: readonly SubSession[], chatId: string): 
       { session: task },
       ...sessions.filter((s) => s.parentId === task.sessionId).map((session) => ({ session, under: task.name })),
     ]);
+}
+
+export interface ListedJob {
+  job: BackgroundJob;
+  /** The session that runs it, where the list is of several sessions' jobs. */
+  session?: string;
+}
+
+/** The jobs of a chat's tasks and of the sessions they started. */
+export function jobsUnder(jobs: readonly BackgroundJob[], sessions: readonly SubSession[], chatId: string): ListedJob[] {
+  const names = new Map(sessionsUnder(sessions, chatId).map(({ session }) => [session.sessionId, session.name]));
+  return jobs.filter((job) => names.has(job.sessionId)).map((job) => ({ job, session: names.get(job.sessionId) }));
+}
+
+const JOBS_SHOWN = 8;
+
+/** Every running job, and after those the latest ended ones there is room for. */
+export function shownJobs(jobs: readonly ListedJob[]): ListedJob[] {
+  const newest = [...jobs].sort((a, b) => b.job.startedAt - a.job.startedAt);
+  const running = newest.filter(({ job }) => job.status === "running");
+  const ended = newest.filter(({ job }) => job.status !== "running");
+  return [...running, ...ended.slice(0, Math.max(0, JOBS_SHOWN - running.length))];
 }
 
 function atWork(session: SubSession): boolean {

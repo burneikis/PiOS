@@ -157,8 +157,8 @@ struct JobResultCard: View {
     }
 }
 
-/// Two gears in the chat's toolbar while any job of this session runs, with
-/// how many; opens the list of the session's jobs. A plain glyph like the
+/// Two gears in the chat's toolbar while any job of this session runs, or in a
+/// project's chat any job of its sessions, with how many; opens the list of them. A plain glyph like the
 /// branch, file and terminal beside it, since the bar draws them all in one
 /// glass pill and a pill of its own inside that reads as clutter.
 struct JobsChip: View {
@@ -167,7 +167,7 @@ struct JobsChip: View {
     @State private var showing = false
 
     var body: some View {
-        let running = model.jobs.filter { $0.sessionId == sessionId && $0.isRunning }.count
+        let running = model.jobs(shownIn: sessionId).filter(\.job.isRunning).count
         if running > 0 {
             Button { showing = true } label: {
                 Image(systemName: "gearshape.2")
@@ -189,11 +189,10 @@ struct JobsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let jobs = model.jobs.filter { $0.sessionId == sessionId }
-            .sorted { $0.isRunning != $1.isRunning ? $0.isRunning : $0.startedAt > $1.startedAt }
         List {
             Section {
-                ForEach(jobs.prefix(12)) { job in
+                ForEach(ListedJob.shown(model.jobs(shownIn: sessionId))) { listed in
+                    let job = listed.job
                     HStack(spacing: 10) {
                         if job.isRunning {
                             JobDot()
@@ -207,7 +206,8 @@ struct JobsSheet: View {
                             Text(job.command).font(Theme.mono(13)).foregroundStyle(Theme.text).lineLimit(6)
                                 .textSelection(.enabled)
                             TimelineView(.periodic(from: .now, by: 1)) { context in
-                                Text(meta(job, now: context.date.timeIntervalSince1970 * 1000))
+                                let state = meta(job, now: context.date.timeIntervalSince1970 * 1000)
+                                Text([listed.session, state].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 12).monospacedDigit())
                                     .foregroundStyle(Theme.muted)
                             }

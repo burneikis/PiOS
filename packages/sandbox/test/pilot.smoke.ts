@@ -176,6 +176,17 @@ describe("pilot in the web app", () => {
     await browser.waitFor(running("2 sessions"), 5_000);
   });
 
+  it("lists the background jobs of a project's sessions in its chat, and stops one", async () => {
+    await say("PILOT_START -: watering: BACKGROUND sleep 611");
+    await browser.waitFor(running("1 background job"), 10_000);
+    await browser.eval("document.activeElement.blur()");
+    await until(barShows, "the header again");
+    assert.ok(await browser.tap(running("1 background job")));
+    assert.match(await browser.text(".jobs-popover"), /sleep 611\s+watering · running 0:\d\d/);
+    assert.ok(await browser.tap(".jobs-popover .jobs-row button.small"));
+    await browser.waitGone(running("1 background job"), 5_000);
+  });
+
   it("keeps a project's todos apart, and passes messages on from pilot", async () => {
     assert.ok(await tab("Todos"));
     const garden = 'section[aria-label="Garden todos"]';

@@ -539,7 +539,7 @@ export function ChatView({
         )}
         <StatusMark state={rowState} />
         {project ? <SessionsChip chatId={sessionId} /> : null}
-        <JobsChip sessionId={sessionId} />
+        <JobsChip sessionId={sessionId} project={project !== undefined} />
         {isPilot ? null : (
         <>
         <GitChip git={git} onOpen={() => setSubview("git")} />

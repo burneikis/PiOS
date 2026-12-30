@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { BackgroundJob, JobResult, ToolExecution } from "@pios/protocol";
-import { useClient, useJobs } from "../client-provider.tsx";
+import { jobsUnder, shownJobs } from "@pios/client-core";
+import { useClient, useJobs, useSubSessions } from "../client-provider.tsx";
 import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { Fold } from "./fold.tsx";
 import { HeaderChip } from "./header-chip.tsx";
@@ -171,20 +172,23 @@ export function statusText(result: Pick<JobResult, "status" | "exitCode" | "dura
   }
 }
 
-/** "1 job" in the chat header while any job of this session runs. */
-export function JobsChip({ sessionId }: { sessionId: string }) {
+/** "1 job" in the chat header while any job of this session runs, or in a project's chat any job of its sessions. */
+export function JobsChip({ sessionId, project }: { sessionId: string; project: boolean }) {
   const client = useClient();
-  const jobs = useJobs().filter((job) => job.sessionId === sessionId);
-  const running = jobs.filter((job) => job.status === "running");
+  const all = useJobs();
+  const subs = useSubSessions();
+  const jobs = project ? jobsUnder(all, subs, sessionId) : all.filter((job) => job.sessionId === sessionId).map((job) => ({ job }));
+  const running = jobs.filter(({ job }) => job.status === "running");
   if (running.length === 0) return null;
   return (
     <HeaderChip count={running.length} noun="job" label="background job" title="Background jobs">
-      {jobs.slice(0, 8).map((job) => (
+      {shownJobs(jobs).map(({ job, session }) => (
         <div key={job.jobId} className="jobs-row">
           {job.status === "running" ? <span className="job-dot" aria-hidden="true" /> : <JobMarkIcon job={job} />}
           <span className="jobs-row-text">
             <span className="job-command line" title={job.command}>{oneLine(job.command)}</span>
             <span className="muted line">
+              {session ? `${session} · ` : ""}
               {job.status === "running" ? <Elapsed since={job.startedAt} prefix="running " /> : endedText(job)}
             </span>
           </span>

@@ -78,6 +78,33 @@ public struct RunningSession: Hashable, Sendable, Identifiable {
     }
 }
 
+/// A job in a list of them.
+public struct ListedJob: Hashable, Sendable, Identifiable {
+    public var job: BackgroundJob
+    /// The session that runs it, where the list is of several sessions' jobs.
+    public var session: String?
+
+    public var id: String { job.jobId }
+
+    /// One session's own.
+    public static func of(_ sessionId: String, in jobs: [BackgroundJob]) -> [ListedJob] {
+        jobs.filter { $0.sessionId == sessionId }.map { ListedJob(job: $0, session: nil) }
+    }
+
+    /// Those of a chat's tasks and of the sessions they started.
+    public static func under(_ chatId: String, in jobs: [BackgroundJob], sessions: [SubSession]) -> [ListedJob] {
+        let names = sessionsUnder(chatId, in: sessions).reduce(into: [:]) { $0[$1.id] = $1.session.name }
+        return jobs.compactMap { job in names[job.sessionId].map { ListedJob(job: job, session: $0) } }
+    }
+
+    /// Every running job, and after those the latest ended ones there is room for.
+    public static func shown(_ jobs: [ListedJob], limit: Int = 12) -> [ListedJob] {
+        let newest = jobs.sorted { $0.job.startedAt > $1.job.startedAt }
+        let running = newest.filter(\.job.isRunning)
+        return running + newest.filter { !$0.job.isRunning }.prefix(max(0, limit - running.count))
+    }
+}
+
 /// A chat's tasks, newest first, each followed by the sessions it started.
 private func sessionsUnder(_ chatId: String, in sessions: [SubSession]) -> [RunningSession] {
     sessions.filter { $0.parentId == chatId }.sorted { $0.startedAt > $1.startedAt }.flatMap { task in

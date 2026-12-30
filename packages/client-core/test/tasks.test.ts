@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ServerFrameSchema, WIRE_VERSION, type SubSession, type TodoChange } from "@pios/protocol";
+import { ServerFrameSchema, WIRE_VERSION, type BackgroundJob, type SubSession, type TodoChange } from "@pios/protocol";
 import { MemoryStorage } from "../src/storage.ts";
-import { pilotTasks, runningSessions } from "../src/tasks.ts";
+import { jobsUnder, pilotTasks, runningSessions, shownJobs } from "../src/tasks.ts";
 import { TodoStore } from "../src/todos.ts";
 
 const DAY = 24 * 60 * 60_000;
@@ -57,6 +57,21 @@ test("what runs under a chat is its tasks and the sessions they started, and no 
     ["part", "handed on", undefined],
     ["older", undefined, "edit a.ts"],
   ]);
+});
+
+test("a chat's jobs are those of its tasks and what they started, and none that runs is left out", () => {
+  const job = (jobId: string, sessionId: string, startedAt: number, status: BackgroundJob["status"] = "running"): BackgroundJob => ({
+    jobId, sessionId, command: jobId, status, startedAt, tail: [],
+  });
+  const sessions = [sub("task"), sub("part", { parentId: "task" }), sub("other", { parentId: "garden" })];
+  const jobs = [job("old", "task", 1), job("ended", "part", 5, "done"), job("part's", "part", 3), job("garden's", "other", 4), job("nobody's", "x", 6)];
+  const shown = shownJobs(jobsUnder(jobs, sessions, "pilot"));
+  assert.deepEqual(shown.map((l) => [l.job.jobId, l.session]), [["part's", "part"], ["old", "task"], ["ended", "part"]]);
+
+  const many = Array.from({ length: 10 }, (_, i) => ({ job: job(`r${i}`, "task", i) }));
+  const ended = Array.from({ length: 10 }, (_, i) => ({ job: job(`e${i}`, "task", 20 + i, "done") }));
+  assert.deepEqual(shownJobs([...ended, ...many]).map((l) => l.job.jobId), many.map((l) => l.job.jobId).reverse());
+  assert.deepEqual(shownJobs([...ended, many[0]!]).map((l) => l.job.jobId), ["r0", "e9", "e8", "e7", "e6", "e5", "e4", "e3"]);
 });
 
 test("a tick shows at once, and the daemon's list has the last word", () => {
