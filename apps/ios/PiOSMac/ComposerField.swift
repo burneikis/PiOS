@@ -70,10 +70,15 @@ struct ComposerField: NSViewRepresentable {
             DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
         }
         if view.font != font { view.font = font }
-        // Not while an input method is composing: its text is not in the
-        // binding yet, and replacing the string would end it.
-        if view.string != text, !view.hasMarkedText() {
+        // What is still being composed is not in the binding, so then the two
+        // differ anyway: only a text the app changed, as a send does, is news.
+        let isNews = text != context.coordinator.synced
+        context.coordinator.synced = text
+        if view.string != text, isNews || !view.hasMarkedText() {
+            context.coordinator.replacing = true
+            view.endComposing()
             view.string = text
+            context.coordinator.replacing = false
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             view.scrollRangeToVisible(view.selectedRange())
             view.needsDisplay = true
@@ -99,6 +104,10 @@ struct ComposerField: NSViewRepresentable {
         var parent: ComposerField
         let measure = TextMeasure()
         var focusRequest: Int
+        /// The text the view and the binding last agreed on.
+        var synced = ""
+        /// While the app's text goes in, what the view reports is on its way out.
+        var replacing = false
 
         init(parent: ComposerField) {
             self.parent = parent
@@ -106,8 +115,9 @@ struct ComposerField: NSViewRepresentable {
         }
 
         func textDidChange(_ notification: Notification) {
-            guard let view = notification.object as? NSTextView else { return }
-            parent.text = view.string
+            guard !replacing, let view = notification.object as? NSTextView else { return }
+            synced = view.string
+            parent.text = synced
             // The placeholder comes and goes with the text.
             view.needsDisplay = true
             (view as? ComposerTextView)?.vim?.viewChanged()
@@ -159,6 +169,21 @@ final class ComposerTextView: NSTextView {
 
     override func keyDown(with event: NSEvent) {
         if vim?.press(event) != true { super.keyDown(with: event) }
+    }
+
+    /// Takes what an input method is still composing as typed. An inline
+    /// prediction is marked text too, but nobody typed it, so it goes.
+    func endComposing() {
+        guard hasMarkedText() else { return }
+        // Told of a change, AppKit withdraws a prediction by itself. Unmarking
+        // it instead can throw, over a range that is no longer there.
+        didChangeText()
+        if hasMarkedText() {
+            unmarkText()
+            // Or the input method carries on with the text it had.
+            inputContext?.discardMarkedText()
+        }
+        didChangeText()
     }
 
     override func becomeFirstResponder() -> Bool { focusChanged(super.becomeFirstResponder()) }
