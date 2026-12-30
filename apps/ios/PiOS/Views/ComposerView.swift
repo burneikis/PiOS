@@ -69,6 +69,10 @@ struct ComposerView: View {
     /// width layout holds until the text is shorter again: measured there, the
     /// same text fits on one line and the two layouts would flip on every key.
     @State private var wrapAt: Int?
+    #if os(iOS)
+    /// Bumped to have SwiftUI update the text field when its text hasn't changed.
+    @State private var fieldUpdates = 0
+    #endif
     #if os(macOS)
     @AppStorage("pios.composer.vimKeys") private var vimKeys = false
     /// Vim's mode, or what a command has to say. Nil while it types.
@@ -107,7 +111,9 @@ struct ComposerView: View {
                     .padding(.vertical, 6)
                     #else
                     TextField(placeholder, text: $text, axis: .vertical)
-                        .lineLimit(1 ... 10)
+                        // Alternating the limit is what makes SwiftUI update the
+                        // field again; see `clearInput`.
+                        .lineLimit(1 ... 10 + fieldUpdates % 2)
                         .font(isShell ? Theme.mono(14) : Theme.body)
                         .foregroundStyle(Theme.text)
                         .focused(focused)
@@ -634,13 +640,20 @@ struct ComposerView: View {
         onSent()
     }
 
-    /// The text view commits a pending autocorrection, prediction or marked
-    /// text after the binding is cleared, writing the sent text back (maybe
-    /// corrected, so not comparable). Clear again once that has landed; no
-    /// one types within a single run loop turn.
+    /// The keyboard can edit the field without changing its text: typing out a
+    /// word iOS already shows in grey, or finishing a dictation. SwiftUI then
+    /// ignores the next update it has for the field, and if that is the "" of a
+    /// send, the sent text stays on screen. A second update, a run loop turn
+    /// later, gets through. That turn also clears what a pending autocorrection
+    /// wrote back.
     private func clearInput() {
         text = ""
-        DispatchQueue.main.async { text = "" }
+        DispatchQueue.main.async {
+            text = ""
+            #if os(iOS)
+            fieldUpdates += 1
+            #endif
+        }
     }
 
     /// True when the input was a phone-side command and has been handled.
