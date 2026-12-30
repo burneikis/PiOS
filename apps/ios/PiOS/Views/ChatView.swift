@@ -397,6 +397,11 @@ struct ChatView: View {
 
     @ToolbarContentBuilder
     private func projectToolbar(view: SessionView, summary: SessionSummary?, isDraft: Bool) -> some ToolbarContent {
+        if project != nil {
+            ToolbarItem(placement: .barTrailing) {
+                SessionsChip(chatId: sessionId)
+            }
+        }
         ToolbarItem(placement: .barTrailing) {
             JobsChip(sessionId: sessionId)
         }

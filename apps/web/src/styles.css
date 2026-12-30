@@ -3032,7 +3032,25 @@ button.job-head:hover {
 .jobs-popover {
   min-width: 260px;
   max-width: min(340px, calc(100vw - 32px));
+  max-height: min(420px, 70vh);
+  overflow-y: auto;
   gap: 2px;
+}
+
+/* On a phone the chip can sit mid-bar, and a list hung from it would run off
+   the left edge, so it hangs from the bar instead. */
+@media (max-width: 720px) {
+  .chat-header {
+    position: relative;
+  }
+
+  .header-list {
+    position: static;
+  }
+
+  .header-list .jobs-popover {
+    right: 16px;
+  }
 }
 
 .jobs-popover-head {
@@ -3057,6 +3075,20 @@ button.job-head:hover {
   flex-direction: column;
   gap: 1px;
   font-size: 12px;
+}
+
+button.jobs-row-text {
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+}
+
+button.jobs-row-text > .line:first-child {
+  font-size: 13px;
 }
 
 /* ask_user's questions: a card in the chat, one question at a time and one

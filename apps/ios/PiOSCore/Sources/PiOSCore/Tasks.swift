@@ -39,12 +39,11 @@ public struct PilotTasks: Equatable, Sendable {
         for session in sessions.filter({ chatIds.contains($0.parentId) }).sorted(by: { $0.startedAt > $1.startedAt }) {
             let children = sessions.filter { $0.parentId == session.sessionId }
             let family = [session] + children
-            let worker = family.first { $0.busy ?? $0.isRunning }
+            let worker = family.first(where: \.atWork)
             var task = PilotTask(session: session, under: children.count, detail: nil, failed: false)
             if let asker = family.first(where: \.waiting) {
-                let question = asker.dialog.flatMap { $0.questions?.first?.question ?? $0.title }
                 let who = asker.sessionId == session.sessionId ? "" : "\(asker.name) "
-                task.detail = question.map { "asks: \($0)" } ?? "\(who)asks a question"
+                task.detail = asker.asks ?? "\(who)asks a question"
                 needsYou.append(task)
             } else if let worker {
                 task.detail = worker.activity
@@ -56,5 +55,41 @@ public struct PilotTasks: Equatable, Sendable {
             }
         }
         finished.sort { ($0.session.endedAt ?? 0) > ($1.session.endedAt ?? 0) }
+    }
+}
+
+/// A session under a chat that works now, or waits on the user in the middle of it.
+public struct RunningSession: Hashable, Sendable, Identifiable {
+    public var session: SubSession
+    /// The task that started it, when it is not a task itself.
+    public var under: String?
+
+    public var id: String { session.sessionId }
+
+    /// The second line of its row. `elapsed` is how long it has been going.
+    public func about(elapsed: String) -> String {
+        let now = session.waiting ? [session.asks ?? "asks a question"] : [elapsed, session.activity ?? "working"]
+        return ([under].compactMap { $0 } + now).joined(separator: " · ")
+    }
+
+    /// What runs under a chat: its tasks, each followed by the sessions it started.
+    public static func under(_ chatId: String, in sessions: [SubSession]) -> [RunningSession] {
+        sessionsUnder(chatId, in: sessions).filter { $0.session.waiting || $0.session.atWork }
+    }
+}
+
+/// A chat's tasks, newest first, each followed by the sessions it started.
+private func sessionsUnder(_ chatId: String, in sessions: [SubSession]) -> [RunningSession] {
+    sessions.filter { $0.parentId == chatId }.sorted { $0.startedAt > $1.startedAt }.flatMap { task in
+        [RunningSession(session: task, under: nil)]
+            + sessions.filter { $0.parentId == task.sessionId }.map { RunningSession(session: $0, under: task.name) }
+    }
+}
+
+private extension SubSession {
+    var atWork: Bool { busy ?? isRunning }
+
+    var asks: String? {
+        dialog.flatMap { $0.questions?.first?.question ?? $0.title }.map { "asks: \($0)" }
     }
 }

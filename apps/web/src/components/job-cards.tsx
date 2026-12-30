@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { BackgroundJob, JobResult, ToolExecution } from "@pios/protocol";
 import { useClient, useJobs } from "../client-provider.tsx";
 import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { Fold } from "./fold.tsx";
+import { HeaderChip } from "./header-chip.tsx";
 import { ToolCard } from "./tool-card.tsx";
 
 /**
@@ -175,60 +176,26 @@ export function JobsChip({ sessionId }: { sessionId: string }) {
   const client = useClient();
   const jobs = useJobs().filter((job) => job.sessionId === sessionId);
   const running = jobs.filter((job) => job.status === "running");
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-
   if (running.length === 0) return null;
   return (
-    <div className="menu" ref={root}>
-      <button
-        type="button"
-        className="chip jobs-chip"
-        aria-expanded={open}
-        aria-label={`${running.length} background ${running.length === 1 ? "job" : "jobs"} running`}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="job-dot" aria-hidden="true" />
-        {running.length} {running.length === 1 ? "job" : "jobs"}
-      </button>
-      {open ? (
-        <div className="menu-popover jobs-popover">
-          <div className="jobs-popover-head">Background jobs</div>
-          {jobs.slice(0, 8).map((job) => (
-            <div key={job.jobId} className="jobs-row">
-              {job.status === "running" ? <span className="job-dot" aria-hidden="true" /> : <JobMarkIcon job={job} />}
-              <span className="jobs-row-text">
-                <span className="job-command line" title={job.command}>{oneLine(job.command)}</span>
-                <span className="muted line">
-                  {job.status === "running" ? <Elapsed since={job.startedAt} prefix="running " /> : endedText(job)}
-                </span>
-              </span>
-              {job.status === "running" ? (
-                <button type="button" className="small" onClick={() => client.jobs.stop(job.jobId)}>
-                  Stop
-                </button>
-              ) : null}
-            </div>
-          ))}
+    <HeaderChip count={running.length} noun="job" label="background job" title="Background jobs">
+      {jobs.slice(0, 8).map((job) => (
+        <div key={job.jobId} className="jobs-row">
+          {job.status === "running" ? <span className="job-dot" aria-hidden="true" /> : <JobMarkIcon job={job} />}
+          <span className="jobs-row-text">
+            <span className="job-command line" title={job.command}>{oneLine(job.command)}</span>
+            <span className="muted line">
+              {job.status === "running" ? <Elapsed since={job.startedAt} prefix="running " /> : endedText(job)}
+            </span>
+          </span>
+          {job.status === "running" ? (
+            <button type="button" className="small" onClick={() => client.jobs.stop(job.jobId)}>
+              Stop
+            </button>
+          ) : null}
         </div>
-      ) : null}
-    </div>
+      ))}
+    </HeaderChip>
   );
 }
 

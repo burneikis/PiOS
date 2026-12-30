@@ -233,6 +233,9 @@ async function runTurn(text: string) {
   const scripted = turns.find((turn) => turn.prompt === text);
   if (scripted) text = scripted.acts ?? "";
 
+  // The words meant for the sub-sessions are not this session's own asks.
+  const asks = /^(SUBSESSIONS|PILOT_START) /.test(text) || text.startsWith("<pios-") ? "" : text;
+
   if (text.includes("SHOW_STATUS")) {
     // Extensions share pi's stdout and ring the terminal bell without a
     // newline, so a stray control byte rides along with the next record.
@@ -295,7 +298,7 @@ async function runTurn(text: string) {
     const [, paragraphs, replies] = /LONG_THINKING\s+(\d+)(?:\s+(\d+))?/.exec(text) ?? [];
     await longThinking(Number(paragraphs ?? 8), Number(replies ?? 1));
   }
-  if (text.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(text)?.[1] ?? 6));
+  if (asks.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(asks)?.[1] ?? 6));
   if (text.startsWith("BACKGROUND ")) await backgroundJob(text.slice("BACKGROUND ".length));
   // "SUBSESSIONS a: do this | b: do that" starts one session per part.
   if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
@@ -363,7 +366,7 @@ async function runTurn(text: string) {
     }));
   }
   // A sub-session that should take a while before it answers.
-  if (text.includes("SLOW_WORK") && !/^(SUBSESSIONS|PILOT_START) /.test(text) && !text.startsWith("<pios-")) await slowWork();
+  if (asks.includes("SLOW_WORK")) await slowWork();
 
   // pi closes a successful retry only once the next answer has landed.
   let retriedAttempts = 0;
@@ -377,8 +380,6 @@ async function runTurn(text: string) {
     }
   }
 
-  // The words meant for the sub-sessions are not this session's own asks.
-  const asks = /^(SUBSESSIONS|PILOT_START) /.test(text) || text.startsWith("<pios-") ? "" : text;
   const answer = asks.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
     : asks.includes("ASK_QUESTIONS")

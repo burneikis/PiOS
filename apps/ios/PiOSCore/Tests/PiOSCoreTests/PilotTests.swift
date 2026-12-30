@@ -274,6 +274,21 @@ final class PilotTabsTests: XCTestCase {
         XCTAssertTrue(PilotTasks(list, chatIds: [], now: now).isEmpty)
     }
 
+    func testWhatRunsUnderAChatIsItsTasksAndWhatTheyStarted() throws {
+        let list = try subs([
+            row("done", #""status":"done","waiting":false,"busy":false,"startedAt":9,"endedAt":10"#, parent: "garden"),
+            row("older", #""status":"running","waiting":false,"busy":true,"startedAt":1,"activity":"edit a.ts""#, parent: "garden"),
+            row("handed on", #""status":"done","waiting":false,"busy":false,"startedAt":2,"endedAt":3"#, parent: "garden"),
+            row("part", #""status":"running","waiting":false,"startedAt":3"#, parent: "handed on"),
+            row("asks", #""status":"running","waiting":true,"busy":true,"startedAt":4,"dialog":{"type":"extension_ui_request","id":"q","method":"confirm","title":"Go on?"}"#, parent: "garden"),
+            row("elsewhere", #""status":"running","waiting":false,"busy":true,"startedAt":4"#),
+        ].joined(separator: ","))
+        XCTAssertEqual(
+            RunningSession.under("garden", in: list).map { "\($0.id): \($0.about(elapsed: "0:05"))" },
+            ["asks: asks: Go on?", "part: handed on · 0:05 · working", "older: 0:05 · edit a.ts"]
+        )
+    }
+
     @MainActor
     func testATickShowsAtOnceAndTheDaemonHasTheLastWord() throws {
         let frame = try ServerFrame(text: #"{"v":2,"type":"todos","todos":[{"number":2,"text":"tidy up","done":false,"sessionId":"c1"}]}"#)

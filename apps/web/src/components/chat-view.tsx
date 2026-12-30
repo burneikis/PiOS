@@ -27,6 +27,7 @@ import { useQuestionDrafts } from "../question-drafts.ts";
 import { Divider, Menu, type MenuItem } from "./ui.tsx";
 import { GitChip, GitView } from "./git-view.tsx";
 import { JobsChip } from "./job-cards.tsx";
+import { SessionsChip } from "./sessions-chip.tsx";
 import { ParentBanner, useParentLabel } from "./sub-session-cards.tsx";
 import { useGitStatus } from "../git.ts";
 import { FileView } from "./file-view.tsx";
@@ -537,6 +538,7 @@ export function ChatView({
           </button>
         )}
         <StatusMark state={rowState} />
+        {project ? <SessionsChip chatId={sessionId} /> : null}
         <JobsChip sessionId={sessionId} />
         {isPilot ? null : (
         <>

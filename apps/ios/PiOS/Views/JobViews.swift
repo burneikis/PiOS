@@ -316,7 +316,7 @@ private func oneLine(_ command: String) -> String {
 }
 
 /// How many, in a small amber disc on a toolbar glyph's corner.
-private struct CountBadge: View {
+struct CountBadge: View {
     let count: Int
 
     var body: some View {
