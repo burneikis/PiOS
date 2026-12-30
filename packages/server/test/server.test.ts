@@ -374,6 +374,11 @@ test("file search is scoped to the session cwd", async () => {
   assert.equal(res.status, 200);
   const body = (await res.json()) as { files: string[] };
   assert.deepEqual(body.files, ["src/composer.tsx"]);
+
+  const mention = await fetch(`${harness.baseUrl}/files?session=${sessionId}&mention=1&q=../composer`, {
+    headers: { authorization: `Bearer ${harness.deviceToken}` },
+  });
+  assert.deepEqual(((await mention.json()) as { files: string[] }).files, ["../composer-outside.tsx"], "an @ can leave it");
   client.close();
 });
 

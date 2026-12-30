@@ -445,8 +445,7 @@ struct ComposerView: View {
 
     /// The `@path` being typed at the end of the input.
     private var mentionQuery: String? {
-        guard !isPilot, !commanding, let last = text.split(separator: " ", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
-        return String(last.dropFirst())
+        isPilot || commanding ? nil : Mention(endOf: text)?.query
     }
 
     /// Floats with the composer and goes away once a choice is made.
@@ -540,10 +539,8 @@ struct ComposerView: View {
     }
 
     private func completeMention(_ path: String) {
-        var parts = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        guard !parts.isEmpty else { return }
-        parts[parts.count - 1] = "@\(path) "
-        text = parts.joined(separator: " ")
+        guard let mention = Mention(endOf: text) else { return }
+        text = mention.complete(text, with: path)
         fileMatches = []
     }
 
@@ -556,7 +553,7 @@ struct ComposerView: View {
         }
         try? await Task.sleep(nanoseconds: 150_000_000)
         guard !Task.isCancelled else { return }
-        let matches = try? await api.findFiles(model.project(sessionId), query: query, limit: 20)
+        let matches = try? await api.findFiles(model.project(sessionId), query: query, limit: 20, mention: true)
         fileMatches = matches?.files ?? []
     }
 

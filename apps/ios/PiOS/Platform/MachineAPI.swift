@@ -93,9 +93,12 @@ struct MachineAPI {
         return try await decode(try authorized("dirs", query))
     }
 
-    /// Fuzzy file search in the project: gitignore-aware, daemon-side.
-    func findFiles(_ project: Project, query: String, limit: Int = 30) async throws -> FileMatches {
-        try await decode(try authorized("files", project.query + [.init(name: "q", value: query), .init(name: "limit", value: String(limit))]))
+    /// Fuzzy file search in the project: gitignore-aware, daemon-side. `mention`
+    /// also finds directories, which end in a slash, and paths outside the project.
+    func findFiles(_ project: Project, query: String, limit: Int = 30, mention: Bool = false) async throws -> FileMatches {
+        var items = project.query + [.init(name: "q", value: query), .init(name: "limit", value: String(limit))]
+        if mention { items.append(.init(name: "mention", value: "1")) }
+        return try await decode(try authorized("files", items))
     }
 
     func textFile(_ project: Project, path: String) async throws -> TextFile {

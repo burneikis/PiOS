@@ -168,7 +168,7 @@ export function Composer({
     ? []
     : commandMatches.length > 0
       ? commandMatches
-      : fileMatches.map((path) => ({ name: path, label: path, badge: "file" }));
+      : fileMatches.map((path) => ({ name: path, label: path, badge: path.endsWith("/") ? "folder" : "file" }));
   // The list shrinks under the cursor when pi's answer arrives, so the
   // highlight is clamped where it is read rather than where it is set.
   const highlighted = Math.min(active, Math.max(matches.length - 1, 0));
@@ -233,12 +233,11 @@ export function Composer({
 
   /** Runs a native command, or completes a pi one: most take arguments. */
   function choose(entry: MenuEntry) {
-    if (entry.badge === "file") {
-      if (!mention) return;
+    if (mention && entry.label) {
       const next = applyMention(text, mention, entry.name);
       // Written at once: the caret goes in the new text, and it has to be there
       // before the next key, which does not wait for a frame.
-      flushSync(() => edit(next.text));
+      flushSync(() => edit(next.text, next.caret));
       field.current?.focus();
       field.current?.setCaret(next.caret);
       return;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -22,6 +22,10 @@ describe("completion in the composer", () => {
   // Its own home, since a new session starts there.
   const realHome = process.env.HOME;
   const home = mkdtempSync(join(tmpdir(), "pios-home-"));
+  mkdirSync(join(home, "My Docs"));
+  writeFileSync(join(home, "My Docs", "plan.md"), "");
+  mkdirSync(join(home, "Code", "app"), { recursive: true });
+  writeFileSync(join(home, "Code", "app", "main.ts"), "");
 
   before(async () => {
     sandbox = await startSandbox({ scenario: "many-sessions", port: API_PORT });
@@ -66,5 +70,32 @@ describe("completion in the composer", () => {
     assert.ok(await browser.type(FIELD, "/fix-tests quickly"));
     assert.ok(await browser.tap('button[aria-label="send"]'));
     await until(async () => (await browser.text(".chat")).includes("echo: /fix-tests quickly"), "the answer");
+  });
+
+  it("goes through directories to a file for an @, in the project and outside it", async () => {
+    const pick = async (from: string, entry: string, to: string) => {
+      await until(async () => (await typed()) === from && (await offered()).includes(entry), `${entry} to be offered`);
+      await browser.eval(`[...document.querySelectorAll("${MENU} .list-row")][${(await offered()).indexOf(entry)}].click()`);
+      await until(async () => (await typed()) === to, `${entry} in the composer`);
+    };
+    assert.ok(await browser.type(FIELD, "see @app"));
+    await pick("see @app", "Code/app/", "see @Code/app/");
+    await pick("see @Code/app/", "Code/app/main.ts", "see @Code/app/main.ts ");
+    assert.deepEqual(await offered(), [], "a file ends it");
+
+    assert.ok(await browser.type(FIELD, "see @~/"));
+    await pick("see @~/", "~/My Docs/", 'see @"~/My Docs/"');
+    await pick('see @"~/My Docs/"', "~/My Docs/plan.md", 'see @"~/My Docs/plan.md" ');
+  });
+
+  it("goes on with the keyboard, one directory per Enter", async () => {
+    assert.ok(await browser.type(FIELD, "@~/Cod"));
+    await until(async () => (await offered())[0] === "~/Code/", "the directory");
+    await browser.press("Enter");
+    await until(async () => (await offered())[0] === "~/Code/app/", "what is in it");
+    await browser.press("Enter");
+    await until(async () => (await offered())[0] === "~/Code/app/main.ts", "what is in that");
+    await browser.press("Enter");
+    await until(async () => (await typed()) === "@~/Code/app/main.ts ", "the file");
   });
 });

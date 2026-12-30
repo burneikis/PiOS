@@ -11,7 +11,7 @@ import { AuthStore, bearerToken, type DeviceRecord } from "./auth.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
 import { cors, json, readBody, readJson, refuseBody } from "./http-io.ts";
-import { invalidateFileIndex, searchFiles } from "./file-index.ts";
+import { invalidateFileIndex, searchFiles, searchPaths } from "./file-index.ts";
 import { MAX_EDIT_BYTES, readTextFile, writeTextFile } from "./file-edit.ts";
 import { containedPath } from "./paths.ts";
 import { attachmentDir, receiveUpload } from "./uploads.ts";
@@ -504,18 +504,23 @@ async function gitRoute(
 }
 
 /**
- * Fuzzy file search inside a session's cwd, for the composer's `@` picker.
+ * Fuzzy file search inside a session's cwd.
  *
- * Scoped to the session rather than to home: what is being completed is an
- * argument the agent will read, and the agent works in one directory.
+ * `mention=1` is the composer's `@` picker, which also takes directories and
+ * paths outside the project, as pi's own does. That gives a paired device the
+ * names of files anywhere the user can read, never what is in them.
  */
 async function findFiles(ctx: RouteContext, url: URL, res: ServerResponse): Promise<void> {
   const root = await projectRoot(ctx, url);
   if (!root) return json(res, 404, { error: "unknown_session" });
 
   const limit = Math.min(Math.max(numberParam(url, "limit", 30), 1), 100);
-  const files = await searchFiles(root, url.searchParams.get("q") ?? "", limit);
-  json(res, 200, { cwd: root, files: files.map((match) => match.path) });
+  const query = url.searchParams.get("q") ?? "";
+  const files =
+    url.searchParams.get("mention") === "1"
+      ? await searchPaths(root, query, limit)
+      : (await searchFiles(root, query, limit)).map((match) => match.path);
+  json(res, 200, { cwd: root, files });
 }
 
 async function serveFile(ctx: RouteContext, url: URL, res: ServerResponse): Promise<void> {
