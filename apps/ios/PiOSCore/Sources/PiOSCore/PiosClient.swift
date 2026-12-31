@@ -76,7 +76,8 @@ public final class PiosClient {
     private var olderRequests: Set<String> = []
     private var models: [String: ModelListing] = [:]
     private var modelsWanted: [String: (all: Bool, create: SessionCreate?)] = [:]
-    private var commandsWanted: Set<String> = []
+    /// `create` is kept only until the answer: by then the draft's session has started.
+    private var commandsWanted: [String: SessionCreate?] = [:]
     private var commands: [String: [CommandOption]] = [:]
     private var stats: [String: SessionStats] = [:]
     /// Oldest first.
@@ -176,10 +177,11 @@ public final class PiosClient {
 
     public func models(_ sessionId: String) -> ModelListing { models[sessionId] ?? ModelListing(models: [], all: false) }
 
+    /// A draft has commands only behind an agent, so `create` starts its session.
     @discardableResult
-    public func listCommands(_ sessionId: String) -> Bool {
-        commandsWanted.insert(sessionId)
-        return send(.listCommands(sessionId: sessionId))
+    public func listCommands(_ sessionId: String, create: SessionCreate? = nil) -> Bool {
+        commandsWanted.updateValue(create, forKey: sessionId)
+        return send(.listCommands(sessionId: sessionId, create: create))
     }
 
     public func commands(_ sessionId: String) -> [CommandOption] { commands[sessionId] ?? [] }
@@ -290,7 +292,7 @@ public final class PiosClient {
         subscribed.remove(sessionId)
         // Re-asking these wakes the agent, which only a session on screen earns.
         modelsWanted[sessionId] = nil
-        commandsWanted.remove(sessionId)
+        commandsWanted.removeValue(forKey: sessionId)
         send(.unsubscribe(sessionId: sessionId))
     }
 
@@ -324,9 +326,12 @@ public final class PiosClient {
         for sessionId in subscribed {
             resync(sessionId)
             if statsWanted.contains(sessionId) { send(.getStats(sessionId: sessionId)) }
-            if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
+            if let create = commandsWanted[sessionId] { send(.listCommands(sessionId: sessionId, create: create)) }
         }
-        // Not scoped to subscriptions: a draft asks for models before it exists.
+        // Not scoped to subscriptions: a draft asks for these before it exists.
+        for case let (sessionId, create?) in commandsWanted where !subscribed.contains(sessionId) {
+            send(.listCommands(sessionId: sessionId, create: create))
+        }
         for (sessionId, wanted) in modelsWanted {
             send(.listModels(sessionId: sessionId, all: wanted.all, create: wanted.create))
         }
@@ -439,6 +444,7 @@ public final class PiosClient {
             notices.emit(.sessionsChanged)
         case let .commands(sessionId, list):
             commands[sessionId] = list
+            if commandsWanted[sessionId] != nil { commandsWanted.updateValue(nil, forKey: sessionId) }
             metadataChanged.emit(sessionId)
         case let .sessionStats(sessionId, value):
             keep(value, of: sessionId)
@@ -493,7 +499,7 @@ public final class PiosClient {
             if sessions.needsFullRefetch(sessionId, leafId: leafId) { sessions.refetch(sessionId) }
             if subscribed.contains(sessionId) { resync(sessionId) }
         }
-        if commandsWanted.contains(sessionId) { send(.listCommands(sessionId: sessionId)) }
+        if commandsWanted[sessionId] != nil { send(.listCommands(sessionId: sessionId, create: nil)) }
     }
 
     private func trackStatus(_ summaries: [SessionSummary]) {

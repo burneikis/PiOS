@@ -167,8 +167,9 @@ struct ComposerView: View {
         .onChange(of: picked) { _, items in Task { await attach(items) } }
         // Asked again on every opening: a reload or a newly trusted project
         // changes what pi offers, and an answer from attach would be stale.
+        // For a draft it starts the session, whose first message can be a saved prompt.
         .onChange(of: slashQuery != nil) { _, open in
-            if open, !isDraft { model.client.listCommands(sessionId) }
+            if open { model.client.listCommands(sessionId, create: model.create(for: sessionId)) }
         }
         .photosPicker(isPresented: $showLibrary, selection: $picked, maxSelectionCount: 6, matching: .images)
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
@@ -444,8 +445,7 @@ struct ComposerView: View {
 
     /// The `@path` being typed at the end of the input.
     private var mentionQuery: String? {
-        guard !isPilot, !commanding, let last = text.split(separator: " ", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
-        return String(last.dropFirst())
+        isPilot || commanding ? nil : Mention(endOf: text)?.query
     }
 
     /// Goes away once a choice is made. Drawn by the chat, over the transcript.
@@ -537,10 +537,8 @@ struct ComposerView: View {
     }
 
     private func completeMention(_ path: String) {
-        var parts = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        guard !parts.isEmpty else { return }
-        parts[parts.count - 1] = "@\(path) "
-        text = parts.joined(separator: " ")
+        guard let mention = Mention(endOf: text) else { return }
+        text = mention.complete(text, with: path)
         fileMatches = []
     }
 
@@ -553,7 +551,7 @@ struct ComposerView: View {
         }
         try? await Task.sleep(nanoseconds: 150_000_000)
         guard !Task.isCancelled else { return }
-        let matches = try? await api.findFiles(model.project(sessionId), query: query, limit: 20)
+        let matches = try? await api.findFiles(model.project(sessionId), query: query, limit: 20, mention: true)
         fileMatches = matches?.files ?? []
     }
 

@@ -484,6 +484,29 @@ test("models and commands asked for before the socket is up are asked again once
   assert.equal(transports.last.sentOfType("list_commands")[0]?.sessionId, "s1");
 });
 
+test("a draft's slash commands start its session, which is asked for only until they are in", async () => {
+  const { scheduler, transports, client } = setup();
+  await flush();
+  transports.last.acceptHello();
+  const create = { cwd: "/w", trustProject: true };
+  const reconnect = async () => {
+    const before = transports.last;
+    before.drop();
+    while (transports.last === before) await scheduler.runNext();
+    await flush();
+    transports.last.acceptHello();
+    return transports.last.sentOfType("list_commands").map((frame) => frame.create);
+  };
+
+  client.listCommands("d1", create);
+  assert.deepEqual(transports.last.sentOfType("list_commands")[0]?.create, create);
+  assert.deepEqual(await reconnect(), [create], "the answer never came, so it is asked again");
+
+  transports.last.emit({ v: WIRE_VERSION, type: "commands", sessionId: "d1", commands: [{ name: "fix", source: "prompt" }] });
+  assert.deepEqual(client.getCommands("d1").map((command) => command.name), ["fix"]);
+  assert.deepEqual(await reconnect(), [], "a draft left behind is not woken");
+});
+
 test("slash commands are asked for and cached per session", async () => {
   const { transports, client } = setup();
   await flush();

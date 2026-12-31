@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
-import { readdir } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { readdir, stat } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
+import { untilde } from "./paths.ts";
 
 /**
  * Fuzzy file lookup for the composer's `@` picker.
@@ -57,18 +58,92 @@ export async function searchFiles(cwd: string, query: string, limit = 30): Promi
   const files = await indexFiles(cwd);
   const needle = query.trim();
   if (!needle) return files.slice(0, limit).map((path) => ({ path, score: 0 }));
+  return rank(files, needle).slice(0, limit);
+}
 
+/** Paths that match, best first. */
+function rank(paths: string[], needle: string): FileMatch[] {
   const matches: FileMatch[] = [];
-  for (const path of files) {
-    const score = fuzzyScore(path, needle);
+  for (const path of paths) {
+    // A directory's trailing slash would hide its name from the scoring.
+    const score = fuzzyScore(path.replace(/\/$/, ""), needle);
     if (score !== null) matches.push({ path, score });
   }
   // Score first, then shorter path, then alphabetical: a stable order matters
   // because the list is keyboard-navigable while it refreshes underneath.
-  matches.sort(
+  return matches.sort(
     (a, b) => b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path),
   );
-  return matches.slice(0, limit);
+}
+
+/**
+ * What an `@` can name: files and directories, a directory with a trailing
+ * slash. In the project they come from the index. A path that says where it
+ * starts (`../`, `./`, `~/`, `/`) is read one directory at a time instead,
+ * since nothing bounds a search of the whole machine.
+ */
+export async function searchPaths(cwd: string, query: string, limit = 30): Promise<string[]> {
+  const split = query.lastIndexOf("/") + 1;
+  const base = query.slice(0, split);
+  const name = query.slice(split);
+  // `..` and a lone `~` are the start of a path, not of a name.
+  if (name === ".." || query === "~") return [`${query}/`];
+  if (/^(\.{0,2}|~)\//.test(base) || base.includes("/../")) {
+    return (await listPaths(resolve(cwd, untilde(base)), name)).slice(0, limit).map((entry) => base + entry);
+  }
+
+  const files = await indexFiles(cwd);
+  const paths = [...directoriesOf(files), ...files];
+  const inside = base ? paths.filter((path) => path.startsWith(base) && path !== base) : [];
+  // What is in the directory named so far, then what the query finds anywhere:
+  // `src/` is also how someone starts on `apps/web/src/`.
+  const matches = [
+    ...(name ? rank(inside.map((path) => path.slice(base.length)), name).map((match) => base + match.path) : byDepth(inside)),
+    ...(query ? rank(paths, query).map((match) => match.path) : byDepth(paths)),
+  ];
+  return [...new Set(matches)].filter((path) => path !== base).slice(0, limit);
+}
+
+/** Every directory that holds one of the files, with a trailing slash. */
+function directoriesOf(files: string[]): string[] {
+  const found = new Set<string>();
+  for (const file of files) {
+    for (let at = file.lastIndexOf("/"); at > 0; at = file.lastIndexOf("/", at - 1)) {
+      const directory = file.slice(0, at + 1);
+      if (found.has(directory)) break;
+      found.add(directory);
+    }
+  }
+  return [...found];
+}
+
+/** Much faster than `localeCompare` on a whole index. */
+const alphabetical = new Intl.Collator().compare;
+
+/** Nearest first, and directories before the files beside them. */
+function byDepth(paths: string[]): string[] {
+  const depth = (path: string) => path.replace(/\/$/, "").split("/").length;
+  return paths
+    .map((path) => ({ path, depth: depth(path), file: path.endsWith("/") ? 0 : 1 }))
+    .sort((a, b) => a.depth - b.depth || a.file - b.file || alphabetical(a.path, b.path))
+    .map((entry) => entry.path);
+}
+
+/** One directory's entries that match, or none when it can't be read. */
+async function listPaths(directory: string, name: string): Promise<string[]> {
+  const dirents = await readdir(directory, { withFileTypes: true }).catch(() => []);
+  const entries = await Promise.all(
+    dirents
+      // Hidden by convention until a dot asks for them; a home is full of them.
+      .filter((entry) => name.startsWith(".") || !entry.name.startsWith("."))
+      .map(async (entry) => {
+        const isDirectory = entry.isSymbolicLink()
+          ? await stat(join(directory, entry.name)).then((target) => target.isDirectory(), () => false)
+          : entry.isDirectory();
+        return isDirectory ? `${entry.name}/` : entry.name;
+      }),
+  );
+  return name ? rank(entries, name).map((match) => match.path) : byDepth(entries);
 }
 
 function indexFiles(cwd: string): Promise<string[]> {
