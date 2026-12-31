@@ -228,6 +228,8 @@ struct AssistantPart: View {
             let tool = tools[call.id] ?? ToolExecution(toolCallId: call.id, toolName: call.name, args: call.arguments)
             if tool.toolName == "bash_background" {
                 BackgroundToolCard(tool: tool, cwd: cwd)
+            } else if tool.toolName == "artifact" {
+                ArtifactCard(tool: tool, cwd: cwd, sessionId: sessionId)
             } else if tool.toolName == "sessions_list", let sessions = tool.listedSessions {
                 SessionListCard(sessions: sessions)
             } else if tool.toolName == "todos", let todos = tool.shownTodos {
@@ -262,13 +264,12 @@ struct StreamingView: View {
                 case let .thinking(text, _):
                     ThinkingView(text: text)
                 case let .toolCall(id, name, argsText, arguments, _):
-                    if let id, let tool = tools[id] {
-                        ToolCardView(tool: tool, cwd: cwd, blocked: blocked)
+                    let tool = id.flatMap { tools[$0] }
+                        ?? ToolExecution(toolCallId: id ?? "pending", toolName: name ?? "tool", args: arguments ?? .string(argsText))
+                    if tool.toolName == "artifact" {
+                        ArtifactCard(tool: tool, cwd: cwd, sessionId: nil)
                     } else {
-                        ToolCardView(
-                            tool: ToolExecution(toolCallId: id ?? "pending", toolName: name ?? "tool", args: arguments ?? .string(argsText)),
-                            cwd: cwd, blocked: blocked
-                        )
+                        ToolCardView(tool: tool, cwd: cwd, blocked: blocked)
                     }
                 }
             }

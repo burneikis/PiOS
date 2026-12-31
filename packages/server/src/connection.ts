@@ -362,7 +362,7 @@ export class Connection {
   }
 
   private async listCommands(frame: FrameOf<"list_commands">): Promise<void> {
-    const session = await this.requireLive(frame);
+    const session = await this.requireLive(frame, { create: frame.create });
     if (!session) return;
     this.send({
       type: "commands",

@@ -87,69 +87,69 @@ struct ComposerView: View {
             ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 4))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
 
-        VStack(spacing: 6) {
-            suggestions
-            VStack(alignment: .leading, spacing: 0) {
-                Fold(item: quote) { quote in
-                    ReplyBar(quote: quote) { model.setReply(sessionId, nil) }.padding(.bottom, 4)
-                }
-                Fold(open: !images.isEmpty || !files.isEmpty) { attachments.padding(.bottom, 4) }
-                layout {
-                    // Attaching is part of writing, so it stays while typing.
-                    if typing { attachMenu }
-                    #if os(macOS)
-                    ComposerField(
-                        placeholder: placeholder, text: $text, monospaced: isShell,
-                        focusRequest: model.composerFocus[sessionId] ?? 0,
-                        onSubmit: { submitFromKeyboard() },
-                        onKey: { handleKey($0) },
-                        onImages: { data in images += data.compactMap { encodeForPrompt($0) } },
-                        onFiles: { attach($0) },
-                        vim: vimKeys ? $vimNote : nil
-                    )
+        VStack(alignment: .leading, spacing: 0) {
+            Fold(item: quote) { quote in
+                ReplyBar(quote: quote) { model.setReply(sessionId, nil) }.padding(.bottom, 4)
+            }
+            Fold(open: !images.isEmpty || !files.isEmpty) { attachments.padding(.bottom, 4) }
+            layout {
+                // Attaching is part of writing, so it stays while typing.
+                if typing { attachMenu }
+                #if os(macOS)
+                ComposerField(
+                    placeholder: placeholder, text: $text, monospaced: isShell,
+                    focusRequest: model.composerFocus[sessionId] ?? 0,
+                    onSubmit: { submitFromKeyboard() },
+                    onKey: { handleKey($0) },
+                    onImages: { data in images += data.compactMap { encodeForPrompt($0) } },
+                    onFiles: { attach($0) },
+                    vim: vimKeys ? $vimNote : nil
+                )
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                #else
+                TextField(placeholder, text: $text, axis: .vertical)
+                    // Alternating the limit is what makes SwiftUI update the
+                    // field again; see `clearInput`.
+                    .lineLimit(1 ... 10 + fieldUpdates % 2)
+                    .font(isShell ? Theme.mono(14) : Theme.body)
+                    .foregroundStyle(Theme.text)
+                    .focused(focused)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    #else
-                    TextField(placeholder, text: $text, axis: .vertical)
-                        // Alternating the limit is what makes SwiftUI update the
-                        // field again; see `clearInput`.
-                        .lineLimit(1 ... 10 + fieldUpdates % 2)
-                        .font(isShell ? Theme.mono(14) : Theme.body)
-                        .foregroundStyle(Theme.text)
-                        .focused(focused)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 8)
-                        // The size, not just the height: a layout change always
-                        // reports, so the text is measured again where it lands.
-                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-                            if wrapAt == nil, wraps(size.height) { wrapAt = text.count }
-                        }
-                    #endif
-                    actions(typing: typing)
-                }
+                    .padding(.vertical, 8)
+                    // The size, not just the height: a layout change always
+                    // reports, so the text is measured again where it lands.
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                        if wrapAt == nil, wraps(size.height) { wrapAt = text.count }
+                    }
+                #endif
+                actions(typing: typing)
             }
-            .padding(8)
-            .glassSurface(cornerRadius: 20)
-            #if os(macOS)
-            // On the edge, so nothing moves as it comes and goes.
-            .overlay(alignment: .topLeading) {
-                if let vimNote {
-                    Text(vimNote)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(Theme.panel, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.line))
-                        .padding(.horizontal, 16)
-                        .offset(y: -9)
-                        .accessibilityIdentifier("vim-mode")
-                }
+        }
+        .padding(8)
+        .glassSurface(cornerRadius: 20)
+        #if os(macOS)
+        // On the edge, so nothing moves as it comes and goes.
+        .overlay(alignment: .topLeading) {
+            if let vimNote {
+                Text(vimNote)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Theme.panel, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.line))
+                    .padding(.horizontal, 16)
+                    .offset(y: -9)
+                    .accessibilityIdentifier("vim-mode")
             }
-            #endif
-            .animation(Motion.move, value: wrapAt == nil)
+        }
+        #endif
+        .animation(Motion.move, value: wrapAt == nil)
+        .anchorPreference(key: SuggestionsKey.self, value: .bounds) { bounds in
+            suggestions.map { Suggestions(view: $0, composer: bounds) }
         }
         .onAppear {
             text = model.client.takeRewoundText(sessionId) ?? model.composerText(sessionId)
@@ -167,8 +167,9 @@ struct ComposerView: View {
         .onChange(of: picked) { _, items in Task { await attach(items) } }
         // Asked again on every opening: a reload or a newly trusted project
         // changes what pi offers, and an answer from attach would be stale.
+        // For a draft it starts the session, whose first message can be a saved prompt.
         .onChange(of: slashQuery != nil) { _, open in
-            if open, !isDraft { model.client.listCommands(sessionId) }
+            if open { model.client.listCommands(sessionId, create: model.create(for: sessionId)) }
         }
         .photosPicker(isPresented: $showLibrary, selection: $picked, maxSelectionCount: 6, matching: .images)
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
@@ -444,33 +445,30 @@ struct ComposerView: View {
 
     /// The `@path` being typed at the end of the input.
     private var mentionQuery: String? {
-        guard !isPilot, !commanding, let last = text.split(separator: " ", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
-        return String(last.dropFirst())
+        isPilot || commanding ? nil : Mention(endOf: text)?.query
     }
 
-    /// Floats with the composer and goes away once a choice is made.
-    @ViewBuilder
-    private var suggestions: some View {
+    /// Goes away once a choice is made. Drawn by the chat, over the transcript.
+    private var suggestions: AnyView? {
         if let query = slashQuery {
             let entries = commandEntries(query)
-            if !entries.isEmpty {
-                SuggestionList(follow: entries.first { isHighlighted($0, in: entries) }.map { "/\($0.name)" }) {
-                    ForEach(entries, id: \.self) { entry in
-                        SuggestionRow(
-                            title: "/\(entry.name)", detail: entry.detail, badge: entry.badge, highlighted: isHighlighted(entry, in: entries)
-                        ) {
-                            text = "/\(entry.name) "
-                        }
+            guard !entries.isEmpty else { return nil }
+            return AnyView(SuggestionList(follow: entries.first { isHighlighted($0, in: entries) }.map { "/\($0.name)" }) {
+                ForEach(entries, id: \.self) { entry in
+                    SuggestionRow(
+                        title: "/\(entry.name)", detail: entry.detail, badge: entry.badge, highlighted: isHighlighted(entry, in: entries)
+                    ) {
+                        text = "/\(entry.name) "
                     }
                 }
-            }
-        } else if mentionQuery != nil, !fileMatches.isEmpty {
-            SuggestionList(follow: fileMatches.first { isHighlighted($0, in: fileMatches) }) {
-                ForEach(fileMatches, id: \.self) { path in
-                    SuggestionRow(title: path, detail: nil, highlighted: isHighlighted(path, in: fileMatches)) { completeMention(path) }
-                }
-            }
+            })
         }
+        guard mentionQuery != nil, !fileMatches.isEmpty else { return nil }
+        return AnyView(SuggestionList(follow: fileMatches.first { isHighlighted($0, in: fileMatches) }) {
+            ForEach(fileMatches, id: \.self) { path in
+                SuggestionRow(title: path, detail: nil, highlighted: isHighlighted(path, in: fileMatches)) { completeMention(path) }
+            }
+        })
     }
 
     private func isHighlighted<Item: Equatable>(_ item: Item, in items: [Item]) -> Bool {
@@ -539,10 +537,8 @@ struct ComposerView: View {
     }
 
     private func completeMention(_ path: String) {
-        var parts = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        guard !parts.isEmpty else { return }
-        parts[parts.count - 1] = "@\(path) "
-        text = parts.joined(separator: " ")
+        guard let mention = Mention(endOf: text) else { return }
+        text = mention.complete(text, with: path)
         fileMatches = []
     }
 
@@ -555,7 +551,7 @@ struct ComposerView: View {
         }
         try? await Task.sleep(nanoseconds: 150_000_000)
         guard !Task.isCancelled else { return }
-        let matches = try? await api.findFiles(model.project(sessionId), query: query, limit: 20)
+        let matches = try? await api.findFiles(model.project(sessionId), query: query, limit: 20, mention: true)
         fileMatches = matches?.files ?? []
     }
 
@@ -711,6 +707,40 @@ struct ComposerView: View {
             return false
         }
         return true
+    }
+}
+
+/// The composer's suggestions, on their way up to the chat that draws them.
+struct Suggestions {
+    let view: AnyView
+    let composer: Anchor<CGRect>
+}
+
+struct SuggestionsKey: PreferenceKey {
+    static let defaultValue: Suggestions? = nil
+
+    static func reduce(value: inout Suggestions?, nextValue: () -> Suggestions?) { value = value ?? nextValue() }
+}
+
+/// The suggestions over the chat, resting on the composer. In the dock they
+/// would push the transcript up; hung outside its bounds they would take no taps.
+struct SuggestionsOverlay: View {
+    let suggestions: Suggestions?
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .bottom) {
+                if let suggestions {
+                    let composer = geometry[suggestions.composer]
+                    suggestions.view
+                        .frame(width: composer.width)
+                        .frame(height: max(composer.minY - 6, 0), alignment: .bottom)
+                        .offset(x: composer.minX)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.fade, value: suggestions == nil)
+        }
     }
 }
 

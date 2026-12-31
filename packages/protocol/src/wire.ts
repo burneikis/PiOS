@@ -137,8 +137,16 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
      */
     create: SessionCreateSchema.optional(),
   }),
-  /** Slash commands this session can invoke, for composer completion. */
-  Envelope({ type: z.literal("list_commands"), sessionId: z.string() }),
+  /**
+   * Slash commands this session can invoke, for composer completion. `create`
+   * starts a draft's session, as for `list_models`: its first message can be
+   * a saved prompt.
+   */
+  Envelope({
+    type: z.literal("list_commands"),
+    sessionId: z.string(),
+    create: SessionCreateSchema.optional(),
+  }),
   /** Token, cost and context accounting for one session. */
   Envelope({ type: z.literal("get_stats"), sessionId: z.string() }),
   Envelope({

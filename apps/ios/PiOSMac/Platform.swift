@@ -166,6 +166,20 @@ private struct RowButtonStyle: ButtonStyle {
 
 // MARK: Saving
 
+struct ShareFileButton: View {
+    let file: URL
+    var onFailure: (String) -> Void = { _ in }
+
+    var body: some View {
+        Button { Task { if let failure = await saveCopy(of: file) { onFailure(failure) } } } label: {
+            Image(systemName: "square.and.arrow.down")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(saveFileLabel)
+        .help(saveFileLabel)
+    }
+}
+
 /// Asks where a file fetched from the machine goes. Returns what went wrong.
 @MainActor
 func saveCopy(of file: URL) async -> String? {

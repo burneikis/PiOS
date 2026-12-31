@@ -369,6 +369,17 @@ async function runTurn(text: string) {
     const session = text.slice("PILOT_STOP ".length).trim();
     await daemonTool("session_stop", { session }, "stop", { target: session }, () => ({ text: `Stopped ${session}.`, details: {} }));
   }
+  // "SHOW_ARTIFACT plan.md: Release plan" shows a file, "+<id>" ahead of the path adds a version to that artifact.
+  if (text.startsWith("SHOW_ARTIFACT ")) {
+    for (const one of text.slice("SHOW_ARTIFACT ".length).split(" | ")) {
+      const [, update, path, title] = /^(?:\+(\S+)\s+)?([^:\n]+?)\s*(?::\s*(.+))?$/.exec(one.trim()) ?? [];
+      const args = { path, ...(title ? { title } : {}), ...(update ? { update } : {}) };
+      await daemonTool("artifact", args, "artifact", args, ({ artifact }) => ({
+        text: `Showing "${artifact.title}", version ${artifact.version} (artifact ${artifact.id}).`,
+        details: { artifact },
+      }));
+    }
+  }
   // A sub-session that should take a while before it answers.
   if (asks.includes("SLOW_WORK")) await slowWork();
 

@@ -113,6 +113,20 @@ final class TourTests: XCTestCase {
         wait(for: [gone], timeout: 30)
         sleep(3)
 
+        // The commands list over the chat, which stays where it is.
+        let reply = app.windows.textViews.matching(NSPredicate(format: "value CONTAINS %@", "echo: first line")).firstMatch
+        let before = reply.frame.minY
+        app.typeText("/")
+        XCTAssertTrue(button("/thinking").waitForExistence(timeout: 5), "no commands")
+        sleep(1)
+        shot("05-commands-all")
+        XCTAssertEqual(reply.frame.minY, before, accuracy: 1, "the commands pushed the chat")
+        button("/thinking").click()
+        XCTAssertEqual(composer.value as? String, "/thinking ")
+        composer.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+
         // Tab completes the command the list is on.
         app.typeText("/thinki")
         sleep(1)
@@ -539,6 +553,68 @@ final class TourTests: XCTestCase {
         sleep(1)
         XCTAssertFalse(button(".github").exists, "still shows hidden files")
         shot("53-hidden-off")
+    }
+
+    func testArtifacts() throws {
+        try launch("ARTIFACTS")
+        open("checkout")
+        XCTAssertTrue(button("Checkout mockup").waitForExistence(timeout: 15))
+        sleep(1)
+        shot("90-artifacts")
+
+        // The document, then the page, which runs: its button counts.
+        button("Checkout in one page").click()
+        waitForText("Three steps become one", timeout: 10)
+        shot("91-artifact-document")
+        app.typeKey(.escape, modifierFlags: [])
+        button("Checkout mockup").click()
+        let more = app.webViews.buttons["+"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "the page is not drawn")
+        more.click()
+        XCTAssertTrue(app.webViews.staticTexts["$54.00"].waitForExistence(timeout: 5), "its script doesn't run")
+        shot("92-artifact-page")
+
+        // A link asks first, with where it goes.
+        app.webViews.links.firstMatch.click()
+        XCTAssertTrue(waitForWords(["example.com/returns"], in: app.sheets.staticTexts, timeout: 10) != nil, "it doesn't ask")
+        shot("93-artifact-link")
+        // In the sheet: the Touch Bar has one of the same name, which no pointer reaches.
+        app.sheets.buttons["Cancel"].firstMatch.click()
+        sleep(1)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+
+        composer.click()
+        app.typeText("SHOW_ARTIFACT out/hostile.html: Hostile")
+        app.typeKey(.return, modifierFlags: [])
+        let hostile = app.windows.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hostile")).firstMatch
+        XCTAssertTrue(hostile.waitForExistence(timeout: 15))
+        // The answer under it is still coming in, and moves it.
+        waitForText("echo: SHOW_ARTIFACT out/hostile.html", timeout: 10)
+        sleep(1)
+        hostile.click()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "it didn't open")
+        let verdicts = ["Nothing got out", "Got out:"]
+        XCTAssertNotNil(waitForWords(verdicts, in: app.webViews.staticTexts, timeout: 20), "it never said")
+        // Its last try, to send its own window away, comes after that.
+        sleep(2)
+        shot("94-artifact-hostile")
+        XCTAssertEqual(waitForWords(verdicts, in: app.webViews.staticTexts, timeout: 5), "Nothing got out")
+    }
+
+    /// The first of the texts with one of these in it. Read one by one: a web
+    /// page's can have numbers for values, which no query for words gets past.
+    /// That is slow, so only where they are, and not all of a chat's too.
+    private func waitForWords(_ words: [String], in texts: XCUIElementQuery, timeout: TimeInterval) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for text in texts.allElementsBoundByIndex where text.exists {
+                let said = [text.label, text.value as? String ?? ""]
+                if let found = said.first(where: { said in words.contains { said.contains($0) } }) { return found }
+            }
+            usleep(300_000)
+        } while Date() < deadline
+        return nil
     }
 
     func testMarkdown() throws {

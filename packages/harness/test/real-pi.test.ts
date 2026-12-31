@@ -144,6 +144,19 @@ test("with the harness, ask_user asks several questions at once and hands the an
   }
 });
 
+test("a session the daemon started is offered the artifact tool, and told when to use it", { skip: !hasPi }, async () => {
+  const session = await start(["-e", HARNESS], { PIOS_JOBS_URL: "http://127.0.0.1:1", PIOS_JOBS_TOKEN: "t" });
+  try {
+    const asked = waitFor(session, (e) => e.event.type === "extension_ui_request");
+    await session.prompt("ask me something");
+    await asked;
+    assert.ok(offered.at(-1)!.includes("artifact"), `tools: ${offered.at(-1)!.join(", ")}`);
+    assert.match(bodies.at(-1)!, /Use it without being asked when what you made is for them to look at/);
+  } finally {
+    await session.dispose();
+  }
+});
+
 test("without it, the model is never offered ask_user", { skip: !hasPi }, async () => {
   const session = await start([]);
   try {

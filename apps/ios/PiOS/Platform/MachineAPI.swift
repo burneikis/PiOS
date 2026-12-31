@@ -40,6 +40,20 @@ enum SaveResult {
     case failed(String)
 }
 
+/// Artifacts opened on this device. The system may empty the folder.
+enum ArtifactFiles {
+    private static let folder = URL.cachesDirectory.appendingPathComponent("artifacts", isDirectory: true)
+
+    /// By machine too: two could name one of theirs the same.
+    static func place(_ ref: ArtifactRef, machine: URL) -> URL? {
+        let host = "\(machine.host ?? "")-\(machine.port ?? 0)".map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("\(String(host))-\(ref.id)-\(ref.version)")
+    }
+
+    static func forget() { try? FileManager.default.removeItem(at: folder) }
+}
+
 /// The daemon's HTTP routes. Every call but `/pair` and `/health` carries the
 /// device token, and none of them touches the WebSocket.
 struct MachineAPI {
@@ -93,9 +107,12 @@ struct MachineAPI {
         return try await decode(try authorized("dirs", query))
     }
 
-    /// Fuzzy file search in the project: gitignore-aware, daemon-side.
-    func findFiles(_ project: Project, query: String, limit: Int = 30) async throws -> FileMatches {
-        try await decode(try authorized("files", project.query + [.init(name: "q", value: query), .init(name: "limit", value: String(limit))]))
+    /// Fuzzy file search in the project: gitignore-aware, daemon-side. `mention`
+    /// also finds directories, which end in a slash, and paths outside the project.
+    func findFiles(_ project: Project, query: String, limit: Int = 30, mention: Bool = false) async throws -> FileMatches {
+        var items = project.query + [.init(name: "q", value: query), .init(name: "limit", value: String(limit))]
+        if mention { items.append(.init(name: "mention", value: "1")) }
+        return try await decode(try authorized("files", items))
     }
 
     func textFile(_ project: Project, path: String) async throws -> TextFile {
@@ -174,6 +191,27 @@ struct MachineAPI {
         let (data, response) = try await URLSession.shared.data(for: request)
         try check(response, data)
         return data
+    }
+
+    // MARK: Artifacts
+
+    /// One version's bytes. They never change, so what was opened is kept in
+    /// the caches folder and opens again with the machine away.
+    func artifact(_ ref: ArtifactRef) async throws -> Data {
+        let kept = ArtifactFiles.place(ref, machine: base)
+        if let kept, let data = try? Data(contentsOf: kept) { return data }
+        let request = try authorized("artifact", [.init(name: "id", value: ref.id), .init(name: "v", value: String(ref.version))])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try check(response, data)
+        if let kept { try? data.write(to: kept, options: .atomic) }
+        return data
+    }
+
+    /// The versions the machine still keeps, newest last.
+    func artifactVersions(_ id: String) async throws -> [ArtifactRef] {
+        let (data, response) = try await URLSession.shared.data(for: try authorized("artifacts", [.init(name: "id", value: id)]))
+        try check(response, data)
+        return try JSON.parse(data)["versions"]?.array?.compactMap { ArtifactRef(json: $0) } ?? []
     }
 
     // MARK: Git

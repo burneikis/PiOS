@@ -45,8 +45,9 @@ All of them talk to the same daemon and see the same sessions.
   to an earlier message. A mark shows what finished while you were away.
 - **While it works:** streaming text and thinking, collapsible tool cards,
   steer and follow-up messages, retry and error banners, and a stop button.
-- **Composer:** slash commands (`/model`, `/thinking`, `/compact`, ...),
-  `@path` file mentions with fuzzy search, and images from the camera, the
+- **Composer:** slash commands (`/model`, `/thinking`, `/compact`, ...) and
+  your saved prompts, `@path` mentions of files and folders with fuzzy search,
+  also outside the project (`@../`, `@~/`, `@/`), and images from the camera, the
   photo library or the clipboard. Vim keys on a computer, off until you turn
   them on in Settings.
 - **Status line:** session cost, context used, and Claude plan usage with when
@@ -80,6 +81,12 @@ In a Full session the agent can also:
 - **Start sub-sessions** (`session_start`): other sessions that work beside it
   and report back when they finish. You can open and message them like any
   other. They go one level deep.
+- **Show you what it made** (`artifact`): a plan, a mockup, a chart or a patch
+  as a card in the chat that opens it on any of your devices. Showing the same
+  file again adds a version, and the newest ten are kept in
+  `~/.pios/artifacts`. A web page runs with no network, no storage and no way
+  to your login, and a link in it asks before it opens. What a task makes
+  comes back to pilot's or the project's chat with its answer.
 
 ### Pilot and projects
 
@@ -139,6 +146,8 @@ coding agent, so treat a paired device like an SSH key:
   Cloudflare account; use Tailscale if that is not enough.
 - Files are served from a session's own folder, or for a session not started
   yet, from a folder under your home directory.
+- A web page an agent shows you runs sealed off: it can't load or send
+  anything, or reach the app around it.
 
 There is no approval or permission layer on top of pi. Whatever pi may do,
 a paired device may ask it to do.

@@ -127,8 +127,11 @@ export class PiosClient {
   private readonly models = new Map<string, ModelListing>();
   /** The last model question per session, re-asked on reconnect. */
   private readonly modelsWanted = new Map<string, { all: boolean; create?: SessionCreate }>();
-  /** Sessions whose commands were asked for, re-asked on reconnect. */
-  private readonly commandsWanted = new Set<string>();
+  /**
+   * Sessions whose commands were asked for, re-asked on reconnect. `create` is
+   * kept only until the answer: by then the draft's session has started.
+   */
+  private readonly commandsWanted = new Map<string, SessionCreate | undefined>();
   private readonly modelHandlers = new Listeners<[sessionId: string, listing: ModelListing]>();
   /** Slash commands by session, from the last `listCommands`. Never persisted. */
   private readonly commands = new Map<string, CommandOption[]>();
@@ -282,11 +285,12 @@ export class PiosClient {
    *
    * Not queued, for the same reason as `listModels`: extensions, templates and
    * skills can be reloaded under the daemon, so a stale answer is worse than
-   * no answer and the list is re-asked rather than replayed.
+   * no answer and the list is re-asked rather than replayed. A draft has
+   * commands only behind an agent, so `create` starts its session.
    */
-  listCommands(sessionId: string): boolean {
-    this.commandsWanted.add(sessionId);
-    return this.send({ type: "list_commands", sessionId });
+  listCommands(sessionId: string, create?: SessionCreate): boolean {
+    this.commandsWanted.set(sessionId, create);
+    return this.send({ type: "list_commands", sessionId, create: explicitTrust(create) });
   }
 
   getCommands(sessionId: string): CommandOption[] {
@@ -543,10 +547,13 @@ export class PiosClient {
     for (const sessionId of this.subscribed) {
       this.resync(sessionId);
       if (this.statsWanted.has(sessionId)) this.send({ type: "get_stats", sessionId });
-      if (this.commandsWanted.has(sessionId)) this.send({ type: "list_commands", sessionId });
+      if (this.commandsWanted.has(sessionId)) this.listCommands(sessionId, this.commandsWanted.get(sessionId));
     }
-    // Not scoped to subscriptions: a draft asks for models before it exists.
+    // Not scoped to subscriptions: a draft asks for these before it exists.
     for (const [sessionId, wanted] of this.modelsWanted) this.sendListModels(sessionId, wanted);
+    for (const [sessionId, create] of this.commandsWanted) {
+      if (create && !this.subscribed.has(sessionId)) this.listCommands(sessionId, create);
+    }
     this.terminals.reconnected();
     this.outbox.drain();
   }
@@ -675,6 +682,7 @@ export class PiosClient {
         break;
       case "commands":
         this.commands.set(frame.sessionId, frame.commands);
+        if (this.commandsWanted.has(frame.sessionId)) this.commandsWanted.set(frame.sessionId, undefined);
         this.commandHandlers.emit(frame.sessionId, frame.commands);
         break;
       case "session_stats":

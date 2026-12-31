@@ -1,4 +1,5 @@
 import type { Scenario } from "../scenario.ts";
+import artifacts from "./artifacts.ts";
 import chat from "./chat.ts";
 import cold from "./cold.ts";
 import empty from "./empty.ts";
@@ -17,6 +18,7 @@ import showcase from "./showcase.ts";
 
 export const scenarios: Scenario[] = [
   empty,
+  artifacts,
   chat,
   cold,
   errors,

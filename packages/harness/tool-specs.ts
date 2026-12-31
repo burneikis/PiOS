@@ -217,6 +217,23 @@ export const PROJECT_NOTES_DESCRIPTION =
   "Notes that this project's sessions share, for what a later one would need and couldn't find in the folder. " +
   "Reads them, or replaces them. Read them before each write.";
 
+export const artifactParameters = Type.Object({
+  path: Type.String({ description: "The file to show, relative to the session's directory or a whole path." }),
+  title: Type.Optional(Type.String({ description: "What to call it, in a few words. Defaults to the file's own title or name." })),
+  update: Type.Optional(
+    Type.String({ description: "The id of an artifact to add a version to, when another session or another file made it." }),
+  ),
+});
+
+export const ARTIFACT_DESCRIPTION =
+  "Show the user a file, as a card in the chat that opens it on any of their devices. Use it without being asked when " +
+  "what you made is for them to look at: a plan, a mockup, a report, a chart, a picture. Not for each file you edit, " +
+  "nor for a short answer, which belongs in the chat. Write the file first, outside the project unless it is part of " +
+  "it, and show the same path again after changing it to add a version. Markdown (.md) reads as a document, .html and " +
+  ".svg run as a page, images and .diff files are drawn, and other text shows as code. A page must be one file with " +
+  "its scripts, styles, images and fonts inside it: it has no network, no storage and no other files, and must fit a " +
+  "phone. At most 10 MB.";
+
 export const SESSION_ANSWER_DESCRIPTION =
   "Answer the question a session is stopped on, with what the user told you to answer. Only when they have: " +
   "never choose for them.";

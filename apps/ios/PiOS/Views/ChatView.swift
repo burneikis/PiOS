@@ -32,6 +32,9 @@ struct ChatView: View {
     @State private var cardHidden = false
     /// The transcript's top edge on screen, to tell when the card has scrolled away.
     @State private var transcriptTop: CGFloat = 0
+    /// The transcript has its real size. As the app switches to pilot it is
+    /// first laid out a few words wide and with no height.
+    @State private var sized = false
     @FocusState private var composing: Bool
 
     /// Pilot sits in no project, so the git, file and shell controls stay away.
@@ -70,7 +73,9 @@ struct ChatView: View {
                     if steers, view.empty, !view.running {
                         SteeringIntro(project: project?.name)
                     }
-                    if view.hasOlder || split > 0 {
+                    // Not before then: the lazy stack keeps guessing at its rows'
+                    // heights from the ones it measured that narrow, twice as tall.
+                    if sized, view.hasOlder || split > 0 {
                         HistoryStack(
                             rows: view.items[..<split].map(row),
                             hasOlder: view.hasOlder
@@ -123,7 +128,7 @@ struct ChatView: View {
                             // from scroll geometry, so the dock's inset and the
                             // keyboard need no accounting.
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
-                                place.update(atBottom: y <= composerTop + bottomSlack, items: view.items)
+                                place.update(below: y - composerTop, items: view.items)
                             }
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { tail.update(bottom: $0) }
                     }
@@ -137,6 +142,7 @@ struct ChatView: View {
                 .fillsScrollView()
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tail.top = $0; transcriptTop = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { if $0 { sized = true } }
             .onChange(of: model.seekingEntry) { seek(in: view, proxy: proxy) }
             .onChange(of: view.items.first?.id) { _, first in
                 if model.seekingEntry?.sessionId == sessionId { return seek(in: view, proxy: proxy) }
@@ -165,6 +171,7 @@ struct ChatView: View {
             .overlay {
                 ScrollButton(place: place, questionsLeft: questionsLeft(view), composerTop: composerTop) { toBottom += 1 }
             }
+            .overlayPreferenceValue(SuggestionsKey.self) { SuggestionsOverlay(suggestions: $0) }
         }
         #if os(macOS)
         .navigationTitle(title.0)
@@ -292,7 +299,7 @@ struct ChatView: View {
 
     private var covered: Bool {
         !model.path.isEmpty || model.selection != sessionId || model.drawerOpen || model.showSettings || model.pickerStart != nil
-            || allModels || showInfo || model.viewedImage != nil
+            || allModels || showInfo || model.viewedImage != nil || model.openArtifact != nil
     }
 
     private func dismissKeyboard() {
@@ -491,8 +498,12 @@ final class ReadingPlace {
     @ObservationIgnored private(set) var tailHead: String?
 
     /// Written only on a change, as the sentinel reports every scroll frame.
-    func update(atBottom value: Bool, items: [ViewItem]) {
-        guard atBottom != value else { return }
+    ///
+    /// Far past the end is no place to have scrolled to: the rows above
+    /// shrank, and the transcript is about to be put back where it was.
+    func update(below: CGFloat, items: [ViewItem]) {
+        let value = below <= bottomSlack
+        guard atBottom != value, below >= -bottomSlack else { return }
         let split = tailStart(items.count)
         tailHead = value || split >= items.count ? nil : items[split].id
         atBottom = value
@@ -634,46 +645,14 @@ final class TailProbe {
         changed()
     }
 
-    private var anchor: (id: String, spot: RowSpot, at: TimeInterval)?
-    /// The scroll's speed at the anchor's last report, in points a second:
-    /// a guess at how far a pass that also changes the content scrolled.
-    private var velocity: CGFloat = 0
-    /// A correction made since the anchor last reported.
-    private var corrected: CGFloat = 0
+    private var anchor = RowAnchor()
 
     /// Holds the row at the top of the screen where it is when the content
-    /// above it changes height. A lazy stack re-estimates the rows it has
-    /// not laid out as it is laid out again, and moves the scroll offset
-    /// with that estimate only some of the time: with the history above a
-    /// laid-out tail, or while a fresh transcript is flung through, the
-    /// reader saw each new estimate as a jump of up to a screen.
+    /// above it changes height.
     func report(_ id: String, _ spot: RowSpot) {
         let now = ProcessInfo.processInfo.systemUptime
-        guard let anchor, anchor.id == id else {
-            if spot.straddles(top), anchor.map({ !$0.spot.straddles(top) }) ?? true { self.anchor = (id, spot, now) }
-            return
-        }
-        self.anchor = spot.straddles(top) ? (id, spot, now) : nil
-        // How far the scroll moved, read off this row alone so that both
-        // values come from the same layout pass.
-        let scrolled = (spot.content - spot.screen) - (anchor.spot.content - anchor.spot.screen) - corrected
-        corrected = 0
-        let shift = spot.content - anchor.spot.content
-        let elapsed = now - anchor.at
-        guard abs(shift) >= 1 else {
-            if abs(scrolled) > 0.01, elapsed > 0 { velocity = scrolled / elapsed }
-            return
-        }
-        // A pass that only lays out moves the offset by exactly the shift
-        // when the scroll view took care of it, and not at all when it did
-        // not. A pass that also scrolls is judged on a guess at the scroll.
-        let tolerance = abs(shift) / 2
-        let guess = abs(scrolled) < 0.01 || abs(scrolled - shift) < 0.01 ? 0 : velocity * elapsed
-        let held = abs(scrolled - guess - shift) < tolerance
-        let missed = abs(scrolled - guess) < tolerance
-        guard missed, !held, holdsAnchor(), let scrollView else { return }
-        corrected = shift
-        scrollView.shiftContent(by: shift)
+        guard let shift = anchor.report(id, spot, top: top, at: now, holds: scrollView != nil && holdsAnchor()) else { return }
+        scrollView?.shiftContent(by: shift)
     }
 
     func update(edge: CGFloat) {
@@ -801,6 +780,8 @@ private struct EdgeScroll: ViewModifier {
     /// The reader's own scrolling decides whether the end is followed.
     private func follow(near below: CGFloat?) {
         let near = below.map { $0 <= bottomSlack } ?? false
+        // Past the end, for the moment until the anchor puts it right.
+        if let below, below < -bottomSlack { return }
         if following != near { following = near }
         burst = Burst()
     }
@@ -841,15 +822,6 @@ private struct Burst {
 /// The transcript's own coordinates, in which a row moves only when the
 /// content above it changes.
 let transcriptSpace = "transcript"
-
-/// A row's top on screen and in the transcript, read in one layout pass.
-struct RowSpot: Equatable {
-    var screen: CGFloat
-    var content: CGFloat
-    var height: CGFloat
-
-    func straddles(_ top: CGFloat) -> Bool { screen <= top + 1 && screen + height > top + 1 }
-}
 
 /// Tells the transcript where a row is, so the row at the top of the
 /// screen can be held there.

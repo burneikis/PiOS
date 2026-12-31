@@ -55,7 +55,7 @@ export interface StoppedView {
 
 export interface SessionsClient {
   call<T>(
-    path: "start" | "result" | "read" | "list" | "answer" | "stop" | "history" | "todos" | "projects" | "message" | "notes",
+    path: "start" | "result" | "read" | "list" | "answer" | "stop" | "history" | "todos" | "projects" | "message" | "notes" | "artifact",
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T>;

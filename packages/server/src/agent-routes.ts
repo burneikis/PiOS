@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { homedir } from "node:os";
 import { resolve as resolvePath } from "node:path";
 import { readTranscript } from "@pios/pi-host";
 import { TodoChangeSchema } from "@pios/protocol";
@@ -191,6 +192,7 @@ const SESSION_ROUTES = new Map<string, (call: SessionCall) => Promise<Reply>>([
   ["result", sessionResult],
   ["read", readSession],
   ["notes", projectNotes],
+  ["artifact", showArtifact],
   ["projects", forPilot(projects)],
   ["message", forPilot(messageProject)],
   ["list", forChats(listSessions)],
@@ -247,6 +249,23 @@ async function sessionResult({ host, sessionId, args }: SessionCall): Promise<Re
     await new Promise((r) => setTimeout(r, WAIT_POLL_MS));
   }
   return ok({ session: subSessionView(host, record.id) });
+}
+
+async function showArtifact({ ctx, sessionId, args }: SessionCall): Promise<Reply> {
+  const record = ctx.registry.get(sessionId)?.info ?? (await ctx.index.find(sessionId));
+  if (!record?.cwd) return refusal(404, "unknown_session", "this session is not one pios knows");
+  const path = args.text("path");
+  if (!path) return refusal(400, "bad_request", "path is required");
+  return outcome(
+    await ctx.artifacts.show({
+      sessionId,
+      cwd: record.cwd,
+      path: resolvePath(record.cwd, path.replace(/^~(?=\/|$)/, homedir())),
+      title: args.optionalText("title"),
+      update: args.optionalText("update"),
+      mayChange: (owner) => (ctx.chats?.sight(sessionId, owner) ?? "all") === "all",
+    }),
+  );
 }
 
 async function readSession({ ctx, host, sessionId, args }: SessionCall): Promise<Reply> {
