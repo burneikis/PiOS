@@ -98,6 +98,29 @@ final class ClientTests: XCTestCase {
         return (client, pool, scheduler)
     }
 
+    func testADraftsCommandsStartItsSessionAndAreAskedForUntilTheyAreIn() async {
+        let (client, pool, scheduler) = await make()
+        pool.last.acceptHello()
+        let create = SessionCreate(cwd: "/w", trustProject: true)
+        func askedAfterReconnect() async -> [JSON?] {
+            pool.last.drop()
+            scheduler.advance(20_000)
+            await settle()
+            pool.last.acceptHello()
+            return pool.last.sent("list_commands").map { $0["create"] }
+        }
+
+        client.listCommands("d1", create: create)
+        XCTAssertEqual(pool.last.sent("list_commands").map { $0["create"] }, [create.json])
+        let unanswered = await askedAfterReconnect()
+        XCTAssertEqual(unanswered, [create.json], "the answer never came, so it is asked again")
+
+        pool.last.emit(["type": "commands", "sessionId": "d1", "commands": [["name": "fix", "source": "prompt"]]])
+        XCTAssertEqual(client.commands("d1").map(\.name), ["fix"])
+        let answered = await askedAfterReconnect()
+        XCTAssertEqual(answered, [], "a draft left behind is not woken")
+    }
+
     func testPromptQueuedOfflineDrainsOnConnectAndClearsOnAck() async {
         let (client, pool, _) = await make()
         let entry = client.prompt(sessionId: "s", text: "hello")

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fuzzyScore, invalidateFileIndex, searchFiles } from "../src/file-index.ts";
+import { fuzzyScore, invalidateFileIndex, searchFiles, searchPaths } from "../src/file-index.ts";
 
 function tree(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "pios-files-"));
@@ -61,4 +61,50 @@ test("a repository listing respects gitignore", async () => {
   assert.ok(paths.includes("kept.ts"));
   assert.ok(!paths.includes("ignored.log"));
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("a mention finds directories as well as files, the project's top level first", async () => {
+  const dir = tree({ "apps/web/src/composer.tsx": "", "docs/guide.md": "", "readme.md": "" });
+  assert.deepEqual((await searchPaths(dir, "")).slice(0, 4), ["apps/", "docs/", "readme.md", "apps/web/"]);
+  assert.equal((await searchPaths(dir, "doc"))[0], "docs/");
+  assert.equal((await searchPaths(dir, "web"))[0], "apps/web/");
+  assert.ok((await searchFiles(dir, "")).every((match) => !match.path.endsWith("/")), "a file search still finds files only");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a mention goes into the directory named so far, then looks anywhere", async () => {
+  const dir = tree({ "src/main.ts": "", "src/lib/util.ts": "", "apps/web/src/menu.ts": "" });
+  assert.deepEqual((await searchPaths(dir, "src/")).slice(0, 3), ["src/lib/", "src/main.ts", "src/lib/util.ts"]);
+  assert.deepEqual(await searchPaths(dir, "src/m"), ["src/main.ts", "apps/web/src/menu.ts"]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a mention outside the project is read one directory at a time", async () => {
+  const dir = tree({
+    "home/Code/app/main.ts": "",
+    "home/Code/other/deep/notes.md": "",
+    "home/My Docs/plan.md": "",
+    "home/.config/x": "",
+    "home/todo.txt": "",
+  });
+  const project = join(dir, "home/Code/app");
+  symlinkSync(join(dir, "home/My Docs"), join(dir, "home/Code/docs"));
+  const realHome = process.env.HOME;
+  process.env.HOME = join(dir, "home");
+  try {
+    assert.deepEqual(await searchPaths(project, "~"), ["~/"]);
+    assert.deepEqual(await searchPaths(project, "~/"), ["~/Code/", "~/My Docs/", "~/todo.txt"]);
+    assert.deepEqual(await searchPaths(project, "~/.c"), ["~/.config/"]);
+    assert.deepEqual(await searchPaths(project, "~/My Docs/pl"), ["~/My Docs/plan.md"]);
+    assert.deepEqual(await searchPaths(project, ".."), ["../"]);
+    assert.deepEqual(await searchPaths(project, "../"), ["../app/", "../docs/", "../other/"], "a link to a directory is one");
+    assert.deepEqual(await searchPaths(project, "../.."), ["../../"]);
+    assert.deepEqual(await searchPaths(project, "../../to"), ["../../todo.txt"]);
+    assert.deepEqual(await searchPaths(project, "./"), ["./main.ts"]);
+    assert.deepEqual(await searchPaths(project, `${dir}/ho`), [`${dir}/home/`]);
+    assert.deepEqual(await searchPaths(project, "~/nowhere/"), []);
+  } finally {
+    process.env.HOME = realHome;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

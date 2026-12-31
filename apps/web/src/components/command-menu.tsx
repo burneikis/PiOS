@@ -1,3 +1,4 @@
+import type { SessionCreate } from "@pios/client-core";
 import type { CommandOption } from "@pios/protocol";
 import { useEffect, useState } from "react";
 import { useClient } from "../client-provider.tsx";
@@ -26,12 +27,14 @@ export interface MenuEntry {
  *
  * pi's list is asked for per session and never persisted: extensions, prompt
  * templates and skills can be reloaded under the daemon, so a cached answer
- * would offer commands that no longer exist.
+ * would offer commands that no longer exist. `create` is a draft's: asking
+ * starts the session behind it, so its first message can be a saved prompt.
  */
 export function useSlashCommands(
   sessionId: string,
   query: string | null,
   native: NativeCommand[],
+  create?: SessionCreate,
 ): MenuEntry[] {
   const client = useClient();
   const [commands, setCommands] = useState<CommandOption[]>(() => client.getCommands(sessionId));
@@ -50,8 +53,8 @@ export function useSlashCommands(
   useEffect(() => {
     if (!open) return;
     setCommands(client.getCommands(sessionId));
-    client.listCommands(sessionId);
-  }, [client, sessionId, open]);
+    client.listCommands(sessionId, create);
+  }, [client, sessionId, open, create]);
 
   if (query === null) return [];
   const needle = query.toLowerCase();

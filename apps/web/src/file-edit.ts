@@ -67,9 +67,10 @@ export async function loadTree(access: FileAccess, path?: string): Promise<TreeL
   return (await response.json()) as TreeListing;
 }
 
-export async function searchFiles(access: FileAccess, query: string): Promise<string[]> {
+/** `mention` also finds directories, which end in a slash, and paths outside the project. */
+export async function searchFiles(access: FileAccess, query: string, { mention = false } = {}): Promise<string[]> {
   const response = await fetch(
-    `${access.baseUrl}/files?${projectQuery(access)}&q=${encodeURIComponent(query)}`,
+    `${access.baseUrl}/files?${projectQuery(access)}&q=${encodeURIComponent(query)}${mention ? "&mention=1" : ""}`,
     { headers: authHeaders(access) },
   );
   if (!response.ok) throw new Error("Unavailable");

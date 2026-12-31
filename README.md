@@ -45,8 +45,9 @@ All of them talk to the same daemon and see the same sessions.
   to an earlier message. A mark shows what finished while you were away.
 - **While it works:** streaming text and thinking, collapsible tool cards,
   steer and follow-up messages, retry and error banners, and a stop button.
-- **Composer:** slash commands (`/model`, `/thinking`, `/compact`, ...),
-  `@path` file mentions with fuzzy search, and images from the camera, the
+- **Composer:** slash commands (`/model`, `/thinking`, `/compact`, ...) and
+  your saved prompts, `@path` mentions of files and folders with fuzzy search,
+  also outside the project (`@../`, `@~/`, `@/`), and images from the camera, the
   photo library or the clipboard. Vim keys on a computer, off until you turn
   them on in Settings.
 - **Status line:** session cost, context used, and Claude plan usage with when
