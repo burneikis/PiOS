@@ -176,6 +176,18 @@ describe("pilot in the web app", () => {
     await browser.waitFor(running("2 sessions"), 5_000);
   });
 
+  it("stops one from that list, which goes once it has wound down", async () => {
+    await browser.eval("document.activeElement.blur()");
+    await until(barShows, "the header");
+    assert.ok(await browser.tap(running("2 sessions")));
+    assert.ok(await browser.tap('.jobs-popover button[aria-label="Stop glazing"]'));
+    await browser.waitFor(running("1 session"), 10_000);
+    assert.ok(!(await browser.text(".jobs-popover")).includes("glazing"));
+    assert.ok(await browser.tap('.jobs-popover button[aria-label="Stop compost"]'));
+    await browser.waitGone(running("1 session"), 10_000);
+    await until(shows("compost finished"), "its chat to have been told of it");
+  });
+
   it("lists the background jobs of a project's sessions in its chat, and stops one", async () => {
     await say("PILOT_START -: watering: BACKGROUND sleep 611");
     await browser.waitFor(running("1 background job"), 10_000);

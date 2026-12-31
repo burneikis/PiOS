@@ -407,6 +407,27 @@ final class TourTests: XCTestCase {
         shot("73-project-task")
         app.windows.toolbars.buttons["Back"].firstMatch.click()
         XCTAssertTrue(result.waitForExistence(timeout: 10), "back does not lead to the project's chat")
+
+        // What its sessions have going shows in the toolbar, with a list that stops them.
+        composer.click()
+        for prompt in ["PILOT_START -: watering: BACKGROUND sleep 611", "PILOT_START -: compost: ASK_QUESTIONS 1"] {
+            app.typeText(prompt)
+            app.typeKey(.return, modifierFlags: [])
+            sleep(3)
+        }
+        XCTAssertTrue(app.windows.toolbars.buttons["1 background job running"].firstMatch.waitForExistence(timeout: 20), "no jobs glyph")
+        let running = app.windows.toolbars.buttons["1 session running"].firstMatch
+        XCTAssertTrue(running.waitForExistence(timeout: 20), "no sessions glyph")
+        running.click()
+        let stop = app.sheets.buttons["Stop compost"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "not in the list")
+        shot("79-project-running")
+        stop.click()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: stop)
+        wait(for: [gone], timeout: 20)
+        shot("79-project-stopped")
+        app.typeKey(.escape, modifierFlags: [])
+        sleep(1)
         tab("tasks").click()
         XCTAssertTrue(button("Garden · ").waitForExistence(timeout: 10), "not under Tasks by its project")
         shot("74-project-tasks")

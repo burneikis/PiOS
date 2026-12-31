@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { BackgroundJob, JobResult, ToolExecution } from "@pios/protocol";
 import { jobsUnder, shownJobs } from "@pios/client-core";
 import { useClient, useJobs, useSubSessions } from "../client-provider.tsx";
-import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
+import { CheckIcon, ChevronRightIcon, CloseIcon, TerminalIcon } from "./icons.tsx";
 import { Fold } from "./fold.tsx";
 import { HeaderChip } from "./header-chip.tsx";
 import { ToolCard } from "./tool-card.tsx";
@@ -181,7 +181,13 @@ export function JobsChip({ sessionId, project }: { sessionId: string; project: b
   const running = jobs.filter(({ job }) => job.status === "running");
   if (running.length === 0) return null;
   return (
-    <HeaderChip count={running.length} noun="job" label="background job" title="Background jobs">
+    <HeaderChip
+      count={running.length}
+      noun="job"
+      icon={project ? <TerminalIcon width={14} height={14} /> : undefined}
+      label="background job"
+      title="Background jobs"
+    >
       {shownJobs(jobs).map(({ job, session }) => (
         <div key={job.jobId} className="jobs-row">
           {job.status === "running" ? <span className="job-dot" aria-hidden="true" /> : <JobMarkIcon job={job} />}

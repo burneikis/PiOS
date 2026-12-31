@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** How many of something run, in the chat header, and the list of them on a tap. */
-export function HeaderChip({ count, noun, label, title, children }: {
+export function HeaderChip({ count, noun, icon, label, title, children }: {
   count: number;
   noun: string;
+  /** Stands in for the dot and the noun on a phone, where two chips would leave the title no room. */
+  icon?: ReactNode;
   /** What one is called where the noun alone says too little. */
   label: string;
   title: string;
@@ -38,8 +40,12 @@ export function HeaderChip({ count, noun, label, title, children }: {
         aria-label={`${count} ${label}${plural} running`}
         onClick={() => setOpen(!open)}
       >
-        <span className="job-dot" aria-hidden="true" />
-        {count} {noun}{plural}
+        <span className={`job-dot${icon ? " wide-only" : ""}`} aria-hidden="true" />
+        {icon ? <span className="narrow-only">{icon}</span> : null}
+        <span>
+          {count}
+          <span className={icon ? "wide-only" : undefined}>{` ${noun}${plural}`}</span>
+        </span>
       </button>
       {open ? (
         <div className="menu-popover jobs-popover">

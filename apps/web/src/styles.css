@@ -3029,6 +3029,15 @@ button.job-head:hover {
   border-radius: 999px;
 }
 
+/* Or the chip sits on its text's baseline, a little off the git chip's. */
+.header-list {
+  display: flex;
+}
+
+.jobs-chip svg {
+  color: var(--warn);
+}
+
 .jobs-popover {
   min-width: 260px;
   max-width: min(340px, calc(100vw - 32px));
@@ -3060,6 +3069,11 @@ button.job-head:hover {
   color: var(--muted);
 }
 
+.jobs-popover-note {
+  padding: 4px 8px 6px;
+  font-size: 12px;
+}
+
 .jobs-row {
   display: flex;
   align-items: center;
@@ -3078,6 +3092,7 @@ button.job-head:hover {
 }
 
 button.jobs-row-text {
+  align-items: stretch;
   min-height: 0;
   height: auto;
   padding: 0;

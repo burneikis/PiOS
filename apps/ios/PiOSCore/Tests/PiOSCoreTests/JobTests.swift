@@ -39,6 +39,9 @@ final class JobTests: XCTestCase {
         let frame = ClientCommand.jobStop(jobId: "j1").frame(commandId: "c")
         XCTAssertEqual(frame["type"], "job_stop")
         XCTAssertEqual(frame["jobId"], "j1")
+        let session = ClientCommand.sessionStop(sessionId: "s1").frame(commandId: "c")
+        XCTAssertEqual(session["type"], "session_stop")
+        XCTAssertEqual(session["sessionId"], "s1")
     }
 
     func testAResultMessageReadsBackAsAResult() throws {

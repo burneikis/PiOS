@@ -304,7 +304,7 @@ async function runTurn(text: string) {
   if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
   // Pilot's tools: "LIST_SESSIONS", "PILOT_START pios: name: prompt" ("-" for
   // no folder; "pios #2" for todo 2, "@Garden" for a project's, "+fix-1" for
-  // a worktree on a branch), "PILOT_ANSWER s1: Yes", 'PILOT_TODOS
+  // a worktree on a branch), "PILOT_ANSWER s1: Yes", "PILOT_STOP s1", 'PILOT_TODOS
   // {"add":["buy milk"]}', 'PILOT_PROJECTS {"action":"create","name":"Garden"}'
   // and "PILOT_TELL Garden: water it".
   if (text.startsWith("LIST_SESSIONS")) {
@@ -364,6 +364,10 @@ async function runTurn(text: string) {
       text: `Answered ${session}.`,
       details: {},
     }));
+  }
+  if (text.startsWith("PILOT_STOP ")) {
+    const session = text.slice("PILOT_STOP ".length).trim();
+    await daemonTool("session_stop", { session }, "stop", { target: session }, () => ({ text: `Stopped ${session}.`, details: {} }));
   }
   // A sub-session that should take a while before it answers.
   if (asks.includes("SLOW_WORK")) await slowWork();
@@ -604,7 +608,7 @@ function pilotReply(text: string): string | null {
   if (text.startsWith("LIST_SESSIONS")) return "Here is where everything stands.";
   if (text.startsWith("PILOT_START ")) return "I'll tell you here when it finishes.";
   if (/^PILOT_(ANSWER|TELL) /.test(text)) return "Passed that on.";
-  if (text.startsWith("PILOT_PROJECTS")) return "Done.";
+  if (/^PILOT_(PROJECTS|STOP)/.test(text)) return "Done.";
   if (text.startsWith("<pios-pilot-message ")) return "On it.";
   if (text.startsWith("PILOT_TODOS")) return "Here is your list.";
   return null;

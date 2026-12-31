@@ -77,6 +77,10 @@ export const ListedSessionSchema = z.object({
   state: z.enum(["needs_you", "running", "unread", "idle"]),
   /** What it asks, what it is doing, or the last thing it said. */
   detail: z.string().optional(),
+  /** Background jobs that run in it, or in the sessions it started. */
+  jobs: z.number().optional(),
+  /** Sessions it started that are at work. */
+  under: z.number().optional(),
   /** Daemon epoch ms: when it was last prompted if running, else when it last changed. */
   at: z.number(),
 });

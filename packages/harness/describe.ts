@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import type { ListedSession, Todo } from "@pios/protocol";
-import type { JobView, SubSessionView } from "./daemon.ts";
+import type { JobView, StoppedView, SubSessionView } from "./daemon.ts";
 
 /** What the daemon answers, as the model reads it. */
 
@@ -60,13 +60,29 @@ export function describeListing(listing: SessionListing, now = Date.now()): stri
     for (const s of rows) {
       const id = s.handle ? `${s.handle}, ${s.sessionId.slice(0, 8)}` : s.sessionId.slice(0, 8);
       const where = s.project ? `project ${s.project}` : tilde(s.cwd);
-      lines.push(`- "${s.name}" [${id}] in ${where}, ${ago(now - s.at)}${s.detail ? `; ${group.detail(s.detail)}` : ""}`);
+      lines.push(`- "${s.name}" [${id}] in ${where}, ${ago(now - s.at)}${s.detail ? `; ${group.detail(s.detail)}` : ""}${stillRunning(s)}`);
     }
     if (group.state === "idle" && listing.moreIdle) lines.push(`- and ${listing.moreIdle} older`);
   }
   if (!lines.length) lines.push("No sessions.");
   if (listing.folders.length) lines.push(`Folders you can start a session in: ${listing.folders.slice(0, 40).map(tilde).join(", ")}`);
   return lines.join("\n");
+}
+
+function stillRunning({ jobs, under }: ListedSession): string {
+  const parts = [jobs && count(jobs, "background job"), under && `${count(under, "session")} it started`].filter(Boolean);
+  return parts.length ? `; running under it: ${parts.join(", ")}` : "";
+}
+
+function count(n: number, one: string): string {
+  return `${n} ${one}${n === 1 ? "" : "s"}`;
+}
+
+/** What went down with a session, as the model reads it. */
+export function describeStop(label: string, { working, jobs, sessions }: StoppedView): string {
+  const parts = [jobs && count(jobs, "background job"), sessions && `${count(sessions, "session")} it started`].filter(Boolean).join(" and ");
+  if (!working) return `${label} was not at work itself. Stopped ${parts}.`;
+  return `Stopped ${label}${parts ? `, with ${parts}` : ""}.`;
 }
 
 /** The todo list as the model reads it. */
