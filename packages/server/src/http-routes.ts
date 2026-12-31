@@ -5,8 +5,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { sessionDirName, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
-import { FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
+import { ARTIFACT_FRAME_PATH, FILE_SIZE_HEADER, WIRE_VERSION } from "@pios/protocol";
 import { agentRoute, isAgentRoute } from "./agent-routes.ts";
+import { ARTIFACT_FRAME_HEADERS, ARTIFACT_FRAME_HTML, type ArtifactStore } from "./artifacts.ts";
 import { AuthStore, bearerToken, type DeviceRecord } from "./auth.ts";
 import { gitBranches, gitDiff, gitLog, gitStashes, gitStatus, GitError } from "./git.ts";
 import { gitAction, parseGitAction } from "./git-actions.ts";
@@ -60,6 +61,8 @@ const API_PATHS = new Set([
   "/file",
   "/files",
   "/image",
+  "/artifact",
+  "/artifacts",
   "/upload",
   "/push/key",
   "/push/subscribe",
@@ -81,6 +84,7 @@ const API_PATHS = new Set([
   "/agent/sessions/history",
   "/agent/sessions/todos",
   "/agent/sessions/notes",
+  "/agent/sessions/artifact",
   "/jobs/status",
   "/jobs/stop",
 ]);
@@ -93,6 +97,7 @@ export interface RouteContext {
   index: SessionIndex;
   push: PushStore;
   images: ImageStore;
+  artifacts: ArtifactStore;
   usage: ClaudeUsage;
   jobs?: JobHost;
   /** Starts a session for another session's agent. */
@@ -170,6 +175,12 @@ async function route(ctx: RouteContext, url: URL, req: IncomingMessage, res: Ser
     return json(res, 200, { ok: true, serverVersion: SERVER_VERSION, wireVersion: WIRE_VERSION });
   }
 
+  // Empty until the app writes a page into it, and the same for everyone.
+  if (req.method === "GET" && url.pathname === ARTIFACT_FRAME_PATH) {
+    res.writeHead(200, ARTIFACT_FRAME_HEADERS).end(ARTIFACT_FRAME_HTML);
+    return;
+  }
+
   // The app shell itself is public: a browser cannot put a bearer token on
   // the document request that bootstraps it, and the bundle holds no
   // secrets. Everything it then asks for is authenticated.
@@ -219,6 +230,12 @@ async function deviceRoute(
       return await saveFile(ctx, url, req, res);
     case "GET /files":
       return await findFiles(ctx, url, res);
+    case "GET /artifact":
+      return await serveArtifact(ctx, url, res);
+    case "GET /artifacts": {
+      const info = ctx.artifacts.info(url.searchParams.get("id") ?? "");
+      return info ? json(res, 200, info) : json(res, 404, { error: "not_found" });
+    }
     case "GET /image":
       return serveImage(ctx, url, res);
     case "POST /upload":
@@ -252,10 +269,12 @@ async function serveApp(webDir: string, url: URL, res: ServerResponse): Promise<
   const path = found ? candidate : join(webDir, "index.html");
 
   // The app holds the device token in storage, so it runs only its own scripts
-  // (blob documents inherit this) and cannot be framed.
+  // (blob documents inherit this) and cannot be framed. What it frames comes
+  // from here too: an agent's page can't send its frame anywhere else, which
+  // would carry off whatever it put in the address.
   res.setHeader(
     "content-security-policy",
-    "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "script-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'self'; frame-ancestors 'none'",
   );
   const immutable = path.includes(`${sep}assets${sep}`);
   await sendFile(res, path, immutable ? "public, max-age=31536000, immutable" : "no-cache");
@@ -548,6 +567,20 @@ function serveImage(ctx: RouteContext, url: URL, res: ServerResponse): void {
     "cache-control": "private, max-age=31536000, immutable",
   });
   res.end(bytes);
+}
+
+/**
+ * One version of an artifact, as bytes to save and never as a page: opened
+ * at this address by itself, an agent's page would run as the app does. The
+ * bytes behind a version never change, so a device may keep them for good.
+ */
+async function serveArtifact(ctx: RouteContext, url: URL, res: ServerResponse): Promise<void> {
+  const path = ctx.artifacts.path(url.searchParams.get("id") ?? "", Number(url.searchParams.get("v")));
+  if (!path) return json(res, 404, { error: "not_found" });
+  res.setHeader("content-disposition", "attachment");
+  res.setHeader("content-security-policy", "sandbox; default-src 'none'");
+  // Stored under a hash alone, so it goes out as plain bytes.
+  await sendFile(res, path, "private, max-age=31536000, immutable");
 }
 
 /**

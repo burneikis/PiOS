@@ -17,6 +17,7 @@ const API_PATHS = [
   "/file",
   "/files",
   "/image",
+  "/artifact",
   "/upload",
   "/git",
 ];

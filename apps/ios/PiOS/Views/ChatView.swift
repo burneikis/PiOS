@@ -292,7 +292,7 @@ struct ChatView: View {
 
     private var covered: Bool {
         !model.path.isEmpty || model.selection != sessionId || model.drawerOpen || model.showSettings || model.pickerStart != nil
-            || allModels || showInfo || model.viewedImage != nil
+            || allModels || showInfo || model.viewedImage != nil || model.openArtifact != nil
     }
 
     private func dismissKeyboard() {
