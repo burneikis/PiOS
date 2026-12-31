@@ -79,6 +79,8 @@ export class Browser {
         "--disable-gpu",
         ...(options.mouse ? [`--blink-settings=${MOUSE}`] : []),
         `--window-size=${viewport.width},${viewport.height}`,
+        // The emulated scale misses a sandboxed frame, which then draws at the wrong size.
+        `--force-device-scale-factor=${viewport.scale ?? 2}`,
         "about:blank",
       ],
       { stdio: "ignore" },
