@@ -94,7 +94,7 @@ export default scenario("artifacts", {
         untracked: {
           "out/plan.md": PLAN, "out/mockup.html": MOCKUP, "out/chart.svg": CHART, "out/one-page.patch": PATCH,
           // Not shown until asked for. It calls the daemon the Mac's UI tests run, which would answer.
-          "out/hostile.html": hostilePage("http://127.0.0.1:4333"),
+          "out/hostile.html": hostilePage("http://127.0.0.1:4334"),
         },
       },
       entries: [user("How could checkout be shorter? Show me."), say("One page instead of four. I'll put a plan and a mockup together.")],

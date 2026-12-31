@@ -132,6 +132,26 @@ final class TourTests: XCTestCase {
         shot("07-question-put-off")
     }
 
+    /// A letter still being composed goes out with the message, and nothing
+    /// of either stays in the field. A click on Send leaves it composing,
+    /// where Return would have ended that first.
+    func testSendWhileComposing() throws {
+        try launch("COMPOSING")
+        open("api")
+        waitForText("Tests pass", timeout: 10)
+        app.typeText("caf")
+        // A dead key: the accent waits for its letter.
+        app.typeKey("e", modifierFlags: .option)
+        XCTAssertEqual(composer.value as? String, "caf\u{b4}")
+        shot("08-composing")
+        app.windows.buttons["send"].firstMatch.click()
+        waitForText("echo: caf\u{b4}", timeout: 15)
+        XCTAssertEqual(composer.value as? String, "")
+        app.typeText("next")
+        XCTAssertEqual(composer.value as? String, "next")
+        shot("09-composing-sent")
+    }
+
     func testVim() throws {
         try launch("VIM", ["-pios.composer.vimKeys", "YES"])
         open("api")

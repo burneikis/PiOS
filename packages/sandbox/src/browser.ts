@@ -23,9 +23,15 @@ const CHROME_CANDIDATES = [
 /** iPhone 14-ish. The app is a phone client; desktop pixels prove nothing. */
 export const PHONE_VIEWPORT = { width: 390, height: 844, scale: 2 };
 
+interface Viewport {
+  width: number;
+  height: number;
+  scale?: number;
+}
+
 export interface BrowserOptions {
   headless?: boolean;
-  viewport?: { width: number; height: number; scale?: number };
+  viewport?: Viewport;
   /** Report a mouse, as a computer has: headless Chrome may find none. */
   mouse?: boolean;
 }
@@ -40,6 +46,7 @@ export class Browser {
   private readonly proc: ChildProcess;
   private readonly socket: WebSocket;
   private readonly profileDir: string;
+  private readonly viewport: Viewport;
   private seq = 0;
   private readonly pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 
@@ -48,7 +55,8 @@ export class Browser {
     return join(this.profileDir, "downloads");
   }
 
-  private constructor(proc: ChildProcess, socket: WebSocket, profileDir: string) {
+  private constructor(proc: ChildProcess, socket: WebSocket, profileDir: string, viewport: Viewport) {
+    this.viewport = viewport;
     this.proc = proc;
     this.socket = socket;
     this.profileDir = profileDir;
@@ -86,14 +94,25 @@ export class Browser {
       { stdio: "ignore" },
     );
 
-    const target = await waitForTarget(profileDir);
+    return Browser.attach(proc, await waitForTarget(profileDir), profileDir, viewport);
+  }
+
+  /** Another tab of this browser, sharing its storage. It goes when the browser closes. */
+  async newTab(): Promise<Browser> {
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+    const target = new URL(this.socket.url);
+    target.pathname = `/devtools/page/${targetId}`;
+    return Browser.attach(this.proc, target.href, this.profileDir, this.viewport);
+  }
+
+  private static async attach(proc: ChildProcess, target: string, profileDir: string, viewport: Viewport): Promise<Browser> {
     const socket = new WebSocket(target);
     await new Promise((resolve, reject) => {
       socket.once("open", resolve);
       socket.once("error", reject);
     });
 
-    const browser = new Browser(proc, socket, profileDir);
+    const browser = new Browser(proc, socket, profileDir, viewport);
     await browser.send("Page.enable");
     await browser.send("Runtime.enable");
     await browser.send("Page.setDownloadBehavior", {

@@ -87,11 +87,12 @@ The stub echoes prompts and reacts to magic words: `ASK_DIALOG`,
 `CRASH_NOW`, `CRASH_MIDSTREAM`, `RATE_LIMIT` (retries run out),
 `RATE_LIMIT_ONCE` (one retry, then an answer), `TOOL_STORM 12` (a working turn:
 twelve steps that each think, call bash and stream its output, for scroll and
-render behaviour while tools run), `LONG_THINKING 6 1` (six paragraphs of
+render behaviour while tools run), `FILL_COMPOSER some words` (puts them in the
+composer, as an extension can), `LONG_THINKING 6 1` (six paragraphs of
 thinking, then a wide table and prose, once over),
-`SHOW_ARTIFACT plan.md: The plan | mockup.html` (files of the session, each with a title if it has one; `+<id>` ahead of
-one adds a version to that artifact). In the pilot chat (scenario
-`pilot`): `LIST_SESSIONS`, `PILOT_START pios: flaky test: ASK_QUESTIONS 1`
+`SHOW_ARTIFACT plan.md: The plan | mockup.html` (files of the session, each with
+a title if it has one; `+<id>` ahead of one adds a version to that artifact). In
+the pilot chat (scenario `pilot`): `LIST_SESSIONS`, `PILOT_START pios: flaky test: ASK_QUESTIONS 1`
 (folder, name, prompt; `-` for no folder, `pios #2` for todo 2, `@Garden` for
 a project, `pios +fix-1` for a worktree), `PILOT_TODOS {"add":["buy milk"]}`
 (alone, it shows the list), `PILOT_ANSWER s1: SQLite`, `PILOT_RECALL some

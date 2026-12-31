@@ -247,6 +247,9 @@ async function runTurn(text: string) {
     write({ type: "extension_ui_request", id: `${sessionId}-note`, method: "notify", message: "heads up" });
   }
 
+  const filled = /FILL_COMPOSER (.+)/.exec(text)?.[1];
+  if (filled) write({ type: "extension_ui_request", id: randomUUID(), method: "set_editor_text", text: filled });
+
   // Mirrors pi's ordering exactly: the call is announced, *then* permission is
   // asked for, and only then does any work happen.
   if (text.includes("SLOW_TOOL")) {

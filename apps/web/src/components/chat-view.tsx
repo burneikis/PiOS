@@ -54,6 +54,7 @@ import { SessionInfo } from "./session-info.tsx";
 import { PartImage } from "./image-view.tsx";
 import { StatusLine } from "./status-line.tsx";
 import type { Draft } from "../drafts.ts";
+import { composerDrafts } from "../composer-drafts.ts";
 
 // xterm.js is most of a megabyte; a chat that never opens a shell skips it.
 const TerminalView = lazy(() =>
@@ -226,6 +227,7 @@ export function ChatView({
   function send(text: string, images: ImageContent[], behavior?: StreamingBehavior) {
     client.prompt({
       sessionId,
+      messageId: composerDrafts.id(sessionId),
       text,
       images,
       replyTo: (steers && replyingTo) || undefined,
@@ -236,15 +238,6 @@ export function ChatView({
     });
     if (replyingTo) setReplyingTo(null);
   }
-
-  // A branched session opens with the turn it was cut before already typed.
-  // Claimed on mount, because the branch was created while another session
-  // was on screen. Stamped, so the same text twice still reaches the composer.
-  const [rewound, setRewound] = useState<{ text: string; at: number } | null>(null);
-  useEffect(() => {
-    const text = client.takeRewoundText(sessionId);
-    setRewound(text === undefined ? null : { text, at: Date.now() });
-  }, [client, sessionId]);
 
   // Queued messages taken back to edit land in the composer, ahead of
   // whatever is typed there already. Dropped once inserted: the composer
@@ -832,8 +825,11 @@ export function ChatView({
           thinkingLevels={session?.thinkingLevels}
           running={view?.running ?? false}
           interrupting={view?.interrupting ?? false}
-          editorText={rewound?.text ?? view?.presentation.editorText}
-          editorTextKey={rewound?.at}
+          fill={
+            view?.presentation.editorText === undefined
+              ? undefined
+              : { id: view.presentation.editorTextId, text: view.presentation.editorText }
+          }
           insertText={dequeued?.sessionId === sessionId ? dequeued : undefined}
           onInserted={clearDequeued}
           nativeCommands={[

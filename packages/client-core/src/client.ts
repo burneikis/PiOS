@@ -143,8 +143,6 @@ export class PiosClient {
   private readonly rewindHandlers = new Listeners<[branchSessionId: string, text: string]>();
   private readonly exportHandlers = new Listeners<[sessionId: string, path: string]>();
   private readonly dequeueHandlers = new Listeners<[sessionId: string, texts: string[]]>();
-  /** Text waiting for the branched session's composer to mount and claim it. */
-  private readonly rewoundText = new Map<string, string>();
   private lastTransport: SupervisorState["transport"] = "idle";
 
   constructor(options: PiosClientOptions) {
@@ -202,6 +200,8 @@ export class PiosClient {
    */
   prompt(args: {
     sessionId: string;
+    /** The message as it was known while it was written. Omitted, it gets a new one. */
+    messageId?: string;
     text: string;
     images?: ImageContent[];
     replyTo?: ReplyTarget;
@@ -213,7 +213,7 @@ export class PiosClient {
     create?: SessionCreate;
   }): OutboxEntry {
     return this.outbox.enqueue({
-      messageId: this.generateId(),
+      messageId: args.messageId ?? this.generateId(),
       commandId: this.generateId(),
       sessionId: args.sessionId,
       text: args.text,
@@ -452,19 +452,6 @@ export class PiosClient {
     return this.rewindHandlers.add(handler);
   }
 
-  /**
-   * Claims the text a rewind left for a session, once only.
-   *
-   * The branched session's composer is not mounted when the reply lands, so
-   * the text waits here instead of being pushed at a component that does not
-   * exist yet.
-   */
-  takeRewoundText(sessionId: string): string | undefined {
-    const text = this.rewoundText.get(sessionId);
-    this.rewoundText.delete(sessionId);
-    return text;
-  }
-
   /** Notifies on a rejected one-off command. Returns an unsubscribe. */
   onCommandError(handler: (error: CommandError) => void): () => void {
     return this.commandErrorHandlers.add(handler);
@@ -699,6 +686,9 @@ export class PiosClient {
         // Most methods are presentation the agent does not wait on; only a
         // dialog blocks it, and only a dialog gets a sheet.
         if (isDialogRequest(frame.request)) this.sessions.openDialog(frame.sessionId, frame.request);
+        // Replayed to a new subscription, whose snapshot has only the latest:
+        // an earlier text would be put in the composer a second time.
+        else if (frame.request.method === "set_editor_text" && this.subscribing.has(frame.sessionId)) break;
         else this.sessions.applyPresentationRequest(frame.sessionId, frame.request);
         break;
       case "extension_ui_state":
@@ -710,12 +700,9 @@ export class PiosClient {
       case "bash_state":
         this.onBashState(frame);
         break;
-      case "rewound": {
-        const text = frame.text ?? "";
-        this.rewoundText.set(frame.branchSessionId, text);
-        this.rewindHandlers.emit(frame.branchSessionId, text);
+      case "rewound":
+        this.rewindHandlers.emit(frame.branchSessionId, frame.text ?? "");
         break;
-      }
       case "exported":
         this.exportHandlers.emit(frame.sessionId, frame.path);
         break;
@@ -774,7 +761,10 @@ export class PiosClient {
     if (frame.code === "unauthorized") return;
     // A failed resync on a healthy socket is a sync problem, not a
     // transport one, and must not trigger a reconnect.
-    if (isSync) this.supervisor.setSyncStatus("error");
+    if (isSync) {
+      this.supervisor.setSyncStatus("error");
+      for (const [sessionId, id] of this.subscribing) if (id === frame.commandId) this.subscribing.delete(sessionId);
+    }
     // A queued prompt already carries its own error in the outbox.
     else if (!queued) {
       this.commandErrorHandlers.emit({ commandId: frame.commandId, message: frame.message });
@@ -822,6 +812,6 @@ export class PiosClient {
   }
 }
 
-function defaultId(): string {
+export function defaultId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }

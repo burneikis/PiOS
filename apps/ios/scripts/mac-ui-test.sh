@@ -45,8 +45,9 @@ start PROJECTS pilot 4329
 start REPLIES pilot-chat 4330
 start SHOWCASE showcase 4331
 start VIM chat 4332
+start COMPOSING chat 4333
 # Its hostile page calls this port, to show that it can't.
-start ARTIFACTS artifacts 4333
+start ARTIFACTS artifacts 4334
 
 xcodegen generate
 status=0
