@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import type { ListedSession, Todo } from "@pios/protocol";
+import type { ArtifactRef, ListedSession, Todo } from "@pios/protocol";
 import type { JobView, StoppedView, SubSessionView } from "./daemon.ts";
 
 /** What the daemon answers, as the model reads it. */
@@ -111,4 +111,25 @@ export function describeSession(session: SubSessionView): string {
     return `Session ${session.handle} ("${session.name}") ${doing}, ${Math.round((Date.now() - session.startedAt) / 1000)}s so far.`;
   }
   return `Session ${session.handle} ("${session.name}") ended: ${session.status}. Its last answer:\n${session.answer || "(none)"}`;
+}
+
+export interface ShownArtifact {
+  artifact: ArtifactRef;
+  /** The file was as it was when last shown. */
+  unchanged: boolean;
+  /** What a page asks for that it can't load. */
+  blocked: string[];
+}
+
+/** What came of showing a file, as the model reads it. */
+export function describeArtifact({ artifact, unchanged, blocked }: ShownArtifact): string {
+  const lines = [
+    unchanged
+      ? `"${artifact.title}" hasn't changed, so it is still version ${artifact.version} (artifact ${artifact.id}).`
+      : `The user can open "${artifact.title}" from the chat: version ${artifact.version} (artifact ${artifact.id}). Don't repeat what is in it.`,
+  ];
+  if (blocked.length) {
+    lines.push(`The page can't load these, as it has no network and no other files. Put them in the file and show it again: ${blocked.join(", ")}`);
+  }
+  return lines.join("\n");
 }

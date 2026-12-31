@@ -24,13 +24,26 @@ function worker() {
     },
     clients: { matchAll: async () => [], openWindow: async (url: string) => void opened.push(url) },
   };
-  vm.runInNewContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), { self, URL });
+  vm.runInNewContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), {
+    self,
+    URL,
+    Response,
+    fetch: () => Promise.reject(new Error("offline")),
+    caches: { match: async () => undefined, open: async () => ({ match: async () => undefined }) },
+  });
   const fire = async (type: string, event: Record<string, unknown>) => {
     let work: unknown;
     handlers.get(type)!({ ...event, waitUntil: (promise: unknown) => (work = promise) });
     await work;
   };
+  /** Whether the worker answers a request itself, rather than leaving it to the network. */
+  const answers = (path: string, request: { mode: string; destination: string }) => {
+    let answered = false;
+    handlers.get("fetch")!({ request: { method: "GET", url: `${ORIGIN}${path}`, ...request }, waitUntil: () => {}, respondWith: () => (answered = true) });
+    return answered;
+  };
   return {
+    answers,
     tray,
     opened,
     push: (data: Record<string, string>) => fire("push", { data: { json: () => data } }),
@@ -47,4 +60,12 @@ test("a question stays up beside later news of its chat, and a tap on it opens t
   assert.deepEqual([...tray.keys()], ["session:pilot", "question:c1:q1"]);
   await click(tray.get("question:c1:q1")!);
   assert.deepEqual(opened, [`${ORIGIN}/?session=pilot`]);
+});
+
+test("the shell answers for the app's document, and never for the frame an artifact runs in", () => {
+  const { answers } = worker();
+  assert.equal(answers("/?session=a", { mode: "navigate", destination: "document" }), true);
+  assert.equal(answers("/artifact-frame?v=1", { mode: "navigate", destination: "iframe" }), false);
+  assert.equal(answers("/artifact-frame?v=1", { mode: "navigate", destination: "document" }), false);
+  assert.equal(answers("/artifact?id=a&v=1", { mode: "cors", destination: "" }), false);
 });

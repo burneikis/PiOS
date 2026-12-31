@@ -81,6 +81,12 @@ In a Full session the agent can also:
 - **Start sub-sessions** (`session_start`): other sessions that work beside it
   and report back when they finish. You can open and message them like any
   other. They go one level deep.
+- **Show you what it made** (`artifact`): a plan, a mockup, a chart or a patch
+  as a card in the chat that opens it on any of your devices. Showing the same
+  file again adds a version, and the newest ten are kept in
+  `~/.pios/artifacts`. A web page runs with no network, no storage and no way
+  to your login, and a link in it asks before it opens. What a task makes
+  comes back to pilot's or the project's chat with its answer.
 
 ### Pilot and projects
 
@@ -140,6 +146,8 @@ coding agent, so treat a paired device like an SSH key:
   Cloudflare account; use Tailscale if that is not enough.
 - Files are served from a session's own folder, or for a session not started
   yet, from a folder under your home directory.
+- A web page an agent shows you runs sealed off: it can't load or send
+  anything, or reach the app around it.
 
 There is no approval or permission layer on top of pi. Whatever pi may do,
 a paired device may ask it to do.

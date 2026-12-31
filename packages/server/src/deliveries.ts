@@ -1,5 +1,6 @@
 import type { PiSession } from "@pios/pi-host";
 import { sessionQuestionMessage, type ExtensionUiRequest } from "@pios/protocol";
+import type { ArtifactStore } from "./artifacts.ts";
 import { resultMessage, type JobHost, type JobRecord } from "./jobs.ts";
 import { questionText } from "./pilot.ts";
 import type { SubSessionHost, SubSessionRecord } from "./sub-sessions.ts";
@@ -7,6 +8,7 @@ import type { SubSessionHost, SubSessionRecord } from "./sub-sessions.ts";
 export interface DeliveryDeps {
   jobs: JobHost;
   subSessions: SubSessionHost;
+  artifacts: ArtifactStore;
   /** The session under an id, woken if it has to be. Undefined when it is gone. */
   session: (sessionId: string) => Promise<PiSession | undefined>;
   /** Whether a session still waits on a dialog. */
@@ -50,7 +52,7 @@ export class Deliveries {
     const { subSessions } = this.deps;
     void this.attempt(`sub-session ${record.id} answer not delivered`, async () => {
       const parent = await this.deps.session(record.parentId);
-      if (parent) await steer(parent, subSessions.message(record, answer));
+      if (parent) await steer(parent, subSessions.message(record, answer, this.deps.artifacts.madeBy(record.id)));
       subSessions.markDelivered(record.id);
     });
   }

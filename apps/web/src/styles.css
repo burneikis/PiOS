@@ -2804,6 +2804,82 @@ button.scroll-bottom.away {
   gap: 8px;
 }
 
+/* Over the chat, which stays where it was read to. */
+.artifact-view {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  outline: none;
+}
+
+.artifact-view .subview-head h2 {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.artifact-view .subview-head h2 .muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* A page gets the whole width: its margins are its own. */
+.artifact-view.page {
+  gap: 0;
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+.artifact-view.page > :not(.artifact-frame) {
+  margin-inline: calc(16px + var(--safe-left)) calc(16px + var(--safe-right));
+}
+
+/* White, as a page that sets no colors of its own expects. */
+.artifact-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #fff;
+  color-scheme: light;
+}
+
+.artifact-document {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 8px 0 32px;
+  overflow-wrap: anywhere;
+}
+
+.artifact-picture {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* It runs its own pinch and pan; the page must not zoom too. */
+  touch-action: none;
+}
+
+.artifact-picture img {
+  max-width: 100%;
+  max-height: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (max-width: 720px) {
+  .artifact-view {
+    position: fixed;
+    z-index: 25;
+  }
+}
+
 /* The keys a phone keyboard does not have, on the line above it. */
 .file-keys,
 .term-keys {
@@ -3414,6 +3490,11 @@ button.questions-chip {
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Something the sub-session made, under what it answered. */
+.job-card .artifact-row {
+  border-top: 1px solid var(--line);
 }
 
 .sub-more {

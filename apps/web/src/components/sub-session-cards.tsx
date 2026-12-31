@@ -4,6 +4,7 @@ import { useSubSessions } from "../client-provider.tsx";
 import { useFileAccess } from "../files.ts";
 import { useSessionLinks } from "../open-session.tsx";
 import { folderOf } from "../format.ts";
+import { ArtifactRow } from "./artifact-card.tsx";
 import { BranchIcon, CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
 import { useElapsed } from "./job-cards.tsx";
 import { Resize } from "./fold.tsx";
@@ -149,6 +150,7 @@ export function SessionResultCard({ result, cwd }: { result: SubSessionResult; c
           {open ? "Show less" : "Show all"}
         </button>
       ) : null}
+      {result.artifacts?.map((artifact) => <ArtifactRow key={artifact.id} artifact={artifact} />)}
     </div>
   );
 }

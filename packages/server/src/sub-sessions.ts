@@ -4,6 +4,7 @@ import {
   isDialogRequest,
   messageText,
   sessionResultMessage,
+  type ArtifactRef,
   type ExtensionUiRequest,
   type SubSession,
   type SubSessionStatus,
@@ -241,7 +242,7 @@ export class SubSessionHost {
    * The message the parent gets. Sub-sessions that a restart stopped have no
    * answer of their own, so theirs says so.
    */
-  message(record: SubSessionRecord, answer: string): string {
+  message(record: SubSessionRecord, answer: string, artifacts: ArtifactRef[] = []): string {
     const duration = formatDuration((record.endedAt ?? this.now()) - record.startedAt);
     const headline: Record<SubSessionStatus, string> = {
       running: "is still running",
@@ -253,6 +254,10 @@ export class SubSessionHost {
     const clipped = clip(answer);
     const todo = record.todo ? ` It was started for todo ${record.todo}: tick that off once the user is happy with it.` : "";
     const by = record.byPilot ? " Pilot started it here for the user." : "";
+    const made = artifacts.length
+      ? ` The user can open what it made from there too: ${artifacts.map((a) => `"${a.title}" (artifact ${a.id})`).join(", ")}. ` +
+        "To have another session change one of those, give it the id."
+      : "";
     const more = `Read the whole session with session_read ${record.handle} if you need more than its answer.`;
     return sessionResultMessage({
       handle: record.handle,
@@ -260,10 +265,11 @@ export class SubSessionHost {
       status: record.status,
       duration,
       answer: clipped,
+      artifacts,
       headline: `${this.isTask(record) ? "Session" : "Sub-session"} ${record.handle} ("${record.name}") ${headline[record.status]} after ${duration}.${by}`,
       footer: this.isTask(record)
-        ? `The user sees this answer as a card in the chat, so don't repeat it: say in a sentence what it means for them.${todo} ${more}`
-        : more,
+        ? `The user sees this answer as a card in the chat, so don't repeat it: say in a sentence what it means for them.${made}${todo} ${more}`
+        : `${more}${made}`,
     });
   }
 
