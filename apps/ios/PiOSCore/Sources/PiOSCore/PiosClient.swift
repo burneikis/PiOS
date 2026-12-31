@@ -264,6 +264,10 @@ public final class PiosClient {
         return sent
     }
 
+    /// Stops a session with its background jobs, and the sessions it started with theirs.
+    @discardableResult
+    public func stopSession(_ sessionId: String) -> Bool { send(.sessionStop(sessionId: sessionId)) }
+
     /// Not queued: a command replayed later runs against a tree that moved on.
     @discardableResult
     public func runBash(_ sessionId: String, _ command: String, excludeFromContext: Bool = false) -> Bool {

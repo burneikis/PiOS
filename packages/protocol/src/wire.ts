@@ -311,6 +311,8 @@ export const ClientFrameSchema = z.discriminatedUnion("type", [
   Envelope({ type: z.literal("terminal_close"), terminalId: TerminalIdSchema }),
   /** Stops a background job; the agent is told it was stopped by the user. */
   Envelope({ type: z.literal("job_stop"), jobId: z.string() }),
+  /** Stops a session with its background jobs, and the sessions it started with theirs. */
+  Envelope({ type: z.literal("session_stop"), sessionId: z.string() }),
   /** Adds, ticks, rewords or removes todos. The list comes back in `todos`, changed or not. */
   Envelope({
     type: z.literal("todos_change"),

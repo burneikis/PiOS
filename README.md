@@ -85,8 +85,8 @@ In a Full session the agent can also:
 ### Pilot and projects
 
 - **Pilot** is one chat per machine that runs your sessions for you. Ask it
-  what is waiting on you, have it start a session in any folder pios knows, or
-  tell it what to answer one. It never edits files or runs commands itself.
+  what is waiting on you, have it start a session in any folder pios knows, tell
+  it what to answer one, or have it stop one with all it has running. It never edits files or runs commands itself.
 - **Tasks** are the sessions it starts. Their results and questions come back
   to its chat, where you can answer on the spot, and the Tasks tab shows what
   waits on you, what is moving and what finished this week.

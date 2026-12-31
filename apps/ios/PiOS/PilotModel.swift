@@ -59,6 +59,13 @@ extension AppModel {
         PilotTasks(subSessions, chatIds: chatIds, now: Date().timeIntervalSince1970 * 1000)
     }
 
+    /// A session's own jobs, or in a project's chat those of the project's sessions.
+    func jobs(shownIn sessionId: String) -> [ListedJob] {
+        pilotProject(sessionId) == nil
+            ? ListedJob.of(sessionId, in: jobs)
+            : ListedJob.under(sessionId, in: jobs, sessions: subSessions)
+    }
+
     /// What a project's row says under its name: what there is, not what there isn't.
     func line(of project: PilotProject) -> String {
         let tasks = tasks(of: [project.projectId])

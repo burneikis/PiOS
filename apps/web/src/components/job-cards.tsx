@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { BackgroundJob, JobResult, ToolExecution } from "@pios/protocol";
-import { useClient, useJobs } from "../client-provider.tsx";
-import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons.tsx";
+import { jobsUnder, shownJobs } from "@pios/client-core";
+import { useClient, useJobs, useSubSessions } from "../client-provider.tsx";
+import { CheckIcon, ChevronRightIcon, CloseIcon, TerminalIcon } from "./icons.tsx";
 import { Fold } from "./fold.tsx";
+import { HeaderChip } from "./header-chip.tsx";
 import { ToolCard } from "./tool-card.tsx";
 
 /**
@@ -170,65 +172,40 @@ export function statusText(result: Pick<JobResult, "status" | "exitCode" | "dura
   }
 }
 
-/** "1 job" in the chat header while any job of this session runs. */
-export function JobsChip({ sessionId }: { sessionId: string }) {
+/** "1 job" in the chat header while any job of this session runs, or in a project's chat any job of its sessions. */
+export function JobsChip({ sessionId, project }: { sessionId: string; project: boolean }) {
   const client = useClient();
-  const jobs = useJobs().filter((job) => job.sessionId === sessionId);
-  const running = jobs.filter((job) => job.status === "running");
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-
+  const all = useJobs();
+  const subs = useSubSessions();
+  const jobs = project ? jobsUnder(all, subs, sessionId) : all.filter((job) => job.sessionId === sessionId).map((job) => ({ job }));
+  const running = jobs.filter(({ job }) => job.status === "running");
   if (running.length === 0) return null;
   return (
-    <div className="menu" ref={root}>
-      <button
-        type="button"
-        className="chip jobs-chip"
-        aria-expanded={open}
-        aria-label={`${running.length} background ${running.length === 1 ? "job" : "jobs"} running`}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="job-dot" aria-hidden="true" />
-        {running.length} {running.length === 1 ? "job" : "jobs"}
-      </button>
-      {open ? (
-        <div className="menu-popover jobs-popover">
-          <div className="jobs-popover-head">Background jobs</div>
-          {jobs.slice(0, 8).map((job) => (
-            <div key={job.jobId} className="jobs-row">
-              {job.status === "running" ? <span className="job-dot" aria-hidden="true" /> : <JobMarkIcon job={job} />}
-              <span className="jobs-row-text">
-                <span className="job-command line" title={job.command}>{oneLine(job.command)}</span>
-                <span className="muted line">
-                  {job.status === "running" ? <Elapsed since={job.startedAt} prefix="running " /> : endedText(job)}
-                </span>
-              </span>
-              {job.status === "running" ? (
-                <button type="button" className="small" onClick={() => client.jobs.stop(job.jobId)}>
-                  Stop
-                </button>
-              ) : null}
-            </div>
-          ))}
+    <HeaderChip
+      count={running.length}
+      noun="job"
+      icon={project ? <TerminalIcon width={14} height={14} /> : undefined}
+      label="background job"
+      title="Background jobs"
+    >
+      {shownJobs(jobs).map(({ job, session }) => (
+        <div key={job.jobId} className="jobs-row">
+          {job.status === "running" ? <span className="job-dot" aria-hidden="true" /> : <JobMarkIcon job={job} />}
+          <span className="jobs-row-text">
+            <span className="job-command line" title={job.command}>{oneLine(job.command)}</span>
+            <span className="muted line">
+              {session ? `${session} · ` : ""}
+              {job.status === "running" ? <Elapsed since={job.startedAt} prefix="running " /> : endedText(job)}
+            </span>
+          </span>
+          {job.status === "running" ? (
+            <button type="button" className="small" onClick={() => client.jobs.stop(job.jobId)}>
+              Stop
+            </button>
+          ) : null}
         </div>
-      ) : null}
-    </div>
+      ))}
+    </HeaderChip>
   );
 }
 

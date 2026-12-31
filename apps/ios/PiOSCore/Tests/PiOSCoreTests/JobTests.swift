@@ -15,10 +15,33 @@ final class JobTests: XCTestCase {
         XCTAssertEqual(now - jobs[0].startedAt, 5_000, accuracy: 1_000)
     }
 
+    func testAChatsJobsAreThoseOfItsTasksAndWhatTheyStarted() throws {
+        func frame(_ body: String) throws -> ServerFrame { try ServerFrame(text: #"{"v":2,"now":0,\#(body)}"#) }
+        func job(_ id: String, _ session: String, _ at: Int, _ status: String = "running") -> String {
+            #"{"jobId":"\#(id)","sessionId":"\#(session)","command":"\#(id)","status":"\#(status)","startedAt":\#(at)}"#
+        }
+        func sub(_ id: String, _ parent: String) -> String {
+            #"{"sessionId":"\#(id)","parentId":"\#(parent)","handle":"s1","name":"\#(id)","status":"done","startedAt":1}"#
+        }
+        let rows = [job("old", "task", 1), job("ended", "part", 5, "done"), job("parts", "part", 3), job("elsewhere", "other", 4)]
+        guard case let .jobs(jobs) = try frame(#""type":"jobs","jobs":[\#(rows.joined(separator: ","))]"#).body,
+              case let .subSessions(sessions) = try frame(
+                  #""type":"sub_sessions","sessions":[\#(sub("task", "garden")),\#(sub("part", "task")),\#(sub("other", "pilot"))]"#
+              ).body
+        else { return XCTFail("not the frames") }
+        let listed = ListedJob.under("garden", in: jobs, sessions: sessions)
+        XCTAssertEqual(ListedJob.shown(listed).map { "\($0.id) \($0.session ?? "")" }, ["parts part", "old task", "ended part"])
+        XCTAssertEqual(ListedJob.shown(listed, limit: 1).map(\.id), ["parts", "old"], "none that runs is left out")
+        XCTAssertEqual(ListedJob.of("task", in: jobs).map(\.id), ["old"])
+    }
+
     func testStopRidesOnTheSocket() {
         let frame = ClientCommand.jobStop(jobId: "j1").frame(commandId: "c")
         XCTAssertEqual(frame["type"], "job_stop")
         XCTAssertEqual(frame["jobId"], "j1")
+        let session = ClientCommand.sessionStop(sessionId: "s1").frame(commandId: "c")
+        XCTAssertEqual(session["type"], "session_stop")
+        XCTAssertEqual(session["sessionId"], "s1")
     }
 
     func testAResultMessageReadsBackAsAResult() throws {

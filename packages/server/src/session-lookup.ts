@@ -32,10 +32,12 @@ export async function findSession(
   host: SubSessionHost,
   askerId: string,
   target: string,
+  /** To act on it without a look inside, for which knowing how it stands is enough. */
+  { unseen = false }: { unseen?: boolean } = {},
 ): Promise<FoundSession | { error: string }> {
   if (!target) return { error: "name a session: s1, the start of its id, or its name" };
   const found = await matchSession(ctx, host, askerId, target);
-  if ("error" in found || ctx.chats?.sight(askerId, found) !== "state") return found;
+  if ("error" in found || unseen || ctx.chats?.sight(askerId, found) !== "state") return found;
   return { error: `that is a task of the project "${ctx.chats.projectOf(found.id)}", whose own chat knows what is in it` };
 }
 

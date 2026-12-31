@@ -34,6 +34,7 @@ import { Worktrees } from "./worktrees.ts";
 import { matchAnswers } from "./pilot-answers.ts";
 import { UnreadSessions } from "./unread.ts";
 import { JobHost } from "./jobs.ts";
+import { SessionStopper } from "./session-stopper.ts";
 import { SubSessionHost, SubSessionLimitError, type SubSessionRecord } from "./sub-sessions.ts";
 import { TodoStore } from "./todos.ts";
 import { DaemonSettingsStore } from "./daemon-settings.ts";
@@ -93,6 +94,7 @@ export class PiosServer {
   private readonly notifier: SettleNotifier;
   private readonly externalTurns: ExternalTurnNotifier;
   private readonly deliveries: Deliveries;
+  private readonly stopper: SessionStopper;
   private relayConnector: RelayConnector | null = null;
   private revocationTimer: ReturnType<typeof setInterval> | null = null;
   private stateTimer: ReturnType<typeof setTimeout> | null = null;
@@ -189,6 +191,13 @@ export class PiosServer {
     });
     this.registry = this.createRegistry(options.sessionHost ?? createSessionHost(this.config));
 
+    this.stopper = new SessionStopper({
+      registry: this.registry,
+      jobs: this.jobs,
+      subSessions: this.subSessions,
+      isChat: (sessionId) => this.chatBehind(sessionId) !== undefined,
+    });
+
     const routes = this.routeContext();
     this.http = createServer((req, res) => void handleRequest(routes, req, res));
     // No automatic upgrade handling: every socket must reach `hello` before
@@ -239,6 +248,7 @@ export class PiosServer {
       startSubSession: (parentId, request) => this.startSubSession(parentId, request),
       chats: this.agentChats(),
       answerSession: (sessionId, answers) => this.answerSession(sessionId, answers),
+      stopSession: (sessionId, askedBy) => this.stopper.stop(sessionId, askedBy),
       subSessions: this.subSessions,
     };
   }
@@ -266,6 +276,7 @@ export class PiosServer {
           : undefined,
       launchExtras: (sessionId) => this.launchExtras(sessionId),
       sessionEnv: (mode, sessionId) => this.sessionEnv(mode, sessionId),
+      stopSession: (sessionId) => this.stopper.stop(sessionId),
       onSeen: (sessionIds) => this.unread.read(sessionIds),
       subSessions: this.subSessions,
       todos: this.todos,
@@ -444,6 +455,7 @@ export class PiosServer {
         ...this.launchExtras(id),
       });
       this.announceSessions();
+      if (record.status === "stopped") throw new SubSessionLimitError("The session was stopped before it began.");
       const result = await session.prompt(request.prompt);
       if (!result.accepted) throw new Error(result.error ?? "the first prompt was refused");
       if (todo) todos?.link(todo, id);
@@ -592,7 +604,7 @@ export class PiosServer {
 
   /** What `sessions_list` shows a chat, in every folder or one. */
   private async listForChat(scope: Scope, chat: SteeringChat, query: { folder?: string }): Promise<SessionListing | { error: string }> {
-    const { index, registry, subSessions, unread } = this;
+    const { index, registry, subSessions, unread, jobs } = this;
     const folders = chat === this.pilot ? await this.folders() : [];
     let folder: string | undefined;
     if (query.folder) {
@@ -606,6 +618,7 @@ export class PiosServer {
         registry,
         subSessions,
         unread,
+        jobs,
         chat,
         isChat: (id) => this.chatBehind(id) !== undefined,
         sight: (session) => scope.sight(chat.id, session),
