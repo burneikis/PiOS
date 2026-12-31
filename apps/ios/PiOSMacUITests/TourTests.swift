@@ -113,6 +113,20 @@ final class TourTests: XCTestCase {
         wait(for: [gone], timeout: 30)
         sleep(3)
 
+        // The commands list over the chat, which stays where it is.
+        let reply = app.windows.textViews.matching(NSPredicate(format: "value CONTAINS %@", "echo: first line")).firstMatch
+        let before = reply.frame.minY
+        app.typeText("/")
+        XCTAssertTrue(button("/thinking").waitForExistence(timeout: 5), "no commands")
+        sleep(1)
+        shot("05-commands-all")
+        XCTAssertEqual(reply.frame.minY, before, accuracy: 1, "the commands pushed the chat")
+        button("/thinking").click()
+        XCTAssertEqual(composer.value as? String, "/thinking ")
+        composer.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+
         // Tab completes the command the list is on.
         app.typeText("/thinki")
         sleep(1)

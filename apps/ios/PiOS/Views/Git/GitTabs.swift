@@ -42,7 +42,9 @@ struct ChangesTab: View {
                 ForEach(GitTree.rows(staged, closed: git.foldedStaged)) { row in
                     switch row {
                     case let .folder(path, label, depth, count, open):
-                        FolderRowView(label: label, depth: depth, count: count, open: open) { git.foldedStaged.formSymmetricDifference([path]) }
+                        FolderRowView(label: label, depth: depth, count: count, open: open) {
+                            withAnimation(Motion.move) { git.foldedStaged.formSymmetricDifference([path]) }
+                        }
                     case let .file(file, label, depth):
                         NavigationLink(value: ChatRoute.gitDetail(.file(path: file.path, staged: true))) { FileRowView(file: file, label: label, depth: depth) }
                             .swipeActions {
@@ -61,7 +63,9 @@ struct ChangesTab: View {
                 ForEach(GitTree.rows(changed, closed: git.foldedChanged)) { row in
                     switch row {
                     case let .folder(path, label, depth, count, open):
-                        FolderRowView(label: label, depth: depth, count: count, open: open) { git.foldedChanged.formSymmetricDifference([path]) }
+                        FolderRowView(label: label, depth: depth, count: count, open: open) {
+                            withAnimation(Motion.move) { git.foldedChanged.formSymmetricDifference([path]) }
+                        }
                     case let .file(file, label, depth):
                         NavigationLink(value: ChatRoute.gitDetail(.file(path: file.path, staged: false))) { FileRowView(file: file, label: label, depth: depth) }
                             .swipeActions {

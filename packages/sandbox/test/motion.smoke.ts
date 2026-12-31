@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { ChildProcess } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Browser } from "../src/browser.ts";
 import { startSandbox, type Sandbox } from "../src/sandbox.ts";
 import { appUrl, startWeb, waitForWeb } from "../src/web.ts";
@@ -98,6 +100,43 @@ describe("motion and layout shift in the web app", () => {
       `[...document.querySelectorAll(".tool-head")].slice(-2).map((n) => n.getAttribute("aria-expanded"))`,
     );
     assert.deepEqual(open, ["true", "false"]);
+  });
+
+  it("lists commands and files over the chat, not by pushing it up", async () => {
+    const LAST_LINE = `Math.round([...document.querySelectorAll(".transcript > *")].at(-1).getBoundingClientRect().bottom)`;
+    for (const text of ["/", "@"]) {
+      const before = await browser.eval<number>(LAST_LINE);
+      assert.ok(await browser.type("textarea", text));
+      await browser.waitFor(".command-menu .list-row");
+      const after = await browser.eval<number>(LAST_LINE);
+      assert.ok(await browser.type("textarea", ""));
+      await browser.waitGone(".command-menu");
+      assert.equal(after, before, `${text} moved the chat`);
+    }
+  });
+
+  it("slides a folder of changes open and shut", async () => {
+    const folder = join(sandbox.sessions.find((s) => s.id === "sbx-chat")!.cwd, "lib");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "a.ts"), "");
+    writeFileSync(join(folder, "b.ts"), "");
+    assert.ok(await browser.tap('.chat-header button[aria-label^="git"]'));
+    await browser.waitFor(".git-view .git-folder");
+    const toggle = `document.querySelector(".git-view .git-folder").click()`;
+    const folding = `document.querySelector(".git-view .git-block .fold")?.getAnimations().length ?? -1`;
+
+    const closing = await frames(toggle, folding, 800);
+    assert.equal(closing[0], 0);
+    assert.ok(closing.includes(1), "it was gone at once");
+    assert.equal(closing.at(-1), -1);
+
+    const opening = await frames(toggle, folding, 800);
+    assert.equal(opening[0], -1);
+    assert.ok(opening.includes(1), "it was there at once");
+    assert.equal(opening.at(-1), 0);
+    assert.match(await browser.text(".git-view"), /a\.ts/);
+    assert.ok(await browser.tap('.git-view button[aria-label="back to chat"]'));
+    await browser.waitGone(".git-view");
   });
 
   it("does not animate size under Reduce Motion", async () => {

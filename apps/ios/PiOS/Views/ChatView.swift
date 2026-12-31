@@ -171,6 +171,7 @@ struct ChatView: View {
             .overlay {
                 ScrollButton(place: place, questionsLeft: questionsLeft(view), composerTop: composerTop) { toBottom += 1 }
             }
+            .overlayPreferenceValue(SuggestionsKey.self) { SuggestionsOverlay(suggestions: $0) }
         }
         #if os(macOS)
         .navigationTitle(title.0)
