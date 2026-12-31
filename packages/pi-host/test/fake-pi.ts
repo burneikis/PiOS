@@ -436,7 +436,9 @@ async function runTurn(text: string) {
   });
 
   // Stamped like pi's own: clients tell two identical answers apart by it.
-  const assistant = { role: "assistant", content: [{ type: "text", text: reply }], timestamp: stamp };
+  // An aborted turn says so, however far its answer got.
+  const ended = aborted ? { stopReason: "aborted" } : {};
+  const assistant = { role: "assistant", content: [{ type: "text", text: reply }], timestamp: stamp, ...ended };
   write({ type: "message_end", message: assistant });
   if (retriedAttempts > 0) write({ type: "auto_retry_end", success: true, attempt: retriedAttempts });
   addEntry(assistant);
