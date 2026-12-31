@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
+import type { GitFile } from "@pios/protocol";
 import { summarise, type Git } from "../../git.ts";
-import { fileTree, toggleFolder } from "../../git-tree.ts";
+import { fileTree, toggleFolder, type TreeRow } from "../../git-tree.ts";
+import { Fold } from "../fold.tsx";
 import type { GitRun } from "../git-view.tsx";
 import { MinusIcon, PlusIcon, TrashIcon } from "../icons.tsx";
 import { Empty, FileRow, FolderRow, GitSection, IconButton } from "./parts.tsx";
@@ -106,26 +108,20 @@ export function ChangesTab({ git, run, draft, onDraft, onOpenDiff }: {
           }
         >
           {staged.length === 0 ? <Empty>Nothing staged.</Empty> : null}
-          {fileTree(staged, closed.staged).map((row) => row.kind === "folder" ? (
-            <FolderRow key={`staged:${row.key}`} label={row.label} depth={row.depth} count={row.count} open={row.open} onToggle={() => fold("staged", row.path)} />
-          ) : (
-            <FileRow
-              key={`staged:${row.key}`}
-              file={row.file}
-              label={row.label}
-              depth={row.depth}
-              onSelect={() => onOpenDiff(row.file.path, true)}
-              controls={
-                <IconButton
-                  label={`unstage ${row.file.path}`}
-                  disabled={git.busy}
-                  onClick={() => void run({ type: "unstage", paths: [row.file.path] })}
-                >
-                  <MinusIcon />
-                </IconButton>
-              }
-            />
-          ))}
+          <Tree
+            rows={fileTree(staged, closed.staged)}
+            onToggle={(path) => fold("staged", path)}
+            onSelect={(file) => onOpenDiff(file.path, true)}
+            controls={(file) => (
+              <IconButton
+                label={`unstage ${file.path}`}
+                disabled={git.busy}
+                onClick={() => void run({ type: "unstage", paths: [file.path] })}
+              >
+                <MinusIcon />
+              </IconButton>
+            )}
+          />
         </GitSection>
 
         <GitSection
@@ -141,38 +137,32 @@ export function ChangesTab({ git, run, draft, onDraft, onOpenDiff }: {
           }
         >
           {changed.length === 0 ? <Empty>Working tree clean.</Empty> : null}
-          {fileTree(changed, closed.changed).map((row) => row.kind === "folder" ? (
-            <FolderRow key={`changed:${row.key}`} label={row.label} depth={row.depth} count={row.count} open={row.open} onToggle={() => fold("changed", row.path)} />
-          ) : (
-            <FileRow
-              key={`changed:${row.key}`}
-              file={row.file}
-              label={row.label}
-              depth={row.depth}
-              onSelect={() => onOpenDiff(row.file.path, false)}
-              controls={
-                <>
-                  {row.file.unmerged ? null : (
-                    <IconButton
-                      label={`discard ${row.file.path}`}
-                      danger
-                      disabled={git.busy}
-                      onClick={() => void run({ type: "discard", paths: [row.file.path] })}
-                    >
-                      <TrashIcon />
-                    </IconButton>
-                  )}
+          <Tree
+            rows={fileTree(changed, closed.changed)}
+            onToggle={(path) => fold("changed", path)}
+            onSelect={(file) => onOpenDiff(file.path, false)}
+            controls={(file) => (
+              <>
+                {file.unmerged ? null : (
                   <IconButton
-                    label={`stage ${row.file.path}`}
+                    label={`discard ${file.path}`}
+                    danger
                     disabled={git.busy}
-                    onClick={() => void run({ type: "stage", paths: [row.file.path] })}
+                    onClick={() => void run({ type: "discard", paths: [file.path] })}
                   >
-                    <PlusIcon />
+                    <TrashIcon />
                   </IconButton>
-                </>
-              }
-            />
-          ))}
+                )}
+                <IconButton
+                  label={`stage ${file.path}`}
+                  disabled={git.busy}
+                  onClick={() => void run({ type: "stage", paths: [file.path] })}
+                >
+                  <PlusIcon />
+                </IconButton>
+              </>
+            )}
+          />
         </GitSection>
 
         {status.truncated ? (
@@ -181,4 +171,30 @@ export function ChangesTab({ git, run, draft, onDraft, onOpenDiff }: {
       </div>
     </>
   );
+}
+
+/** A folder's rows sit in a fold under its own, so they slide open and shut. */
+function Tree({ rows, onToggle, onSelect, controls }: {
+  rows: TreeRow[];
+  onToggle: (path: string) => void;
+  onSelect: (file: GitFile) => void;
+  controls: (file: GitFile) => ReactNode;
+}) {
+  return rows.map((row) => row.kind === "folder" ? (
+    <Fragment key={row.key}>
+      <FolderRow label={row.label} depth={row.depth} count={row.count} open={row.open} onToggle={() => onToggle(row.path)} />
+      <Fold open={row.open}>
+        <Tree rows={row.rows} onToggle={onToggle} onSelect={onSelect} controls={controls} />
+      </Fold>
+    </Fragment>
+  ) : (
+    <FileRow
+      key={row.key}
+      file={row.file}
+      label={row.label}
+      depth={row.depth}
+      onSelect={() => onSelect(row.file)}
+      controls={controls(row.file)}
+    />
+  ));
 }

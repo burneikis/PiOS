@@ -1,7 +1,7 @@
 import type { GitFile } from "@pios/protocol";
 
 /**
- * Changed files as rows of a folder tree, for the changes list.
+ * Changed files as a folder tree, for the changes list.
  *
  * Folders come before files at each level, each group sorted by name. A folder
  * holding nothing but one other folder shares its row (`apps/web/src`), so a
@@ -9,7 +9,7 @@ import type { GitFile } from "@pios/protocol";
  */
 
 export type TreeRow =
-  | { kind: "folder"; key: string; path: string; label: string; depth: number; count: number; open: boolean }
+  | { kind: "folder"; key: string; path: string; label: string; depth: number; count: number; open: boolean; rows: TreeRow[] }
   | { kind: "file"; key: string; file: GitFile; label: string; depth: number };
 
 interface Node {
@@ -34,7 +34,7 @@ function name(path: string): string {
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Rows for `files`, leaving out what sits inside a folder in `closed`.
+ * Rows for `files`, each folder holding its own; one in `closed` holds none.
  *
  * `closed` holds folder paths (`apps/web/src`), so a fold survives the list
  * changing around it. A rename is placed by its new path and keeps its old
@@ -53,8 +53,8 @@ export function fileTree(files: readonly GitFile[], closed: ReadonlySet<string> 
     at.files.push(file);
   }
 
-  const rows: TreeRow[] = [];
-  const walk = (at: Node, depth: number, prefix: string) => {
+  const walk = (at: Node, depth: number, prefix: string): TreeRow[] => {
+    const rows: TreeRow[] = [];
     for (const part of [...at.folders.keys()].sort(byName)) {
       let folder = at.folders.get(part)!;
       let label = part;
@@ -65,16 +65,16 @@ export function fileTree(files: readonly GitFile[], closed: ReadonlySet<string> 
       }
       const path = prefix + label;
       const open = !closed.has(path);
-      rows.push({ kind: "folder", key: `d:${path}`, path, label, depth, count: count(folder), open });
-      if (open) walk(folder, depth + 1, `${path}/`);
+      const inside = open ? walk(folder, depth + 1, `${path}/`) : [];
+      rows.push({ kind: "folder", key: `d:${path}`, path, label, depth, count: count(folder), open, rows: inside });
     }
     for (const file of [...at.files].sort((a, b) => byName(name(a.path), name(b.path)))) {
       const label = file.from ? `${file.from} → ${name(file.path)}` : name(file.path);
       rows.push({ kind: "file", key: `f:${file.path}`, file, label, depth });
     }
+    return rows;
   };
-  walk(root, 0, "");
-  return rows;
+  return walk(root, 0, "");
 }
 
 /** Folds or unfolds `path`, returning a new set so React sees the change. */

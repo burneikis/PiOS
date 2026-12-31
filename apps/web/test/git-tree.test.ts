@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GitFile } from "@pios/protocol";
-import { fileTree, toggleFolder } from "../src/git-tree.ts";
+import { fileTree, toggleFolder, type TreeRow } from "../src/git-tree.ts";
 
 const f = (path: string, extra: Partial<GitFile> = {}): GitFile => ({ path, index: ".", work: "M", ...extra });
 
-const shape = (rows: ReturnType<typeof fileTree>) =>
-  rows.map((r) => `${"  ".repeat(r.depth)}${r.kind === "folder" ? `${r.label}/ (${r.count})` : r.label}`);
+const shape = (rows: TreeRow[]): string[] =>
+  rows.flatMap((r) => {
+    const indent = "  ".repeat(r.depth);
+    return r.kind === "folder" ? [`${indent}${r.label}/ (${r.count})`, ...shape(r.rows)] : [`${indent}${r.label}`];
+  });
 
 test("files sit indented under their folders, folders first", () => {
   const rows = fileTree([
@@ -33,7 +36,8 @@ test("a folder holding only one folder shares its row", () => {
   const rows = fileTree([f("apps/web/src/components/card.tsx"), f("apps/web/src/styles.css")]);
   assert.deepEqual(shape(rows), ["apps/web/src/ (2)", "  components/ (1)", "    card.tsx", "  styles.css"]);
   assert.equal(rows[0]!.kind === "folder" && rows[0]!.path, "apps/web/src");
-  assert.equal(rows[1]!.kind === "folder" && rows[1]!.path, "apps/web/src/components");
+  const inner = rows[0]!.kind === "folder" ? rows[0]!.rows[0]! : undefined;
+  assert.equal(inner?.kind === "folder" && inner.path, "apps/web/src/components");
 });
 
 test("a closed folder keeps its row and count but hides what is inside", () => {
