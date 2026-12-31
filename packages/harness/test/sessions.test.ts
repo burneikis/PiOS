@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { listedSessions, shownTodos } from "@pios/protocol";
 import { PILOT_TOOLS, PROJECT_TOOLS } from "../../server/src/pilot.ts";
 import { sessionsClient, type SubSessionView } from "../daemon.ts";
-import { describeListing, describeProjects, describeSession, type SessionListing } from "../describe.ts";
+import { describeListing, describeProjects, describeSession, describeStop, type SessionListing } from "../describe.ts";
 import piosHarness, { registerNotesTool, registerPilotTools, registerSessionTools } from "../index.ts";
 
 type Tool = { name: string; execute: (...args: unknown[]) => Promise<{ content: { text: string }[]; details: unknown }> };
@@ -82,6 +82,32 @@ test("pilot reads the list as text, and the apps find the rows in the call's det
     { path: "start", sessionId: "pilot-id", prompt: "go", name: undefined, cwd: "pios", worktree: undefined, todo: undefined, project: undefined },
     { path: "answer", sessionId: "pilot-id", target: "s1", answers: ["Yes"] },
   ]);
+});
+
+test("pilot stops a session by its handle, and reads what went down with it", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const client = {
+    call: async (path: string, body: Record<string, unknown>) => {
+      calls.push({ path, ...body });
+      return { session: { id: "c1abcdef", handle: "s1", name: "ios port" }, stopped: { working: true, jobs: 2, sessions: 1 } };
+    },
+  };
+  const tools = new Map<string, Tool>();
+  registerPilotTools({ registerTool: (tool: Tool) => tools.set(tool.name, tool) } as never, client as never);
+  const ctx = { sessionManager: { getSessionId: () => "pilot-id" } };
+  const stopped = await tools.get("session_stop")!.execute("t", { session: "s1" }, undefined, undefined, ctx);
+  assert.deepEqual(calls, [{ path: "stop", sessionId: "pilot-id", target: "s1" }]);
+  assert.equal(stopped.content[0]!.text, 'Stopped s1 ("ios port"), with 2 background jobs and 1 session it started.');
+  assert.equal(describeStop("s1", { working: true, jobs: 0, sessions: 0 }), "Stopped s1.");
+  assert.equal(describeStop("s1", { working: false, jobs: 1, sessions: 0 }), "s1 was not at work itself. Stopped 1 background job.");
+});
+
+test("the list says what an idle session left running", () => {
+  const row = { sessionId: "5f3a2b1c-0000", name: "beds", cwd: "/srv/beds", state: "idle" as const, detail: "Done.", at: 0, jobs: 1, under: 2 };
+  assert.match(
+    describeListing({ sessions: [row], moreIdle: 0, folders: [] }, 0),
+    /last said: Done\.; running under it: 1 background job, 2 sessions it started$/,
+  );
 });
 
 test("a project's chat is offered pilot's tools but for the projects, and starts in its own folder", () => {

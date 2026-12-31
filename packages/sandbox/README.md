@@ -95,7 +95,7 @@ a title if it has one; `+<id>` ahead of one adds a version to that artifact). In
 the pilot chat (scenario `pilot`): `LIST_SESSIONS`, `PILOT_START pios: flaky test: ASK_QUESTIONS 1`
 (folder, name, prompt; `-` for no folder, `pios #2` for todo 2, `@Garden` for
 a project, `pios +fix-1` for a worktree), `PILOT_TODOS {"add":["buy milk"]}`
-(alone, it shows the list), `PILOT_ANSWER s1: SQLite`, `PILOT_RECALL some
+(alone, it shows the list), `PILOT_ANSWER s1: SQLite`, `PILOT_STOP s1`, `PILOT_RECALL some
 words` (`PILOT_RECALL #3` for what is around message 3), `PILOT_PROJECTS {"action":"create","name":"Garden"}` and
 `PILOT_TELL Garden: water it`. A project's chat takes the same words, but for
 the last two. See `packages/pi-host/test/fake-pi.ts`.

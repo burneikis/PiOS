@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { scanTail, type SessionIndex, type SessionRegistry } from "@pios/pi-host";
 import { messageText, questionsOf, type AgentMessage, type ExtensionUiRequest, type ListedSession } from "@pios/protocol";
 import { tilde, untilde } from "./paths.ts";
+import type { JobHost } from "./jobs.ts";
 import { writePrivateJson } from "./private-file.ts";
 import type { Sight } from "./scope.ts";
 import { readStretches, SteeringChat, type Stretch } from "./steering-chat.ts";
@@ -16,6 +17,7 @@ export const PILOT_TOOLS = [
   "session_result",
   "session_read",
   "session_answer",
+  "session_stop",
   "todos",
   "chat_history",
   "projects",
@@ -155,6 +157,7 @@ export interface ListingSources {
   registry: SessionRegistry;
   subSessions: SubSessionHost;
   unread: UnreadSessions;
+  jobs: Pick<JobHost, "count">;
   /** Whose list it is. */
   chat: Pick<SteeringChat, "id">;
   isChat: (sessionId: string) => boolean;
@@ -189,6 +192,9 @@ export async function listForChat(from: ListingSources, query: { folder?: string
     const state = question ? "needs_you" : running ? "running" : from.unread.has(id) ? "unread" : "idle";
     if (from.subSessions.isNested(id) && state !== "needs_you") continue;
     const sub = from.subSessions.get(id);
+    const children = from.subSessions.startedBy(id);
+    const jobs = [id, ...children].reduce((sum, one) => sum + from.jobs.count(one), 0);
+    const under = children.filter((child) => from.registry.get(child)?.info.status === "running").length;
     rows.push({
       sessionId: id,
       ...(sub?.parentId === from.chat.id ? { handle: sub.handle } : {}),
@@ -196,6 +202,8 @@ export async function listForChat(from: ListingSources, query: { folder?: string
       name: live?.info.name || record?.name || record?.preview || live?.info.preview || "New session",
       cwd,
       state,
+      ...(jobs ? { jobs } : {}),
+      ...(under ? { under } : {}),
       ...(question && sight === "all" ? { detail: clip(questionText(question)) } : {}),
       at: running
         ? Math.max(live.info.userActiveAt ?? 0, record?.activeAt ?? 0) || live.info.startedAt
@@ -206,9 +214,10 @@ export async function listForChat(from: ListingSources, query: { folder?: string
 
   const order = { needs_you: 0, running: 1, unread: 2, idle: 3 };
   rows.sort((a, b) => order[a.state] - order[b.state] || b.at - a.at);
-  const idle = rows.filter((row) => row.state === "idle");
+  // One that left something running is worth telling about however old it is.
+  const idle = rows.filter((row) => row.state === "idle" && !row.jobs && !row.under);
   const keep = query.idle ?? 8;
-  const shown = [...rows.filter((row) => row.state !== "idle"), ...idle.slice(0, keep)];
+  const shown = [...rows.filter((row) => !idle.includes(row)), ...idle.slice(0, keep)];
   const sessions = await Promise.all(
     shown.map(async ({ file, closed, ...row }) => {
       if (row.detail || !file || closed) return row;

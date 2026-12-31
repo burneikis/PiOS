@@ -46,9 +46,16 @@ export interface SubSessionView {
   project?: string;
 }
 
+export interface StoppedView {
+  /** Whether the session itself was at work. */
+  working: boolean;
+  jobs: number;
+  sessions: number;
+}
+
 export interface SessionsClient {
   call<T>(
-    path: "start" | "result" | "read" | "list" | "answer" | "history" | "todos" | "projects" | "message" | "notes" | "artifact",
+    path: "start" | "result" | "read" | "list" | "answer" | "stop" | "history" | "todos" | "projects" | "message" | "notes" | "artifact",
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T>;

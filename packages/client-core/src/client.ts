@@ -478,6 +478,11 @@ export class PiosClient {
     return sent;
   }
 
+  /** Stops a session with its background jobs, and the sessions it started with theirs. */
+  stopSession(sessionId: string): boolean {
+    return this.send({ type: "session_stop", sessionId });
+  }
+
   /**
    * Runs one shell command in the session cwd, as pi's `!` does.
    *

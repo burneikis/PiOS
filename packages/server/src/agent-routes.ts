@@ -197,6 +197,7 @@ const SESSION_ROUTES = new Map<string, (call: SessionCall) => Promise<Reply>>([
   ["message", forPilot(messageProject)],
   ["list", forChats(listSessions)],
   ["answer", forChats(answerSession)],
+  ["stop", forChats(stopSession)],
   ["history", forChats(chatHistory)],
   ["todos", forChats(changeTodos)],
 ]);
@@ -352,6 +353,14 @@ async function answerSession({ ctx, host, sessionId, args }: ChatCall): Promise<
   const result = ctx.answerSession!(found.id, answers);
   if ("error" in result) return refusal(409, "not_answered", result.error);
   return ok({ session: sessionLabel(host, sessionId, found) });
+}
+
+async function stopSession({ ctx, host, sessionId, args }: ChatCall): Promise<Reply> {
+  const found = await findSession(ctx, host, sessionId, args.text("target"), { unseen: true });
+  if ("error" in found) return refusal(404, "unknown_session", found.error);
+  const stopped = await ctx.stopSession!(found.id, sessionId);
+  if ("error" in stopped) return refusal(409, "not_stopped", stopped.error);
+  return ok({ session: sessionLabel(host, sessionId, found), stopped });
 }
 
 async function chatHistory({ runner, args }: ChatCall): Promise<Reply> {

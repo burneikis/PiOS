@@ -25,13 +25,14 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Todo } from "@pios/protocol";
 import { registerAskUser } from "./ask-user.ts";
-import { jobsClient, sessionsClient, type JobsClient, type SessionsClient, type SubSessionView } from "./daemon.ts";
+import { jobsClient, sessionsClient, type JobsClient, type SessionsClient, type StoppedView, type SubSessionView } from "./daemon.ts";
 import {
   describeArtifact,
   describeJob,
   describeListing,
   describeProjects,
   describeSession,
+  describeStop,
   describeTodos,
   type ListedProject,
   type SessionListing,
@@ -340,11 +341,29 @@ function registerChatTools(pi: ExtensionAPI, sessions: SessionsClient, specs: Ch
         { sessionId: ownId(ctx), target: params.session, answers: params.answers },
         signal,
       );
-      const label = session.handle ?? session.id;
-      const text = `Answered ${label}${session.name ? ` ("${session.name}")` : ""}; it is working again.`;
-      return reply(text, { session: label, name: session.name });
+      const text = `Answered ${labelled(session)}; it is working again.`;
+      return reply(text, { session: session.handle ?? session.id, name: session.name });
     },
   });
+
+  pi.registerTool({
+    name: "session_stop",
+    label: "Stop session",
+    description: spec.SESSION_STOP_DESCRIPTION,
+    parameters: spec.sessionStopParameters,
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const { session, stopped } = await sessions.call<{ session: { id: string; handle?: string; name?: string }; stopped: StoppedView }>(
+        "stop",
+        { sessionId: ownId(ctx), target: params.session },
+        signal,
+      );
+      return reply(describeStop(labelled(session), stopped), { session: session.handle ?? session.id, name: session.name });
+    },
+  });
+}
+
+function labelled(session: { id: string; handle?: string; name?: string }): string {
+  return `${session.handle ?? session.id}${session.name ? ` ("${session.name}")` : ""}`;
 }
 
 function ownId(ctx: ExtensionContext): string {

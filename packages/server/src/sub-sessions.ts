@@ -160,6 +160,30 @@ export class SubSessionHost {
     this.options.onChange?.();
   }
 
+  /** The sessions one session started. */
+  startedBy(parentId: string): string[] {
+    return [...this.records.values()].filter((r) => r.parentId === parentId).map((r) => r.id);
+  }
+
+  /** Keeps the answer of one that still works from its parent, which would start a turn on it. */
+  mute(sessionId: string): void {
+    const record = this.records.get(sessionId);
+    if (record?.status === "running") record.delivered = true;
+  }
+
+  /** Stops one that has not begun its first turn, which leaves no turn to interrupt. */
+  cancel(sessionId: string): boolean {
+    const record = this.records.get(sessionId);
+    if (record?.status !== "running" || this.watches.get(sessionId)?.started) return false;
+    record.status = "stopped";
+    record.endedAt = this.now();
+    // Whoever is starting it hears so from the start itself.
+    record.delivered = true;
+    this.save();
+    this.options.onChange?.();
+    return true;
+  }
+
   /** Follows a sub-session's live process, for its activity and its answer. */
   attach(session: PiSession): void {
     if (!this.records.has(session.id)) return;
@@ -311,7 +335,7 @@ export class SubSessionHost {
     watch.activity = undefined;
     this.save();
     this.options.onChange?.();
-    if (first) this.options.onAnswer?.(record, watch.lastText);
+    if (first && !record.delivered) this.options.onAnswer?.(record, watch.lastText);
   }
 
   /** One more than the highest the parent has had, so a handle is never reused. */

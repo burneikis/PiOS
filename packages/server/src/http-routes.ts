@@ -21,6 +21,7 @@ import type { PushStore } from "./push.ts";
 import { SERVER_VERSION, type ServerConfig } from "./config.ts";
 import type { ClaudeUsage } from "./usage.ts";
 import type { JobHost } from "./jobs.ts";
+import type { Stopped } from "./session-stopper.ts";
 import type { SubSessionHost, SubSessionRecord } from "./sub-sessions.ts";
 import type { DaemonSettingsStore } from "./daemon-settings.ts";
 import type { AgentChats, SubSessionRequest } from "./server.ts";
@@ -106,6 +107,8 @@ export interface RouteContext {
   /** The chats that may list and answer other sessions: pilot, and the projects'. */
   chats?: AgentChats;
   answerSession?: (sessionId: string, answers: string[]) => { ok: true } | { error: string };
+  /** Stops a session and all it has running, for the chat that asks. */
+  stopSession?: (sessionId: string, askedBy: string) => Promise<Stopped | { error: string }>;
   settings: DaemonSettingsStore;
 }
 

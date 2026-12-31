@@ -150,6 +150,55 @@ describe("pilot in the web app", () => {
     await until(shows("Garden · echo: dig the beds"), "the task, by its project");
   });
 
+  const running = (label: string) => `.chat-header button[aria-label="${label} running"]`;
+
+  it("lists what runs in a project's chat, and opens it", async () => {
+    assert.ok(await tab("Projects"));
+    assert.ok(await browser.tapText("Garden"));
+    await until(shows("beds finished"), "its chat");
+    assert.equal(await browser.eval(`document.querySelector(".chat-header .jobs-chip")`), null, "nothing runs yet");
+    await say("PILOT_START -: greenhouse: SUBSESSIONS glazing: TOOL_STORM 200");
+    await until(shows("greenhouse finished"), "the task to hand on its work");
+    await say("PILOT_START -: compost: ASK_QUESTIONS 1");
+    await browser.waitFor(running("2 sessions"), 10_000);
+    await browser.eval("document.activeElement.blur()");
+    await until(barShows, "the header again");
+    assert.ok(await browser.tap(running("2 sessions")));
+    await until(async () => /compost\s+asks: Which store/.test(await browser.text(".jobs-popover")), "the question");
+    assert.match(await browser.text(".jobs-popover"), /glazing\s+greenhouse · 0:\d\d · /);
+    assert.ok(
+      await browser.eval(`(() => { const r = document.querySelector(".jobs-popover").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`),
+      "the list is whole on a phone",
+    );
+    assert.ok(await browser.eval(`(() => { const row = [...document.querySelectorAll(".jobs-popover button.jobs-row-text")].find((r) => r.textContent.includes("glazing")); row?.click(); return !!row; })()`));
+    await until(shows("TOOL_STORM 200"), "the session");
+    assert.ok(await browser.tap('button[aria-label="back to pilot"]'));
+    await browser.waitFor(running("2 sessions"), 5_000);
+  });
+
+  it("stops one from that list, which goes once it has wound down", async () => {
+    await browser.eval("document.activeElement.blur()");
+    await until(barShows, "the header");
+    assert.ok(await browser.tap(running("2 sessions")));
+    assert.ok(await browser.tap('.jobs-popover button[aria-label="Stop glazing"]'));
+    await browser.waitFor(running("1 session"), 10_000);
+    assert.ok(!(await browser.text(".jobs-popover")).includes("glazing"));
+    assert.ok(await browser.tap('.jobs-popover button[aria-label="Stop compost"]'));
+    await browser.waitGone(running("1 session"), 10_000);
+    await until(shows("compost finished"), "its chat to have been told of it");
+  });
+
+  it("lists the background jobs of a project's sessions in its chat, and stops one", async () => {
+    await say("PILOT_START -: watering: BACKGROUND sleep 611");
+    await browser.waitFor(running("1 background job"), 10_000);
+    await browser.eval("document.activeElement.blur()");
+    await until(barShows, "the header again");
+    assert.ok(await browser.tap(running("1 background job")));
+    assert.match(await browser.text(".jobs-popover"), /sleep 611\s+watering · running 0:\d\d/);
+    assert.ok(await browser.tap(".jobs-popover .jobs-row button.small"));
+    await browser.waitGone(running("1 background job"), 5_000);
+  });
+
   it("keeps a project's todos apart, and passes messages on from pilot", async () => {
     assert.ok(await tab("Todos"));
     const garden = 'section[aria-label="Garden todos"]';

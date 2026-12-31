@@ -233,6 +233,9 @@ async function runTurn(text: string) {
   const scripted = turns.find((turn) => turn.prompt === text);
   if (scripted) text = scripted.acts ?? "";
 
+  // The words meant for the sub-sessions are not this session's own asks.
+  const asks = /^(SUBSESSIONS|PILOT_START) /.test(text) || text.startsWith("<pios-") ? "" : text;
+
   if (text.includes("SHOW_STATUS")) {
     // Extensions share pi's stdout and ring the terminal bell without a
     // newline, so a stray control byte rides along with the next record.
@@ -295,13 +298,13 @@ async function runTurn(text: string) {
     const [, paragraphs, replies] = /LONG_THINKING\s+(\d+)(?:\s+(\d+))?/.exec(text) ?? [];
     await longThinking(Number(paragraphs ?? 8), Number(replies ?? 1));
   }
-  if (text.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(text)?.[1] ?? 6));
+  if (asks.includes("TOOL_STORM")) await toolStorm(Number(/TOOL_STORM\s+(\d+)/.exec(asks)?.[1] ?? 6));
   if (text.startsWith("BACKGROUND ")) await backgroundJob(text.slice("BACKGROUND ".length));
   // "SUBSESSIONS a: do this | b: do that" starts one session per part.
   if (text.startsWith("SUBSESSIONS ")) await subSessions(text.slice("SUBSESSIONS ".length));
   // Pilot's tools: "LIST_SESSIONS", "PILOT_START pios: name: prompt" ("-" for
   // no folder; "pios #2" for todo 2, "@Garden" for a project's, "+fix-1" for
-  // a worktree on a branch), "PILOT_ANSWER s1: Yes", 'PILOT_TODOS
+  // a worktree on a branch), "PILOT_ANSWER s1: Yes", "PILOT_STOP s1", 'PILOT_TODOS
   // {"add":["buy milk"]}', 'PILOT_PROJECTS {"action":"create","name":"Garden"}'
   // and "PILOT_TELL Garden: water it".
   if (text.startsWith("LIST_SESSIONS")) {
@@ -362,6 +365,10 @@ async function runTurn(text: string) {
       details: {},
     }));
   }
+  if (text.startsWith("PILOT_STOP ")) {
+    const session = text.slice("PILOT_STOP ".length).trim();
+    await daemonTool("session_stop", { session }, "stop", { target: session }, () => ({ text: `Stopped ${session}.`, details: {} }));
+  }
   // "SHOW_ARTIFACT plan.md: Release plan" shows a file, "+<id>" ahead of the path adds a version to that artifact.
   if (text.startsWith("SHOW_ARTIFACT ")) {
     for (const one of text.slice("SHOW_ARTIFACT ".length).split(" | ")) {
@@ -374,7 +381,7 @@ async function runTurn(text: string) {
     }
   }
   // A sub-session that should take a while before it answers.
-  if (text.includes("SLOW_WORK") && !/^(SUBSESSIONS|PILOT_START) /.test(text) && !text.startsWith("<pios-")) await slowWork();
+  if (asks.includes("SLOW_WORK")) await slowWork();
 
   // pi closes a successful retry only once the next answer has landed.
   let retriedAttempts = 0;
@@ -388,8 +395,6 @@ async function runTurn(text: string) {
     }
   }
 
-  // The words meant for the sub-sessions are not this session's own asks.
-  const asks = /^(SUBSESSIONS|PILOT_START) /.test(text) || text.startsWith("<pios-") ? "" : text;
   const answer = asks.includes("ASK_DIALOG")
     ? await askDialog(`${sessionId}-dialog`)
     : asks.includes("ASK_QUESTIONS")
@@ -431,7 +436,9 @@ async function runTurn(text: string) {
   });
 
   // Stamped like pi's own: clients tell two identical answers apart by it.
-  const assistant = { role: "assistant", content: [{ type: "text", text: reply }], timestamp: stamp };
+  // An aborted turn says so, however far its answer got.
+  const ended = aborted ? { stopReason: "aborted" } : {};
+  const assistant = { role: "assistant", content: [{ type: "text", text: reply }], timestamp: stamp, ...ended };
   write({ type: "message_end", message: assistant });
   if (retriedAttempts > 0) write({ type: "auto_retry_end", success: true, attempt: retriedAttempts });
   addEntry(assistant);
@@ -614,7 +621,7 @@ function pilotReply(text: string): string | null {
   if (text.startsWith("LIST_SESSIONS")) return "Here is where everything stands.";
   if (text.startsWith("PILOT_START ")) return "I'll tell you here when it finishes.";
   if (/^PILOT_(ANSWER|TELL) /.test(text)) return "Passed that on.";
-  if (text.startsWith("PILOT_PROJECTS")) return "Done.";
+  if (/^PILOT_(PROJECTS|STOP)/.test(text)) return "Done.";
   if (text.startsWith("<pios-pilot-message ")) return "On it.";
   if (text.startsWith("PILOT_TODOS")) return "Here is your list.";
   return null;

@@ -27,6 +27,12 @@ test("a prompt frame requires an idempotency key and a message id", () => {
   assert.equal(missing.success, false);
 });
 
+test("stopping a session names the session", () => {
+  const frame = { v: WIRE_VERSION, type: "session_stop", commandId: "c1", sessionId: "s1" };
+  assert.deepEqual(ClientFrameSchema.parse(frame), frame);
+  assert.equal(ClientFrameSchema.safeParse({ ...frame, sessionId: undefined }).success, false);
+});
+
 test("a frame from another schema version is rejected, not coerced", () => {
   const frame = { v: WIRE_VERSION + 1, type: "hello", commandId: "c1" };
   assert.ok(isWireVersionMismatch(frame));

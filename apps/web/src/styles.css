@@ -3105,10 +3105,37 @@ button.job-head:hover {
   border-radius: 999px;
 }
 
+/* Or the chip sits on its text's baseline, a little off the git chip's. */
+.header-list {
+  display: flex;
+}
+
+.jobs-chip svg {
+  color: var(--warn);
+}
+
 .jobs-popover {
   min-width: 260px;
   max-width: min(340px, calc(100vw - 32px));
+  max-height: min(420px, 70vh);
+  overflow-y: auto;
   gap: 2px;
+}
+
+/* On a phone the chip can sit mid-bar, and a list hung from it would run off
+   the left edge, so it hangs from the bar instead. */
+@media (max-width: 720px) {
+  .chat-header {
+    position: relative;
+  }
+
+  .header-list {
+    position: static;
+  }
+
+  .header-list .jobs-popover {
+    right: 16px;
+  }
 }
 
 .jobs-popover-head {
@@ -3116,6 +3143,11 @@ button.job-head:hover {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+}
+
+.jobs-popover-note {
+  padding: 4px 8px 6px;
+  font-size: 12px;
 }
 
 .jobs-row {
@@ -3133,6 +3165,21 @@ button.job-head:hover {
   flex-direction: column;
   gap: 1px;
   font-size: 12px;
+}
+
+button.jobs-row-text {
+  align-items: stretch;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+}
+
+button.jobs-row-text > .line:first-child {
+  font-size: 13px;
 }
 
 /* ask_user's questions: a card in the chat, one question at a time and one

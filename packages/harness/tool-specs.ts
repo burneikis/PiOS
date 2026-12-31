@@ -175,6 +175,14 @@ export const sessionAnswerParameters = Type.Object({
   }),
 });
 
+export const sessionStopParameters = Type.Object({
+  session: Type.String({ description: "The session to stop: its handle (s1), the start of its id, or its exact name." }),
+});
+
+export const SESSION_STOP_DESCRIPTION =
+  "Stop a session, with its background jobs and the sessions it started. Also for one that is done but left jobs " +
+  "running. Only when the user asks you to. What it did stays, and the user can write to it again.";
+
 export const todosParameters = Type.Object({
   add: Type.Optional(Type.Array(Type.String())),
   update: Type.Optional(

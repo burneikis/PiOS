@@ -183,6 +183,32 @@ export class JobHost {
     return true;
   }
 
+  /**
+   * Stops all a session runs, without telling it: for when it is stopped
+   * itself, and a result would only wake it. Returns how many there were.
+   */
+  stopAll(sessionId: string, by: "user" | "agent"): number {
+    let stopped = 0;
+    for (const id of [...this.running.keys()]) {
+      const job = this.jobs.get(id)!;
+      if (job.sessionId !== sessionId) continue;
+      // One stopped a moment ago may still be on its way out.
+      const running = job.status === "running";
+      if (running) this.stop(id, by);
+      job.delivered = true;
+      if (running) stopped += 1;
+    }
+    return stopped;
+  }
+
+  /** How many jobs a session has running. */
+  count(sessionId: string): number {
+    return [...this.running.keys()].filter((id) => {
+      const job = this.jobs.get(id)!;
+      return job.sessionId === sessionId && job.status === "running";
+    }).length;
+  }
+
   get(id: string): JobRecord | undefined {
     return this.jobs.get(id);
   }

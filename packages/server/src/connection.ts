@@ -27,6 +27,7 @@ import type { Terminal, TerminalHost } from "./terminals.ts";
 import type { TrustStore } from "./trust.ts";
 import { modeArgs, type LaunchMode, type SessionModes } from "./session-modes.ts";
 import type { JobHost } from "./jobs.ts";
+import type { Stopped } from "./session-stopper.ts";
 import type { PilotHost } from "./pilot.ts";
 import type { Project as StoredProject, ProjectStore } from "./projects.ts";
 import type { ChatRunner } from "./steering.ts";
@@ -56,6 +57,7 @@ export interface ConnectionDeps {
   trust: TrustStore;
   /** How each session was started, applied whenever its process is (re)started. */
   modes: SessionModes;
+  stopSession: (sessionId: string) => Promise<Stopped | { error: string }>;
   /** Background jobs, when this daemon runs them. */
   jobs?: JobHost;
   /** What a session's pi gets in its environment for its mode. */
@@ -252,6 +254,8 @@ export class Connection {
         return this.ack(frame.commandId);
       case "job_stop":
         return this.stopJob(frame);
+      case "session_stop":
+        return this.stopSession(frame);
       case "todos_change":
         return this.changeTodos(frame);
       case "project_create":
@@ -267,6 +271,12 @@ export class Connection {
   private stopJob(frame: FrameOf<"job_stop">): void {
     if (this.deps.jobs?.stop(frame.jobId, "user")) this.ack(frame.commandId);
     else this.fail(frame.commandId, "bad_request", "that job is not running");
+  }
+
+  private async stopSession(frame: FrameOf<"session_stop">): Promise<void> {
+    const stopped = await this.deps.stopSession(frame.sessionId);
+    if ("error" in stopped) this.fail(frame.commandId, "bad_request", stopped.error);
+    else this.ack(frame.commandId);
   }
 
   private changeTodos({ commandId, projectId, change }: FrameOf<"todos_change">): void {

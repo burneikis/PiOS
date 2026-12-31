@@ -276,6 +276,8 @@ public enum ClientCommand: Sendable {
     /// Hangs up the shell for every device.
     case terminalClose(terminalId: String)
     case jobStop(jobId: String)
+    /// With its background jobs, and the sessions it started with theirs.
+    case sessionStop(sessionId: String)
     /// Without a project it is pilot's list.
     case todosChange(TodoChange, projectId: String? = nil)
     /// Under an id this app picked, which its chat goes by too.
@@ -367,6 +369,8 @@ public enum ClientCommand: Sendable {
             return ["type": "terminal_close", "terminalId": .string(id)]
         case let .jobStop(id):
             return ["type": "job_stop", "jobId": .string(id)]
+        case let .sessionStop(id):
+            return ["type": "session_stop", "sessionId": .string(id)]
         case let .todosChange(change, projectId):
             return ["type": "todos_change", "change": change.json, "projectId": projectId.json]
         case let .projectCreate(id, name, cwd, trust):
